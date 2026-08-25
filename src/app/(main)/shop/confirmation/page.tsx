@@ -19,7 +19,7 @@ export default function OrderConfirmationPage() {
           </p>
           <div className="flex gap-3 justify-center pt-4">
             <Link href="/shop"><Button>Continue Shopping</Button></Link>
-            <Link href="/account/orders"><Button variant="outline">View Orders</Button></Link>
+            <Link href="/account"><Button variant="outline">View Orders</Button></Link>
           </div>
         </CardContent>
       </Card>

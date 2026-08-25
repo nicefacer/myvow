@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { User, Settings, Bell, Shield, ShoppingBag, Heart, Calendar } from 'lucide-react'
+import { User, Settings, Bell, Shield, ShoppingBag, Sparkles, Calendar } from 'lucide-react'
 import Link from 'next/link'
 
 export default function AccountPage() {
@@ -51,7 +51,7 @@ export default function AccountPage() {
           <TabsList className="mb-6 flex-wrap h-auto">
             <TabsTrigger value="profile" className="gap-2"><User className="h-4 w-4" />Profile</TabsTrigger>
             <TabsTrigger value="orders" className="gap-2"><ShoppingBag className="h-4 w-4" />Orders</TabsTrigger>
-            <TabsTrigger value="giving" className="gap-2"><Heart className="h-4 w-4" />Giving</TabsTrigger>
+            <TabsTrigger value="giving" className="gap-2"><Sparkles className="h-4 w-4" />Subscription</TabsTrigger>
             <TabsTrigger value="events" className="gap-2"><Calendar className="h-4 w-4" />Events</TabsTrigger>
             <TabsTrigger value="privacy" className="gap-2"><Shield className="h-4 w-4" />Data & Privacy</TabsTrigger>
           </TabsList>
