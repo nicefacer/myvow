@@ -1,0 +1,252 @@
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Calendar, Heart, BookOpen, Users, ArrowRight, Star, Play, ChevronRight, Sparkles } from 'lucide-react'
+import Link from 'next/link'
+import { LogoMark } from '@/components/brand/Logo'
+
+export default function Home() {
+  return (
+    <>
+      {/* Hero Section - Eye-Catching Full Screen */}
+      <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
+        {/* Animated Background */}
+        <div className="absolute inset-0 bg-gradient-to-br from-rose-50 via-white to-blue-50" />
+        <div className="absolute inset-0 pattern-dots" />
+        
+        {/* Floating decorative elements */}
+        <div className="absolute top-20 left-10 w-72 h-72 bg-rose-400/20 rounded-full blur-3xl float-animation" />
+        <div className="absolute bottom-20 right-10 w-96 h-96 bg-blue-400/20 rounded-full blur-3xl float-animation" style={{ animationDelay: '-3s' }} />
+        <div className="absolute top-1/2 left-1/3 w-64 h-64 bg-orange-300/10 rounded-full blur-2xl" />
+        
+        <div className="container relative z-10 px-4 py-20">
+          <div className="max-w-5xl mx-auto text-center">
+            {/* Logo Badge */}
+            <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-white/80 backdrop-blur-sm shadow-lg mb-8 border border-rose-200">
+              <LogoMark className="w-10 h-10" />
+              <span className="text-plum-900 font-semibold">Restoring Homes Through Faith</span>
+              <Heart className="w-4 h-4 text-red-500 animate-pulse" />
+            </div>
+            
+            <h1 className="font-serif text-5xl md:text-7xl lg:text-8xl font-bold text-gray-900 mb-8 leading-tight">
+              Build Your Home In{' '}
+              <span className="gradient-text">God Ministry</span>
+            </h1>
+            
+            <p className="text-xl md:text-2xl text-gray-600 mb-12 max-w-3xl mx-auto leading-relaxed">
+              We restore broken homes through the transformative power of <span className="font-semibold text-plum-800">God's Word</span>, 
+              faith-based principles, and Christ-centered marriage counseling.
+            </p>
+            
+            <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
+              <Button asChild size="lg" className="btn-gradient text-lg px-8 py-6 rounded-xl group">
+                <Link href="/events">
+                  Join Our Next Workshop
+                  <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="lg" className="text-lg px-8 py-6 rounded-xl border-2 hover:bg-rose-50">
+                <Link href="/about">
+                  <Play className="mr-2 w-5 h-5" />
+                  Watch Our Story
+                </Link>
+              </Button>
+            </div>
+            
+            {/* Stats */}
+            <div className="flex flex-wrap justify-center gap-8 md:gap-16">
+              {[
+                { value: '2,500+', label: 'Couples Counseled' },
+                { value: '15+', label: 'Years of Ministry' },
+                { value: '95%', label: 'Success Rate' },
+              ].map((stat, i) => (
+                <div key={i} className="text-center">
+                  <div className="text-3xl md:text-4xl font-bold gradient-text">{stat.value}</div>
+                  <div className="text-gray-500 text-sm mt-1">{stat.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        
+        {/* Scroll indicator */}
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 animate-bounce">
+          <div className="w-8 h-12 rounded-full border-2 border-rose-400 flex items-start justify-center p-2">
+            <div className="w-1.5 h-3 bg-rose-400 rounded-full animate-pulse" />
+          </div>
+        </div>
+      </section>
+
+      {/* Mission Cards - Redesigned */}
+      <section className="py-24 bg-white relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-rose-400 via-orange-400 to-rose-400" />
+        
+        <div className="container px-4">
+          <div className="text-center mb-16">
+            <span className="inline-block px-4 py-1 bg-rose-100 text-plum-900 rounded-full text-sm font-semibold mb-4">Our Programs</span>
+            <h2 className="font-serif text-4xl md:text-5xl font-bold mb-4">How We Serve</h2>
+            <p className="text-gray-600 max-w-2xl mx-auto text-lg">
+              Comprehensive faith-based programs designed to strengthen marriages and restore families.
+            </p>
+          </div>
+          
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+            {[
+              { icon: BookOpen, title: 'Marriage Principles', desc: 'Biblical foundations for lasting unions through scripture-based teaching', color: 'amber' },
+              { icon: Users, title: 'Family Restoration', desc: 'Healing broken relationships through faith and professional counseling', color: 'blue' },
+              { icon: Calendar, title: 'Workshops & Events', desc: 'Interactive learning experiences and couples retreats', color: 'orange' },
+              { icon: Sparkles, title: 'MyVow AI', desc: 'A scripture-anchored AI companion available to you around the clock', color: 'rose' },
+            ].map((item, i) => (
+              <Card key={i} className="border-0 shadow-xl hover:shadow-2xl transition-all duration-300 group cursor-pointer overflow-hidden card-hover">
+                <CardContent className="p-8 text-center relative">
+                  <div className={`w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-${item.color}-100 to-${item.color}-200 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
+                    <item.icon className={`w-10 h-10 text-${item.color}-600`} />
+                  </div>
+                  <h3 className="font-semibold text-xl mb-3 group-hover:text-plum-800 transition-colors">{item.title}</h3>
+                  <p className="text-gray-600 mb-4 leading-relaxed">{item.desc}</p>
+                  <Link href={`/programs`} className="inline-flex items-center text-plum-800 font-semibold group-hover:gap-2 transition-all">
+                    Learn More <ChevronRight className="w-4 h-4 ml-1" />
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Impact Section - New */}
+      <section className="py-24 bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-white relative overflow-hidden">
+        <div className="absolute inset-0 opacity-20">
+          <div className="absolute top-20 left-20 w-96 h-96 bg-rose-400 rounded-full blur-[100px]" />
+          <div className="absolute bottom-20 right-20 w-96 h-96 bg-blue-500 rounded-full blur-[100px]" />
+        </div>
+        
+        <div className="container px-4 relative z-10">
+          <div className="grid lg:grid-cols-2 gap-16 items-center">
+            <div>
+              <span className="inline-block px-4 py-1 bg-rose-400/20 text-rose-400 rounded-full text-sm font-semibold mb-6">Our Impact</span>
+              <h2 className="font-serif text-4xl md:text-5xl font-bold mb-6">
+                Transforming Lives, <span className="gradient-text-gold">Restoring Families</span>
+              </h2>
+              <p className="text-gray-300 text-lg leading-relaxed mb-8">
+                For over 15 years, MyVow has been at the forefront of marriage restoration ministry. 
+                Our Christ-centered approach has helped thousands of couples find healing and hope.
+              </p>
+              
+              <div className="grid grid-cols-2 gap-6 mb-8">
+                {[
+                  { value: '98%', label: 'Program Completion Rate' },
+                  { value: '2500+', label: 'Marriages Restored' },
+                  { value: '50+', label: 'Trained Counselors' },
+                  { value: '12', label: 'Countries Reached' },
+                ].map((s, i) => (
+                  <div key={i} className="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10">
+                    <div className="text-3xl font-bold gradient-text-gold">{s.value}</div>
+                    <div className="text-gray-400 text-sm">{s.label}</div>
+                  </div>
+                ))}
+              </div>
+              
+              <Button asChild size="lg" className="btn-gradient rounded-xl">
+                <Link href="/about">Discover Our Story</Link>
+              </Button>
+            </div>
+            
+            <div className="relative">
+              <div className="aspect-square rounded-3xl overflow-hidden shadow-2xl glow-plum">
+                <div className="w-full h-full mv-gradient-hero flex items-center justify-center">
+                  <LogoMark tone="light" className="w-56 h-56 drop-shadow-2xl" />
+                </div>
+              </div>
+              {/* Floating testimonial card */}
+              <div className="absolute -bottom-6 -left-6 bg-white rounded-xl p-4 shadow-xl max-w-xs">
+                <div className="flex gap-1 mb-2">
+                  {[1,2,3,4,5].map(i => <Star key={i} className="w-4 h-4 fill-rose-400 text-rose-400" />)}
+                </div>
+                <p className="text-gray-700 text-sm italic">&ldquo;MyVow saved our marriage. We are forever grateful!&rdquo;</p>
+                <p className="text-plum-800 text-xs mt-2 font-semibold">— David & Sarah M.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Products Preview */}
+      <section className="py-24 bg-gradient-to-b from-gray-50 to-white">
+        <div className="container px-4">
+          <div className="text-center mb-16">
+            <span className="inline-block px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-semibold mb-4">Ministry Resources</span>
+            <h2 className="font-serif text-4xl md:text-5xl font-bold mb-4">Resources for Your Journey</h2>
+            <p className="text-gray-600 max-w-2xl mx-auto text-lg">
+              Faith-based books, courses, and materials to strengthen your marriage and home.
+            </p>
+          </div>
+          
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {[
+              { name: 'Marriage Restoration Guide', price: '$24.99', badge: 'Bestseller' },
+              { name: 'Faith & Family Devotional', price: '$19.99', badge: 'New' },
+              { name: 'Couples Workshop Bundle', price: '$49.99', badge: 'Popular' },
+              { name: 'Healing Hearts Journal', price: '$14.99', badge: null },
+            ].map((product, i) => (
+              <Card key={i} className="overflow-hidden group card-hover border-0 shadow-lg">
+                <div className="aspect-square bg-gradient-to-br from-rose-100 to-blue-100 relative overflow-hidden">
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <BookOpen className="w-20 h-20 text-plum-800/50" />
+                  </div>
+                  {product.badge && (
+                    <span className="absolute top-4 left-4 px-3 py-1 bg-rose-400 text-white text-xs font-bold rounded-full">
+                      {product.badge}
+                    </span>
+                  )}
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                    <Button variant="secondary" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                      Quick View
+                    </Button>
+                  </div>
+                </div>
+                <CardContent className="p-5">
+                  <h4 className="font-semibold text-lg mb-2 group-hover:text-plum-800 transition-colors">{product.name}</h4>
+                  <p className="text-plum-800 font-bold text-xl">{product.price}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          
+          <div className="text-center mt-12">
+            <Button asChild variant="outline" size="lg" className="rounded-xl border-2">
+              <Link href="/shop">
+                View All Resources
+                <ArrowRight className="ml-2 w-5 h-5" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-24 bg-gradient-to-r from-rose-400 via-orange-500 to-plum-800 relative overflow-hidden">
+        <div className="absolute inset-0 pattern-dots opacity-20" />
+        
+        <div className="container px-4 relative z-10 text-center">
+          <div className="max-w-3xl mx-auto">
+            <h2 className="font-serif text-4xl md:text-5xl font-bold text-white mb-6">
+              Ready to Transform Your Marriage?
+            </h2>
+            <p className="text-white/90 text-xl mb-10">
+              Take the first step towards a stronger, faith-filled relationship. 
+              Join our community of couples committed to building lasting homes.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Button asChild size="lg" className="bg-white text-plum-800 hover:bg-gray-100 text-lg px-8 py-6 rounded-xl shadow-xl">
+                <Link href="/contact">Get in Touch</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-2 border-white text-white hover:bg-white/10 text-lg px-8 py-6 rounded-xl">
+                <Link href="/myvow-ai">Meet MyVow AI</Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}

@@ -1,0 +1,236 @@
+import nodemailer from 'nodemailer'
+
+const transporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
+  port: Number(process.env.SMTP_PORT ?? 587),
+  secure: false,
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+})
+
+const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
+
+async function sendEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+  if (!process.env.SMTP_HOST) {
+    console.log(`[Email] Would send to ${to}: ${subject}`)
+    return
+  }
+  await transporter.sendMail({ from: FROM, to, subject, html })
+}
+
+export async function sendPaymentConfirmation({
+  to,
+  name,
+  period,
+  gross,
+  net,
+  deductions,
+}: {
+  to: string
+  name: string
+  period: string
+  gross: number | any
+  net: number | any
+  deductions: any
+}) {
+  await sendEmail({
+    to,
+    subject: `Salary Payment Confirmation - ${period}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: #1e3a8a; padding: 30px; color: white; text-align: center;">
+          <h1 style="margin:0;">MyVow Payroll</h1>
+        </div>
+        <div style="padding: 30px;">
+          <h2>Hello ${name},</h2>
+          <p>Your salary for the period <strong>${period}</strong> has been processed.</p>
+          <div style="background: #f0f9ff; padding: 20px; border-radius: 8px; margin: 20px 0;">
+            <table style="width: 100%;">
+              <tr><td style="padding: 5px 0;">Gross Salary:</td><td style="text-align: right; font-weight: bold;">$${Number(gross).toFixed(2)}</td></tr>
+              <tr><td style="padding: 5px 0;">Deductions:</td><td style="text-align: right; color: red;">-$${Object.values(deductions as Record<string, number>).reduce((a: number, b: number) => a + b, 0).toFixed(2)}</td></tr>
+              <tr style="border-top: 2px solid #ccc;"><td style="padding: 10px 0; font-weight: bold;">Net Pay:</td><td style="text-align: right; font-weight: bold; font-size: 18px; color: green;">$${Number(net).toFixed(2)}</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    `,
+  })
+}
+
+export async function sendEventReminder({
+  to,
+  name,
+  eventTitle,
+  eventDate,
+  location,
+}: {
+  to: string
+  name: string
+  eventTitle: string
+  eventDate: string
+  location: string
+}) {
+  await sendEmail({
+    to,
+    subject: `Reminder: ${eventTitle} - MyVow`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #d97706, #2563eb); padding: 30px; color: white; text-align: center;">
+          <h1 style="margin:0;">Event Reminder</h1>
+        </div>
+        <div style="padding: 30px;">
+          <h2>Hi ${name},</h2>
+          <p>This is a friendly reminder about your upcoming event:</p>
+          <div style="background: #fef3c7; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #d97706;">
+            <h3 style="margin-top: 0;">${eventTitle}</h3>
+            <p><strong>Date:</strong> ${eventDate}</p>
+            <p><strong>Location:</strong> ${location}</p>
+          </div>
+          <p>We look forward to seeing you there!</p>
+        </div>
+      </div>
+    `,
+  })
+}
+
+export async function sendWelcomeEmail({ to, name }: { to: string; name: string }) {
+  await sendEmail({
+    to,
+    subject: 'Welcome to MyVow — Restoring Homes Through Faith',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #d97706, #2563eb); padding: 30px; color: white; text-align: center;">
+          <h1 style="margin:0;">Welcome to MyVow!</h1>
+        </div>
+        <div style="padding: 30px;">
+          <h2>Hello ${name},</h2>
+          <p>Thank you for joining the MyVow community. We are dedicated to restoring broken homes through the power of God&#39;s Word.</p>
+          <p>Here at MyVow, you can:</p>
+          <ul>
+            <li>Access faith-based marriage resources</li>
+            <li>Attend workshops and events</li>
+            <li>Talk with MyVow AI any time, day or night</li>
+            <li>Volunteer your time and talents</li>
+          </ul>
+          <a href="${process.env.NEXT_PUBLIC_SITE_URL}" style="display: inline-block; background: #d97706; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; margin-top: 15px;">Visit MyVow.org</a>
+        </div>
+      </div>
+    `,
+  })
+}
+
+export async function sendSpouseInviteEmail({
+  to,
+  inviterName,
+  inviteLink,
+}: {
+  to: string
+  inviterName: string
+  inviteLink: string
+}) {
+  await sendEmail({
+    to,
+    subject: `${inviterName} has invited you to join Matrimony+`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #1e3a8a, #d97706); padding: 30px; color: white; text-align: center; border-radius: 8px 8px 0 0;">
+          <h1 style="margin:0;">Matrimony+</h1>
+          <p style="margin:5px 0 0; opacity: 0.9;">By MyVow</p>
+        </div>
+        <div style="padding: 30px; background: #ffffff; border: 1px solid #eaeaea; border-top: none; border-radius: 0 0 8px 8px;">
+          <h2 style="color: #1e3a8a; margin-top: 0;">You're Invited!</h2>
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            <strong>${inviterName}</strong> has invited you to join them on <strong>Matrimony+</strong>, a safe space to grow your marriage through faith, guided exercises, and professional Christian coaching.
+          </p>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${inviteLink}" style="display: inline-block; background-color: #d97706; color: white; padding: 14px 32px; text-decoration: none; border-radius: 50px; font-weight: bold; font-size: 16px;">Accept Invitation</a>
+          </div>
+          <p style="font-size: 14px; color: #666; text-align: center; margin-top: 30px;">
+            If you did not expect this invitation, you can safely ignore this email.
+          </p>
+        </div>
+      </div>
+    `,
+  })
+}
+
+/* ---------------------------------------------------------------------------
+   Account security emails — verification + password reset.
+   Both build their links from NEXT_PUBLIC_SITE_URL; no secrets are embedded.
+   --------------------------------------------------------------------------- */
+
+const BRAND_HEADER = `
+  <div style="background: linear-gradient(135deg, #660033, #E673AC); padding: 30px; color: white; text-align: center;">
+    <h1 style="margin:0; letter-spacing: 0.5px;">MyVow</h1>
+    <p style="margin:5px 0 0; opacity: 0.85;">Restoring homes, one vow at a time</p>
+  </div>`
+
+function siteUrl(): string {
+  return process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
+}
+
+export async function sendVerificationEmail({
+  to,
+  name,
+  token,
+}: {
+  to: string
+  name: string
+  token: string
+}) {
+  const link = `${siteUrl()}/verify-email?token=${encodeURIComponent(token)}`
+
+  await sendEmail({
+    to,
+    subject: 'Confirm your email address - MyVow',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        ${BRAND_HEADER}
+        <div style="padding: 30px; background: #fffafd;">
+          <h2 style="color:#660033;">Welcome, ${name}</h2>
+          <p>One last step: confirm this email address so we know we can reach you.</p>
+          <p style="margin: 28px 0;">
+            <a href="${link}" style="display:inline-block; background:#660033; color:#ffffff; padding:14px 32px; text-decoration:none; border-radius:8px; font-weight:bold;">Confirm my email</a>
+          </p>
+          <p style="font-size:13px; color:#666;">This link expires in 24 hours. If the button does not work, paste this into your browser:</p>
+          <p style="font-size:12px; color:#999; word-break:break-all;">${link}</p>
+          <p style="font-size:13px; color:#666;">If you did not create a MyVow account, you can ignore this email.</p>
+        </div>
+      </div>
+    `,
+  })
+}
+
+export async function sendPasswordResetEmail({
+  to,
+  name,
+  token,
+}: {
+  to: string
+  name: string
+  token: string
+}) {
+  const link = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}`
+
+  await sendEmail({
+    to,
+    subject: 'Reset your MyVow password',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        ${BRAND_HEADER}
+        <div style="padding: 30px; background: #fffafd;">
+          <h2 style="color:#660033;">Password reset</h2>
+          <p>Hello ${name}, we received a request to reset your MyVow password.</p>
+          <p style="margin: 28px 0;">
+            <a href="${link}" style="display:inline-block; background:#660033; color:#ffffff; padding:14px 32px; text-decoration:none; border-radius:8px; font-weight:bold;">Choose a new password</a>
+          </p>
+          <p style="font-size:13px; color:#666;">This link expires in 1 hour and can only be used once.</p>
+          <p style="font-size:12px; color:#999; word-break:break-all;">${link}</p>
+          <p style="font-size:13px; color:#666;"><strong>Did not request this?</strong> Ignore this email — your password stays unchanged.</p>
+        </div>
+      </div>
+    `,
+  })
+}

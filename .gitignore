@@ -1,0 +1,19 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+
+# Environment / secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Implementation & working documents
+*.md
+!README.md
+
+*.log
+.DS_Store
+Thumbs.db

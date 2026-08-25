@@ -1,0 +1,168 @@
+import { NextAuthOptions } from 'next-auth'
+import CredentialsProvider from 'next-auth/providers/credentials'
+import GoogleProvider from 'next-auth/providers/google'
+import EmailProvider from 'next-auth/providers/email'
+import { PrismaAdapter } from '@auth/prisma-adapter'
+import { prisma } from '@/lib/prisma'
+import bcrypt from 'bcryptjs'
+import { verifyAuthenticationResponse } from '@simplewebauthn/server'
+import { getOrigin, getRpId } from '@/lib/webauthn'
+
+const providers: NextAuthOptions['providers'] = [
+  CredentialsProvider({
+    name: 'credentials',
+    credentials: {
+      email: { label: 'Email', type: 'email' },
+      password: { label: 'Password', type: 'password' },
+    },
+    async authorize(credentials) {
+      if (!credentials?.email || !credentials?.password) return null
+
+      try {
+        const user = await prisma.user.findUnique({
+          where: { email: credentials.email },
+        })
+
+        if (!user || !user.isActive) return null
+
+        const isValid = await bcrypt.compare(credentials.password, user.password ?? '')
+        if (!isValid) return null
+
+        return {
+          id: user.id,
+          email: user.email,
+          name: `${user.firstName} ${user.lastName}`,
+          role: user.role,
+          image: user.avatar,
+        }
+      } catch (err) {
+        console.error('[auth] credentials authorize failed', err)
+        return null
+      }
+    },
+  }),
+  CredentialsProvider({
+    id: 'passkey',
+    name: 'passkey',
+    credentials: {
+      email: { label: 'Email', type: 'email' },
+      response: { label: 'Response', type: 'text' }
+    },
+    async authorize(credentials) {
+      if (!credentials?.email || !credentials?.response) return null;
+      try {
+        const user = await prisma.user.findUnique({
+          where: { email: credentials.email },
+          include: { passkeys: true }
+        });
+        
+        if (!user || !user.isActive || !user.webauthnChallenge) return null;
+
+        const responseJson = JSON.parse(credentials.response);
+
+        const passkey = user.passkeys.find(pk => pk.credentialID === responseJson.id);
+        if (!passkey) return null;
+
+        const verification = await verifyAuthenticationResponse({
+          response: responseJson,
+          expectedChallenge: user.webauthnChallenge,
+          expectedOrigin: getOrigin(),
+          expectedRPID: getRpId(),
+          credential: {
+            id: passkey.credentialID, // ID expects string Base64URL in v13, but isoBase64URL might be buffer
+            publicKey: new Uint8Array(passkey.publicKey),
+            counter: Number(passkey.counter),
+            transports: passkey.transports ? JSON.parse(passkey.transports) : undefined
+          }
+        });
+
+        if (verification.verified) {
+          // Burn the challenge and record that the passkey factor is satisfied.
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { webauthnChallenge: null, passkeyVerifiedAt: new Date() }
+          });
+          
+          return {
+            id: user.id,
+            email: user.email,
+            name: `${user.firstName} ${user.lastName}`,
+            role: user.role,
+            image: user.avatar,
+          };
+        }
+        return null;
+      } catch (err) {
+        console.error('[auth] passkey authorize failed', err);
+        return null;
+      }
+    }
+  })
+]
+
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+  providers.push(
+    GoogleProvider({
+      clientId: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    })
+  )
+}
+
+if (process.env.EMAIL_SERVER) {
+  providers.push(
+    EmailProvider({
+      server: process.env.EMAIL_SERVER,
+      from: process.env.EMAIL_FROM,
+    })
+  )
+}
+
+export const authOptions: NextAuthOptions = {
+  adapter: PrismaAdapter(prisma) as any,
+  session: { strategy: 'jwt' },
+  pages: {
+    signIn: '/auth/c/login',
+    error: '/auth/c/login',
+    verifyRequest: '/verify-email',
+  },
+  providers,
+  callbacks: {
+    async jwt({ token, user, account, trigger }) {
+      if (user) {
+        token.role = (user as any).role
+        token.id = user.id
+        // When the sign-in *was* the passkey ceremony, the second factor is
+        // already satisfied. Password sign-ins start unverified.
+        token.passkeyVerified = account?.provider === 'passkey'
+        token.loginAt = Date.now()
+      }
+
+      // A client asking for a refresh (useSession().update()) can request the
+      // step-up upgrade, but it is only granted if the database says the
+      // passkey ceremony completed *after* this session began. The browser
+      // cannot fake that.
+      if (trigger === 'update' && token.id && !token.passkeyVerified) {
+        const record = await prisma.user.findUnique({
+          where: { id: token.id as string },
+          select: { passkeyVerifiedAt: true },
+        })
+        const verifiedAt = record?.passkeyVerifiedAt?.getTime() ?? 0
+        const loginAt = (token.loginAt as number) ?? 0
+        if (verifiedAt > 0 && verifiedAt >= loginAt) {
+          token.passkeyVerified = true
+        }
+      }
+
+      return token
+    },
+    async session({ session, token }) {
+      if (session.user) {
+        (session.user as any).role = token.role
+        ;(session.user as any).id = token.id
+        ;(session.user as any).passkeyVerified = Boolean(token.passkeyVerified)
+      }
+      return session
+    },
+  },
+}

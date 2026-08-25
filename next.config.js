@@ -1,0 +1,49 @@
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // 'standalone' is only for production builds; enabling it in dev on Next 15
+  // causes routes-manifest.json / next-font-manifest.json to not be generated,
+  // which triggers ENOENT 500s in `next dev`.
+  ...(process.env.NODE_ENV === 'production' ? { output: 'standalone' } : {}),
+  // capjs-core lazily imports esbuild (optional, for minifying its
+  // instrumentation script). Leaving it external stops webpack trying to
+  // bundle esbuild's platform binaries into the server build.
+  serverExternalPackages: ['capjs-core', 'esbuild'],
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '**.myvow.app',
+      },
+    ],
+  },
+  async redirects() {
+    return [
+      // --- MyVow rebrand: ChatRestore became MyVow AI ---------------------
+      { source: '/chatrestore', destination: '/myvow-ai-funding', permanent: true },
+      { source: '/chatrestore/deck', destination: '/myvow-ai-funding/deck', permanent: true },
+      { source: '/chatrestore/chat', destination: '/myvow-ai/chat', permanent: true },
+      { source: '/chatrestore/plan', destination: '/myvow-ai/plan', permanent: true },
+
+      // --- Retired fundraising surfaces -----------------------------------
+      { source: '/campaigns', destination: '/programs', permanent: true },
+      { source: '/donate', destination: '/myvow-ai', permanent: true },
+      { source: '/donate/thank-you', destination: '/myvow-ai', permanent: true },
+      { source: '/donor', destination: '/account', permanent: true },
+      { source: '/scholarship', destination: '/programs', permanent: true },
+
+      // --- Coach auth consolidated onto the single /auth/o/login portal -----
+      { source: '/coach/login', destination: '/auth/o/login', permanent: true },
+      { source: '/coach/register', destination: '/register', permanent: true },
+
+      // --- Login paths: /auth/<letter> now lives at /auth/<letter>/login ---
+      { source: '/auth/c', destination: '/auth/c/login', permanent: false },
+      { source: '/auth/a', destination: '/auth/a/login', permanent: false },
+      { source: '/auth/d', destination: '/auth/d/login', permanent: false },
+      { source: '/auth/s', destination: '/auth/s/login', permanent: false },
+      { source: '/auth/o', destination: '/auth/o/login', permanent: false },
+      { source: '/auth/admin', destination: '/auth/d/login', permanent: false },
+    ]
+  },
+}
+
+module.exports = nextConfig

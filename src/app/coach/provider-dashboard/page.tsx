@@ -1,0 +1,267 @@
+import Link from 'next/link'
+import { Users, Calendar, DollarSign, TrendingUp, Clock, Star } from 'lucide-react'
+import { prisma } from '@/lib/prisma'
+import { requireUser } from '@/lib/session'
+import { formatCurrency } from '@/lib/utils'
+
+export const dynamic = 'force-dynamic'
+
+export default async function ProviderDashboardPage() {
+  const user = await requireUser('/auth/o/login')
+
+  const now = new Date()
+  const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+
+  const [
+    wallet,
+    activeClients,
+    upcomingEvents,
+    courseCount,
+    escalations,
+    topPrograms,
+  ] = await Promise.all([
+    prisma.wallet.findUnique({ where: { userId: user.id } }),
+    prisma.covenantCaseProfile.count({ where: { status: 'ACTIVE' } }),
+    prisma.event.findMany({
+      where: { startDate: { gte: now, lte: weekAhead } },
+      orderBy: { startDate: 'asc' },
+      take: 5,
+      select: {
+        id: true,
+        title: true,
+        startDate: true,
+        location: true,
+        status: true,
+        _count: { select: { registrations: true } },
+      },
+    }),
+    prisma.program.count(),
+    // Cases the safety layer flagged for a human.
+    prisma.covenantCaseProfile.findMany({
+      where: {
+        escalationStatus: 'PENDING',
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        crisisClassification: true,
+        riskLevel: true,
+        escalationReason: true,
+        updatedAt: true,
+        user: { select: { firstName: true, lastName: true } },
+      },
+    }),
+    prisma.program.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 3,
+      select: {
+        id: true,
+        name: true,
+        _count: { select: { beneficiaries: true } },
+      },
+    }),
+  ])
+
+  const stats = [
+    {
+      name: 'Wallet Balance',
+      value: formatCurrency(Number(wallet?.balance ?? 0)),
+      icon: DollarSign,
+    },
+    { name: 'Active Cases', value: String(activeClients), icon: Users },
+    { name: 'Events This Week', value: String(upcomingEvents.length), icon: Calendar },
+    { name: 'Programs', value: String(courseCount), icon: TrendingUp },
+  ]
+
+  const maxBeneficiaries = Math.max(1, ...topPrograms.map((p) => p._count.beneficiaries))
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-end">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Welcome back, {user.firstName}</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Here is what is happening with your practice today.
+          </p>
+        </div>
+        <Link
+          href="/coach/provider-dashboard/courses"
+          className="bg-plum-800 hover:bg-plum-900 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm"
+        >
+          + New Course
+        </Link>
+      </div>
+
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {stats.map((stat) => (
+          <div key={stat.name} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div className="w-10 h-10 rounded-lg bg-plum-50 flex items-center justify-center">
+              <stat.icon className="w-5 h-5 text-plum-800" />
+            </div>
+            <div className="mt-4">
+              <p className="text-sm font-medium text-slate-500">{stat.name}</p>
+              <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+        {/* Upcoming events */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+              <h2 className="font-bold text-slate-900">Upcoming This Week</h2>
+              <Link
+                href="/coach/provider-dashboard/schedule"
+                className="text-sm text-plum-800 font-medium hover:text-plum-900"
+              >
+                View calendar
+              </Link>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {upcomingEvents.length === 0 ? (
+                <p className="p-8 text-center text-slate-500 text-sm">
+                  Nothing scheduled in the next seven days.
+                </p>
+              ) : (
+                upcomingEvents.map((event) => (
+                  <div
+                    key={event.id}
+                    className="p-5 flex items-center justify-between hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-plum-100 flex items-center justify-center text-plum-800">
+                        <Users className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-slate-900">{event.title}</h3>
+                        <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            {new Date(event.startDate).toLocaleString()}
+                          </span>
+                          {event.location && <span>{event.location}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-sm font-medium text-plum-800 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-100">
+                      {event._count.registrations} registered
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right column */}
+        <div className="space-y-6">
+          <div className="mv-gradient-hero rounded-xl p-6 text-white shadow-md relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-4 opacity-20">
+              <Star className="w-24 h-24" />
+            </div>
+            <h3 className="font-bold text-lg mb-2 relative z-10">MyVow AI</h3>
+            <p className="text-white/75 text-sm mb-4 max-w-[220px] relative z-10">
+              Draft coaching materials, analyse session notes, and prepare exercises with the model.
+            </p>
+            <Link
+              href="/coach/provider-dashboard/ai"
+              className="inline-block bg-white text-plum-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-mv-mist transition-colors relative z-10"
+            >
+              Open MyVow AI &rarr;
+            </Link>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <h3 className="font-bold text-slate-900 mb-4">Programs by reach</h3>
+            {topPrograms.length === 0 ? (
+              <p className="text-sm text-slate-500">No programs yet.</p>
+            ) : (
+              <div className="space-y-4">
+                {topPrograms.map((program) => (
+                  <div key={program.id}>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span className="font-medium text-slate-700">{program.name}</span>
+                      <span className="text-slate-500">
+                        {program._count.beneficiaries} enrolled
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 rounded-full h-2">
+                      <div
+                        className="bg-plum-800 h-2 rounded-full"
+                        style={{
+                          width: `${Math.round((program._count.beneficiaries / maxBeneficiaries) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Escalations */}
+      <div className="mt-8 bg-white rounded-xl border border-rose-200 shadow-sm overflow-hidden">
+        <div className="p-5 border-b border-rose-100 flex justify-between items-center bg-rose-50/50">
+          <h2 className="font-bold text-rose-900 flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            MyVow AI Escalations
+          </h2>
+          <span className="text-sm text-rose-600 font-medium">
+            {escalations.length} case{escalations.length === 1 ? '' : 's'} require review
+          </span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {escalations.length === 0 ? (
+            <div className="p-8 text-center text-slate-500">
+              No high-risk cases require review.
+            </div>
+          ) : (
+            escalations.map((escalation) => (
+              <div
+                key={escalation.id}
+                className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50 transition-colors"
+              >
+                <div>
+                  <h3 className="font-bold text-slate-900">
+                    {escalation.user.firstName} {escalation.user.lastName}
+                  </h3>
+                  <p className="text-sm text-slate-600 mt-1 max-w-2xl">
+                    {escalation.crisisClassification ??
+                      escalation.escalationReason ??
+                      'Escalated for human review'}
+                  </p>
+                  <div className="flex items-center gap-3 text-xs mt-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-medium ${
+                        escalation.riskLevel === 'urgent'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-orange-100 text-orange-800'
+                      }`}
+                    >
+                      {escalation.riskLevel?.toUpperCase() ?? 'REVIEW'}
+                    </span>
+                    <span className="text-slate-400">
+                      {new Date(escalation.updatedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+                <Link
+                  href="/admin/myvow-ai-cases"
+                  className="shrink-0 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors shadow-sm"
+                >
+                  Review case profile
+                </Link>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

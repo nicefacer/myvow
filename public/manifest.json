@@ -1,0 +1,18 @@
+{
+  "name": "MyVow — Restoring Homes Through Faith",
+  "short_name": "MyVow",
+  "description": "A scripture-anchored AI companion, private journal, and community for marriage restoration.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#660033",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/myvow-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

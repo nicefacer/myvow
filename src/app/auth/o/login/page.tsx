@@ -1,0 +1,38 @@
+import type { Metadata } from 'next'
+import { Suspense } from 'react'
+import { AuthShell } from '@/components/auth/AuthShell'
+import { LoginForm } from '@/components/auth/LoginForm'
+
+export const metadata: Metadata = {
+  title: 'Coach Portal · MyVow',
+  description: 'Coach sign-in for MyVow.',
+}
+
+const BENEFITS = [
+  { title: 'MyVow AI holds the gaps', body: 'Clients are supported between sessions, not left waiting.' },
+  { title: 'Handoff-ready notes', body: 'Structured summaries instead of raw transcripts to wade through.' },
+  { title: 'Your own forum', body: 'A private community space for the couples you serve.' },
+  { title: 'Earnings you control', body: 'Set your rates, track payouts, own your practice.' },
+]
+
+export default function CoachLoginPage() {
+  return (
+    <AuthShell
+      portal="Coach Portal"
+      headline="Hold more couples without burning out."
+      benefits={BENEFITS}
+      quote={{
+        text: 'Bear one another’s burdens, and so fulfil the law of Christ.',
+        source: 'Galatians 6:2',
+      }}
+    >
+      <Suspense fallback={null}>
+        <LoginForm
+          title="Coach Portal"
+          callbackUrl="/coach/provider-dashboard"
+          registerHref="/register"
+        />
+      </Suspense>
+    </AuthShell>
+  )
+}

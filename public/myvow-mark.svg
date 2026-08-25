@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="MyVow">
+  <title>MyVow</title>
+  <defs>
+    <linearGradient id="mvPlum" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7a0040"/>
+      <stop offset="100%" stop-color="#4d0026"/>
+    </linearGradient>
+    <linearGradient id="mvBand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2A8CA"/>
+      <stop offset="100%" stop-color="#E673AC"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rectangle -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#mvPlum)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" fill="none" stroke="#E673AC" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <!-- Wedding ring: band -->
+  <circle cx="32" cy="39" r="13" fill="none" stroke="url(#mvBand)" stroke-width="4.5"/>
+  <!-- Inner highlight for metal depth -->
+  <circle cx="32" cy="39" r="13" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.1"/>
+
+  <!-- Prongs -->
+  <path d="M27.6 27.4 L31.1 22.4 M36.4 27.4 L32.9 22.4" stroke="#E673AC" stroke-width="2.1" stroke-linecap="round"/>
+
+  <!-- Solitaire diamond -->
+  <path d="M32 10.5 L38.6 17.2 L32 25.2 L25.4 17.2 Z" fill="#F6C2DC"/>
+  <path d="M32 10.5 L38.6 17.2 L32 17.2 Z" fill="#ffffff" fill-opacity="0.75"/>
+  <path d="M25.4 17.2 L38.6 17.2 L32 25.2 Z" fill="#E673AC" fill-opacity="0.55"/>
+</svg>

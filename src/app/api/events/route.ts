@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url)
+  const page = parseInt(searchParams.get('page') ?? '1')
+  const limit = parseInt(searchParams.get('limit') ?? '12')
+  const type = searchParams.get('type')
+  const upcoming = searchParams.get('upcoming')
+
+  const where: any = { status: 'PUBLISHED' }
+  if (type) where.type = type
+  if (upcoming === 'true') where.startDate = { gte: new Date() }
+
+  const [events, total] = await Promise.all([
+    prisma.event.findMany({
+      where,
+      include: { _count: { select: { registrations: true, volunteers: true } } },
+      orderBy: { startDate: 'asc' },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.event.count({ where }),
+  ])
+
+  return NextResponse.json({ events, total, page, totalPages: Math.ceil(total / limit) })
+}
+
+export async function POST(request: NextRequest) {
+  const session = await getServerSession(authOptions)
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const body = await request.json()
+  const { title, slug, description, eventType, category, startDate, endDate, location, capacity, featuredImage, ticketTiers, isFree, status } = body
+
+  if (!title || !slug || !startDate || !endDate) {
+    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+  }
+
+  const userRole = (session.user as any).role
+  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
+  const finalStatus = isAdmin ? (status ?? 'DRAFT') : (status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL')
+
+  const event = await prisma.event.create({
+    data: {
+      title, slug, description: description ?? '', eventType: eventType ?? 'WORKSHOP',
+      category: category ?? [],
+      startDate: new Date(startDate),
+      endDate: new Date(endDate),
+      location, capacity, featuredImage, ticketTiers, isFree: isFree ?? true,
+      gallery: [],
+      status: finalStatus,
+    } as any,
+  })
+
+  return NextResponse.json({ event }, { status: 201 })
+}

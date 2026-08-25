@@ -1,0 +1,1230 @@
+// prisma/schema.prisma
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// === USER & AUTH ===
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String?   // hashed (null for OAuth users)
+  role          Role      @default(MEMBER)
+  firstName     String
+  lastName      String
+  phone         String?
+  address       String?
+  avatar        String?
+  emailVerified DateTime?
+  isStaff       Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  status        String    @default("ACTIVE") // ACTIVE, SUSPENDED, BANNED
+  deletedAt     DateTime?
+  resetToken    String?
+  resetTokenExp DateTime?
+  // Admin-initiated password reset flow (see api/admin/users/action)
+  tempPassword  String?
+  isFirstLogin  Boolean   @default(false)
+  // Passkey step-up: set by the passkey verify route once the second factor
+  // has been satisfied. The JWT callback compares this against the session's
+  // login time, so the client can never assert verification on its own.
+  passkeyVerifiedAt DateTime?
+  // In-flight WebAuthn challenge. Kept separate from `resetToken` so a
+  // password-reset flow and a passkey ceremony can never clobber each other.
+  webauthnChallenge String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Relations
+  staffProfile  Staff?
+  volunteer     Volunteer?
+  orders        Order[]
+  blogPosts     BlogPost[]
+  comments      Comment[]
+  covenantProfile CovenantCaseProfile?
+  covenantSubscription CovenantSubscription?
+  humanReviews    HumanReview[]
+  // Community + journal + payments + gamification
+  communityPosts    CovenantCommunityPost[]
+  communityComments CovenantCommunityComment[]
+  journalEntries    JournalEntry[]
+  marriageEvents    MarriageEvent[]
+  covenantPayments  CovenantPayment[]
+  chatFeedback      ChatFeedback[]
+  streak            Streak?
+  userBadges        UserBadge[]
+  xpEvents          XPEvent[]
+  passkeys          PasskeyCredential[]
+  referralLinks     ReferralLink[]
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  STAFF
+  COACH
+  VOLUNTEER
+  MEMBER
+  GUEST
+}
+
+// === STAFF & PAYROLL ===
+model Staff {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  employeeId      String   @unique
+  department      String
+  position        String
+  hireDate        DateTime
+  salary          Decimal
+  paymentSchedule PaymentSchedule @default(MONTHLY)
+  bankAccount     String?    // encrypted
+  taxInfo         String?
+  emergencyContact String?
+  status          StaffStatus @default(ACTIVE)
+  
+  payrollRecords  PayrollRecord[]
+  attendance      Attendance[]
+  performanceReviews PerformanceReview[]
+  programs        Program[]
+  
+  @@map("staff")
+}
+
+enum StaffStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+  SUSPENDED
+}
+
+enum PaymentSchedule {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  SEMI_MONTHLY
+}
+
+model PayrollRecord {
+  id            String   @id @default(cuid())
+  staffId       String
+  staff         Staff    @relation(fields: [staffId], references: [id])
+  periodStart   DateTime
+  periodEnd     DateTime
+  grossSalary   Decimal
+  deductions    String     // {tax, insurance, pension, other}
+  netSalary     Decimal
+  paymentDate   DateTime?
+  paymentMethod PaymentMethod?
+  status        PayrollStatus @default(PENDING)
+  approvedBy    String?
+  notes         String?
+  
+  @@map("payroll")
+}
+
+enum PayrollStatus {
+  PENDING
+  APPROVED
+  PROCESSED
+  PAID
+  FAILED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CHECK
+  MOBILE_MONEY
+  CASH
+}
+
+// === E-COMMERCE ===
+model Product {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique
+  description   String
+  longDescription String? 
+  category      String
+  tags          String
+  price         Decimal
+  salePrice     Decimal?
+  currency      String   @default("USD")
+  inventory     Int      @default(0)
+  sku           String?  @unique
+  images        String
+  digitalAsset  String?  // for downloadable products
+  isPhysical    Boolean  @default(true)
+  weight        Decimal? // kg
+  dimensions    String?    // {length, width, height}
+  
+  // NGO-specific
+  proceedsTo    String?  // "general", "building", "programs"
+
+  status        ProductStatus @default(DRAFT)
+  featured      Boolean  @default(false)
+
+  // Content boost — see api/boost/payment
+  boostedUntil  DateTime?
+
+  orderItems    OrderItem[]
+  reviews       Review[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("products")
+  @@index([category, status])
+}
+
+enum ProductStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  ARCHIVED
+  OUT_OF_STOCK
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id])
+  guestEmail      String?
+  
+  items           OrderItem[]
+  subtotal        Decimal
+  tax             Decimal
+  shipping        Decimal
+  discount        Decimal  @default(0)
+  total           Decimal
+  
+  shippingAddress String
+  billingAddress String
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   String?
+  transactionId   String?
+  
+  fulfillmentStatus FulfillmentStatus @default(PENDING)
+  trackingNumber  String?
+  shippedDate     DateTime?
+  deliveredDate   DateTime?
+  
+  notes           String?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@map("orders")
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  REFUNDED
+  FAILED
+  DISPUTED
+}
+
+enum FulfillmentStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+// === BLOG & CONTENT ===
+model BlogPost {
+  id              String   @id @default(cuid())
+  title           String
+  slug            String   @unique
+  excerpt         String   
+  content         String     // Markdown/HTML
+  contentString     String?    // For block-based editor
+  featuredImage   String?
+  authorId        String
+  author          User     @relation(fields: [authorId], references: [id])
+  
+  // SEO & AI Optimization
+  metaTitle       String?
+  metaDescription String?  
+  focusKeyword    String?
+  seoScore        Int?     // 0-100 from AI analysis
+  readabilityScore Int?
+  aiAssisted      Boolean  @default(false)
+  aiPrompt        String?  // Original prompt used
+  aiModel         String?  // e.g., "gpt-4", "claude-3"
+  
+  // Content Management
+  status          PostStatus @default(DRAFT)
+  publishedAt     DateTime?
+  scheduledFor    DateTime?
+  
+  categories      String
+  tags            String
+  
+  views           Int      @default(0)
+  likes           Int      @default(0)
+  shares          Int      @default(0)
+
+  // Content boost — see api/boost/payment
+  boostedUntil    DateTime?
+
+  comments        Comment[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("blog_posts")
+  @@index([status, publishedAt])
+  @@index([categories])
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
+// === PROGRAMS & BENEFICIARIES ===
+model Program {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  description     String   
+  missionAlignment String  
+  
+  category        ProgramCategory
+  startDate       DateTime
+  endDate         DateTime?
+  status          ProgramStatus @default(PLANNING)
+  
+  budget          Decimal
+  budgetAllocated Decimal  @default(0)
+  fundingSource   String?
+  
+  // Impact Tracking
+  targetBeneficiaries Int
+  actualBeneficiaries Int @default(0)
+  outcomes          String?  // {short_term, long_term, metrics}
+  
+  staff           Staff[]
+  beneficiaries   Beneficiary[]
+  activities      ProgramActivity[]
+  reports         ProgramReport[]
+
+  // Content boost — see api/boost/payment
+  boostedUntil    DateTime?
+
+  createdAt       DateTime @default(now())
+
+  @@map("programs")
+}
+
+enum ProgramCategory {
+  MARRIAGE_RESTORATION
+  YOUTH_MINISTRY
+  COUNSELING
+  COMMUNITY_OUTREACH
+  SCHOLARSHIP
+}
+
+enum ProgramStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  EVALUATING
+}
+
+model Beneficiary {
+  id              String   @id @default(cuid())
+  code            String   @unique  // BEN-2026-001
+  firstName       String
+  lastName        String
+  email           String?
+  phone           String?
+  demographics    String?    // {age, gender, location, family_status}
+  
+  intakeDate      DateTime
+  intakeSource    String?  // referral, self, church, event
+  needsAssessment String?    // {spiritual, emotional, financial, relational}
+  
+  programs        Program[]
+  services        BeneficiaryService[]
+  caseNotes       CaseNote[]
+  
+  isActive        Boolean  @default(true)
+  graduationDate  DateTime?
+  
+  createdAt       DateTime @default(now())
+  
+  @@map("beneficiaries")
+}
+
+// === EVENTS & VOLUNTEERS ===
+model Event {
+  id              String   @id @default(cuid())
+  title           String
+  slug            String   @unique
+  description     String   
+  eventType       EventType
+  category        String
+  
+  startDate       DateTime
+  endDate         DateTime
+  timezone        String   @default("UTC")
+  location        String?    // {venue, address, coordinates, virtual_link}
+  
+  capacity        Int?
+  registeredCount Int      @default(0)
+  waitlistEnabled Boolean  @default(false)
+  
+  registrationOpen DateTime?
+  registrationClose DateTime?
+  
+  ticketTiers     String?    // [{name, price, quantity, description}]
+  isFree          Boolean  @default(false)
+  
+  featuredImage   String?
+  gallery         String
+  
+  speakers        String?    // [{name, bio, photo, topic}]
+  agenda          String?    // [{time, title, description, speaker}]
+  
+  status          EventStatus @default(DRAFT)
+  
+  registrations   EventRegistration[]
+  volunteers      EventVolunteer[]
+
+  // Content boost — see api/boost/payment
+  boostedUntil    DateTime?
+
+  createdAt       DateTime @default(now())
+
+  @@map("events")
+}
+
+enum EventType {
+  WORKSHOP
+  SEMINAR
+  CONFERENCE
+  RETREAT
+  WEBINAR
+  COMMUNITY_EVENT
+}
+
+enum EventStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+model Volunteer {
+  id              String   @id @default(cuid())
+  userId          String?  @unique
+  user            User?    @relation(fields: [userId], references: [id])
+  
+  availability    String?    // {days, times, remote_ok}
+  skills          String
+  interests       String
+  
+  backgroundCheckStatus BackgroundStatus @default(PENDING)
+  backgroundCheckDate DateTime?
+  
+  trainingCompleted String
+  certifications  String
+  
+  hoursLogged     Float    @default(0)
+  eventsVolunteered EventVolunteer[]
+  
+  joinedDate      DateTime @default(now())
+  status          VolunteerStatus @default(ACTIVE)
+  
+  @@map("volunteers")
+}
+
+enum BackgroundStatus {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  DECLINED
+  EXPIRED
+}
+
+enum VolunteerStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  GRADUATED
+}
+
+// === JUNCTION / RELATION MODELS ===
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id])
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int
+  unitPrice   Decimal
+  totalPrice  Decimal
+  
+  @@map("order_items")
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  rating      Int
+  title       String?
+  body        String?  
+  authorName  String
+  authorEmail String
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  @@map("reviews")
+}
+
+model Comment {
+  id          String   @id @default(cuid())
+  postId      String
+  post        BlogPost @relation(fields: [postId], references: [id])
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  authorName  String
+  authorEmail String?
+  body        String   
+  isApproved  Boolean  @default(false)
+  parentId    String?
+  createdAt   DateTime @default(now())
+  
+  @@map("comments")
+}
+
+model BeneficiaryService {
+  id              String   @id @default(cuid())
+  beneficiaryId   String
+  beneficiary     Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  serviceName     String
+  description     String?
+  provider        String?
+  startDate       DateTime
+  endDate         DateTime?
+  status          String   @default("active")
+  notes           String?  
+  
+  createdAt       DateTime @default(now())
+  
+  @@map("beneficiary_services")
+}
+
+model CaseNote {
+  id              String   @id @default(cuid())
+  beneficiaryId   String
+  beneficiary     Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  authorName      String
+  category        String   // counseling, progress, concern, milestone
+  content         String   
+  isConfidential  Boolean  @default(false)
+  
+  createdAt       DateTime @default(now())
+  
+  @@map("case_notes")
+}
+
+model ProgramActivity {
+  id          String   @id @default(cuid())
+  programId   String
+  program     Program  @relation(fields: [programId], references: [id])
+  title       String
+  description String?
+  date        DateTime
+  location    String?
+  status      String   @default("planned")
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("program_activities")
+}
+
+model ProgramReport {
+  id          String   @id @default(cuid())
+  programId   String
+  program     Program  @relation(fields: [programId], references: [id])
+  title       String
+  content     String   
+  metrics     String?
+  period      String
+  authorName  String
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("program_reports")
+}
+
+model EventRegistration {
+  id          String   @id @default(cuid())
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id])
+  name        String
+  email       String
+  phone       String?
+  ticketTier  String?
+  amountPaid  Decimal  @default(0)
+  status      String   @default("registered") // registered, confirmed, cancelled, attended
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("event_registrations")
+  @@unique([eventId, email])
+}
+
+model EventVolunteer {
+  id          String    @id @default(cuid())
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id])
+  volunteerId String
+  volunteer   Volunteer @relation(fields: [volunteerId], references: [id])
+  role        String
+  hoursWorked Float     @default(0)
+  status      String    @default("assigned")
+  
+  @@map("event_volunteers")
+  @@unique([eventId, volunteerId])
+}
+
+model Attendance {
+  id        String   @id @default(cuid())
+  staffId   String
+  staff     Staff    @relation(fields: [staffId], references: [id])
+  date      DateTime
+  checkIn   DateTime?
+  checkOut  DateTime?
+  status    String   @default("present") // present, absent, late, leave
+  notes     String?
+  
+  @@map("attendance")
+}
+
+model PerformanceReview {
+  id          String   @id @default(cuid())
+  staffId     String
+  staff       Staff    @relation(fields: [staffId], references: [id])
+  reviewerId  String
+  period      String
+  rating      Int      // 1-5
+  strengths   String?  
+  improvements String? 
+  goals       String?
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("performance_reviews")
+}
+
+// === NOTIFICATIONS ===
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String   // subscription, event, payroll, system
+  title       String
+  message     String
+  link        String?
+  isRead      Boolean  @default(false)
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("notifications")
+  @@index([userId, isRead])
+}
+
+// === AUDIT LOG ===
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  userEmail   String?
+  action      String   // CREATE, UPDATE, DELETE, LOGIN, EXPORT
+  entity      String   // User, Product, Order, etc.
+  entityId    String?
+  changes     String?    // {field: {old, new}}
+  ipAddress   String?
+  userAgent   String?
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("audit_logs")
+  @@index([entity, entityId])
+  @@index([userId, createdAt])
+}
+
+// === MEDIA LIBRARY ===
+model Media {
+  id          String   @id @default(cuid())
+  filename    String
+  originalName String
+  mimeType    String
+  size        Int
+  url         String
+  thumbnailUrl String?
+  alt         String?
+  folder      String   @default("general")
+  uploadedBy  String?
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("media")
+}
+
+// === NextAuth required models ===
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? 
+  access_token      String? 
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? 
+  session_state     String?
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+
+// === COVENANT HELP (CHATRESTORE) ===
+model CovenantCaseProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  status          String   @default("ACTIVE") // ACTIVE, ON_HOLD, RESTORED
+  assessmentData  Json     @default("{}")
+  activePathway   String?
+  pathwayDay      Int      @default(1)
+  pathwayStartDate DateTime?
+  // Optional theological framing that the AI leans into. Free-text so it doesn't lock the ministry
+  // into a hardcoded enum — e.g. "Non-denominational", "Reformed", "Pentecostal", "Catholic".
+  denominationalPreference String?
+  // Snapshot fields written by the /api/chat covenanthelp mode (Grace coach)
+  riskLevel        String?  // low, moderate, high, urgent — snapshot of latest turn
+  knownFacts       String?  // JSON-encoded fact array
+  crisisClassification String?
+  escalationStatus String? // e.g. PENDING, RESOLVED, null
+  escalationReason String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  humanReviews    HumanReview[]
+  restorationPlans RestorationPlan[]
+  @@map("covenant_case_profiles")
+}
+
+// 7-day personalized restoration plan (Developer PRD §18-19, MVP item 17)
+model RestorationPlan {
+  id              String   @id @default(cuid())
+  caseProfileId   String
+  caseProfile     CovenantCaseProfile @relation(fields: [caseProfileId], references: [id], onDelete: Cascade)
+  pathway         String   // matches CovenantCaseProfile.activePathway at generation time
+  status          String   @default("ACTIVE") // ACTIVE, COMPLETED, ARCHIVED
+  startDate       DateTime @default(now())
+  completedAt     DateTime?
+  archivedAt      DateTime?
+  generationNotes String?  // stores prompt fingerprint / model version for reproducibility
+  days            PlanDay[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([caseProfileId, status])
+  @@map("restoration_plans")
+}
+
+model PlanDay {
+  id                  String   @id @default(cuid())
+  planId              String
+  plan                RestorationPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  dayNumber           Int      // 1..7
+  emotionalFocus      String   // theme for the day
+  scripture           String   // verse text
+  scriptureReference  String   // e.g. "Psalm 46:10"
+  actionItem          String   // one concrete action
+  communicationAction String   // what to say / how to speak (or "Silence" days)
+  boundaryAction      String   // one boundary to hold
+  prayer              String   // written prayer
+  reflectionPrompt    String   // journaling question
+  progressCheck       String   // how the user knows they progressed
+  completedAt         DateTime?
+  skippedAt           DateTime?
+  userReflection      String?  // optional journaled response
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([planId, dayNumber])
+  @@map("plan_days")
+}
+
+model CovenantSubscription {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  // Two vocabularies for the same thing — different callers use different names.
+  // `tier` is the canonical enum (FREE/STANDER/MIRACLE) used by the chat rate limiter.
+  // `planType` is the checkout label (7_DAY_PASS, MONTHLY, PREMIUM) used by the payment flow.
+  tier            String   @default("FREE") // GUEST, FREE, STANDER, MIRACLE
+  planType        String?  // 7_DAY_PASS, MONTHLY, PREMIUM (checkout-side label)
+  stripeId        String?
+  stripeSubId     String?
+  status          String   @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
+  messageCount    Int      @default(0)
+  lastResetDate   DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@map("covenant_subscriptions")
+}
+
+model KnowledgeBaseArticle {
+  id          String   @id @default(cuid())
+  category    String   // e.g. 'INFIDELITY', 'SEPARATION', 'PATHWAY_DAY'
+  title       String
+  content     String
+  reference   String?
+  tags        String[]
+  isPremium   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@map("knowledge_base_articles")
+}
+
+model HumanReview {
+  id               String   @id @default(cuid())
+  caseProfileId    String
+  caseProfile      CovenantCaseProfile @relation(fields: [caseProfileId], references: [id])
+  reviewerId       String?
+  reviewer         User?    @relation(fields: [reviewerId], references: [id])
+  status           String   @default("PENDING") // PENDING, REVIEWED
+  submittedSummary String
+  reviewerFeedback String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  @@map("human_reviews")
+}
+
+// === COMMUNITY (Safe Rooms) — covenathelp.md §community ===
+model CovenantCommunityRoom {
+  id            String   @id @default(cuid())
+  name          String
+  description   String
+  privacyLevel  String   @default("PRIVATE") // PRIVATE, PUBLIC
+  activeStatus  Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  posts         CovenantCommunityPost[]
+  @@map("covenant_community_rooms")
+}
+
+model CovenantCommunityPost {
+  id                String   @id @default(cuid())
+  roomId            String
+  room              CovenantCommunityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+  content           String
+  isAnonymous       Boolean  @default(false)
+  moderationStatus  String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  comments          CovenantCommunityComment[]
+  @@index([roomId, moderationStatus, createdAt])
+  @@map("covenant_community_posts")
+}
+
+model CovenantCommunityComment {
+  id                String   @id @default(cuid())
+  postId            String
+  post              CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+  content           String
+  isAnonymous       Boolean  @default(false)
+  moderationStatus  String   @default("PENDING")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  @@index([postId, moderationStatus, createdAt])
+  @@map("covenant_community_comments")
+}
+
+// === PRIVATE JOURNAL + MARRIAGE TIMELINE — covenathelp.md §journal ===
+model JournalEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String
+  mood      String?  // free text, e.g. "hopeful", "exhausted"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@map("journal_entries")
+}
+
+model MarriageEvent {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType   String   // e.g. "Discovery", "Reconciliation attempt", "Boundary set"
+  description String
+  eventDate   DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([userId, eventDate])
+  @@map("marriage_events")
+}
+
+// === PAYMENTS — matches the shape /api/covenant-checkout already writes ===
+model CovenantPayment {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  amount         Decimal  @db.Decimal(10, 2)
+  currency       String   @default("USD")
+  paymentMethod  String   // STRIPE, STRIPE_MOCK, MANUAL
+  transactionId  String   @unique
+  status         String   @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@index([userId, status])
+  @@map("covenant_payments")
+}
+
+// === THUMBS-UP FEEDBACK — the ChatRestore.md "data flywheel" ===
+model ChatFeedback {
+  id            String   @id @default(cuid())
+  userId        String?  // nullable so anonymous free-tier feedback still counts
+  user          User?    @relation(fields: [userId], references: [id])
+  messageId     String?  // optional client-generated id linking to a specific AI reply
+  rating        String   // THUMBS_UP, THUMBS_DOWN
+  category      String?  // optional tag: "scripture", "empathy", "practicality", "safety"
+  notes         String?  // free-text improvement note
+  // Anonymized transcript snippet for retraining — no PII, capped length.
+  anonymizedInput   String?
+  anonymizedOutput  String?
+  // Set to true once a curator has vetted this snippet as suitable for training corpus.
+  approvedForTraining Boolean @default(false)
+  createdAt     DateTime @default(now())
+  @@index([rating, approvedForTraining, createdAt])
+  @@map("chat_feedback")
+}
+
+// === GAMIFICATION SCAFFOLD (Band B) — models + earning hooks only, no leaderboard UI ===
+model Streak {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentDays    Int      @default(0)
+  longestDays    Int      @default(0)
+  lastActionOn   DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@map("streaks")
+}
+
+model Badge {
+  id           String   @id @default(cuid())
+  slug         String   @unique // e.g. "first_plan_day", "7_day_complete", "first_journal"
+  name         String
+  description  String
+  icon         String?  // lucide name or emoji
+  xpValue      Int      @default(0)
+  createdAt    DateTime @default(now())
+  users        UserBadge[]
+  @@map("badges")
+}
+
+model UserBadge {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId    String
+  badge      Badge    @relation(fields: [badgeId], references: [id])
+  awardedAt  DateTime @default(now())
+  @@unique([userId, badgeId])
+  @@index([userId])
+  @@map("user_badges")
+}
+
+model XPEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount     Int
+  reason     String   // "plan_day_complete", "chat_exchange", "journal_entry", "badge_awarded"
+  refId      String?  // optional related record id
+  createdAt  DateTime @default(now())
+  @@index([userId, createdAt])
+  @@map("xp_events")
+}
+
+// === COACH SUBSYSTEM ===
+// A separate identity space for the /coach subdomain product. Intentionally NOT wired to the
+// main `User` model — coach lives behind its own passkey/WebAuthn auth and its own XP/journey
+// mechanics. Keeping the tables independent avoids cross-cutting coupling and lets coach ship
+// on its own release cadence.
+
+model CoachUser {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  firstName       String?
+  lastName        String?
+  name            String?  // display name shortcut used by some UIs
+  avatar          String?
+  passwordHash    String?
+  // WebAuthn / passkey state
+  passkeyEnabled  Boolean  @default(false)
+  currentChallenge String?
+  authenticators  Authenticator[]
+  // Journey + gamification
+  xp              Int      @default(0)
+  currentStreak   Int      @default(0)
+  longestStreak   Int      @default(0)
+  currentStage    String?  // e.g. "Discovery", "Grounding", "Healing", "Rebuilding"
+  online          Boolean  @default(false)
+  // Content
+  communityPosts  CommunityPost[]
+  moodLogs        MoodLog[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@map("coach_users")
+}
+
+model Authenticator {
+  id                    String   @id @default(cuid())
+  credentialID          String   @unique
+  credentialPublicKey   Bytes
+  counter               BigInt
+  transports            String?  // comma-separated list persisted from WebAuthn
+  credentialDeviceType  String?
+  credentialBackedUp    Boolean  @default(false)
+  userId                String
+  user                  CoachUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  @@index([userId])
+  @@map("authenticators")
+}
+
+model CommunityGroup {
+  id           String   @id @default(cuid())
+  name         String
+  topic        String?
+  isAnonymous  Boolean  @default(false)
+  posts        CommunityPost[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@map("community_groups")
+}
+
+model CommunityPost {
+  id           String   @id @default(cuid())
+  groupId      String
+  group        CommunityGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  authorId     String
+  author       CoachUser      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content      String
+  isAnonymous  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@index([groupId, createdAt])
+  @@map("community_posts")
+}
+
+model MoodLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       CoachUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mood       String
+  note       String?
+  createdAt  DateTime @default(now())
+  @@index([userId, createdAt])
+  @@map("mood_logs")
+}
+
+// === COACH SUBSCRIPTIONS (Matrimony+ tiers) ===
+model CoachSubscription {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  tier         String   @default("FREE") // FREE, PREMIUM, FAMILY
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@map("coach_subscriptions")
+}
+
+// === COACH PRAYER JOURNAL ===
+model PrayerLog {
+  id            String   @id @default(cuid())
+  userId        String
+  title         String
+  prayerRequest String
+  scripture     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@map("prayer_logs")
+}
+
+// === COACH CRISIS SOS ===
+model CrisisEvent {
+  id            String   @id @default(cuid())
+  userId        String
+  trigger       String
+  interventions String
+  resolved      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@map("crisis_events")
+}
+
+// === SAFETY EVENTS (CovenantHelp risk pipeline) ===
+model SafetyEvent {
+  id             String   @id @default(cuid())
+  userId         String
+  caseId         String?
+  riskLevel      String   // LOW, MODERATE, HIGH, URGENT
+  triggerMessage String
+  actionTaken    String
+  status         String   @default("PENDING") // PENDING, RESOLVED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@index([status, riskLevel])
+  @@map("safety_events")
+}
+
+// === CONTENT BOOST PRICING ===
+model BoostPricing {
+  id            String   @id @default(cuid())
+  entityType    String   @unique // BLOG_POST, EVENT, PRODUCT, PROGRAM
+  price         Decimal  @db.Decimal(10, 2)
+  durationDays  Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@map("boost_pricing")
+}
+
+// === IN-APP WALLET ===
+model Wallet {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  balance    Decimal  @default(0) @db.Decimal(10, 2)
+  currency   String   @default("USD")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  @@map("wallets")
+}
+
+// === LEDGER (wallet + boost + payout transactions) ===
+model LedgerTransaction {
+  id           String   @id @default(cuid())
+  senderId     String?
+  receiverId   String?
+  amount       Decimal  @db.Decimal(10, 2)
+  type         String   // BOOST_FEE, TOP_UP, PAYOUT, REFUND, etc.
+  status       String   @default("PENDING") // PENDING, COMPLETED, FAILED
+  description  String?
+  createdAt    DateTime @default(now())
+  @@index([senderId, createdAt])
+  @@index([receiverId, createdAt])
+  @@map("ledger_transactions")
+}
+
+// === PASSKEY / WEBAUTHN CREDENTIALS FOR MAIN USER MODEL ===
+// (Coach subsystem has its own Authenticator model tied to CoachUser.)
+model PasskeyCredential {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID   String   @unique
+  publicKey      Bytes
+  counter        BigInt
+  transports     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@index([userId])
+  @@map("passkey_credentials")
+}
+
+// === CAP CAPTCHA ===
+// Backing store for Cap (self-hosted proof-of-work CAPTCHA). Holds two kinds of
+// short-lived key: challenge nonces (replay protection) and redeemed tokens
+// awaiting server-side verification. Postgres' unique constraint on `key` is
+// what makes `consumeNonce` atomic — see lib/cap.ts.
+model CapKey {
+  key       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("cap_keys")
+}
+
+// === AMBASSADOR REFERRALS ===
+// Backs the ambassador dashboard. Each ambassador gets one or more share links;
+// /r/<code> records a click and forwards to registration, and a completed
+// signup carrying the code is attributed back here as a conversion.
+model ReferralLink {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code        String   @unique
+  label       String   @default("General referral link")
+  destination String   @default("/register")
+  clicks      Int      @default(0)
+  conversions Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@map("referral_links")
+}
