@@ -172,7 +172,7 @@ export default async function CommunityPage() {
                 </div>
               </div>
 
-              <Button className="w-full bg-mv-rose hover:bg-mv-rose-soft text-mv-plum font-bold shadow-md hover:shadow-lg transition-all active:scale-95">
+              <Button className="w-full bg-mv-rose hover:bg-mv-rose-soft text-plum-950 font-bold shadow-md hover:shadow-lg transition-all active:scale-95">
                 Find My Pod
               </Button>
             </div>

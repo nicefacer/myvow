@@ -66,7 +66,7 @@ export default function CoachLandingPage() {
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             <Link href="/register">
-              <button className="bg-mv-rose hover:bg-mv-rose-soft text-mv-plum font-bold py-4 px-8 rounded-xl shadow-lg transition-all min-h-[48px] flex items-center justify-center gap-2 w-full sm:w-auto">
+              <button className="bg-mv-rose hover:bg-mv-rose-soft text-plum-950 font-bold py-4 px-8 rounded-xl shadow-lg transition-all min-h-[48px] flex items-center justify-center gap-2 w-full sm:w-auto">
                 Start Your Journey <ChevronRight className="w-5 h-5" />
               </button>
             </Link>
@@ -194,7 +194,7 @@ export default function CoachLandingPage() {
                 <Link href={`/register?plan=${t.name.toLowerCase().replace(' ', '-')}`}>
                   <button className={`w-full py-4 px-6 rounded-xl font-bold transition-colors ${
                     t.highlight 
-                      ? 'bg-mv-rose hover:bg-mv-rose-soft text-mv-plum'
+                      ? 'bg-mv-rose hover:bg-mv-rose-soft text-plum-950'
                       : 'bg-mv-plum hover:bg-mv-plum-soft text-mv-mist'
                   }`}>
                     Select {t.name}

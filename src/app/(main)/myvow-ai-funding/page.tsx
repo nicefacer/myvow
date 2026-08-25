@@ -163,7 +163,7 @@ export default function MyVowAIFundingPage() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
                 href="#supporter"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-mv-plum px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 Become a founding supporter
                 <ArrowRight className="w-4 h-4" />
@@ -574,7 +574,7 @@ export default function MyVowAIFundingPage() {
                 <div
                   className={
                     'w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center font-serif text-lg sm:text-xl font-semibold flex-shrink-0 ' +
-                    (s.aligned ? 'bg-mv-rose text-mv-plum' : 'bg-mv-rose/20 text-mv-rose')
+                    (s.aligned ? 'bg-mv-rose text-plum-950' : 'bg-mv-rose/20 text-mv-rose')
                   }
                 >
                   {s.seat}

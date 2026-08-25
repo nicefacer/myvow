@@ -1,83 +1,193 @@
+'use client'
+
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Users, ChevronRight } from 'lucide-react'
-import { prisma } from '@/lib/prisma'
-import { NotBuiltNotice } from '@/components/ui/not-built-notice'
-
-export const metadata = { title: 'Meet Your Coach | MyVow' }
-
-export const dynamic = 'force-dynamic'
+import { Search, Star, Zap, ChevronRight, MapPin, Check } from 'lucide-react'
+import { COACHES, ALL_SPECIALTIES } from '@/lib/coach-directory'
 
 /**
- * Coach directory.
+ * Coach marketplace.
  *
- * There is no CoachProfile model carrying titles, rates, specialties or
- * reviews, so this lists the real accounts holding the COACH role rather than
- * inventing a marketplace.
+ * Runs on the sample directory in lib/coach-directory until a CoachProfile
+ * model exists — see the note there.
  */
-export default async function MeetYourCoachPage() {
-  const coaches = await prisma.user.findMany({
-    where: { role: 'COACH', isActive: true },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true, firstName: true, lastName: true, avatar: true },
-  })
+export default function MeetYourCoachPage() {
+  const [query, setQuery] = useState('')
+  const [specialty, setSpecialty] = useState<string | null>(null)
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase()
+
+    return COACHES.filter((coach) => {
+      const matchesQuery =
+        q.length === 0 ||
+        coach.name.toLowerCase().includes(q) ||
+        coach.title.toLowerCase().includes(q) ||
+        coach.specialties.some((s) => s.toLowerCase().includes(q))
+
+      const matchesSpecialty = !specialty || coach.specialties.includes(specialty)
+
+      return matchesQuery && matchesSpecialty
+    })
+      // Boosted listings surface first, then by rating.
+      .sort((a, b) => Number(b.isBoosted) - Number(a.isBoosted) || b.rating - a.rating)
+  }, [query, specialty])
 
   return (
-    <div className="min-h-screen bg-mv-mist-soft py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl mx-auto space-y-8">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-plum mb-3">
+    <div className="min-h-screen bg-mv-mist-soft">
+      {/* Header */}
+      <section className="mv-gradient-mist border-b border-mv-plum/10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mb-4">
             Meet your coach
           </h1>
-          <p className="text-mv-ink/70 max-w-2xl">
-            Trained counsellors who walk with couples through restoration — and who pick up when
-            MyVow AI hands a case over.
+          <p className="text-mv-ink/70 max-w-2xl text-base sm:text-lg leading-relaxed">
+            Trained counsellors and coaches who walk with couples through restoration — and who pick
+            up when MyVow AI hands a case over.
           </p>
+
+          {/* Search */}
+          <div className="relative mt-8 max-w-xl">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-mv-ink/35" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name, focus, or speciality…"
+              className="w-full rounded-xl border border-mv-plum/15 bg-white pl-11 pr-4 py-3.5 text-sm text-mv-ink placeholder:text-mv-ink/40 focus:outline-none focus:ring-2 focus:ring-mv-rose/40 focus:border-mv-rose/40 transition min-h-[48px]"
+            />
+          </div>
+
+          {/* Specialty chips */}
+          <div className="flex flex-wrap gap-2 mt-4">
+            <button
+              type="button"
+              onClick={() => setSpecialty(null)}
+              className={
+                specialty === null
+                  ? 'text-xs font-semibold px-3 py-1.5 rounded-full bg-mv-plum text-white transition'
+                  : 'text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-mv-plum/15 text-mv-plum hover:border-mv-rose transition'
+              }
+            >
+              All
+            </button>
+            {ALL_SPECIALTIES.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setSpecialty(item === specialty ? null : item)}
+                className={
+                  item === specialty
+                    ? 'text-xs font-semibold px-3 py-1.5 rounded-full bg-mv-plum text-white transition'
+                    : 'text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-mv-plum/15 text-mv-plum hover:border-mv-rose transition'
+                }
+              >
+                {item}
+              </button>
+            ))}
+          </div>
         </div>
+      </section>
 
-        <NotBuiltNotice
-          feature="Coach profiles"
-          detail="Titles, hourly rates, specialties and reviews have no model in the schema yet, so only names are shown. Ask for coach profiles and the directory can carry the full detail."
-        />
+      {/* Results */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+        <p className="text-sm text-mv-ink/55 mb-6">
+          {results.length} coach{results.length === 1 ? '' : 'es'}
+          {specialty ? ` in ${specialty}` : ''}
+        </p>
 
-        {coaches.length === 0 ? (
+        {results.length === 0 ? (
           <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
-            <Users className="w-10 h-10 text-mv-plum/20 mx-auto mb-4" />
-            <p className="text-sm text-mv-ink/60">No coaches are listed yet.</p>
+            <p className="text-sm text-mv-ink/60">
+              No coaches match that search. Try a different word, or clear the filters.
+            </p>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {coaches.map((coach) => (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {results.map((coach) => (
               <Link
                 key={coach.id}
-                href={`/coach/meet-your-coach/${coach.id}`}
-                className="rounded-2xl border border-mv-plum/10 bg-white p-6 hover:border-mv-rose/40 hover:shadow-lg hover:shadow-mv-plum/5 transition-all group"
+                href={`/coach/meet-your-coach/${coach.handle}`}
+                className="group relative rounded-2xl border border-mv-plum/10 bg-white overflow-hidden hover:border-mv-rose/50 hover:shadow-xl hover:shadow-mv-plum/5 transition-all"
               >
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-mv-mist flex items-center justify-center text-mv-plum font-serif text-xl font-bold shrink-0 overflow-hidden">
-                    {coach.avatar ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={coach.avatar}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      coach.firstName.charAt(0)
+                {coach.isBoosted && (
+                  <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-mv-rose text-plum-950">
+                    <Zap className="w-3 h-3" />
+                    Featured
+                  </span>
+                )}
+
+                {/* Cover */}
+                <div className="h-24 bg-mv-blush relative overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coach.cover}
+                    alt=""
+                    className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
+
+                <div className="p-5 pt-0">
+                  {/* Avatar overlapping the cover */}
+                  <div className="-mt-8 mb-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={coach.avatar}
+                      alt=""
+                      className="w-16 h-16 rounded-full object-cover border-4 border-white shadow-sm"
+                    />
+                  </div>
+
+                  <h2 className="font-semibold text-mv-plum leading-tight">{coach.name}</h2>
+                  <p className="text-xs text-mv-ink/55 mt-0.5">{coach.title}</p>
+
+                  <div className="flex items-center gap-3 mt-3 text-xs">
+                    <span className="flex items-center gap-1 text-mv-plum font-semibold">
+                      <Star className="w-3.5 h-3.5 fill-mv-rose text-mv-rose" />
+                      {coach.rating.toFixed(1)}
+                    </span>
+                    <span className="text-mv-ink/45">{coach.reviews} reviews</span>
+                    <span className="ml-auto font-semibold text-mv-plum">{coach.price}</span>
+                  </div>
+
+                  <p className="flex items-center gap-1 text-xs text-mv-ink/50 mt-2">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {coach.location}
+                  </p>
+
+                  <div className="flex flex-wrap gap-1.5 mt-4">
+                    {coach.specialties.slice(0, 2).map((item) => (
+                      <span
+                        key={item}
+                        className="text-[11px] px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/80"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                    {coach.specialties.length > 2 && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/60">
+                        +{coach.specialties.length - 2}
+                      </span>
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-mv-plum truncate">
-                      {coach.firstName} {coach.lastName}
-                    </p>
-                    <p className="text-xs text-mv-ink/50">MyVow coach</p>
+
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-mv-plum/10">
+                    {coach.acceptingClients ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-mv-leaf">
+                        <Check className="w-3.5 h-3.5" />
+                        Accepting clients
+                      </span>
+                    ) : (
+                      <span className="text-xs font-medium text-mv-ink/40">Waitlist only</span>
+                    )}
+                    <ChevronRight className="w-4 h-4 text-mv-ink/30 group-hover:text-mv-rose transition-colors" />
                   </div>
-                  <ChevronRight className="w-4 h-4 text-mv-ink/30 ml-auto group-hover:text-mv-rose transition-colors" />
                 </div>
               </Link>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   )
 }

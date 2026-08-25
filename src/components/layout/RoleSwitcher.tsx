@@ -14,18 +14,28 @@ export function RoleSwitcher() {
   const router = useRouter()
   const pathname = usePathname()
 
-  let currentRole = 'Client Portal'
+  // Static class strings — Tailwind cannot generate classes built by
+  // interpolation, so each swatch is spelled out in full.
+  let currentRole = 'Member Portal'
   let CurrentIcon = User
-  let themeColor = 'emerald'
+  let swatch = 'bg-leaf-500/20 text-leaf-300'
 
   if (pathname.startsWith('/admin')) {
+    currentRole = 'Admin Portal'
+    CurrentIcon = Shield
+    swatch = 'bg-rose-500/20 text-rose-300'
+  } else if (pathname.startsWith('/staff')) {
     currentRole = 'Staff Portal'
     CurrentIcon = Shield
-    themeColor = 'rose'
+    swatch = 'bg-plum-500/25 text-plum-200'
+  } else if (pathname.startsWith('/coach')) {
+    currentRole = 'Coach Portal'
+    CurrentIcon = Star
+    swatch = 'bg-rose-400/20 text-rose-300'
   } else if (pathname.startsWith('/ambassador')) {
     currentRole = 'Ambassador Portal'
     CurrentIcon = Star
-    themeColor = 'amber'
+    swatch = 'bg-rose-400/20 text-rose-300'
   }
 
   return (
@@ -34,7 +44,7 @@ export function RoleSwitcher() {
         <DropdownMenuTrigger asChild>
           <button className="w-full flex items-center justify-between p-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl transition-colors border border-slate-700 focus:outline-none">
             <div className="flex items-center gap-3">
-              <div className={`w-8 h-8 rounded-lg bg-${themeColor}-500/20 text-${themeColor}-400 flex items-center justify-center`}>
+              <div className={`w-8 h-8 rounded-lg ${swatch} flex items-center justify-center`}>
                 <CurrentIcon className="w-4 h-4" />
               </div>
               <div className="text-left">

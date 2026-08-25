@@ -78,7 +78,7 @@ export function JournalEntryForm() {
             <Button 
               onClick={handleSubmit} 
               disabled={isSubmitting || !content.trim()} 
-              className="bg-mv-rose hover:bg-mv-rose-soft text-mv-plum font-bold shadow-md h-12 px-6 shrink-0"
+              className="bg-mv-rose hover:bg-mv-rose-soft text-plum-950 font-bold shadow-md h-12 px-6 shrink-0"
             >
               {isSubmitting ? 'Saving...' : 'Save Entry'}
             </Button>

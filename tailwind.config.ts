@@ -28,67 +28,81 @@ const config: Config = {
         foreground: "hsl(var(--foreground))",
 
         /* =========================================================
-           MyVow brand palette
-           plum   #660033  — primary, headers, deep surfaces
-           rose   #E673AC  — accent, highlights, CTAs on dark
-           leaf   #469110  — action / success / growth
-           forest #00520A  — deep green, stability, footers
+           MyVow brand palette — mixed, not used at full strength.
+
+           Source colours: plum #660033, rose #E673AC,
+                           leaf #469110, forest #00520A
+
+           The app is for women in the hardest season of their marriage,
+           so the palette leads with warmth: blush and mist carry the
+           large surfaces, rose carries the warmth and the calls to
+           action, a dusty aubergine (plum warmed toward rose) carries
+           depth and text, and the greens appear only for growth and
+           success. Pure brand hexes live on `plum.brand`, `rose.400`,
+           `leaf.700` and `forest.800` for the logo and brand moments.
            ========================================================= */
+        /* Plum, warmed toward rose. #660033 at full strength is very loud
+           over a large field, so the working ramp is a dusty aubergine.
+           The pure brand hex is kept as `plum.brand` for the logo. */
         plum: {
-          50: '#fdf2f8',
-          100: '#fbe3ef',
-          200: '#f6c2dc',
-          300: '#ee94c2',
-          400: '#e05f9f',
-          500: '#c33c7d',
-          600: '#a02664',
-          700: '#801a4f',
-          800: '#660033', // brand
-          900: '#4d0026',
-          950: '#33001a',
-          DEFAULT: '#660033',
+          50: '#fdf5f9',
+          100: '#f9e9f1',
+          200: '#f1d0e0',
+          300: '#e3acc4',
+          400: '#cf85a4',
+          500: '#b76487',
+          600: '#9b4d6d',
+          700: '#7c4064',
+          800: '#5f2b45',
+          900: '#4a2338',
+          950: '#2e1522',
+          brand: '#660033',
+          DEFAULT: '#5f2b45',
         },
+        /* Rose is the warmth the app leads with. Brand hex sits at 400. */
         rose: {
-          50: '#fdf3f8',
-          100: '#fce7f1',
-          200: '#f9cee2',
-          300: '#f2a8ca',
+          50: '#fef5f9',
+          100: '#fdeaf3',
+          200: '#fad3e6',
+          300: '#f3b0ce',
           400: '#e673ac', // brand
-          500: '#dc4f92',
-          600: '#c53175',
-          700: '#a4235d',
-          800: '#88204e',
-          900: '#722045',
-          950: '#450b25',
+          500: '#d95c98',
+          600: '#c04680',
+          700: '#a13a69',
+          800: '#853256',
+          900: '#6f2c49',
+          950: '#431228',
           DEFAULT: '#e673ac',
         },
+        /* Greens are used sparingly — growth, success, confirmation. Muted
+           so they never compete with the rose. */
         leaf: {
-          50: '#f4fce9',
-          100: '#e6f8cf',
-          200: '#cdf1a4',
-          300: '#ade56e',
-          400: '#8ed444',
-          500: '#6fb926',
-          600: '#469110', // brand
-          700: '#3a7212',
-          800: '#315a14',
-          900: '#2b4d16',
-          950: '#132a06',
-          DEFAULT: '#469110',
+          50: '#f4faed',
+          100: '#e7f3d8',
+          200: '#cfe6b4',
+          300: '#aed287',
+          400: '#8bb95e',
+          500: '#6da041',
+          600: '#548a2a',
+          700: '#469110', // brand
+          800: '#3a6b1f',
+          900: '#32591e',
+          950: '#18300b',
+          DEFAULT: '#548a2a',
         },
         forest: {
-          50: '#f0fdf2',
-          100: '#dcfce2',
-          200: '#bbf7c7',
-          300: '#86efa0',
-          400: '#4ade71',
-          500: '#22c44f',
-          600: '#16a03c',
-          700: '#157e33',
+          50: '#f1f8f3',
+          100: '#dcefe1',
+          200: '#bbdcc5',
+          300: '#8fc2a0',
+          400: '#61a277',
+          500: '#428457',
+          600: '#316943',
+          700: '#295537',
           800: '#00520a', // brand
-          900: '#064420',
-          950: '#032611',
-          DEFAULT: '#00520a',
+          900: '#20422c',
+          950: '#0f2417',
+          DEFAULT: '#295537',
         },
 
         /* Semantic MyVow tokens (alpha-capable, driven by CSS vars in
@@ -96,6 +110,7 @@ const config: Config = {
         mv: {
           plum: "hsl(var(--mv-plum) / <alpha-value>)",
           'plum-soft': "hsl(var(--mv-plum-soft) / <alpha-value>)",
+          mauve: "hsl(var(--mv-mauve) / <alpha-value>)",
           rose: "hsl(var(--mv-rose) / <alpha-value>)",
           'rose-soft': "hsl(var(--mv-rose-soft) / <alpha-value>)",
           mist: "hsl(var(--mv-mist) / <alpha-value>)",

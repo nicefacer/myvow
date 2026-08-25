@@ -136,7 +136,7 @@ export async function CommunityPanel({
                 Join a small, confidential weekly prayer circle to share burdens with a trusted group of sisters.
               </p>
               
-              <Button className="w-full bg-mv-rose hover:bg-mv-rose-soft text-mv-plum font-bold shadow-md hover:shadow-lg transition-all active:scale-95">
+              <Button className="w-full bg-mv-rose hover:bg-mv-rose-soft text-plum-950 font-bold shadow-md hover:shadow-lg transition-all active:scale-95">
                 Join a Prayer Circle
               </Button>
             </div>

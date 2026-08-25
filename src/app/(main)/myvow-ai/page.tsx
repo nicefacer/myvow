@@ -187,7 +187,7 @@ export default function MyVowAIPage() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
               <Link
                 href="/myvow-ai/chat"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-mv-plum px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
                 Start a conversation
@@ -415,7 +415,7 @@ export default function MyVowAIPage() {
                 <span
                   className={
                     plan.highlight
-                      ? 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-rose text-mv-plum'
+                      ? 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-rose text-plum-950'
                       : 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-mist text-mv-plum/70'
                   }
                 >
@@ -492,7 +492,7 @@ export default function MyVowAIPage() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
                 href="/myvow-ai/chat"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-mv-plum px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
                 Talk to MyVow AI

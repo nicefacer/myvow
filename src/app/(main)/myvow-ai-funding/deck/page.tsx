@@ -48,7 +48,7 @@ export default function DeckPage() {
           </div>
           <button
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-lg bg-mv-rose text-mv-plum px-4 py-2 text-sm font-semibold hover:bg-mv-rose-soft transition min-h-[40px]"
+            className="inline-flex items-center gap-2 rounded-lg bg-mv-rose text-plum-950 px-4 py-2 text-sm font-semibold hover:bg-mv-rose-soft transition min-h-[40px]"
           >
             <Printer className="w-4 h-4" />
             Download PDF
