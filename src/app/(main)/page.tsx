@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Calendar, Heart, BookOpen, Users, ArrowRight, Star, Play, ChevronRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
+import { MembershipPricing } from '@/components/marketing/MembershipPricing'
 import { LogoMark } from '@/components/brand/Logo'
 
 export default function Home() {
@@ -16,7 +17,7 @@ export default function Home() {
         {/* Floating decorative elements */}
         <div className="absolute top-20 left-10 w-72 h-72 bg-rose-400/20 rounded-full blur-3xl float-animation" />
         <div className="absolute bottom-20 right-10 w-96 h-96 bg-blue-400/20 rounded-full blur-3xl float-animation" style={{ animationDelay: '-3s' }} />
-        <div className="absolute top-1/2 left-1/3 w-64 h-64 bg-orange-300/10 rounded-full blur-2xl" />
+        <div className="absolute top-1/2 left-1/3 w-64 h-64 bg-mv-rose/10 rounded-full blur-2xl" />
         
         <div className="container relative z-10 px-4 py-20">
           <div className="max-w-5xl mx-auto text-center">
@@ -78,7 +79,7 @@ export default function Home() {
 
       {/* Mission Cards - Redesigned */}
       <section className="py-24 bg-white relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-rose-400 via-orange-400 to-rose-400" />
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-rose-300 via-mv-rose to-rose-300" />
         
         <div className="container px-4">
           <div className="text-center mb-16">
@@ -91,15 +92,17 @@ export default function Home() {
           
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
             {[
-              { icon: BookOpen, title: 'Marriage Principles', desc: 'Biblical foundations for lasting unions through scripture-based teaching', color: 'amber' },
-              { icon: Users, title: 'Family Restoration', desc: 'Healing broken relationships through faith and professional counseling', color: 'blue' },
-              { icon: Calendar, title: 'Workshops & Events', desc: 'Interactive learning experiences and couples retreats', color: 'orange' },
-              { icon: Sparkles, title: 'MyVow AI', desc: 'A scripture-anchored AI companion available to you around the clock', color: 'rose' },
+              // Swatches are spelled out in full — Tailwind cannot generate
+              // class names built by interpolation.
+              { icon: BookOpen, title: 'Marriage Principles', desc: 'Biblical foundations for lasting unions through scripture-based teaching', tile: 'from-plum-100 to-plum-200', icon_color: 'text-plum-700' },
+              { icon: Users, title: 'Family Restoration', desc: 'Healing broken relationships through faith and professional counseling', tile: 'from-rose-100 to-rose-200', icon_color: 'text-rose-600' },
+              { icon: Calendar, title: 'Workshops & Events', desc: 'Interactive learning experiences and couples retreats', tile: 'from-leaf-100 to-leaf-200', icon_color: 'text-leaf-700' },
+              { icon: Sparkles, title: 'MyVow AI', desc: 'A scripture-anchored AI companion available to you around the clock', tile: 'from-rose-200 to-plum-200', icon_color: 'text-plum-700' },
             ].map((item, i) => (
               <Card key={i} className="border-0 shadow-xl hover:shadow-2xl transition-all duration-300 group cursor-pointer overflow-hidden card-hover">
                 <CardContent className="p-8 text-center relative">
-                  <div className={`w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-${item.color}-100 to-${item.color}-200 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                    <item.icon className={`w-10 h-10 text-${item.color}-600`} />
+                  <div className={`w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br ${item.tile} flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
+                    <item.icon className={`w-10 h-10 ${item.icon_color}`} />
                   </div>
                   <h3 className="font-semibold text-xl mb-3 group-hover:text-plum-800 transition-colors">{item.title}</h3>
                   <p className="text-gray-600 mb-4 leading-relaxed">{item.desc}</p>
@@ -223,8 +226,11 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Membership */}
+      <MembershipPricing />
+
       {/* CTA Section */}
-      <section className="py-24 bg-gradient-to-r from-rose-400 via-orange-500 to-plum-800 relative overflow-hidden">
+      <section className="py-24 mv-gradient-hero relative overflow-hidden">
         <div className="absolute inset-0 pattern-dots opacity-20" />
         
         <div className="container px-4 relative z-10 text-center">

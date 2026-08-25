@@ -47,7 +47,7 @@ export function Footer() {
   return (
     <footer className="bg-gradient-to-b from-gray-900 to-gray-950 text-gray-300">
       {/* Top accent line */}
-      <div className="h-1 bg-gradient-to-r from-rose-400 via-orange-500 to-rose-400" />
+      <div className="h-1 bg-gradient-to-r from-plum-700 via-mv-rose to-plum-700" />
       
       <div className="container px-4 py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
@@ -85,7 +85,7 @@ export function Footer() {
             <div className="flex gap-3">
               {SOCIALS.map((s) => (
                 <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label}
-                  className="w-10 h-10 rounded-xl bg-gray-800 flex items-center justify-center hover:bg-gradient-to-r hover:from-rose-400 hover:to-orange-500 transition-all duration-300 hover:scale-110">
+                  className="w-10 h-10 rounded-xl bg-gray-800 flex items-center justify-center hover:bg-gradient-to-r hover:from-plum-700 hover:to-rose-400 transition-all duration-300 hover:scale-110">
                   <s.icon className="w-4 h-4" />
                 </a>
               ))}
@@ -132,7 +132,7 @@ export function Footer() {
                   <input type="email" placeholder="Your email address" autoComplete="off" data-lpignore="true" data-form-type="other" className="w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 focus:border-transparent" />
                 </div>
                 <div>
-                  <button type="submit" className="w-full px-4 py-3 bg-gradient-to-r from-rose-400 to-orange-500 text-white rounded-xl text-sm font-semibold hover:from-plum-800 hover:to-orange-600 transition-all flex items-center justify-center gap-2">
+                  <button type="submit" className="w-full px-4 py-3 bg-gradient-to-r from-plum-700 to-rose-500 text-white rounded-xl text-sm font-semibold hover:from-plum-800 hover:to-rose-400 transition-all flex items-center justify-center gap-2">
                     <Mail className="w-4 h-4" />
                     Subscribe
                   </button>

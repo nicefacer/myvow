@@ -1,47 +1,7 @@
 import Link from 'next/link'
-import { Shield, MessageCircle, Map, Users, ChevronRight, HeartHandshake, Check } from 'lucide-react'
+import { MembershipPricing } from '@/components/marketing/MembershipPricing'
+import { Shield, MessageCircle, Map, Users, ChevronRight, HeartHandshake } from 'lucide-react'
 
-const pricingTiers = [
-  {
-    name: 'Basic',
-    price: 'Free',
-    cadence: '',
-    tag: 'Community',
-    features: [
-      'Access to The Village (Forums)',
-      'Anonymous Question Box',
-      'Daily Check-ins & Mood Tracker',
-      'Limited AI Crisis Triage',
-    ],
-    highlight: false,
-  },
-  {
-    name: 'Covenant Stander',
-    price: '$9.99',
-    cadence: '/month',
-    tag: 'Most Chosen',
-    features: [
-      'Everything in Basic',
-      'Full Access to The Learning Path',
-      'Unlimited MyVow AI Chat',
-      'Gamified Quizzes & Homework',
-    ],
-    highlight: true,
-  },
-  {
-    name: 'Miracle Mirror',
-    price: '$29.99',
-    cadence: '/month',
-    tag: 'Deepest Care',
-    features: [
-      'Everything in Covenant Stander',
-      'Custom AI Prayer & Fasting Plans',
-      'Couples-Linked Account Progress',
-      'Priority Support & Access to Retreats',
-    ],
-    highlight: false,
-  },
-]
 
 export default function CoachLandingPage() {
   return (
@@ -151,60 +111,7 @@ export default function CoachLandingPage() {
         </div>
       </section>
 
-      {/* Pricing Table Section */}
-      <section id="pricing" className="mv-gradient-mist py-24 px-4">
-        <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-16 max-w-3xl mx-auto">
-            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">Membership</span>
-            <h2 className="text-3xl md:text-5xl font-serif font-bold text-mv-plum mt-3 mb-4 leading-tight">Invest in your covenant.</h2>
-            <p className="text-mv-ink/70 text-lg">Accessible options designed to scale with your restoration journey.</p>
-          </div>
-
-          <div className="grid gap-6 md:grid-cols-3 items-stretch">
-            {pricingTiers.map((t) => (
-              <div
-                key={t.name}
-                className={
-                  'rounded-3xl p-8 border transition-all flex flex-col ' +
-                  (t.highlight
-                    ? 'bg-mv-plum text-mv-mist border-mv-rose shadow-2xl scale-100 md:scale-[1.03] relative z-10'
-                    : 'bg-white border-mv-plum/10 shadow-sm')
-                }
-              >
-                <div className={'text-xs uppercase tracking-wider font-semibold ' + (t.highlight ? 'text-mv-rose' : 'text-mv-leaf')}>
-                  {t.tag}
-                </div>
-                <h3 className={'font-serif text-3xl mt-3 ' + (t.highlight ? 'text-mv-mist' : 'text-mv-plum')}>
-                  {t.name}
-                </h3>
-                <div className="mt-5 flex items-baseline gap-1 mb-8">
-                  <span className={'font-serif text-5xl font-bold ' + (t.highlight ? 'text-mv-rose' : 'text-mv-plum')}>
-                    {t.price}
-                  </span>
-                  <span className={'text-sm font-medium ' + (t.highlight ? 'text-mv-mist/70' : 'text-mv-ink/60')}>{t.cadence}</span>
-                </div>
-                <ul className="space-y-4 mb-8 flex-1">
-                  {t.features.map((f) => (
-                    <li key={f} className="flex gap-3 items-start">
-                      <Check className={'w-5 h-5 flex-shrink-0 mt-0.5 ' + (t.highlight ? 'text-mv-rose' : 'text-mv-leaf')} />
-                      <span className={t.highlight ? 'text-mv-mist/90' : 'text-mv-ink/85'}>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Link href={`/register?plan=${t.name.toLowerCase().replace(' ', '-')}`}>
-                  <button className={`w-full py-4 px-6 rounded-xl font-bold transition-colors ${
-                    t.highlight 
-                      ? 'bg-mv-rose hover:bg-mv-rose-soft text-plum-950'
-                      : 'bg-mv-plum hover:bg-mv-plum-soft text-mv-mist'
-                  }`}>
-                    Select {t.name}
-                  </button>
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <MembershipPricing />
 
     </div>
   )

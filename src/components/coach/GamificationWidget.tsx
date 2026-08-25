@@ -20,11 +20,11 @@ export function GamificationWidget({ xp, streak, longestStreak, stage }: Gamific
       <div className="flex flex-wrap items-center gap-3 bg-white p-2 rounded-2xl shadow-sm border border-slate-100">
         
         {/* Streak */}
-        <div className="flex items-center gap-2 px-4 py-2 bg-gradient-to-br from-orange-50 to-red-50 text-orange-600 rounded-xl font-bold border border-orange-100/50 shadow-inner group cursor-default transition-all hover:scale-105 flex-1 md:flex-none justify-center">
-          <Flame className="w-5 h-5 fill-orange-500 text-orange-500 animate-pulse" />
+        <div className="flex items-center gap-2 px-4 py-2 bg-gradient-to-br from-rose-50 to-rose-100 text-rose-600 rounded-xl font-bold border border-rose-200/50 shadow-inner group cursor-default transition-all hover:scale-105 flex-1 md:flex-none justify-center">
+          <Flame className="w-5 h-5 fill-rose-500 text-rose-500 animate-pulse" />
           <div className="flex flex-col text-left">
             <span className="text-sm leading-none">{streak} Day Streak</span>
-            <span className="text-[10px] text-orange-500/70 font-medium">Best: {longestStreak}</span>
+            <span className="text-[10px] text-rose-500/70 font-medium">Best: {longestStreak}</span>
           </div>
         </div>
 

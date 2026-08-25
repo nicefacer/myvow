@@ -39,7 +39,7 @@ export default function JourneyMapPage() {
       {/* Sticky Header with Stats */}
       <div className="sticky top-16 z-40 bg-white/80 backdrop-blur-md border-b border-mv-plum/10 px-4 py-3 flex justify-center shadow-sm">
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-1.5 text-orange-600 font-bold">
+          <div className="flex items-center gap-1.5 text-rose-600 font-bold">
             <Flame className="w-5 h-5 fill-current" /> 14
           </div>
           <div className="flex items-center gap-1.5 text-blue-600 font-bold">
