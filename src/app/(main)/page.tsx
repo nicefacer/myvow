@@ -28,8 +28,8 @@ export default function Home() {
             </div>
             
             <h1 className="font-serif text-5xl md:text-7xl lg:text-8xl font-bold text-gray-900 mb-8 leading-tight">
-              Build Your Home In{' '}
-              <span className="gradient-text">God Ministry</span>
+              Rebuild your home on{' '}
+              <span className="gradient-text">the WORD</span>
             </h1>
             
             <p className="text-xl md:text-2xl text-gray-600 mb-12 max-w-3xl mx-auto leading-relaxed">
