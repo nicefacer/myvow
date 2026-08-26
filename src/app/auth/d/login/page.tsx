@@ -21,6 +21,7 @@ export default function AdminLoginPage() {
       portal="Admin Portal"
       headline="Every lever, one console."
       benefits={BENEFITS}
+      tone="rose"
       quote={{
         text: 'Let all things be done decently and in order.',
         source: '1 Corinthians 14:40',

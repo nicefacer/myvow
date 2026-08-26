@@ -21,6 +21,7 @@ export default function StaffLoginPage() {
       portal="Staff Portal"
       headline="The work behind the ministry."
       benefits={BENEFITS}
+      tone="leaf"
       quote={{
         text: 'Whatever you do, work at it with all your heart.',
         source: 'Colossians 3:23',

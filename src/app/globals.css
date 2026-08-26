@@ -249,6 +249,53 @@
     radial-gradient(1000px 600px at 88% 92%, rgba(70, 145, 16, 0.12), transparent 58%),
     linear-gradient(165deg, #7c4064 0%, #5f2b45 55%, #4a2338 100%);
 }
+/* ---------------------------------------------------------------------------
+   Portal gradients — one per login page, so each portal is recognisable at a
+   glance. All four brand colours are used, deepened where necessary so white
+   text clears WCAG AA against the lightest stop.
+   --------------------------------------------------------------------------- */
+
+/* Member — purple. Sits beside the brand plum rather than replacing it, so
+   the flagship portal reads as distinct without leaving the family. */
+.mv-gradient-purple {
+  background:
+    radial-gradient(1200px 620px at 12% 8%, rgba(230, 115, 172, 0.26), transparent 62%),
+    radial-gradient(1000px 600px at 88% 92%, rgba(70, 145, 16, 0.10), transparent 58%),
+    linear-gradient(165deg, #6b3fa0 0%, #4c2b73 55%, #331d4f 100%);
+}
+
+/* Staff — leaf #469110, deepened for contrast. */
+.mv-gradient-leaf {
+  background:
+    radial-gradient(1200px 620px at 12% 8%, rgba(174, 210, 135, 0.30), transparent 62%),
+    radial-gradient(1000px 600px at 88% 92%, rgba(230, 115, 172, 0.10), transparent 58%),
+    linear-gradient(165deg, #43810f 0%, #2f5f0c 55%, #1e3f08 100%);
+}
+
+/* Ambassador — forest #00520A. */
+.mv-gradient-forest {
+  background:
+    radial-gradient(1200px 620px at 12% 8%, rgba(143, 194, 160, 0.24), transparent 62%),
+    radial-gradient(1000px 600px at 88% 92%, rgba(230, 115, 172, 0.10), transparent 58%),
+    linear-gradient(165deg, #126b1e 0%, #00520a 55%, #06320d 100%);
+}
+
+/* Admin — rose #E673AC, deepened so white type stays legible. */
+.mv-gradient-rose {
+  background:
+    radial-gradient(1200px 620px at 12% 8%, rgba(243, 176, 206, 0.32), transparent 62%),
+    radial-gradient(1000px 600px at 88% 92%, rgba(70, 145, 16, 0.10), transparent 58%),
+    linear-gradient(165deg, #b04374 0%, #8c2f59 55%, #682140 100%);
+}
+
+/* Coach — the deepest plum. */
+.mv-gradient-ink {
+  background:
+    radial-gradient(1200px 620px at 12% 8%, rgba(230, 115, 172, 0.22), transparent 62%),
+    radial-gradient(1000px 600px at 88% 92%, rgba(0, 82, 10, 0.22), transparent 58%),
+    linear-gradient(165deg, #4a2338 0%, #2e1522 60%, #1c0d15 100%);
+}
+
 .mv-gradient-mist {
   background:
     radial-gradient(700px 340px at 100% 0%, rgba(230, 115, 172, 0.13), transparent 62%),

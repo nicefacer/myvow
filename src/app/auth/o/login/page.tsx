@@ -21,6 +21,7 @@ export default function CoachLoginPage() {
       portal="Coach Portal"
       headline="Hold more couples without burning out."
       benefits={BENEFITS}
+      tone="ink"
       quote={{
         text: 'Bear one another’s burdens, and so fulfil the law of Christ.',
         source: 'Galatians 6:2',

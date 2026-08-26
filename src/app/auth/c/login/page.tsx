@@ -21,6 +21,7 @@ export default function ClientLoginPage() {
       portal="Member Portal"
       headline="Your marriage, walked with — not judged."
       benefits={BENEFITS}
+      tone="purple"
       quote={{
         text: 'Two are better than one, because they have a good reward for their labour.',
         source: 'Ecclesiastes 4:9',

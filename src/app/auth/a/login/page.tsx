@@ -21,6 +21,7 @@ export default function AmbassadorLoginPage() {
       portal="Ambassador Portal"
       headline="Carry this to the people who need it."
       benefits={BENEFITS}
+      tone="forest"
       quote={{
         text: 'How beautiful are the feet of those who bring good news.',
         source: 'Romans 10:15',
