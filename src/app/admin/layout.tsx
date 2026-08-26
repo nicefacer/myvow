@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings,
-  BookMarked, MessagesSquare
+  BookMarked, MessagesSquare, Milestone
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
@@ -23,6 +23,7 @@ const ADMIN_NAV = [
   { href: '/admin/myvow-ai-cases', icon: HeartHandshake, label: 'MyVow AI: Case Reviews' },
   { href: '/admin/myvow-ai-moderation', icon: Users, label: 'MyVow AI: Moderation' },
   { href: '/admin/myvow-ai-revenue', icon: Wallet, label: 'MyVow AI: Revenue' },
+  { href: '/admin/myvow-ai-milestones', icon: Milestone, label: 'MyVow AI: Milestones' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },

@@ -22,6 +22,7 @@ import { GrowthChart } from '@/components/myvow-ai/growth-chart'
 import { SupporterForm } from '@/components/myvow-ai/supporter-form'
 import { MyVowAIFAQ } from '@/components/myvow-ai/faq'
 import { CrisisQuickStart } from '@/components/myvow-ai/CrisisQuickStart'
+import { MARKET_STATS, BOARD_SEATS, RISKS } from '@/lib/ai-funding'
 
 export const metadata: Metadata = {
   title: 'MyVow AI Funding — Where Machine Meets The WORD',
@@ -34,13 +35,6 @@ export const metadata: Metadata = {
     type: 'website',
   },
 }
-
-const stats = [
-  { value: '40%', label: 'of US marriages end in divorce' },
-  { value: '69%', label: 'of divorces initiated by women' },
-  { value: '$15K+', label: 'median cost of a US divorce' },
-  { value: '24M', label: 'women will face marital crisis' },
-]
 
 const audiences = [
   {
@@ -102,32 +96,6 @@ const tiers = [
       'Highest ARPU tier',
     ],
     highlight: false,
-  },
-]
-
-const boardSeats = [
-  { seat: 1, role: 'Founder', focus: 'Product strategy & vision', aligned: true },
-  { seat: 2, role: 'Co-Founder', focus: 'Tech & engineering', aligned: true },
-  { seat: 3, role: 'MyVow Entity', focus: 'Promotion & growth', aligned: true },
-  { seat: 4, role: 'Supporter 1', focus: 'Capital safeguards', aligned: false },
-  { seat: 5, role: 'Supporter 2', focus: 'Growth compliance', aligned: false },
-]
-
-const risks = [
-  {
-    icon: ShieldCheck,
-    title: 'App Store rejection',
-    body: 'Positioned as a Spiritual Mentorship Companion — no clinical or medical terminology in metadata, marketing, or copy.',
-  },
-  {
-    icon: Sparkles,
-    title: 'AI hallucination',
-    body: 'NVIDIA NeMo input/output rails intercept unsafe language. Abuse triggers immediately route to a static human lifeline screen.',
-  },
-  {
-    icon: TrendingUp,
-    title: 'Server cost blowout',
-    body: 'Serverless deployment pays per message. One paid subscriber ($19.99) funds infrastructure for ~100 free-tier users.',
   },
 ]
 
@@ -250,7 +218,7 @@ export default function MyVowAIFundingPage() {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-            {stats.map((s) => (
+            {MARKET_STATS.map((s) => (
               <div key={s.label} className="rounded-2xl bg-white border border-mv-plum/10 p-4 sm:p-6 text-center shadow-sm">
                 <div className="font-serif text-3xl sm:text-4xl md:text-5xl text-mv-plum font-semibold">{s.value}</div>
                 <div className="text-xs sm:text-sm text-mv-ink/70 mt-2 leading-snug">{s.label}</div>
@@ -563,7 +531,7 @@ export default function MyVowAIFundingPage() {
           </div>
 
           <div className="max-w-4xl mx-auto grid gap-3 sm:gap-4">
-            {boardSeats.map((s) => (
+            {BOARD_SEATS.map((s) => (
               <div
                 key={s.seat}
                 className={
@@ -805,7 +773,7 @@ export default function MyVowAIFundingPage() {
             </h2>
           </div>
           <div className="grid gap-4 sm:gap-6 md:grid-cols-3">
-            {risks.map((r) => (
+            {RISKS.map((r) => (
               <div key={r.title} className="rounded-2xl bg-white border border-mv-plum/10 p-6 shadow-sm">
                 <r.icon className="w-6 h-6 text-mv-rose mb-3" strokeWidth={1.6} />
                 <h3 className="font-serif text-xl text-mv-plum leading-tight">{r.title}</h3>

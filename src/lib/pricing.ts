@@ -118,3 +118,127 @@ export const MYVOW_AI_TIERS: Tier[] = [
 
 /** Tier ids that unlock paid MyVow AI features. */
 export const PAID_TIERS: TierId[] = ['STANDER', 'MIRACLE']
+
+/* ===========================================================================
+   MyVow AI — enterprise and API
+   ---------------------------------------------------------------------------
+   Individual tiers are MYVOW_AI_TIERS above. Organisations buy seats instead,
+   and developers buy tokens. As with everything in this file these are display
+   figures only; Stripe holds the amounts actually charged.
+   =========================================================================== */
+
+export interface EnterpriseTier {
+  id: string
+  name: string
+  price: string
+  cadence: string
+  blurb: string
+  seats: string
+  cta: string
+  ctaHref: string
+  features: string[]
+  highlight: boolean
+}
+
+/** Seat-based plans for churches, counselling practices and ministries. */
+export const ENTERPRISE_TIERS: EnterpriseTier[] = [
+  {
+    id: 'TEAM',
+    name: 'Team',
+    price: '$25',
+    cadence: '/seat/month',
+    blurb: 'For a single church staff or a small counselling practice.',
+    seats: 'From 5 seats',
+    cta: 'Start a team',
+    ctaHref: '/pricing#contact',
+    features: [
+      'Everything in Miracle Mirror, per seat',
+      'Shared workspace and saved prompts',
+      'Case handoff between counsellors',
+      'Admin console with seat management',
+      'Aggregate safety and escalation reporting',
+      'SSO via SAML or OIDC',
+    ],
+    highlight: false,
+  },
+  {
+    id: 'MINISTRY',
+    name: 'Ministry',
+    price: '$40',
+    cadence: '/seat/month',
+    blurb: 'For multi-campus ministries and denominational bodies.',
+    seats: 'From 50 seats',
+    cta: 'Talk to us',
+    ctaHref: '/pricing#contact',
+    features: [
+      'Everything in Team',
+      'Custom doctrinal alignment profile',
+      'Your own Scripture Vault corpus',
+      'Dedicated crisis-escalation routing',
+      'Audit log export and data residency choice',
+      'SCIM provisioning, 99.9% uptime SLA',
+    ],
+    highlight: true,
+  },
+  {
+    id: 'ENTERPRISE',
+    name: 'Enterprise',
+    price: 'Custom',
+    cadence: '',
+    blurb: 'For health systems, insurers and national programmes.',
+    seats: 'Unlimited seats',
+    cta: 'Contact sales',
+    ctaHref: '/pricing#contact',
+    features: [
+      'Everything in Ministry',
+      'Private model deployment (VPC or on-prem)',
+      'Fine-tuning on your own corpus',
+      'BAA and HIPAA-aligned handling',
+      'Named solutions engineer',
+      'Custom SLA and procurement terms',
+    ],
+    highlight: false,
+  },
+]
+
+export interface ApiPrice {
+  model: string
+  base: string
+  context: string
+  /** USD per 1M input tokens. */
+  input: string
+  /** USD per 1M output tokens. */
+  output: string
+  bestFor: string
+}
+
+/**
+ * API pricing, per 1M tokens. Both models are fine-tunes of Llama 3.1, which
+ * is what lets us publish weights-level pricing well under frontier rates.
+ */
+export const API_PRICING: ApiPrice[] = [
+  {
+    model: 'myvow-restore-8b',
+    base: 'Llama 3.1 8B',
+    context: '128K',
+    input: '$0.20',
+    output: '$0.60',
+    bestFor: 'Triage, classification, high-volume screening',
+  },
+  {
+    model: 'myvow-restore-70b',
+    base: 'Llama 3.1 70B',
+    context: '128K',
+    input: '$0.90',
+    output: '$2.70',
+    bestFor: 'Full pastoral guidance and structured restoration plans',
+  },
+]
+
+/** Volume commitments that reduce the per-token rate. */
+export const API_VOLUME_DISCOUNTS = [
+  { threshold: 'Under 50M tokens/month', discount: 'List price' },
+  { threshold: '50M – 500M tokens/month', discount: '15% off' },
+  { threshold: '500M – 5B tokens/month', discount: '30% off' },
+  { threshold: 'Above 5B tokens/month', discount: 'Custom' },
+]

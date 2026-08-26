@@ -18,6 +18,12 @@ const ROLE_HIERARCHY: Record<string, number> = {
  */
 const PORTALS = [
   {
+    // The ChatGPT-style MyVow AI workspace, served at myvowai.<host>/app.
+    prefix: '/ai/app',
+    login: '/auth/c/login',
+    roles: ['MEMBER', 'VOLUNTEER', 'COACH', 'STAFF', 'ADMIN', 'SUPER_ADMIN'],
+  },
+  {
     prefix: '/admin',
     login: '/auth/d/login',
     roles: ['ADMIN', 'SUPER_ADMIN'],
@@ -48,6 +54,39 @@ const PORTALS = [
 const ADMIN_API_PREFIX = '/api/admin'
 
 /**
+ * Paths that mean the same thing on every host, so a subdomain must serve them
+ * as-is instead of rewriting them into its own prefix. Without this, signing in
+ * from myvowai.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
+ */
+const SHARED_PATHS = [
+  '/api',
+  '/auth',
+  '/register',
+  '/verify-email',
+  '/reset-password',
+  '/forgot-password',
+  '/unauthorized',
+  '/contact',
+  '/privacy',
+  '/terms',
+  '/refund',
+]
+
+function isSharedPath(pathname: string): boolean {
+  return SHARED_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
+/** Static assets (anything with a file extension) are served from the root. */
+function isAssetPath(pathname: string): boolean {
+  return /\.[a-z0-9]+$/i.test(pathname)
+}
+
+/** True for `/ai` and anything beneath it, but not for e.g. `/aid`. */
+function isAiTree(pathname: string): boolean {
+  return pathname === '/ai' || pathname.startsWith('/ai/')
+}
+
+/**
  * Routes a signed-in-but-not-stepped-up user is still allowed to reach, so the
  * passkey gate itself is never caught by its own guard.
  */
@@ -67,14 +106,35 @@ export async function middleware(request: NextRequest) {
   const { pathname } = url
   const hostname = request.headers.get('host') || ''
 
-  // --- SUBDOMAIN ROUTING (Monolith) ---
+  // --- SUBDOMAIN ROUTING (Monolith) ---------------------------------------
+  // Each product subdomain is served by rewriting into a path prefix on this
+  // same app. `routePath` is where the request actually resolves, and it — not
+  // `pathname` — is what the portal guards below must be matched against.
   const isCoachHost = hostname.startsWith('coach.')
+  const isAiHost = hostname.startsWith('myvowai.')
 
-  if (isCoachHost) {
-    if (!pathname.startsWith('/coach') && !pathname.startsWith('/api')) {
-      return NextResponse.rewrite(new URL(`/coach${pathname}`, request.url))
-    }
-  } else if (pathname.startsWith('/coach') && !pathname.startsWith('/coach/provider-dashboard')) {
+  let routePath = pathname
+  let prefix: string | null = null
+
+  if (isAiHost && !isSharedPath(pathname) && !isAssetPath(pathname)) {
+    prefix = '/ai'
+  } else if (isCoachHost && !pathname.startsWith('/coach') && !pathname.startsWith('/api')) {
+    prefix = '/coach'
+  }
+
+  if (prefix) {
+    routePath = pathname === '/' ? prefix : `${prefix}${pathname}`
+  }
+
+  // The main domain does not serve either product's own tree directly.
+  if (!isAiHost && isAiTree(pathname)) {
+    return NextResponse.rewrite(new URL('/404', request.url))
+  }
+  if (
+    !isCoachHost &&
+    pathname.startsWith('/coach') &&
+    !pathname.startsWith('/coach/provider-dashboard')
+  ) {
     // The main domain still serves the coach *portal*; the marketing pages
     // live on the coach subdomain only.
     return NextResponse.rewrite(new URL('/404', request.url))
@@ -85,11 +145,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  const portal = PORTALS.find((p) => pathname === p.prefix || pathname.startsWith(p.prefix + '/'))
+  const portal = PORTALS.find(
+    (p) => routePath === p.prefix || routePath.startsWith(p.prefix + '/')
+  )
   const isAdminApi = pathname.startsWith(ADMIN_API_PREFIX)
 
   if (!portal && !isAdminApi) {
-    return NextResponse.next() // public route
+    // Public route — but a subdomain request still has to be rewritten.
+    return prefix ? NextResponse.rewrite(new URL(routePath, request.url)) : NextResponse.next()
   }
 
   const token = await getToken({ req: request })
@@ -133,7 +196,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(gateUrl)
   }
 
-  return NextResponse.next()
+  return prefix ? NextResponse.rewrite(new URL(routePath, request.url)) : NextResponse.next()
 }
 
 export const config = {

@@ -5,6 +5,8 @@ import { processMessageSafety, getCrisisResponseText } from '@/lib/safety';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
 import { PrismaClient } from '@prisma/client';
 import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { maybeAutoGeneratePlan } from '@/lib/covenant-plan';
 import { recordChatExchange } from '@/lib/gamification';
 
@@ -65,11 +67,57 @@ const covenantResponseSchema = z.object({
   upgrade_required: z.boolean().optional().describe("True if the user has hit their tier limit"),
 });
 
+/** The text of the newest user message, for storage. */
+function messageContentForStore(messages: { content?: string }[]): string {
+  return messages?.[messages.length - 1]?.content ?? '';
+}
+
+/** A short thread name taken from the opening message. */
+function deriveTitle(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return 'New chat';
+  return clean.length > 60 ? `${clean.slice(0, 57)}…` : clean;
+}
+
 export const maxDuration = 60; // Allow up to 60 seconds for AI processing
 
 export async function POST(req: Request) {
   try {
-    const { messages, userId, caseId, mode } = await req.json();
+    const { messages, conversationId, mode } = await req.json();
+
+    // The caller's identity comes from the session, never from the request
+    // body. The body value decides whose case profile is read and whose
+    // message quota is spent, so accepting it from the client would let any
+    // user operate as any other.
+    const session = await getServerSession(authOptions);
+    const sessionEmail = session?.user?.email;
+    const sessionUser = sessionEmail
+      ? await prisma.user.findUnique({ where: { email: sessionEmail }, select: { id: true } })
+      : null;
+    const userId: string | null = sessionUser?.id ?? null;
+
+    // Threads are optional — the unauthenticated marketing chat has none — but
+    // when one is supplied it has to belong to the caller.
+    let threadId: string | null = null;
+    if (conversationId && userId) {
+      const owned = await prisma.aiConversation.findFirst({
+        where: { id: conversationId, userId },
+        select: { id: true, title: true },
+      });
+      if (owned) {
+        threadId = owned.id;
+        await prisma.aiChatMessage.create({
+          data: { conversationId: owned.id, role: 'user', content: messageContentForStore(messages) },
+        });
+        // Name the thread from its opening message.
+        if (owned.title === 'New chat') {
+          await prisma.aiConversation.update({
+            where: { id: owned.id },
+            data: { title: deriveTitle(messageContentForStore(messages)) },
+          });
+        }
+      }
+    }
     
     // Get the latest user message
     const latestMessage = messages[messages.length - 1];
@@ -149,7 +197,13 @@ export async function POST(req: Request) {
 
     // Step 1: Safety Check
     const fallbackUserId = userId || "guest";
-    const safetyResult = await processMessageSafety(fallbackUserId, messageContent, caseId);
+    // The case reference comes from the caller's own profile, not the request
+    // body, so a safety event can never be filed against someone else's case.
+    const safetyResult = await processMessageSafety(
+      fallbackUserId,
+      messageContent,
+      profile?.id
+    );
 
     if (safetyResult.riskLevel === 'HIGH' || safetyResult.riskLevel === 'URGENT') {
       const crisisText = getCrisisResponseText(safetyResult.riskLevel) || "Safety emergency.";
@@ -253,6 +307,25 @@ ${biblicalContext}`
       ],
       temperature: 0.7,
       onFinish: async ({ object }) => {
+        // Persist the assistant turn against the thread, if there is one.
+        if (threadId && object) {
+          try {
+            await prisma.aiChatMessage.create({
+              data: {
+                conversationId: threadId,
+                role: 'assistant',
+                content: (object as { acknowledgement?: string }).acknowledgement ?? '',
+                structured: object as object,
+              },
+            });
+            await prisma.aiConversation.update({
+              where: { id: threadId },
+              data: { updatedAt: new Date() },
+            });
+          } catch (e) {
+            console.error('[chat] failed to persist assistant message', e);
+          }
+        }
         // Save the resulting facts and analysis back to the CovenantCaseProfile here
         if (userId && object?.extracted_facts) {
           const facts = object.extracted_facts as any;
