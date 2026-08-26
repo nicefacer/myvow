@@ -12,8 +12,11 @@ export async function GET(request: NextRequest) {
   const tag = searchParams.get('tag')
 
   const where: any = { status: 'PUBLISHED' }
-  if (category) where.category = category
-  if (tag) where.tags = { has: tag }
+  // The columns are `categories` and `tags`, both plain strings on the model —
+  // filtering on `category`, or using the array operator `has` on `tags`,
+  // threw at the database.
+  if (category) where.categories = { contains: category, mode: 'insensitive' }
+  if (tag) where.tags = { contains: tag, mode: 'insensitive' }
 
   const [posts, total] = await Promise.all([
     prisma.blogPost.findMany({

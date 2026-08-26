@@ -11,7 +11,8 @@ export async function GET(request: NextRequest) {
   const upcoming = searchParams.get('upcoming')
 
   const where: any = { status: 'PUBLISHED' }
-  if (type) where.type = type
+  // The column is `eventType`; filtering on `type` threw at the database.
+  if (type) where.eventType = type
   if (upcoming === 'true') where.startDate = { gte: new Date() }
 
   const [events, total] = await Promise.all([

@@ -3,6 +3,9 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Calendar, Heart, BookOpen, Users, ArrowRight, Star, Play, ChevronRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { MembershipPricing } from '@/components/marketing/MembershipPricing'
+import { UpcomingEvents } from '@/components/marketing/UpcomingEvents'
+import { LatestPosts } from '@/components/marketing/LatestPosts'
+import { AnchorLink } from '@/components/ui/anchor-link'
 import { LogoMark } from '@/components/brand/Logo'
 
 export default function Home() {
@@ -40,10 +43,10 @@ export default function Home() {
             
             <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
               <Button asChild size="lg" className="btn-gradient text-lg px-8 py-6 rounded-xl group">
-                <Link href="/events">
+                <AnchorLink targetId="events">
                   Join Our Next Workshop
                   <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                </Link>
+                </AnchorLink>
               </Button>
               <Button asChild variant="outline" size="lg" className="text-lg px-8 py-6 rounded-xl border-2 hover:bg-rose-50">
                 <Link href="/about">
@@ -225,6 +228,12 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* Upcoming events */}
+      <UpcomingEvents />
+
+      {/* From the blog */}
+      <LatestPosts />
 
       {/* Membership */}
       <MembershipPricing />
