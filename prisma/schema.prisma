@@ -61,6 +61,10 @@ model User {
   xpEvents          XPEvent[]
   passkeys          PasskeyCredential[]
   referralLinks     ReferralLink[]
+  coachProfile      CoachProfile?
+  coachApplications CoachApplication[]
+  conversations     ConversationParticipant[]
+  sentMessages      Message[]
 }
 
 enum Role {
@@ -1227,4 +1231,165 @@ model ReferralLink {
 
   @@index([userId])
   @@map("referral_links")
+}
+
+// === COACH MARKETPLACE ===
+// Public-facing profile for a coach. Separate from the User record so a coach
+// can hold an account long before they are listed, and so the directory can be
+// curated (published, featured, accepting clients) independently of auth.
+model CoachProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  handle           String   @unique   // URL slug, e.g. "dr-sarah-jenkins"
+  displayName      String
+  title            String              // "Licensed Marriage & Family Therapist"
+  about            String
+  avatar           String?
+  coverImage       String?
+
+  location         String?
+  languages        String[] @default([])
+  specialties      String[] @default([])
+
+  startingRate     Decimal? @db.Decimal(10, 2)
+  rateCurrency     String   @default("USD")
+
+  acceptingClients Boolean  @default(true)
+  isPublished      Boolean  @default(false)
+  isFeatured       Boolean  @default(false)
+
+  // Denormalised review aggregates, recalculated when a review is written.
+  ratingAverage    Float    @default(0)
+  ratingCount      Int      @default(0)
+
+  services         CoachService[]
+  testimonials     CoachTestimonial[]
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([isPublished, isFeatured])
+  @@map("coach_profiles")
+}
+
+model CoachService {
+  id          String   @id @default(cuid())
+  profileId   String
+  profile     CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  currency    String   @default("USD")
+  durationMinutes Int?
+  deliveryMode String  @default("VIDEO")   // VIDEO, IN_PERSON, ASYNC
+  sortOrder   Int      @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([profileId, sortOrder])
+  @@map("coach_services")
+}
+
+model CoachTestimonial {
+  id          String   @id @default(cuid())
+  profileId   String
+  profile     CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  body        String
+  authorLabel String              // "David & Emma", or "Anonymous"
+  isPublished Boolean  @default(true)
+
+  createdAt   DateTime @default(now())
+
+  @@index([profileId, isPublished])
+  @@map("coach_testimonials")
+}
+
+// Intake for people applying to coach on MyVow. Kept separate from
+// CoachProfile so an application can be reviewed and rejected without ever
+// creating a public listing.
+model CoachApplication {
+  id             String   @id @default(cuid())
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  fullName       String
+  email          String
+  phone          String?
+  title          String              // professional title / credential
+  credentials    String?             // licences, accrediting body
+  yearsExperience Int?
+  specialties    String[] @default([])
+  website        String?
+  motivation     String              // why they want to coach here
+
+  status         CoachApplicationStatus @default(PENDING)
+  reviewerId     String?
+  reviewerNotes  String?
+  reviewedAt     DateTime?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@map("coach_applications")
+}
+
+enum CoachApplicationStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+// === COACH MESSAGING ===
+// Direct conversations between a coach and the people they serve.
+model Conversation {
+  id           String   @id @default(cuid())
+  subject      String?
+  lastMessageAt DateTime @default(now())
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  lastReadAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  body           String
+  readAt         DateTime?
+
+  createdAt      DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
 }

@@ -1,8 +1,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { AlertTriangle, GraduationCap } from 'lucide-react'
+import { GraduationCap, Globe, Phone, Mail } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { format } from 'date-fns'
+import { ApplicationActions } from '@/components/admin/ApplicationActions'
 
 export const metadata = {
   title: 'Coach Applications | MyVow',
@@ -10,30 +11,30 @@ export const metadata = {
 
 export const dynamic = 'force-dynamic'
 
+const STATUS_STYLE: Record<string, string> = {
+  PENDING: 'bg-amber-100 text-amber-800',
+  UNDER_REVIEW: 'bg-blue-100 text-blue-800',
+  APPROVED: 'bg-emerald-100 text-emerald-800',
+  REJECTED: 'bg-red-100 text-red-800',
+}
+
 export default async function CoachApplicationsPage() {
-  const [coaches, unverified, coachProfiles] = await Promise.all([
-    prisma.user.findMany({
-      where: { role: 'COACH' },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        isActive: true,
-        emailVerified: true,
-        createdAt: true,
-      },
+  const [applications, pending, underReview, approved, rejected] = await Promise.all([
+    prisma.coachApplication.findMany({
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      take: 100,
     }),
-    prisma.user.count({ where: { role: 'COACH', emailVerified: null } }),
-    prisma.coachUser.count(),
+    prisma.coachApplication.count({ where: { status: 'PENDING' } }),
+    prisma.coachApplication.count({ where: { status: 'UNDER_REVIEW' } }),
+    prisma.coachApplication.count({ where: { status: 'APPROVED' } }),
+    prisma.coachApplication.count({ where: { status: 'REJECTED' } }),
   ])
 
   const stats = [
-    { label: 'Coach accounts', value: coaches.length },
-    { label: 'Email unverified', value: unverified },
-    { label: 'Coach profiles', value: coachProfiles },
+    { label: 'Pending', value: pending },
+    { label: 'Under review', value: underReview },
+    { label: 'Approved', value: approved },
+    { label: 'Rejected', value: rejected },
   ]
 
   return (
@@ -43,22 +44,12 @@ export default async function CoachApplicationsPage() {
           <GraduationCap className="h-6 w-6" /> Coach Applications
         </h1>
         <p className="text-gray-500 text-sm mt-1">
-          Accounts holding the COACH role, and their verification status.
+          Review applications from /coach/apply. Approving grants the COACH role and notifies the
+          applicant.
         </p>
       </div>
 
-      {/* Honest statement of the gap rather than invented rows. */}
-      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex gap-3">
-        <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-        <p className="text-sm text-amber-900 leading-relaxed">
-          <strong>Application intake is not built yet.</strong> There is no model storing coach
-          applications, and <code className="text-xs">/coach/apply</code> does not submit anywhere.
-          The table below therefore lists accounts that already hold the COACH role. Ask for the
-          application pipeline and it can be added.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {stats.map((stat) => (
           <Card key={stat.label}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -73,44 +64,81 @@ export default async function CoachApplicationsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Coach accounts</CardTitle>
+          <CardTitle>Applications</CardTitle>
         </CardHeader>
         <CardContent>
-          {coaches.length === 0 ? (
+          {applications.length === 0 ? (
             <p className="text-sm text-gray-400 py-12 text-center">
-              No accounts hold the COACH role yet.
+              No applications yet. They arrive here from <code>/coach/apply</code>.
             </p>
           ) : (
             <div className="divide-y">
-              {coaches.map((coach) => (
-                <div
-                  key={coach.id}
-                  className="py-4 flex flex-col sm:flex-row sm:items-center gap-3"
-                >
+              {applications.map((application) => (
+                <div key={application.id} className="py-5 flex flex-col lg:flex-row lg:items-start gap-4">
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900">
-                      {coach.firstName} {coach.lastName}
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <p className="font-semibold text-gray-900">{application.fullName}</p>
+                      <span
+                        className={`text-xs font-semibold px-2 py-0.5 rounded ${
+                          STATUS_STYLE[application.status] ?? 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {application.status.replace('_', ' ')}
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-gray-600">{application.title}</p>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-gray-500">
+                      <span className="flex items-center gap-1">
+                        <Mail className="w-3 h-3" />
+                        {application.email}
+                      </span>
+                      {application.phone && (
+                        <span className="flex items-center gap-1">
+                          <Phone className="w-3 h-3" />
+                          {application.phone}
+                        </span>
+                      )}
+                      {application.website && (
+                        <a
+                          href={application.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 underline hover:text-mv-plum"
+                        >
+                          <Globe className="w-3 h-3" />
+                          Website
+                        </a>
+                      )}
+                      {application.yearsExperience != null && (
+                        <span>{application.yearsExperience} yrs experience</span>
+                      )}
+                      <span>{format(application.createdAt, 'd MMM yyyy')}</span>
+                    </div>
+
+                    {application.credentials && (
+                      <p className="text-xs text-gray-500 mt-2">
+                        <span className="font-medium">Credentials:</span> {application.credentials}
+                      </p>
+                    )}
+
+                    {application.specialties.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {application.specialties.map((item) => (
+                          <Badge key={item} variant="outline" className="text-xs">
+                            {item}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-sm text-gray-700 mt-3 max-w-3xl leading-relaxed">
+                      {application.motivation}
                     </p>
-                    <p className="text-xs text-gray-500">{coach.email}</p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" className="text-xs">
-                      {coach.isActive ? 'Active' : 'Disabled'}
-                    </Badge>
-                    <span
-                      className={`text-xs font-semibold px-2 py-0.5 rounded ${
-                        coach.emailVerified
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {coach.emailVerified ? 'Verified' : 'Unverified'}
-                    </span>
-                    <span className="text-xs text-gray-400">
-                      Joined {format(coach.createdAt, 'd MMM yyyy')}
-                    </span>
-                  </div>
+                  <ApplicationActions id={application.id} status={application.status} />
                 </div>
               ))}
             </div>

@@ -1,0 +1,95 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { rateLimit } from '@/lib/rate-limit'
+import { verifyCapToken } from '@/lib/cap'
+import { logAudit } from '@/lib/audit'
+
+const applicationSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(200),
+  phone: z.string().trim().max(40).optional().or(z.literal('')),
+  title: z.string().trim().min(2).max(160),
+  credentials: z.string().trim().max(500).optional().or(z.literal('')),
+  yearsExperience: z.coerce.number().int().min(0).max(80).optional(),
+  specialties: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
+  website: z.string().trim().url().max(300).optional().or(z.literal('')),
+  motivation: z.string().trim().min(20).max(2000),
+  captchaToken: z.string().optional(),
+})
+
+/** Submit a coach application. */
+export async function POST(request: NextRequest) {
+  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const { success } = rateLimit({ key: `coach-apply:${ip}`, limit: 3, windowMs: 600_000 })
+  if (!success) {
+    return NextResponse.json({ error: 'Too many applications. Please try again later.' }, { status: 429 })
+  }
+
+  const body = await request.json().catch(() => null)
+  const parsed = applicationSchema.safeParse(body)
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Please check the form and try again.', issues: parsed.error.flatten() },
+      { status: 400 }
+    )
+  }
+
+  const data = parsed.data
+
+  // Captcha before any write.
+  const captcha = await verifyCapToken(data.captchaToken)
+  if (!captcha.success) {
+    return NextResponse.json({ error: captcha.error ?? 'Captcha verification failed' }, { status: 400 })
+  }
+
+  // Link the application to the signed-in account when there is one.
+  const session = await getServerSession(authOptions)
+  const userId = (session?.user as any)?.id as string | undefined
+
+  const email = data.email.toLowerCase()
+
+  // One open application per email at a time.
+  const existing = await prisma.coachApplication.findFirst({
+    where: { email, status: { in: ['PENDING', 'UNDER_REVIEW'] } },
+    select: { id: true },
+  })
+  if (existing) {
+    return NextResponse.json(
+      { error: 'You already have an application under review. We will be in touch.' },
+      { status: 409 }
+    )
+  }
+
+  const application = await prisma.coachApplication.create({
+    data: {
+      userId: userId ?? null,
+      fullName: data.fullName,
+      email,
+      phone: data.phone || null,
+      title: data.title,
+      credentials: data.credentials || null,
+      yearsExperience: data.yearsExperience ?? null,
+      specialties: data.specialties,
+      website: data.website || null,
+      motivation: data.motivation,
+    },
+  })
+
+  await logAudit({
+    userId,
+    userEmail: email,
+    action: 'CREATE',
+    entity: 'CoachApplication',
+    entityId: application.id,
+    ipAddress: ip,
+  })
+
+  return NextResponse.json(
+    { message: 'Application received. We will review it and be in touch.', id: application.id },
+    { status: 201 }
+  )
+}

@@ -1,30 +1,140 @@
-import { MessageSquare } from 'lucide-react'
-import { NotBuiltNotice } from '@/components/ui/not-built-notice'
+import { MessageSquare, User } from 'lucide-react'
+import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
+import { formatDistanceToNow } from 'date-fns'
+import { MessageThread } from '@/components/coach/MessageThread'
 
 export const metadata = { title: 'Messages | MyVow' }
 
 export const dynamic = 'force-dynamic'
 
-export default async function CoachMessagesPage() {
-  await requireUser('/auth/o/login')
+export default async function CoachMessagesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ c?: string }>
+}) {
+  const user = await requireUser('/auth/o/login')
+  const { c: selectedId } = await searchParams
+
+  const conversations = await prisma.conversation.findMany({
+    where: { participants: { some: { userId: user.id } } },
+    orderBy: { lastMessageAt: 'desc' },
+    take: 50,
+    include: {
+      participants: {
+        include: { user: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+      },
+      messages: { orderBy: { createdAt: 'desc' }, take: 1 },
+    },
+  })
+
+  // Default to the most recent thread when none is selected.
+  const activeId = selectedId ?? conversations[0]?.id ?? null
+
+  const active = activeId
+    ? await prisma.conversation.findFirst({
+        where: { id: activeId, participants: { some: { userId: user.id } } },
+        include: {
+          messages: {
+            orderBy: { createdAt: 'asc' },
+            include: { sender: { select: { id: true, firstName: true, lastName: true } } },
+          },
+          participants: {
+            include: { user: { select: { id: true, firstName: true, lastName: true } } },
+          },
+        },
+      })
+    : null
+
+  const otherName = (participants: { user: { id: string; firstName: string; lastName: string } }[]) => {
+    const other = participants.find((p) => p.user.id !== user.id)?.user
+    return other ? `${other.firstName} ${other.lastName}` : 'Conversation'
+  }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Messages</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Messages</h1>
         <p className="text-slate-500 mt-1">Direct conversations with the couples you serve.</p>
       </div>
 
-      <NotBuiltNotice
-        feature="Coach messaging"
-        detail="There is no Message or Conversation model in the schema, so there is nothing to display. Ask for direct messaging and it can be added — model, API and UI."
-      />
+      {conversations.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+          <MessageSquare className="w-10 h-10 text-slate-300 mx-auto mb-4" />
+          <p className="text-sm text-slate-500">No conversations yet.</p>
+          <p className="text-xs text-slate-400 mt-1">
+            Threads appear here once a client reaches out, or once you start one.
+          </p>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-6">
+          {/* Thread list */}
+          <aside className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="p-4 border-b border-slate-100 bg-slate-50/60">
+              <h2 className="font-semibold text-sm text-slate-700">
+                {conversations.length} conversation{conversations.length === 1 ? '' : 's'}
+              </h2>
+            </div>
+            <ul className="divide-y divide-slate-100 max-h-[32rem] overflow-y-auto">
+              {conversations.map((conversation) => {
+                const isActive = conversation.id === activeId
+                const preview = conversation.messages[0]
+                return (
+                  <li key={conversation.id}>
+                    <a
+                      href={`/coach/provider-dashboard/messages?c=${conversation.id}`}
+                      className={`block p-4 transition-colors ${
+                        isActive ? 'bg-mv-mist' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-medium text-sm text-slate-900 truncate">
+                          {otherName(conversation.participants)}
+                        </span>
+                        <span className="ml-auto text-[11px] text-slate-400 shrink-0">
+                          {formatDistanceToNow(conversation.lastMessageAt, { addSuffix: true })}
+                        </span>
+                      </div>
+                      {conversation.subject && (
+                        <p className="text-xs font-medium text-mv-plum truncate">
+                          {conversation.subject}
+                        </p>
+                      )}
+                      {preview && (
+                        <p className="text-xs text-slate-500 truncate mt-0.5">{preview.body}</p>
+                      )}
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </aside>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-        <MessageSquare className="w-10 h-10 text-slate-300 mx-auto mb-4" />
-        <p className="text-sm text-slate-500">No conversations.</p>
-      </div>
+          {/* Active thread */}
+          <div className="lg:col-span-2">
+            {active ? (
+              <MessageThread
+                conversationId={active.id}
+                currentUserId={user.id}
+                title={otherName(active.participants)}
+                subject={active.subject}
+                messages={active.messages.map((m) => ({
+                  id: m.id,
+                  body: m.body,
+                  createdAt: m.createdAt.toISOString(),
+                  senderId: m.senderId,
+                  senderName: `${m.sender.firstName} ${m.sender.lastName}`,
+                }))}
+              />
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+                <p className="text-sm text-slate-500">Select a conversation to read it.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

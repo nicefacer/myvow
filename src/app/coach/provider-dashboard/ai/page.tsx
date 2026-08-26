@@ -3,13 +3,13 @@ import { Sparkles, Lock, Check } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { ChatInterface } from '@/components/myvow-ai/ChatInterface'
+import { PAID_TIERS } from '@/lib/pricing'
 
 export const metadata = { title: 'MyVow AI | MyVow' }
 
 export const dynamic = 'force-dynamic'
 
-/** Tiers that unlock MyVow AI for a coach. Mirrors /api/myvow-ai/plan. */
-const PAID_TIERS = ['STANDER', 'MIRACLE']
+// Paid tiers come from the shared pricing source.
 
 export default async function CoachAIPage() {
   const user = await requireUser('/auth/o/login')
@@ -22,7 +22,7 @@ export default async function CoachAIPage() {
   const unlocked =
     subscription != null &&
     subscription.status === 'ACTIVE' &&
-    PAID_TIERS.includes(subscription.tier)
+    PAID_TIERS.includes(subscription.tier as any)
 
   if (!unlocked) {
     return (

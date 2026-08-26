@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Check } from 'lucide-react'
+import { MATRIMONY_TIERS } from '@/lib/pricing'
 
 /**
  * Membership pricing table.
@@ -7,57 +8,6 @@ import { Check } from 'lucide-react'
  * Shared by the Matrimony+ coach landing page and the main homepage so the
  * tiers can never drift apart between the two.
  */
-
-export interface PricingTier {
-  name: string
-  price: string
-  cadence: string
-  tag: string
-  features: string[]
-  highlight: boolean
-}
-
-export const PRICING_TIERS: PricingTier[] = [
-  {
-    name: 'Basic',
-    price: 'Free',
-    cadence: '',
-    tag: 'Community',
-    features: [
-      'Access to The Village (Forums)',
-      'Anonymous Question Box',
-      'Daily Check-ins & Mood Tracker',
-      'Limited AI Crisis Triage',
-    ],
-    highlight: false,
-  },
-  {
-    name: 'Covenant Stander',
-    price: '$9.99',
-    cadence: '/month',
-    tag: 'Most Chosen',
-    features: [
-      'Everything in Basic',
-      'Full Access to The Learning Path',
-      'Unlimited MyVow AI Chat',
-      'Gamified Quizzes & Homework',
-    ],
-    highlight: true,
-  },
-  {
-    name: 'Miracle Mirror',
-    price: '$29.99',
-    cadence: '/month',
-    tag: 'Deepest Care',
-    features: [
-      'Everything in Covenant Stander',
-      'Custom AI Prayer & Fasting Plans',
-      'Couples-Linked Account Progress',
-      'Priority Support & Access to Retreats',
-    ],
-    highlight: false,
-  },
-]
 
 interface MembershipPricingProps {
   /** Small label above the heading. */
@@ -90,7 +40,7 @@ export function MembershipPricing({
         </div>
 
         <div className="grid gap-6 md:grid-cols-3 items-stretch">
-          {PRICING_TIERS.map((tier) => (
+          {MATRIMONY_TIERS.map((tier) => (
             <div
               key={tier.name}
               className={

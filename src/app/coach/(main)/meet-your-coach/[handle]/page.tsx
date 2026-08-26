@@ -12,12 +12,10 @@ import {
   Languages,
   Zap,
 } from 'lucide-react'
-import { COACHES, getCoachByHandle } from '@/lib/coach-directory'
+import { getCoachByHandle } from '@/lib/coach-directory'
 
-/** Pre-render every listing in the sample directory. */
-export function generateStaticParams() {
-  return COACHES.map((coach) => ({ handle: coach.handle }))
-}
+// Published profiles should appear as soon as they go live.
+export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({
   params,
@@ -25,7 +23,7 @@ export async function generateMetadata({
   params: Promise<{ handle: string }>
 }) {
   const { handle } = await params
-  const coach = getCoachByHandle(handle)
+  const coach = await getCoachByHandle(handle)
   if (!coach) return { title: 'Coach not found · MyVow' }
   return {
     title: `${coach.name} · MyVow`,
@@ -45,7 +43,7 @@ export default async function CoachProfilePage({
   params: Promise<{ handle: string }>
 }) {
   const { handle } = await params
-  const coach = getCoachByHandle(handle)
+  const coach = await getCoachByHandle(handle)
 
   if (!coach) notFound()
 

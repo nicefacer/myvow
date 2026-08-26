@@ -19,6 +19,7 @@ import {
   UserRound,
   Waypoints,
 } from 'lucide-react'
+import { MYVOW_AI_TIERS } from '@/lib/pricing'
 
 export const metadata: Metadata = {
   title: 'MyVow AI — The Model Behind The Marriage',
@@ -95,48 +96,6 @@ const audiences = [
     title: 'For churches & ministries',
     body: 'Pastoral care that scales past the size of your staff, with escalation paths that keep a human in the loop exactly where a human is needed.',
     points: ['Scales pastoral care', 'Escalation built in', 'Doctrinally aligned', 'Congregation-wide access'],
-  },
-]
-
-const plans = [
-  {
-    name: 'Free',
-    price: '$0',
-    cadence: '/month',
-    tag: 'Start here',
-    features: [
-      '200 messages per month',
-      'Scripture-anchored responses',
-      'Full safety pipeline',
-      'Crisis escalation included',
-    ],
-    highlight: false,
-  },
-  {
-    name: 'Covenant Stander',
-    price: '$19.99',
-    cadence: '/month',
-    tag: 'Most chosen',
-    features: [
-      'Unlimited messaging',
-      'Deep Scripture Vault retrieval',
-      'Personal memory & context',
-      '7-day restoration plan',
-    ],
-    highlight: true,
-  },
-  {
-    name: 'Miracle Mirror',
-    price: '$49.99',
-    cadence: '/month',
-    tag: 'Deepest care',
-    features: [
-      'Frontier model access',
-      'Custom audio prayers',
-      'Priority safety review',
-      'Direct counsellor routing',
-    ],
-    highlight: false,
   },
 ]
 
@@ -401,7 +360,7 @@ export default function MyVowAIPage() {
         </div>
 
         <div className="grid md:grid-cols-3 gap-5 max-w-5xl mx-auto items-start">
-          {plans.map((plan) => (
+          {MYVOW_AI_TIERS.map((plan) => (
             <div
               key={plan.name}
               className={

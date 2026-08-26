@@ -1,11 +1,11 @@
+import { prisma } from '@/lib/prisma'
+
 /**
  * Coach marketplace directory.
  *
- * Sample data. There is no CoachProfile model in the schema yet — titles,
- * rates, specialties, availability, ratings and testimonials have nowhere to
- * live — so the marketplace runs on this fixture until that model exists.
- * When it does, swap these reads for Prisma queries; the shapes below are
- * deliberately close to what those tables would return.
+ * Backed by the real `CoachProfile` model. The sample listings below are used
+ * only while no profile has been published, so the marketplace is never blank
+ * on a fresh install — exactly the same contract as events and blog posts.
  */
 
 export interface CoachService {
@@ -42,9 +42,30 @@ export interface CoachListing {
   testimonials: CoachTestimonial[]
 }
 
-export const COACHES: CoachListing[] = [
+const DELIVERY_MODE: Record<string, CoachService['type']> = {
+  VIDEO: 'video',
+  IN_PERSON: 'in-person',
+  ASYNC: 'async',
+}
+
+function formatMoney(amount: unknown, currency: string): string {
+  const value = Number(amount ?? 0)
+  if (!value) return 'Free'
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 })
+      .format(value)
+  } catch {
+    return `$${value}`
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Sample listings — shown only when nothing is published yet.
+   --------------------------------------------------------------------------- */
+
+export const SAMPLE_COACHES: CoachListing[] = [
   {
-    id: '1',
+    id: 'sample-1',
     handle: 'dr-sarah-jenkins',
     name: 'Dr. Sarah Jenkins',
     title: 'Licensed Marriage & Family Therapist',
@@ -80,7 +101,7 @@ export const COACHES: CoachListing[] = [
     ],
   },
   {
-    id: '2',
+    id: 'sample-2',
     handle: 'pastor-michael-owens',
     name: 'Pastor Michael Owens',
     title: 'Certified Christian Counselor',
@@ -110,7 +131,7 @@ export const COACHES: CoachListing[] = [
     ],
   },
   {
-    id: '3',
+    id: 'sample-3',
     handle: 'emma-david-coaching',
     name: 'Emma & David Hart',
     title: 'Relationship Coaches',
@@ -140,7 +161,7 @@ export const COACHES: CoachListing[] = [
     ],
   },
   {
-    id: '4',
+    id: 'sample-4',
     handle: 'grace-abiodun',
     name: 'Grace Abiodun',
     title: 'Trauma-Informed Marriage Counsellor',
@@ -170,7 +191,7 @@ export const COACHES: CoachListing[] = [
     ],
   },
   {
-    id: '5',
+    id: 'sample-5',
     handle: 'james-wilson',
     name: 'James Wilson',
     title: 'Life & Relationship Coach',
@@ -200,7 +221,7 @@ export const COACHES: CoachListing[] = [
     ],
   },
   {
-    id: '6',
+    id: 'sample-6',
     handle: 'samantha-lee',
     name: 'Samantha Lee',
     title: 'Marriage Therapist',
@@ -231,11 +252,105 @@ export const COACHES: CoachListing[] = [
   },
 ]
 
-/** All specialties across the directory, for the filter chips. */
-export const ALL_SPECIALTIES = Array.from(
-  new Set(COACHES.flatMap((coach) => coach.specialties))
-).sort()
+/* ---------------------------------------------------------------------------
+   Data access
+   --------------------------------------------------------------------------- */
 
-export function getCoachByHandle(handle: string): CoachListing | undefined {
-  return COACHES.find((coach) => coach.handle === handle)
+/** Map a published CoachProfile row onto the listing shape the UI renders. */
+function toListing(profile: any): CoachListing {
+  return {
+    id: profile.id,
+    handle: profile.handle,
+    name: profile.displayName,
+    title: profile.title,
+    avatar: profile.avatar ?? '',
+    cover: profile.coverImage ?? '',
+    rating: profile.ratingAverage ?? 0,
+    reviews: profile.ratingCount ?? 0,
+    price: profile.startingRate
+      ? `${formatMoney(profile.startingRate, profile.rateCurrency)}/hr`
+      : 'Enquire',
+    location: profile.location ?? 'Remote',
+    languages: profile.languages ?? [],
+    specialties: profile.specialties ?? [],
+    about: profile.about,
+    isBoosted: profile.isFeatured,
+    acceptingClients: profile.acceptingClients,
+    services: (profile.services ?? []).map((service: any) => ({
+      id: service.id,
+      title: service.title,
+      price: formatMoney(service.price, service.currency),
+      type: DELIVERY_MODE[service.deliveryMode] ?? 'video',
+      duration: service.durationMinutes ? `${service.durationMinutes} min` : '',
+    })),
+    testimonials: (profile.testimonials ?? []).map((testimonial: any) => ({
+      id: testimonial.id,
+      text: testimonial.body,
+      author: testimonial.authorLabel,
+    })),
+  }
+}
+
+export interface DirectoryResult {
+  coaches: CoachListing[]
+  usingSamples: boolean
+}
+
+/** Published coaches, featured first, falling back to samples when empty. */
+export async function getCoaches(): Promise<DirectoryResult> {
+  try {
+    const profiles = await prisma.coachProfile.findMany({
+      where: { isPublished: true },
+      orderBy: [{ isFeatured: 'desc' }, { ratingAverage: 'desc' }],
+      include: {
+        services: { orderBy: { sortOrder: 'asc' } },
+        testimonials: { where: { isPublished: true } },
+      },
+    })
+
+    if (profiles.length > 0) {
+      return { coaches: profiles.map(toListing), usingSamples: false }
+    }
+  } catch (err) {
+    console.error('[coach-directory] query failed', err)
+  }
+
+  return { coaches: SAMPLE_COACHES, usingSamples: true }
+}
+
+/** One coach by handle, falling back to the samples. */
+export async function getCoachByHandle(handle: string): Promise<CoachListing | undefined> {
+  try {
+    const profile = await prisma.coachProfile.findFirst({
+      where: { handle, isPublished: true },
+      include: {
+        services: { orderBy: { sortOrder: 'asc' } },
+        testimonials: { where: { isPublished: true } },
+      },
+    })
+    if (profile) return toListing(profile)
+  } catch (err) {
+    console.error('[coach-directory] lookup failed', err)
+  }
+
+  return SAMPLE_COACHES.find((coach) => coach.handle === handle)
+}
+
+/** Handles to pre-render. Published profiles when they exist, else samples. */
+export async function getCoachHandles(): Promise<string[]> {
+  try {
+    const profiles = await prisma.coachProfile.findMany({
+      where: { isPublished: true },
+      select: { handle: true },
+    })
+    if (profiles.length > 0) return profiles.map((p) => p.handle)
+  } catch {
+    /* fall through to samples */
+  }
+  return SAMPLE_COACHES.map((coach) => coach.handle)
+}
+
+/** Every specialty in the directory, for the filter chips. */
+export function specialtiesFrom(coaches: CoachListing[]): string[] {
+  return Array.from(new Set(coaches.flatMap((coach) => coach.specialties))).sort()
 }
