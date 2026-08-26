@@ -48,8 +48,16 @@ const providers: NextAuthOptions['providers'] = [
       email: { label: 'Email', type: 'email' },
       response: { label: 'Response', type: 'text' }
     },
-    async authorize(credentials) {
+    async authorize(credentials, req) {
       if (!credentials?.email || !credentials?.response) return null;
+
+      // Which host the ceremony ran on decides the RP ID and expected origin;
+      // the app is served on the main site and on two product subdomains.
+      const rpHost =
+        (req?.headers?.['x-forwarded-host'] as string | undefined) ??
+        (req?.headers?.host as string | undefined) ??
+        null;
+      const rpProto = (req?.headers?.['x-forwarded-proto'] as string | undefined) ?? null;
       try {
         const user = await prisma.user.findUnique({
           where: { email: credentials.email },
@@ -66,8 +74,8 @@ const providers: NextAuthOptions['providers'] = [
         const verification = await verifyAuthenticationResponse({
           response: responseJson,
           expectedChallenge: user.webauthnChallenge,
-          expectedOrigin: getOrigin(),
-          expectedRPID: getRpId(),
+          expectedOrigin: getOrigin(rpHost, rpProto),
+          expectedRPID: getRpId(rpHost),
           credential: {
             id: passkey.credentialID, // ID expects string Base64URL in v13, but isoBase64URL might be buffer
             publicKey: new Uint8Array(passkey.publicKey),

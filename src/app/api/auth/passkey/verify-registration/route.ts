@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { verifyRegistrationResponse } from '@simplewebauthn/server'
 import { prisma } from '@/lib/prisma'
-import { getOrigin, getRpId } from '@/lib/webauthn'
+import { getOrigin, getRpId, rpContext } from '@/lib/webauthn'
 
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -19,8 +19,8 @@ export async function POST(request: NextRequest) {
     const verification = await verifyRegistrationResponse({
       response: body,
       expectedChallenge,
-      expectedOrigin: getOrigin(),
-      expectedRPID: getRpId(),
+      expectedOrigin: getOrigin(rpContext(request).host, rpContext(request).protocol),
+      expectedRPID: getRpId(rpContext(request).host),
     })
 
     if (verification.verified && verification.registrationInfo) {

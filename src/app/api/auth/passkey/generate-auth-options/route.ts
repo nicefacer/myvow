@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateAuthenticationOptions } from '@simplewebauthn/server'
 import { prisma } from '@/lib/prisma'
-import { getRpId } from '@/lib/webauthn'
+import { getRpId, rpContext } from '@/lib/webauthn'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 })
 
   const options = await generateAuthenticationOptions({
-    rpID: getRpId(),
+    rpID: getRpId(rpContext(request).host),
     allowCredentials: user.passkeys.map(passkey => ({
       id: passkey.credentialID,
       transports: passkey.transports ? JSON.parse(passkey.transports) : undefined,

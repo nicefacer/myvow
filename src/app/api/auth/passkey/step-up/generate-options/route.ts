@@ -1,9 +1,9 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { generateAuthenticationOptions } from '@simplewebauthn/server'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { getRpId } from '@/lib/webauthn'
+import { getRpId, rpContext } from '@/lib/webauthn'
 
 /**
  * Step-up challenge for an already password-authenticated session.
@@ -12,7 +12,7 @@ import { getRpId } from '@/lib/webauthn'
  * let them reach a dashboard until they satisfy the passkey ceremony that
  * starts here.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -33,7 +33,7 @@ export async function GET() {
   }
 
   const options = await generateAuthenticationOptions({
-    rpID: getRpId(),
+    rpID: getRpId(rpContext(request).host),
     allowCredentials: user.passkeys.map((passkey) => ({
       id: passkey.credentialID,
       transports: passkey.transports ? JSON.parse(passkey.transports) : undefined,

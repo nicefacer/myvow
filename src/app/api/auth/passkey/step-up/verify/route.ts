@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { getOrigin, getRpId } from '@/lib/webauthn'
+import { getOrigin, getRpId, rpContext } from '@/lib/webauthn'
 import { rateLimit } from '@/lib/rate-limit'
 import { logAudit } from '@/lib/audit'
 
@@ -49,8 +49,8 @@ export async function POST(request: NextRequest) {
     const verification = await verifyAuthenticationResponse({
       response: body,
       expectedChallenge: user.webauthnChallenge,
-      expectedOrigin: getOrigin(),
-      expectedRPID: getRpId(),
+      expectedOrigin: getOrigin(rpContext(request).host, rpContext(request).protocol),
+      expectedRPID: getRpId(rpContext(request).host),
       credential: {
         id: passkey.credentialID,
         publicKey: new Uint8Array(passkey.publicKey),

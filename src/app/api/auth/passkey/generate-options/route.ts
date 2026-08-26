@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { generateRegistrationOptions } from '@simplewebauthn/server'
 import { prisma } from '@/lib/prisma'
-import { getRpId, RP_NAME } from '@/lib/webauthn'
+import { getRpId, rpContext, RP_NAME } from '@/lib/webauthn'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
-    rpID: getRpId(),
+    rpID: getRpId(rpContext(request).host),
     userID: new TextEncoder().encode(user.id),
     userName: user.email,
     attestationType: 'none',
