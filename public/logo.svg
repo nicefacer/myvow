@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="MyVow">
+  <title>MyVow</title>
+
+  <!--
+    Vector reproduction of the MyVow app icon. Geometry and colour measured
+    from public/logo.png:
+      ring  centre (256, 302), outer r 116, inner r 77
+      gem   table y 88, girdle y 143 (half-width 58), tip y 182
+
+    The band is an annulus filled with a radial gradient so the metal is
+    shaded across its thickness, then lit from the top-left by a linear
+    overlay clipped to the same shape. A stroked circle cannot do this.
+  -->
+
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7f365d"/>
+      <stop offset="55%" stop-color="#5c2841"/>
+      <stop offset="100%" stop-color="#481e33"/>
+    </linearGradient>
+
+    <linearGradient id="bezel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#e08cb4"/>
+      <stop offset="40%" stop-color="#c66898"/>
+      <stop offset="100%" stop-color="#8b4166"/>
+    </linearGradient>
+
+    <linearGradient id="panel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#dadade"/>
+      <stop offset="45%" stop-color="#c7c7ca"/>
+      <stop offset="100%" stop-color="#aeaeb1"/>
+    </linearGradient>
+
+    <!-- Across the band: dark inner wall, bright crown, dark outer edge. -->
+    <radialGradient id="bandAcross" cx="256" cy="302" r="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0.66" stop-color="#0d0f11"/>
+      <stop offset="0.71" stop-color="#22262a"/>
+      <stop offset="0.79" stop-color="#4b5055"/>
+      <stop offset="0.855" stop-color="#c2c6ca"/>
+      <stop offset="0.90" stop-color="#4e5257"/>
+      <stop offset="0.955" stop-color="#1d2124"/>
+      <stop offset="1" stop-color="#0f1214"/>
+    </radialGradient>
+
+    <!-- Directional light from the top-left. -->
+    <linearGradient id="bandLight" x1="0.1" y1="0.05" x2="0.85" y2="0.95">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="30%" stop-color="#000000" stop-opacity="0.10"/>
+      <stop offset="58%" stop-color="#000000" stop-opacity="0.34"/>
+      <stop offset="80%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.5"/>
+    </linearGradient>
+
+    <linearGradient id="gemCrown" x1="0.1" y1="0" x2="0.7" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="50%" stop-color="#e9edf1"/>
+      <stop offset="100%" stop-color="#c2ccd6"/>
+    </linearGradient>
+
+    <linearGradient id="gemPav" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#dde4ea"/>
+      <stop offset="55%" stop-color="#bcc6d0"/>
+      <stop offset="100%" stop-color="#e8dbcf"/>
+    </linearGradient>
+
+    <radialGradient id="bloom" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="32%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="contact" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#5f6266" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#5f6266" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Annulus: outer r116, inner r77, centre (256,302). -->
+    <path id="band"
+          d="M256 186 A116 116 0 1 0 256 418 A116 116 0 1 0 256 186 Z
+             M256 225 A77 77 0 1 1 256 379 A77 77 0 1 1 256 225 Z"/>
+    <clipPath id="bandClip"><use href="#band" clip-rule="evenodd"/></clipPath>
+  </defs>
+
+  <!-- Ground and bezel -->
+  <rect width="512" height="512" fill="url(#ground)"/>
+  <rect x="27" y="27" width="458" height="458" rx="98" fill="url(#bezel)"/>
+  <rect x="35" y="35" width="442" height="442" rx="91" fill="none"
+        stroke="#ffffff" stroke-opacity="0.24" stroke-width="2"/>
+
+  <!-- Silver panel -->
+  <rect x="47" y="47" width="418" height="418" rx="80" fill="url(#panel)"/>
+  <rect x="47" y="47" width="418" height="418" rx="80" fill="none"
+        stroke="#ffffff" stroke-opacity="0.55" stroke-width="2"/>
+
+  <!-- ===================== Ring ===================== -->
+  <ellipse cx="256" cy="426" rx="116" ry="22" fill="url(#contact)"/>
+
+  <g>
+    <use href="#band" fill="url(#bandAcross)" fill-rule="evenodd"/>
+    <use href="#band" fill="url(#bandLight)" fill-rule="evenodd"/>
+
+    <!-- Edge definition -->
+    <circle cx="256" cy="302" r="116" fill="none" stroke="#14171a" stroke-opacity="0.6" stroke-width="1.6"/>
+    <circle cx="256" cy="302" r="77" fill="none" stroke="#0e1113" stroke-opacity="0.75" stroke-width="1.8"/>
+
+    <!-- Specular highlights, clipped so they sit on the metal only -->
+    <g clip-path="url(#bandClip)">
+      <path d="M181 240 A100 100 0 0 1 246 199" fill="none"
+            stroke="#ffffff" stroke-opacity="0.9" stroke-width="8" stroke-linecap="round"/>
+      <path d="M332 362 A100 100 0 0 1 296 392" fill="none"
+            stroke="#ffffff" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round"/>
+      <path d="M186 352 A100 100 0 0 0 214 384" fill="none"
+            stroke="#ffffff" stroke-opacity="0.3" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- ===================== Diamond ===================== -->
+  <g>
+    <!-- Setting shoulders, tapering from the band up to the girdle -->
+    <path d="M222 196 Q228 172 236 152 L276 152 Q284 172 290 196 Z" fill="#20242700"/>
+    <path d="M224 194 Q230 170 238 150" stroke="#262a2e" stroke-width="16"
+          stroke-linecap="round" fill="none"/>
+    <path d="M288 194 Q282 170 274 150" stroke="#262a2e" stroke-width="16"
+          stroke-linecap="round" fill="none"/>
+    <path d="M224 194 Q230 170 238 150" stroke="#8f959b" stroke-width="4"
+          stroke-linecap="round" fill="none" opacity="0.8"/>
+
+    <!-- Pavilion -->
+    <path d="M198 143 L314 143 L256 182 Z" fill="url(#gemPav)"/>
+    <path d="M198 143 L256 182 L230 143 Z" fill="#ffffff" fill-opacity="0.42"/>
+    <path d="M314 143 L256 182 L282 143 Z" fill="#8497a8" fill-opacity="0.42"/>
+    <path d="M230 143 L256 182 L256 143 Z" fill="#ffffff" fill-opacity="0.18"/>
+
+    <!-- Crown -->
+    <path d="M214 88 L298 88 L314 143 L198 143 Z" fill="url(#gemCrown)"/>
+    <path d="M214 88 L198 143 L232 143 Z" fill="#ffffff" fill-opacity="0.55"/>
+    <path d="M298 88 L314 143 L280 143 Z" fill="#93a3b3" fill-opacity="0.4"/>
+    <path d="M214 88 L198 143 M298 88 L314 143 M232 143 L214 88 M280 143 L298 88"
+          stroke="#a8b4c0" stroke-opacity="0.8" stroke-width="1.6"/>
+
+    <!-- Table -->
+    <path d="M214 88 L298 88 L287 114 L225 114 Z" fill="#ffffff" fill-opacity="0.95"/>
+    <path d="M225 114 L287 114" stroke="#bcc7d1" stroke-opacity="0.9" stroke-width="1.4"/>
+    <path d="M240 88 L237 114 M272 88 L275 114" stroke="#c7d1da" stroke-opacity="0.7" stroke-width="1.2"/>
+
+    <!-- Girdle -->
+    <path d="M198 143 L314 143" stroke="#ffffff" stroke-opacity="0.92" stroke-width="2.6"/>
+
+    <!-- Sparkle, sitting on the upper-left crown as in the source -->
+    <circle cx="243" cy="110" r="46" fill="url(#bloom)"/>
+    <g fill="#ffffff">
+      <path d="M243 34 L246.5 104 L316 110 L246.5 116 L243 186 L239.5 116 L170 110 L239.5 104 Z"
+            fill-opacity="0.95"/>
+      <path d="M243 110 L272 81 L246 113 Z M243 110 L214 139 L240 107 Z
+               M243 110 L272 139 L246 107 Z M243 110 L214 81 L240 113 Z"
+            fill-opacity="0.5"/>
+      <circle cx="243" cy="110" r="5.5" fill-opacity="1"/>
+    </g>
+  </g>
+</svg>

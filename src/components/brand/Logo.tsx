@@ -1,79 +1,49 @@
+import Image from 'next/image'
 import { cn } from '@/lib/utils'
 
 /**
- * MyVow brand mark — a wedding ring set inside a rounded rectangle.
+ * MyVow brand mark — the ring icon from public/logo.png.
  *
- * Rendered inline (rather than as an <img>) so it inherits the brand palette
- * and stays crisp at any size. `tone` picks the treatment for the surface it
- * sits on: the plum rectangle on light backgrounds, an outlined version on
- * dark ones.
+ * The source art is a photorealistic 3D render, so it is served as an
+ * optimised raster rather than a vector: next/image emits WebP/AVIF at the
+ * exact density each device needs (~1 KB at header size, versus 1.7 MB for
+ * the original PNG), which is what actually makes it render well on mobile.
+ *
+ * public/logo.svg holds a hand-authored vector interpretation of the same
+ * mark. Point MARK_SRC at it to switch the whole app over to the flat
+ * vector treatment.
  */
+const MARK_SRC = '/icons/logo-512.png'
 
 interface LogoMarkProps {
   className?: string
+  /**
+   * Intrinsic pixel width requested from the image optimiser. Set it to the
+   * largest size this mark is displayed at; next/image handles 2x itself.
+   */
+  size?: number
+  /** Kept for call-site compatibility; the mark carries its own background. */
   tone?: 'plum' | 'light'
   title?: string
+  /** Only the header mark is above the fold; the rest can load lazily. */
+  priority?: boolean
 }
 
-export function LogoMark({ className, tone = 'plum', title = 'MyVow' }: LogoMarkProps) {
-  const onDark = tone === 'light'
-
+export function LogoMark({
+  className,
+  size = 96,
+  title = 'MyVow',
+  priority = false,
+}: LogoMarkProps) {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className={cn('shrink-0', className)}
-      role="img"
-      aria-label={title}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <title>{title}</title>
-
-      {/* Rectangle */}
-      <rect
-        x="2"
-        y="2"
-        width="60"
-        height="60"
-        rx="15"
-        fill={onDark ? 'rgba(255,255,255,0.08)' : '#660033'}
-      />
-      <rect
-        x="2.75"
-        y="2.75"
-        width="58.5"
-        height="58.5"
-        rx="14.25"
-        fill="none"
-        stroke="#E673AC"
-        strokeOpacity={onDark ? 0.55 : 0.35}
-        strokeWidth="1.5"
-      />
-
-      {/* Ring band */}
-      <circle cx="32" cy="39" r="13" fill="none" stroke="#E673AC" strokeWidth="4.5" />
-      <circle
-        cx="32"
-        cy="39"
-        r="13"
-        fill="none"
-        stroke="#ffffff"
-        strokeOpacity="0.28"
-        strokeWidth="1.1"
-      />
-
-      {/* Prongs */}
-      <path
-        d="M27.6 27.4 L31.1 22.4 M36.4 27.4 L32.9 22.4"
-        stroke="#E673AC"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-      />
-
-      {/* Solitaire diamond */}
-      <path d="M32 10.5 L38.6 17.2 L32 25.2 L25.4 17.2 Z" fill="#F6C2DC" />
-      <path d="M32 10.5 L38.6 17.2 L32 17.2 Z" fill="#ffffff" fillOpacity="0.75" />
-      <path d="M25.4 17.2 L38.6 17.2 L32 25.2 Z" fill="#E673AC" fillOpacity="0.55" />
-    </svg>
+    <Image
+      src={MARK_SRC}
+      alt={title}
+      width={size}
+      height={size}
+      priority={priority}
+      className={cn('shrink-0 rounded-[22%] object-contain', className)}
+    />
   )
 }
 

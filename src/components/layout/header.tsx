@@ -30,7 +30,7 @@ export function Header() {
       <div className="container flex h-16 md:h-20 items-center justify-between px-4">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-3 group">
-          <LogoMark className="w-10 h-10 md:w-12 md:h-12 transition-transform group-hover:scale-105" />
+          <LogoMark priority className="w-10 h-10 md:w-12 md:h-12 transition-transform group-hover:scale-105" />
           <div className="hidden sm:block leading-none">
             <span className="font-serif text-xl md:text-2xl font-bold text-mv-plum">
               My<span className="text-mv-rose">Vow</span>

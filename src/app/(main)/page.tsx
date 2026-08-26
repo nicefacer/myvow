@@ -160,7 +160,7 @@ export default function Home() {
             <div className="relative">
               <div className="aspect-square rounded-3xl overflow-hidden shadow-2xl glow-plum">
                 <div className="w-full h-full mv-gradient-hero flex items-center justify-center">
-                  <LogoMark tone="light" className="w-56 h-56 drop-shadow-2xl" />
+                  <LogoMark tone="light" size={256} className="w-56 h-56 drop-shadow-2xl" />
                 </div>
               </div>
               {/* Floating testimonial card */}

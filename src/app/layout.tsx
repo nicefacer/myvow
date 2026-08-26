@@ -8,6 +8,25 @@ const playfair = Playfair_Display({
   display: 'swap',
 })
 
+/**
+ * Site-wide icons and PWA manifest. Declared on the root layout so every
+ * route group — marketing pages, auth portals and all five dashboards —
+ * picks up the MyVow mark, not just the pages under (main).
+ */
+export const metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'),
+  manifest: '/manifest.json',
+  icons: {
+    icon: [
+      { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/logo-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+  openGraph: { images: ['/icons/logo-512.png'] },
+  twitter: { card: 'summary', images: ['/icons/logo-512.png'] },
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
