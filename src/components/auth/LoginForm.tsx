@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { useToast } from '@/components/ui/use-toast'
 import { Loader2, Fingerprint } from 'lucide-react'
 import { startAuthentication } from '@simplewebauthn/browser'
+import { resolveDestination } from '@/lib/portal-home'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
 
 interface LoginFormProps {
@@ -31,8 +32,17 @@ export function LoginForm({ title, callbackUrl, registerHref }: LoginFormProps) 
   const searchParams = useSearchParams()
   const { toast } = useToast()
 
-  // A callbackUrl on the query string (set by middleware) wins over the default.
-  const destination = searchParams.get('callbackUrl') || callbackUrl
+  // A callbackUrl on the query string (set by middleware) wins over the
+  // default, but the host has the final say: a product subdomain serves one
+  // dashboard, and any other path would be rewritten into its tree and 404.
+  const [hostname, setHostname] = useState('')
+  useEffect(() => setHostname(window.location.hostname), [])
+  const destination = resolveDestination(
+    hostname,
+    'MEMBER',
+    searchParams.get('callbackUrl'),
+    callbackUrl
+  )
 
   const handleCaptcha = useCallback((token: string) => setCaptchaToken(token), [])
 

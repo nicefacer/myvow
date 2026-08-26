@@ -5,24 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react'
-
-const ROLE_LABEL: Record<string, string> = {
-  SUPER_ADMIN: 'Admin Dashboard',
-  ADMIN: 'Admin Dashboard',
-  STAFF: 'Staff Dashboard',
-  COACH: 'Coach Dashboard',
-  VOLUNTEER: 'Ambassador Dashboard',
-  MEMBER: 'Member Dashboard',
-}
-
-const ROLE_HOME: Record<string, string> = {
-  SUPER_ADMIN: '/admin',
-  ADMIN: '/admin',
-  STAFF: '/staff/dashboard',
-  COACH: '/coach/provider-dashboard',
-  VOLUNTEER: '/ambassador/dashboard',
-  MEMBER: '/client/dashboard',
-}
+import { resolveDestination, resolveLabel } from '@/lib/portal-home'
 
 /**
  * Confirmation screen shown once both factors are satisfied, so the user sees
@@ -38,8 +21,16 @@ export function SignInWelcome() {
   const [countdown, setCountdown] = useState(4)
 
   const callbackUrl = searchParams.get('callbackUrl')
-  const destination = callbackUrl || ROLE_HOME[role] || '/client/dashboard'
-  const label = ROLE_LABEL[role] ?? 'your dashboard'
+
+  // The host decides where a user may land: each product subdomain serves one
+  // dashboard, and anything else would be rewritten into its tree and 404.
+  // Empty on the first render (no window during SSR), which is fine — the
+  // redirect only fires after the countdown.
+  const [hostname, setHostname] = useState('')
+  useEffect(() => setHostname(window.location.hostname), [])
+
+  const destination = resolveDestination(hostname, role, callbackUrl)
+  const label = resolveLabel(hostname, role)
 
   useEffect(() => {
     let cancelled = false

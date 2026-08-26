@@ -81,6 +81,22 @@ function isAssetPath(pathname: string): boolean {
   return /\.[a-z0-9]+$/i.test(pathname)
 }
 
+/**
+ * Portal trees only the main site serves. A product subdomain rewrites unknown
+ * paths into its own prefix, so reaching one of these from myvowai.<host> would
+ * 404 rather than land anywhere useful. They are sent to the main site instead.
+ */
+const MAIN_ONLY_PREFIXES = [
+  '/client/dashboard',
+  '/ambassador/dashboard',
+  '/staff/dashboard',
+  '/admin',
+]
+
+function mainOnlyMatch(pathname: string): boolean {
+  return MAIN_ONLY_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
 /** True for `/ai` and anything beneath it, but not for e.g. `/aid`. */
 function isAiTree(pathname: string): boolean {
   return pathname === '/ai' || pathname.startsWith('/ai/')
@@ -124,6 +140,22 @@ export async function middleware(request: NextRequest) {
 
   if (prefix) {
     routePath = pathname === '/' ? prefix : `${prefix}${pathname}`
+  }
+
+  // A dashboard that belongs to the main site is redirected there rather than
+  // 404ing inside a subdomain's tree. Needs NEXT_PUBLIC_APP_URL to know where
+  // "there" is; without it the request falls through to the usual handling.
+  if ((isAiHost || isCoachHost) && mainOnlyMatch(pathname)) {
+    const mainUrl = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL
+    const servedHere = isCoachHost && pathname.startsWith('/coach/provider-dashboard')
+    if (mainUrl && !servedHere) {
+      try {
+        const target = new URL(pathname + url.search, mainUrl)
+        if (target.host !== hostname) return NextResponse.redirect(target)
+      } catch {
+        // A malformed NEXT_PUBLIC_APP_URL should not take the request down.
+      }
+    }
   }
 
   // The main domain does not serve either product's own tree directly.
