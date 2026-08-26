@@ -4,6 +4,12 @@ const nextConfig = {
   // causes routes-manifest.json / next-font-manifest.json to not be generated,
   // which triggers ENOENT 500s in `next dev`.
   ...(process.env.NODE_ENV === 'production' ? { output: 'standalone' } : {}),
+  // Verification builds can be pointed at a separate output directory with
+  // NEXT_DIST_DIR, so running `next build` never overwrites the .next folder a
+  // running `next dev` is serving from. Sharing it corrupts the dev server's
+  // module registry and surfaces as "originalFactory is undefined".
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+
   // capjs-core lazily imports esbuild (optional, for minifying its
   // instrumentation script). Leaving it external stops webpack trying to
   // bundle esbuild's platform binaries into the server build.

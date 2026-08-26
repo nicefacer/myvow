@@ -1,44 +1,75 @@
-const { PrismaClient } = require('@prisma/client');
-const bcrypt = require('bcryptjs');
+/**
+ * Seeds one account per role for local development.
+ *
+ * The shared password comes from the environment — nothing is hardcoded, and
+ * there is no fallback, so this cannot quietly create guessable accounts:
+ *
+ *   SEED_USER_PASSWORD='…' SEED_EMAIL_DOMAIN=myvow.test node seed_users.js
+ *
+ * Refuses to run against a production database.
+ */
+const { PrismaClient } = require('@prisma/client')
+const bcrypt = require('bcryptjs')
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient()
 
 async function main() {
-  const password = 'password123';
-  const hashedPassword = await bcrypt.hash(password, 10);
+  if (process.env.NODE_ENV === 'production') {
+    console.error('Refusing to seed test users with NODE_ENV=production.')
+    process.exit(1)
+  }
+
+  const password = process.env.SEED_USER_PASSWORD
+  const domain = process.env.SEED_EMAIL_DOMAIN
+
+  if (!password || !domain) {
+    console.error(
+      'Refusing to run: set SEED_USER_PASSWORD and SEED_EMAIL_DOMAIN.\n' +
+        "  e.g. SEED_USER_PASSWORD='…' SEED_EMAIL_DOMAIN=myvow.test node seed_users.js"
+    )
+    process.exit(1)
+  }
+
+  if (password.length < 12) {
+    console.error('Refusing to run: SEED_USER_PASSWORD must be at least 12 characters.')
+    process.exit(1)
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 12)
 
   const users = [
-    { email: 'admin@myvow.app', role: 'SUPER_ADMIN', firstName: 'System', lastName: 'Admin' },
-    { email: 'user@myvow.app', role: 'MEMBER', firstName: 'Regular', lastName: 'User' },
-    { email: 'staff@myvow.app', role: 'STAFF', firstName: 'System', lastName: 'Staff' },
-    { email: 'coach@myvow.app', role: 'STAFF', firstName: 'Life', lastName: 'Coach' },
-    { email: 'ambassador@myvow.app', role: 'MEMBER', firstName: 'Brand', lastName: 'Ambassador' }
-  ];
+    { local: 'admin', role: 'SUPER_ADMIN', firstName: 'System', lastName: 'Admin' },
+    { local: 'user', role: 'MEMBER', firstName: 'Regular', lastName: 'User' },
+    { local: 'staff', role: 'STAFF', firstName: 'System', lastName: 'Staff' },
+    { local: 'coach', role: 'COACH', firstName: 'Life', lastName: 'Coach' },
+    { local: 'ambassador', role: 'VOLUNTEER', firstName: 'Brand', lastName: 'Ambassador' },
+  ]
 
   for (const u of users) {
+    const email = `${u.local}@${domain}`
     await prisma.user.upsert({
-      where: { email: u.email },
-      update: {
-        password: hashedPassword,
-        role: u.role,
-      },
+      where: { email },
+      update: { password: hashedPassword, role: u.role },
       create: {
-        email: u.email,
+        email,
         password: hashedPassword,
         role: u.role,
         firstName: u.firstName,
         lastName: u.lastName,
+        // First sign-in must enrol a passkey before any dashboard is reachable.
+        isFirstLogin: true,
       },
-    });
-    console.log(`User created/updated: ${u.email} / ${password} (Role: ${u.role})`);
+    })
+    // Deliberately never logs the password.
+    console.log(`Seeded ${email} (${u.role})`)
   }
 }
 
 main()
   .catch((e) => {
-    console.error(e);
-    process.exit(1);
+    console.error(e)
+    process.exit(1)
   })
   .finally(async () => {
-    await prisma.$disconnect();
-  });
+    await prisma.$disconnect()
+  })

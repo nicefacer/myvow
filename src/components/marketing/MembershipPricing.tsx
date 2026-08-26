@@ -74,7 +74,7 @@ export function MembershipPricing({
   heading = 'Invest in your covenant.',
   subheading = 'Accessible options designed to scale with your restoration journey.',
   id = 'pricing',
-  className = 'mv-gradient-mist py-24 px-4',
+  className = 'mv-gradient-mist py-24 px-4 border-t border-mv-plum/10',
 }: MembershipPricingProps) {
   return (
     <section id={id} className={className}>

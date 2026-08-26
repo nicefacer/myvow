@@ -180,7 +180,7 @@ export default function Home() {
       <section className="py-24 bg-gradient-to-b from-gray-50 to-white">
         <div className="container px-4">
           <div className="text-center mb-16">
-            <span className="inline-block px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-semibold mb-4">Ministry Resources</span>
+            <span className="inline-block px-4 py-1 bg-mv-mist text-mv-plum rounded-full text-sm font-semibold mb-4">Ministry Resources</span>
             <h2 className="font-serif text-4xl md:text-5xl font-bold mb-4">Resources for Your Journey</h2>
             <p className="text-gray-600 max-w-2xl mx-auto text-lg">
               Faith-based books, courses, and materials to strengthen your marriage and home.

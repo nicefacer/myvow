@@ -60,7 +60,7 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
   }
 
   return (
-    <section id="events" className="py-24 bg-white">
+    <section id="events" className="py-24 mv-gradient-mist border-t border-mv-plum/10">
       <div className="container px-4">
         <div className="text-center max-w-3xl mx-auto mb-14">
           <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
