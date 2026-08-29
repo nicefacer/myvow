@@ -6,6 +6,12 @@ import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
+import {
+  CLINICAL_SPECIALTIES,
+  PLATFORM_TAKE_RATE,
+  PROFESSIONAL_DESIGNATIONS,
+  PROFESSIONAL_NETWORKS,
+} from '@/lib/coach-marketplace'
 
 const applicationSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -17,6 +23,22 @@ const applicationSchema = z.object({
   specialties: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
   website: z.string().trim().url().max(300).optional().or(z.literal('')),
   motivation: z.string().trim().min(20).max(2000),
+
+  // --- Marketplace onboarding questionnaire -------------------------------
+  // Options are constrained to the published lists so a crafted request
+  // cannot store a designation or network we never offered.
+  designation: z.enum(PROFESSIONAL_DESIGNATIONS),
+  licenseState: z.string().trim().min(2).max(60),
+  licenseNumber: z.string().trim().min(2).max(60),
+  clinicalSpecialties: z.array(z.enum(CLINICAL_SPECIALTIES)).min(1),
+  theologyFramework: z.string().trim().min(80).max(4000),
+  gridlockApproach: z.string().trim().min(80).max(4000),
+  networks: z.array(z.enum(PROFESSIONAL_NETWORKS)).default([]),
+
+  // Both attestations are required; an application without them is not valid.
+  privateOfficeCertified: z.literal(true),
+  escrowAccepted: z.literal(true),
+
   captchaToken: z.string().optional(),
 })
 
@@ -76,6 +98,21 @@ export async function POST(request: NextRequest) {
       specialties: data.specialties,
       website: data.website || null,
       motivation: data.motivation,
+
+      designation: data.designation,
+      licenseState: data.licenseState,
+      licenseNumber: data.licenseNumber,
+      clinicalSpecialties: data.clinicalSpecialties,
+
+      theologyFramework: data.theologyFramework,
+      gridlockApproach: data.gridlockApproach,
+      networks: data.networks,
+
+      privateOfficeCertified: data.privateOfficeCertified,
+      escrowAccepted: data.escrowAccepted,
+      // The server's own figure, not the client's — the browser can claim any
+      // rate it likes, but only this value is what the platform will honour.
+      acceptedTakeRate: PLATFORM_TAKE_RATE,
     },
   })
 

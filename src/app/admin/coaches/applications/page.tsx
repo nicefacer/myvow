@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { GraduationCap, Globe, Phone, Mail } from 'lucide-react'
+import { GraduationCap, Globe, Phone, Mail, BadgeCheck, ShieldCheck, Landmark } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { format } from 'date-fns'
 import { ApplicationActions } from '@/components/admin/ApplicationActions'
@@ -136,6 +136,107 @@ export default async function CoachApplicationsPage() {
                     <p className="text-sm text-gray-700 mt-3 max-w-3xl leading-relaxed">
                       {application.motivation}
                     </p>
+
+                    {/* --- Section A: licensure ------------------------------ */}
+                    {application.designation && (
+                      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs text-gray-600">
+                        <span className="flex items-center gap-1.5 font-medium text-gray-800">
+                          <BadgeCheck className="w-3.5 h-3.5" />
+                          {application.designation}
+                        </span>
+                        {application.licenseState && <span>{application.licenseState}</span>}
+                        {application.licenseNumber && (
+                          <span className="font-mono">Lic. {application.licenseNumber}</span>
+                        )}
+                      </div>
+                    )}
+
+                    {application.clinicalSpecialties.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-xs font-medium text-gray-500">Clinical practice areas</p>
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                          {application.clinicalSpecialties.map((item) => (
+                            <Badge key={item} variant="outline" className="text-xs">
+                              {item}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* --- Section B: theology ------------------------------- */}
+                    {application.theologyFramework && (
+                      <details className="mt-4 max-w-3xl">
+                        <summary className="cursor-pointer text-xs font-semibold text-mv-plum">
+                          Theological framework &amp; gridlock approach
+                        </summary>
+                        <div className="mt-2.5 space-y-3 border-l-2 border-slate-200 pl-4">
+                          <div>
+                            <p className="text-xs font-medium text-gray-500">
+                              Scripture &amp; psychology integration
+                            </p>
+                            <p className="mt-1 text-sm leading-relaxed text-gray-700">
+                              {application.theologyFramework}
+                            </p>
+                          </div>
+                          {application.gridlockApproach && (
+                            <div>
+                              <p className="text-xs font-medium text-gray-500">
+                                Severe gridlock &amp; filing considerations
+                              </p>
+                              <p className="mt-1 text-sm leading-relaxed text-gray-700">
+                                {application.gridlockApproach}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    )}
+
+                    {application.networks.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-xs font-medium text-gray-500">Network memberships</p>
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                          {application.networks.map((item) => (
+                            <Badge key={item} variant="secondary" className="text-xs">
+                              {item}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* --- Section C: attestations --------------------------- */}
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
+                          application.privateOfficeCertified
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : 'bg-red-50 text-red-700'
+                        }`}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        {application.privateOfficeCertified
+                          ? 'Private office certified'
+                          : 'No private office'}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
+                          application.escrowAccepted
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : 'bg-red-50 text-red-700'
+                        }`}
+                      >
+                        <Landmark className="w-3.5 h-3.5" />
+                        {application.escrowAccepted
+                          ? `Escrow accepted${
+                              application.acceptedTakeRate != null
+                                ? ` at ${application.acceptedTakeRate}%`
+                                : ''
+                            }`
+                          : 'Escrow not accepted'}
+                      </span>
+                    </div>
                   </div>
 
                   <ApplicationActions id={application.id} status={application.status} />

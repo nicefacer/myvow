@@ -1355,6 +1355,24 @@ model CoachApplication {
   website         String?
   motivation      String // why they want to coach here
 
+  // --- Section A: clinical profile & capabilities -------------------------
+  designation         String? // primary professional designation
+  licenseState        String? // state of primary jurisdictional licensure
+  licenseNumber       String? // active licence number
+  clinicalSpecialties String[] @default([])
+
+  // --- Section B: theological position & approach -------------------------
+  theologyFramework String? // scripture + psychology integration
+  gridlockApproach  String? // handling deadlock and filing considerations
+  networks          String[] @default([]) // national networks in good standing
+
+  // --- Section C: telehealth compliance & terms ---------------------------
+  privateOfficeCertified Boolean @default(false)
+  escrowAccepted         Boolean @default(false)
+  /// The take-rate on screen when this applicant accepted, so later changes to
+  /// the platform rate never rewrite what someone already agreed to.
+  acceptedTakeRate       Int?
+
   status        CoachApplicationStatus @default(PENDING)
   reviewerId    String?
   reviewerNotes String?

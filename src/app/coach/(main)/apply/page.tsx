@@ -4,6 +4,15 @@ import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
+import {
+  CLINICAL_SPECIALTIES,
+  GRIDLOCK_PROMPT,
+  PROFESSIONAL_DESIGNATIONS,
+  PROFESSIONAL_NETWORKS,
+  TAKE_RATE_LABEL,
+  TAKE_RATE_TERMS,
+  THEOLOGY_PROMPT,
+} from '@/lib/coach-marketplace'
 
 const FIELD =
   'w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-mv-rose/40 focus:border-mv-rose/40 outline-none transition-all'
@@ -19,7 +28,18 @@ export default function CoachApplicationPage() {
     specialties: '',
     website: '',
     motivation: '',
+    designation: '',
+    licenseState: '',
+    licenseNumber: '',
+    theologyFramework: '',
+    gridlockApproach: '',
   })
+  // Multi-select and attestation answers are not plain strings, so they sit
+  // outside `form` rather than being stringified in and out of it.
+  const [clinicalSpecialties, setClinicalSpecialties] = useState<string[]>([])
+  const [networks, setNetworks] = useState<string[]>([])
+  const [privateOffice, setPrivateOffice] = useState<'' | 'yes' | 'no'>('')
+  const [escrowAccepted, setEscrowAccepted] = useState(false)
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaUnavailable, setCaptchaUnavailable] = useState(false)
   const [error, setError] = useState('')
@@ -28,14 +48,34 @@ export default function CoachApplicationPage() {
 
   const handleCaptcha = useCallback((token: string) => setCaptchaToken(token), [])
 
+  const toggle = (list: string[], set: (v: string[]) => void) => (value: string) =>
+    set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value])
+
   const update =
     (field: keyof typeof form) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setForm((prev) => ({ ...prev, [field]: e.target.value }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+
+    if (clinicalSpecialties.length === 0) {
+      setError('Select at least one area of specialised clinical practice.')
+      return
+    }
+
+    if (privateOffice !== 'yes') {
+      setError(
+        'A private, soundproof and secure office is required to conduct sessions on this platform.'
+      )
+      return
+    }
+
+    if (!escrowAccepted) {
+      setError('You must accept the escrow routing and platform take-rate terms to apply.')
+      return
+    }
 
     if (!captchaToken && !captchaUnavailable) {
       setError('Please complete the captcha below.')
@@ -54,6 +94,10 @@ export default function CoachApplicationPage() {
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
+          clinicalSpecialties,
+          networks,
+          privateOfficeCertified: privateOffice === 'yes',
+          escrowAccepted,
           captchaToken,
         }),
       })
@@ -234,6 +278,195 @@ export default function CoachApplicationPage() {
               <p className="text-xs text-mv-ink/45">At least 20 characters.</p>
             </div>
 
+            {/* ============================================================
+                SECTION A - Clinical profile & capabilities
+                ============================================================ */}
+            <SectionHeading
+              letter="A"
+              title="Clinical profile & capabilities"
+              blurb="Verified against your state licensing board before your profile is published."
+            />
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="space-y-2 md:col-span-2">
+                <label htmlFor="designation" className="text-sm font-medium text-mv-ink/80">
+                  Primary professional designation
+                </label>
+                <select
+                  id="designation"
+                  required
+                  value={form.designation}
+                  onChange={update('designation')}
+                  className={FIELD}
+                >
+                  <option value="">Select your designation...</option>
+                  {PROFESSIONAL_DESIGNATIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="licenseState" className="text-sm font-medium text-mv-ink/80">
+                  State of primary jurisdictional licensure
+                </label>
+                <input
+                  id="licenseState"
+                  required
+                  maxLength={60}
+                  placeholder="e.g. Texas"
+                  value={form.licenseState}
+                  onChange={update('licenseState')}
+                  className={FIELD}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="licenseNumber" className="text-sm font-medium text-mv-ink/80">
+                  Active licence number
+                </label>
+                <input
+                  id="licenseNumber"
+                  required
+                  maxLength={60}
+                  value={form.licenseNumber}
+                  onChange={update('licenseNumber')}
+                  className={FIELD}
+                />
+              </div>
+            </div>
+
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-mv-ink/80">
+                Certified areas of specialised clinical practice
+                <span className="text-mv-ink/40"> (select all that apply)</span>
+              </legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {CLINICAL_SPECIALTIES.map((option) => (
+                  <CheckOption
+                    key={option}
+                    label={option}
+                    checked={clinicalSpecialties.includes(option)}
+                    onChange={() => toggle(clinicalSpecialties, setClinicalSpecialties)(option)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+
+            {/* ============================================================
+                SECTION B - Theological position & approach
+                ============================================================ */}
+            <SectionHeading
+              letter="B"
+              title="Theological position & approach"
+              blurb="Read by our clinical panel. Answer in your own words; there is no model answer."
+            />
+
+            <div className="space-y-2">
+              <label htmlFor="theologyFramework" className="text-sm font-medium text-mv-ink/80">
+                {THEOLOGY_PROMPT}
+              </label>
+              <textarea
+                id="theologyFramework"
+                required
+                rows={6}
+                minLength={80}
+                maxLength={4000}
+                value={form.theologyFramework}
+                onChange={update('theologyFramework')}
+                className={`${FIELD} resize-none`}
+              />
+              <p className="text-xs text-mv-ink/45">At least 80 characters.</p>
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="gridlockApproach" className="text-sm font-medium text-mv-ink/80">
+                {GRIDLOCK_PROMPT}
+              </label>
+              <textarea
+                id="gridlockApproach"
+                required
+                rows={6}
+                minLength={80}
+                maxLength={4000}
+                value={form.gridlockApproach}
+                onChange={update('gridlockApproach')}
+                className={`${FIELD} resize-none`}
+              />
+              <p className="text-xs text-mv-ink/45">At least 80 characters.</p>
+            </div>
+
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-mv-ink/80">
+                Active membership in good standing
+                <span className="text-mv-ink/40"> (select all that apply)</span>
+              </legend>
+              <div className="grid gap-2">
+                {PROFESSIONAL_NETWORKS.map((option) => (
+                  <CheckOption
+                    key={option}
+                    label={option}
+                    checked={networks.includes(option)}
+                    onChange={() => toggle(networks, setNetworks)(option)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+
+            {/* ============================================================
+                SECTION C - Telehealth compliance & availability
+                ============================================================ */}
+            <SectionHeading
+              letter="C"
+              title="Telehealth compliance & terms"
+              blurb="Both attestations are required. Neither can be waived after listing."
+            />
+
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-mv-ink/80">
+                Do you confirm that you possess a private, soundproof and secure physical office
+                space from which you will conduct encrypted video and chat counselling sessions
+                booked through this platform?
+              </legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <RadioOption
+                  name="privateOffice"
+                  label="Yes, I certify."
+                  checked={privateOffice === 'yes'}
+                  onChange={() => setPrivateOffice('yes')}
+                />
+                <RadioOption
+                  name="privateOffice"
+                  label="No."
+                  checked={privateOffice === 'no'}
+                  onChange={() => setPrivateOffice('no')}
+                />
+              </div>
+              {privateOffice === 'no' && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  A private, soundproof room is a hard requirement for sessions booked here. We
+                  cannot list a profile without it &mdash; but do apply once you have one.
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-mv-ink/80">
+                Escrow routing and platform take-rate
+              </legend>
+              <div className="rounded-2xl border border-mv-plum/15 bg-mv-mist/60 p-5">
+                <p className="text-sm leading-relaxed text-mv-ink/70">{TAKE_RATE_TERMS}</p>
+                <p className="mt-3 text-3xl font-bold text-mv-plum">{TAKE_RATE_LABEL}</p>
+              </div>
+              <CheckOption
+                label={`I explicitly accept and agree to the automated electronic escrow routing engine for platform transaction management, and to the ${TAKE_RATE_LABEL} platform processing take-rate on confirmed client milestones.`}
+                checked={escrowAccepted}
+                onChange={() => setEscrowAccepted((v) => !v)}
+              />
+            </fieldset>
+
             <CapCaptcha
               onChange={handleCaptcha}
               onUnavailable={setCaptchaUnavailable}
@@ -262,5 +495,90 @@ export default function CoachApplicationPage() {
         </form>
       </div>
     </div>
+  )
+}
+
+/* ===========================================================================
+   Form furniture
+   =========================================================================== */
+
+function SectionHeading({
+  letter,
+  title,
+  blurb,
+}: {
+  letter: string
+  title: string
+  blurb: string
+}) {
+  return (
+    <div className="border-t border-mv-plum/10 pt-8">
+      <div className="flex items-center gap-3">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-mv-plum text-sm font-bold text-white">
+          {letter}
+        </span>
+        <h3 className="text-lg font-semibold text-mv-plum">{title}</h3>
+      </div>
+      <p className="mt-2 text-sm text-mv-ink/55">{blurb}</p>
+    </div>
+  )
+}
+
+function CheckOption({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: () => void
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm transition-colors ${
+        checked
+          ? 'border-mv-rose/50 bg-mv-rose/[0.07] text-mv-ink'
+          : 'border-slate-200 bg-slate-50 text-mv-ink/75 hover:border-mv-plum/25'
+      }`}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onChange}
+        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-mv-plum"
+      />
+      <span className="leading-relaxed">{label}</span>
+    </label>
+  )
+}
+
+function RadioOption({
+  name,
+  label,
+  checked,
+  onChange,
+}: {
+  name: string
+  label: string
+  checked: boolean
+  onChange: () => void
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 text-sm transition-colors ${
+        checked
+          ? 'border-mv-rose/50 bg-mv-rose/[0.07] text-mv-ink'
+          : 'border-slate-200 bg-slate-50 text-mv-ink/75 hover:border-mv-plum/25'
+      }`}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={checked}
+        onChange={onChange}
+        className="h-4 w-4 shrink-0 border-slate-300 accent-mv-plum"
+      />
+      {label}
+    </label>
   )
 }
