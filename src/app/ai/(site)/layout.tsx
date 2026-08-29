@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import '../../globals.css'
 import { AiSiteNav } from '@/components/ai/AiSiteNav'
+import { mainSiteUrl } from '@/lib/site-urls'
 
 export const metadata: Metadata = {
   title: {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 }
 
 /** The main site, reachable from the AI subdomain's footer. */
-const MAIN_SITE = process.env.NEXT_PUBLIC_MAIN_URL || 'http://localhost:3000'
+const MAIN_SITE = mainSiteUrl()
 
 const FOOTER_GROUPS = [
   {

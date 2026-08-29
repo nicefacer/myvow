@@ -7,11 +7,11 @@ import {
 } from '@/lib/coach-marketplace'
 
 /**
- * The clinician-facing pitch on /coach/meet-your-coach.
+ * The clinician-facing pitch that closes the Matrimony+ landing page.
  *
- * The couples browsing this page are the primary audience, so this sits below
- * the directory: it speaks to the counsellor reading their peers' profiles and
- * wondering how to get one of their own.
+ * It sits after the couple-facing pillars, so the copy must stand on its own
+ * rather than referring to a directory beside it — the directory is a separate
+ * page, linked from here.
  */
 export function MarketplaceInvitation() {
   return (
@@ -25,14 +25,21 @@ export function MarketplaceInvitation() {
           </span>
 
           <h2 className="mt-6 font-serif text-3xl font-bold leading-tight text-white md:text-5xl">
-            The profiles above are not an open directory
+            Our counsellor directory is not open
           </h2>
 
           <p className="mt-5 text-lg leading-relaxed text-white/70">
-            Every counsellor here cleared licence verification and a written theological review
-            before a single couple could see them. That is what the badge on their profile is worth
-            — and it is why the couples who reach it arrive ready to begin.
+            Every counsellor listed on Matrimony+ cleared licence verification and a written
+            theological review before a single couple could see them. That is what the badge on a
+            profile is worth — and it is why the couples who reach one arrive ready to begin.
           </p>
+
+          <Link
+            href="/coach/meet-your-coach"
+            className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-mv-rose-soft hover:text-white"
+          >
+            See who is listed <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
 
         {/* -------------------------------------------------------- Benefits */}

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, FileText, Scale, Wallet } from 'lucide-react'
 import { MARKET_STATS, BOARD_SEATS, RISKS } from '@/lib/ai-funding'
+import { mainSiteUrl } from '@/lib/site-urls'
 
 export const metadata = {
   title: 'Funding',
@@ -9,7 +10,7 @@ export const metadata = {
 }
 
 /** The full prospectus and deck stay on the main site. */
-const MAIN_SITE = process.env.NEXT_PUBLIC_MAIN_URL || 'http://localhost:3000'
+const MAIN_SITE = mainSiteUrl()
 
 const ROUND = [
   { label: 'Raising', value: '$300K' },

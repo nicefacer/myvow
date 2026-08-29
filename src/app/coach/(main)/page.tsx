@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { MembershipPricing } from '@/components/marketing/MembershipPricing'
+import { MarketplaceInvitation } from '@/components/coach/MarketplaceInvitation'
+import { mainSiteHref } from '@/lib/site-urls'
 import { Shield, MessageCircle, Map, Users, ChevronRight, HeartHandshake } from 'lucide-react'
 
 
@@ -30,7 +31,7 @@ export default function CoachLandingPage() {
                 Start Your Journey <ChevronRight className="w-5 h-5" />
               </button>
             </Link>
-            <Link href="#pricing">
+            <Link href={mainSiteHref('/#pricing')}>
               <button className="bg-transparent hover:bg-mv-mist/10 border border-mv-mist/30 text-mv-mist font-semibold py-4 px-8 rounded-xl backdrop-blur transition-all min-h-[48px] w-full sm:w-auto">
                 View Plans
               </button>
@@ -111,7 +112,7 @@ export default function CoachLandingPage() {
         </div>
       </section>
 
-      <MembershipPricing />
+      <MarketplaceInvitation />
 
     </div>
   )

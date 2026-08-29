@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import '../../globals.css'
 import { CrisisSOSButton } from '@/components/coach/CrisisSOSButton'
+import { mainSiteUrl } from '@/lib/site-urls'
 
 export const metadata: Metadata = {
   title: "Matrimony+ | MyVow Marriage Coach",
@@ -43,7 +44,7 @@ export default function CoachLayout({
               <div className="flex justify-center gap-4 text-sm">
                 <a href="/privacy" className="hover:text-mv-rose transition-colors">Privacy Policy</a>
                 <a href="/terms" className="hover:text-mv-rose transition-colors">Terms of Service</a>
-                <a href={process.env.NEXT_PUBLIC_MAIN_URL || 'http://localhost:3001'} className="hover:text-mv-rose transition-colors">Return to MyVow Main Site</a>
+                <a href={mainSiteUrl()} className="hover:text-mv-rose transition-colors">Return to MyVow Main Site</a>
               </div>
             </div>
           </footer>
