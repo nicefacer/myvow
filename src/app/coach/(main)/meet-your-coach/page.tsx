@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { CoachDirectory } from '@/components/coach/CoachDirectory'
+import { MarketplaceSummaryCard } from '@/components/coach/MarketplaceSummaryCard'
 import { getCoaches, specialtiesFrom } from '@/lib/coach-directory'
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default async function MeetYourCoachPage() {
       coaches={coaches}
       specialties={specialtiesFrom(coaches)}
       usingSamples={usingSamples}
+      sideCard={<MarketplaceSummaryCard />}
     />
   )
 }

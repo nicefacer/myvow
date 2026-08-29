@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import '../../globals.css'
 import { CrisisSOSButton } from '@/components/coach/CrisisSOSButton'
+import { CoachNav } from '@/components/coach/CoachNav'
 import { mainSiteUrl } from '@/lib/site-urls'
 
 export const metadata: Metadata = {
@@ -23,12 +24,7 @@ export default function CoachLayout({
                 <span className="text-2xl font-serif font-bold text-mv-plum">Matrimony<span className="text-mv-rose">+</span></span>
                 <span className="text-xs font-semibold text-mv-plum/60 uppercase tracking-wider hidden sm:inline-block ml-2 border-l pl-2 border-mv-plum/20">by MyVow</span>
               </div>
-              <nav className="flex items-center gap-4">
-                <a href="/coach" className="text-sm font-medium text-mv-plum hover:text-mv-rose transition-colors mr-2">Matrimony+ Coach (AI)</a>
-                <a href="/coach/meet-your-coach" className="text-sm font-medium text-mv-plum hover:text-mv-rose transition-colors mr-4">Meet Your Coaches</a>
-                <a href="/auth/o/login" className="text-sm font-medium text-mv-plum hover:text-mv-rose transition-colors">Sign In</a>
-                <a href="/register" className="text-sm font-medium bg-mv-plum text-mv-mist px-4 py-2 rounded-lg hover:bg-mv-plum-soft transition-colors shadow-sm">Get Started</a>
-              </nav>
+              <CoachNav />
             </div>
           </header>
 

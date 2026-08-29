@@ -15,10 +15,16 @@ export function CoachDirectory({
   coaches,
   specialties,
   usingSamples,
+  sideCard,
 }: {
   coaches: CoachListing[]
   specialties: string[]
   usingSamples: boolean
+  /**
+   * Optional CTA pinned to the top-right of the hero on large screens. Passed
+   * in as a node so it can stay a server component and add no client JS.
+   */
+  sideCard?: React.ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [specialty, setSpecialty] = useState<string | null>(null)
@@ -50,6 +56,19 @@ export function CoachDirectory({
     <div className="min-h-screen bg-mv-mist-soft">
       <section className="mv-gradient-mist border-b border-mv-plum/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          {/*
+            Two columns from lg up, so the hero grows to whichever side is
+            taller. An absolutely positioned card would spill out of the
+            section and cover the notice below it.
+          */}
+          <div
+            className={
+              sideCard
+                ? 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start'
+                : undefined
+            }
+          >
+          <div>
           <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mb-4">
             Meet your coach
           </h1>
@@ -83,6 +102,11 @@ export function CoachDirectory({
                 {item}
               </button>
             ))}
+          </div>
+          </div>
+
+          {/* Top-right on desktop; stacks under the filters on mobile. */}
+          {sideCard}
           </div>
         </div>
       </section>

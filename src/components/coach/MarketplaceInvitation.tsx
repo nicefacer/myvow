@@ -15,7 +15,7 @@ import {
  */
 export function MarketplaceInvitation() {
   return (
-    <section className="border-t border-mv-plum/10 bg-mv-plum">
+    <section id="for-clinicians" className="scroll-mt-20 border-t border-mv-plum/10 bg-mv-plum">
       <div className="container mx-auto px-4 py-20 md:py-24">
         {/* ------------------------------------------------------------ Head */}
         <div className="mx-auto max-w-3xl text-center">
