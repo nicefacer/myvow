@@ -75,4 +75,10 @@ ALTER TABLE "User" DROP COLUMN "lastName";
 ALTER TABLE "User" DROP COLUMN "phone";
 ALTER TABLE "User" DROP COLUMN "address";
 
+-- Safety events: ciphertext becomes the only copy.
+-- Precondition: `npm run safety:backfill -- --commit` reports "remaining
+-- unsealed: 0", and every reader goes through openTriggerMessage().
+ALTER TABLE "safety_events" DROP COLUMN "triggerMessage";
+ALTER TABLE "safety_events" ALTER COLUMN "encryptedTriggerMessage" SET NOT NULL;
+
 COMMIT;

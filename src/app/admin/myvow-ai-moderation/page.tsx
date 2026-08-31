@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
+import { openTriggerMessage } from '@/lib/safety'
 
 export const metadata = {
   title: 'Community Moderation | MyVow AI',
@@ -134,7 +135,7 @@ export default async function CommunityModerationPage() {
                     {event.riskLevel}
                   </span>
                   <div className="flex-1 min-w-[240px]">
-                    <p className="text-sm text-gray-700">{event.triggerMessage}</p>
+                    <p className="text-sm text-gray-700">{openTriggerMessage(event)}</p>
                     <p className="text-xs text-gray-500 mt-1">Action taken: {event.actionTaken}</p>
                   </div>
                   <span className="text-xs text-gray-400">

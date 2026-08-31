@@ -1180,17 +1180,33 @@ model CrisisEvent {
 
 // === SAFETY EVENTS (CovenantHelp risk pipeline) ===
 model SafetyEvent {
-  id             String   @id @default(cuid())
-  userId         String
-  caseId         String?
-  riskLevel      String // LOW, MODERATE, HIGH, URGENT
-  triggerMessage String
-  actionTaken    String
-  status         String   @default("PENDING") // PENDING, RESOLVED
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id String @id @default(cuid())
+
+  /// @deprecated superseded by `subjectId`; dropped once readers are cut over.
+  userId String
+  /// Pseudonymous subject token, matching User.subjectId. No FK, by design.
+  subjectId String? @db.Uuid
+
+  caseId    String?
+  riskLevel String // LOW, MODERATE, HIGH, URGENT
+
+  /// Plaintext, retained only for the dual-read window.
+  /// @deprecated read through openTriggerMessage() in src/lib/safety.ts.
+  triggerMessage String?
+  /// AES-256-GCM ciphertext of the message that tripped the pipeline. This is
+  /// the single most sensitive sentence in the product -- "he hit me last
+  /// night" -- and it sat in cleartext joined to a user id until this change.
+  /// The PHI cutover sealed AiChatMessage and missed this table.
+  encryptedTriggerMessage Bytes?
+  keyVersion              Int    @default(1)
+
+  actionTaken String
+  status      String   @default("PENDING") // PENDING, RESOLVED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([userId, createdAt])
+  @@index([subjectId, createdAt])
   @@index([status, riskLevel])
   @@map("safety_events")
 }

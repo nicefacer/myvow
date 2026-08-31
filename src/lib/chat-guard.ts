@@ -80,9 +80,7 @@ export async function guardChatRequest(input: GuardInput): Promise<GuardResult> 
   }
 
   // Safety before the firewall, always.
-  // subjectId is not passed yet: safety_events cannot store it until the
-  // encryption migration in the next change lands.
-  const safety = await processMessageSafety(safetyUserId, text, caseId)
+  const safety = await processMessageSafety(safetyUserId, text, caseId, subjectId)
   if (safety.riskLevel === 'HIGH' || safety.riskLevel === 'URGENT') {
     const payload = crisisPayload(safety.riskLevel, safety.triggerReason)
     return { ok: false, response: scripted(payload, payload.immediate_grounding_action) }
