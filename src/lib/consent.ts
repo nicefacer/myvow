@@ -1,0 +1,146 @@
+import crypto from 'crypto'
+import {
+  PrismaClient,
+  type DisclosureDocument,
+  type EngagementConsent,
+  type ProviderType,
+} from '@prisma/client'
+
+const prisma = new PrismaClient()
+
+/** SHA-256 of a disclosure body, as stored in `contentHash`. */
+export function hashDisclosureBody(body: string): string {
+  return crypto.createHash('sha256').update(body, 'utf8').digest('hex')
+}
+
+/**
+ * The disclosure a user must acknowledge for this provider type right now.
+ *
+ * Throws when none is active. There is no safe fallback: connecting someone to
+ * a counselor without telling them what protections apply is the exact failure
+ * this subsystem exists to prevent, so refusing to connect is correct.
+ */
+export async function activeDisclosureFor(
+  providerType: ProviderType
+): Promise<DisclosureDocument> {
+  const doc = await prisma.disclosureDocument.findFirst({
+    where: {
+      providerType,
+      retiredAt: null,
+      effectiveFrom: { lte: new Date() },
+    },
+    orderBy: { version: 'desc' },
+  })
+
+  if (!doc) {
+    throw new Error(
+      `No active disclosure document for ${providerType}. Refusing to open an engagement. Run: npm run disclosures:seed`
+    )
+  }
+  return doc
+}
+
+export interface RecordConsentInput {
+  subjectId: string
+  counselorId: string
+  ipAddress?: string | null
+  userAgent?: string | null
+}
+
+/**
+ * Writes one acknowledgement.
+ *
+ * Verifies the document's hash before writing. If a body were edited directly
+ * in the database without a version bump, this throws rather than binding a
+ * user to text that can no longer be reconstructed.
+ */
+export async function recordConsent(input: RecordConsentInput): Promise<EngagementConsent> {
+  const counselor = await prisma.counselor.findUnique({
+    where: { id: input.counselorId },
+    select: { id: true, providerType: true, isApproved: true },
+  })
+  if (!counselor) throw new Error(`Unknown counselor ${input.counselorId}`)
+  if (!counselor.isApproved) throw new Error(`Counselor ${input.counselorId} is not approved`)
+
+  const doc = await activeDisclosureFor(counselor.providerType)
+
+  const actual = hashDisclosureBody(doc.bodyMarkdown)
+  if (actual !== doc.contentHash) {
+    throw new Error(
+      `Disclosure ${doc.id} has been altered since it was sealed (expected ${doc.contentHash}, got ${actual}). Refusing to record consent.`
+    )
+  }
+
+  // Belt and braces: activeDisclosureFor already queried by provider type, but
+  // binding a clinical disclosure to a pastoral counselor would misstate the
+  // law to the user, so it is checked rather than assumed.
+  if (doc.providerType !== counselor.providerType) {
+    throw new Error('Disclosure provider type does not match the counselor')
+  }
+
+  return prisma.engagementConsent.create({
+    data: {
+      subjectId: input.subjectId,
+      counselorId: counselor.id,
+      disclosureDocumentId: doc.id,
+      disclosureContentHash: doc.contentHash,
+      providerTypeAtConsent: counselor.providerType,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+    },
+  })
+}
+
+/**
+ * The only way a counseling session is created.
+ *
+ * Consent and session are written in one transaction. An orphaned consent is
+ * harmless; a session without one is the liability, so if session creation
+ * fails the acknowledgement rolls back with it.
+ */
+export async function openSessionWithConsent(
+  input: RecordConsentInput
+): Promise<{ consent: EngagementConsent; sessionId: string }> {
+  return prisma.$transaction(async (tx) => {
+    const counselor = await tx.counselor.findUnique({
+      where: { id: input.counselorId },
+      select: { id: true, providerType: true, isApproved: true },
+    })
+    if (!counselor) throw new Error(`Unknown counselor ${input.counselorId}`)
+    if (!counselor.isApproved) throw new Error(`Counselor ${input.counselorId} is not approved`)
+
+    const doc = await activeDisclosureFor(counselor.providerType)
+    const actual = hashDisclosureBody(doc.bodyMarkdown)
+    if (actual !== doc.contentHash) {
+      throw new Error(
+        `Disclosure ${doc.id} has been altered since it was sealed. Refusing to open an engagement.`
+      )
+    }
+
+    const consent = await tx.engagementConsent.create({
+      data: {
+        subjectId: input.subjectId,
+        counselorId: counselor.id,
+        disclosureDocumentId: doc.id,
+        disclosureContentHash: doc.contentHash,
+        providerTypeAtConsent: counselor.providerType,
+        ipAddress: input.ipAddress ?? null,
+        userAgent: input.userAgent ?? null,
+      },
+    })
+
+    const session = await tx.counselingSession.create({
+      data: {
+        subjectId: input.subjectId,
+        counselorId: counselor.id,
+        // Taken from the consent, not re-derived, so the disclosure and the
+        // session can never describe different legal regimes.
+        providerTypeAtMatch: consent.providerTypeAtConsent,
+        consentId: consent.id,
+      },
+      select: { id: true },
+    })
+
+    return { consent, sessionId: session.id }
+  })
+}
