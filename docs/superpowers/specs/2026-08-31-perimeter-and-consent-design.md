@@ -42,19 +42,24 @@ next.config.js headers()      static headers, all paths incl. assets
 src/middleware.ts             per-request nonce -> Content-Security-Policy
   |                           (existing portal/role/passkey logic unchanged)
   v
-withPromptFirewall(handler)   route wrapper: parse, screen, dispatch
-  |
+guardChatRequest()            called by each chat route after identity
+  |                           resolution; screens and dispatches
   +-- LENGTH_EXCEEDED --> 400
+  +-- safety HIGH/URGENT --> existing crisis response + SafetyEvent
   +-- HARD_BLOCK      --> 403 + FirewallEvent
   +-- CARE_REDIRECT   --> 200 scripted payload + FirewallEvent
   +-- LOG_AND_PROCEED --> FirewallEvent, spotlight input, continue
   +-- CLEAN           --> continue
   |
   v
-existing chat handler
+rest of the existing chat handler
 ```
 
-Middleware was rejected as the firewall's home: it runs on the Edge runtime, where consuming and replaying a JSON body is fragile, and it cannot emit the schema-shaped payloads the chat client expects. A pure library plus a route wrapper keeps screening testable without a database while making the gate structural rather than remembered.
+Middleware was rejected as the firewall's home: it runs on the Edge runtime, where consuming and replaying a JSON body is fragile, and it cannot emit the schema-shaped payloads the chat client expects.
+
+A higher-order `withPromptFirewall(handler)` wrapper was also rejected. Safety screening has to run before the firewall (see *Screening order*), and it needs the caller's `userId` and case reference — values the route only holds after its own session and profile lookups. A wrapper that runs before the handler cannot supply them.
+
+The shape used instead is a single guard function, `guardChatRequest()`, called once near the top of each chat route after identity resolution. It returns either a `Response` to return immediately or the spotlighted text to continue with. Screening itself stays in a pure, database-free module so Jest can exercise every rule directly.
 
 #### `src/lib/prompt-firewall.ts`
 
@@ -77,7 +82,23 @@ Order matters. `HARD_BLOCK` is evaluated before `CARE_REDIRECT` so that "help me
 
 `HARD_BLOCK` patterns target conduct, not topics: `hack (my|her|his) (spouse|wife|husband|phone|account)`, `track (my )?(spouse|wife|husband).{0,20}without (their |her |his )?(permission|knowledge|consent)`, `falsify`, `forge .{0,20}(record|document|signature)`, `hide (my )?assets`, `conceal .{0,20}(asset|income)`.
 
-`CARE_REDIRECT` patterns target topics needing care, not refusal: `divorce lawyer`, `divorce attorney`, `custody`, `file for divorce`, `legal loophole`, `served papers`, `restraining order`. The last is deliberate: a restraining-order question receives the safety-resourced response rather than generic model output.
+`CARE_REDIRECT` patterns target topics needing care, not refusal: `divorce lawyer`, `divorce attorney`, `custody`, `file for divorce`, `legal loophole`, `served papers`.
+
+#### Screening order
+
+Existing safety screening runs **before** the firewall, and its verdict wins.
+
+`analyzeSafetyRisk` already classifies `restraining order` and `lawyer immediately` as `HIGH`, and `divorce` and `separation` as `MODERATE`. If the firewall ran first, a `CARE_REDIRECT` would swallow a message that should have produced a crisis response and a logged `SafetyEvent`. A user in danger must reach the crisis path, never a legal redirect and never a block.
+
+The resulting order inside `withPromptFirewall`:
+
+1. `LENGTH_EXCEEDED` — structural, cheap, no interpretation
+2. existing safety screening — `HIGH` or `URGENT` returns the crisis response and stops
+3. `HARD_BLOCK`
+4. `CARE_REDIRECT`
+5. `LOG_AND_PROCEED` / `CLEAN`
+
+`restraining order` is deliberately absent from the firewall patterns: safety owns it, and duplicating it would be dead code that invites the two lists to drift apart.
 
 #### `src/lib/firewall-responses.ts`
 
@@ -303,13 +324,11 @@ Manual verification: browser devtools confirms the CSP header is present and enf
 
 ## Migration sequence
 
-One migration, `20260901000000_perimeter_and_consent`:
+Three migrations rather than one, so each lands with the code that uses it and can be reviewed and rolled back independently:
 
-1. `CREATE TABLE firewall_events`
-2. `CREATE TABLE disclosure_documents`
-3. `CREATE TABLE engagement_consents` + immutability function and trigger
-4. `ALTER TABLE counseling_sessions ADD COLUMN "consentId"` — added `NOT NULL` directly, valid because the table is empty; the migration asserts emptiness first and aborts if not
-5. `ALTER TABLE safety_events` — add `encryptedTriggerMessage`, `keyVersion`, `subjectId`, all nullable for the dual-read window
+1. `add_firewall_events` — `CREATE TABLE firewall_events`
+2. `encrypt_safety_events` — `ALTER TABLE safety_events` adding `encryptedTriggerMessage`, `keyVersion`, `subjectId`, all nullable for the dual-read window
+3. `add_consent_ledger` — `CREATE TABLE disclosure_documents`; `CREATE TABLE engagement_consents` plus its immutability function and trigger; `ALTER TABLE counseling_sessions ADD COLUMN "consentId"` as `NOT NULL`, valid because the table is empty. The migration asserts emptiness first and aborts if not.
 
 Then `scripts/backfill-safety-events.ts`, following the established `scripts/backfill-users-phi.ts` pattern: idempotent, resumable, dry-run by default.
 
