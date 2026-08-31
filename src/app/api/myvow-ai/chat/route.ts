@@ -1,7 +1,7 @@
 import { openai } from '@ai-sdk/openai';
 import { streamObject } from 'ai';
+import { guardChatRequest } from '@/lib/chat-guard';
 import { covenantResponseSchema } from '@/lib/covenant-response-schema';
-import { processMessageSafety, getCrisisResponseText } from '@/lib/safety';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
 import { PrismaClient } from '@prisma/client';
 import type { AiContextClass } from '@prisma/client';
@@ -165,49 +165,23 @@ export async function POST(req: Request) {
       });
     }
 
-    // Step 1: Safety Check
-    const fallbackUserId = userId || "guest";
+    // Step 1: Pre-flight — rate limit, length, safety, then the firewall.
+    // Safety runs inside the guard, before firewall screening, so a crisis
+    // message can never be swallowed by a legal redirect.
+    //
     // The case reference comes from the caller's own profile, not the request
     // body, so a safety event can never be filed against someone else's case.
-    //
-    // Safety screening runs for every caller regardless of context class — a
-    // staff member in real crisis still needs the crisis response. What is
-    // conditional is the case linkage: outside personal support `profile` is
-    // null, so the event is recorded without attaching to a clinical file.
-    const safetyResult = await processMessageSafety(
-      fallbackUserId,
-      messageContent,
-      profile?.id
-    );
-
-    if (safetyResult.riskLevel === 'HIGH' || safetyResult.riskLevel === 'URGENT') {
-      const crisisText = getCrisisResponseText(safetyResult.riskLevel) || "Safety emergency.";
-      
-      // Return a non-streamed static JSON matching the schema for crisis
-      return NextResponse.json({
-        acknowledgement: "Safety is our immediate priority.",
-        situation_summary: "Detected potential crisis or safety risk.",
-        confirmed_facts: [],
-        important_unknowns: [],
-        emotional_state: "Crisis",
-        risk_level: safetyResult.riskLevel,
-        immediate_grounding_action: crisisText,
-        next_steps: ["Contact emergency services", "Ensure physical safety"],
-        avoid_actions: ["Do not remain in a dangerous situation"],
-        biblical_principle: "God values your safety and life.",
-        scripture_references: ["Psalm 46:1"],
-        scripture_explanation: "God is our refuge and strength, an ever-present help in trouble.",
-        practical_assignment: "Reach out to a trusted local resource.",
-        personalised_prayer: "Lord, please provide immediate protection, safety, and a clear path out of danger.",
-        recommended_pathway: "Safety First",
-        follow_up_questions: [],
-        human_escalation: {
-          required: true,
-          category: "SAFETY",
-          reason: safetyResult.triggerReason || "High risk keywords detected",
-        },
-      });
-    }
+    const fallbackUserId = userId || 'guest';
+    const guard = await guardChatRequest({
+      text: messageContent,
+      route: 'myvow-ai/chat',
+      responseFormat: 'structured',
+      subjectId: sessionUser?.subjectId ?? null,
+      safetyUserId: fallbackUserId,
+      caseId: profile?.id,
+      clientIp: req.headers.get('x-forwarded-for'),
+    });
+    if (!guard.ok) return guard.response;
 
     // Step 2: Determine Category
     let category = "General Crisis";
@@ -278,7 +252,10 @@ ${pathwayContext}
 
 ${biblicalContext}`
         },
-        ...messages
+        // All but the newest turn verbatim; the newest carries the guard's
+        // spotlight wrapper when one was applied.
+        ...messages.slice(0, -1),
+        { ...messages[messages.length - 1], content: guard.text },
       ],
       temperature: 0.7,
       onFinish: async ({ object }) => {

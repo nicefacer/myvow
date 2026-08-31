@@ -12,6 +12,11 @@ generator client {
 // === USER & AUTH ===
 model User {
   id                String    @id @default(cuid())
+  /// Pseudonymous proxy token. Every clinical/counseling record keys off this
+  /// rather than off `id`, so those tables can be read, exported or handed to
+  /// an auditor without carrying identity. Never expose it to the client and
+  /// never log it next to an email address.
+  subjectId         String    @unique @default(uuid()) @db.Uuid
   email             String    @unique
   password          String? // hashed (null for OAuth users)
   role              Role      @default(MEMBER)
@@ -66,6 +71,9 @@ model User {
   conversations        ConversationParticipant[]
   sentMessages         Message[]
   aiConversations      AiConversation[]
+  // Identity/clinical separation (see the section at the foot of this file)
+  phi                  UserPhi?
+  counselorRecord      Counselor?
 }
 
 enum Role {
@@ -737,9 +745,26 @@ model VerificationToken {
 
 // === COVENANT HELP (CHATRESTORE) ===
 model CovenantCaseProfile {
-  id                       String    @id @default(cuid())
-  userId                   String    @unique
-  user                     User      @relation(fields: [userId], references: [id])
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  /// Pseudonymous proxy token, mirrored from User.subjectId. Lets the clinical
+  /// content of a case be exported or reviewed without carrying identity, the
+  /// same way counseling_sessions works.
+  subjectId String? @db.Uuid
+
+  /// When the person affirmatively agreed to a clinical record being kept.
+  /// Null means this profile predates consent capture and must not be treated
+  /// as a consented clinical record.
+  consentAcknowledgedAt DateTime? @db.Timestamptz(6)
+
+  /// The capacity the originating conversation was held in. A database trigger
+  /// rejects anything other than PERSONAL_SUPPORT: a coach reasoning about a
+  /// client, or an admin testing the assistant, must never cause a marriage
+  /// case file to be opened on themselves.
+  originContextClass AiContextClass @default(PERSONAL_SUPPORT)
+
   status                   String    @default("ACTIVE") // ACTIVE, ON_HOLD, RESTORED
   assessmentData           Json      @default("{}")
   activePathway            String?
@@ -1270,6 +1295,12 @@ model CoachProfile {
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  /// The registry row this listing represents. Nullable during the backfill;
+  /// once every listing is linked this becomes required, and the directory
+  /// reads credentials from the extension tables rather than free text.
+  counselorId String?    @unique @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: SetNull)
+
   handle      String  @unique // URL slug, e.g. "dr-sarah-jenkins"
   displayName String
   title       String // "Licensed Marriage & Family Therapist"
@@ -1490,6 +1521,26 @@ model AiMilestone {
 // require a User on every sender.
 // ---------------------------------------------------------------------------
 
+/// Which capacity a person was acting in when they opened a thread. Everyone
+/// on the platform uses the same assistant -- members, coaches, staff, admins
+/// and ambassadors -- but what they type means different things in law, and
+/// only one of these classes may ever produce a clinical record.
+enum AiContextClass {
+  /// Someone seeking help for their own marriage. The only class permitted to
+  /// write a CovenantCaseProfile, extract assessment facts, or generate a
+  /// restoration plan.
+  PERSONAL_SUPPORT
+
+  /// A coach or therapist thinking through their caseload. May contain a third
+  /// party's details, which belong to that third party and not to the coach --
+  /// so nothing here may be mined into the coach's own record.
+  PROVIDER_WORKBENCH
+
+  /// Staff, admin or ambassador use: drafting, operations, marketing. An
+  /// ordinary business record, never a health record.
+  BUSINESS_OPERATIONS
+}
+
 model AiConversation {
   id     String @id @default(cuid())
   userId String
@@ -1502,6 +1553,18 @@ model AiConversation {
   /// Conversation mode the orchestrator runs in.
   mode  String @default("NORMAL")
 
+  /// What this thread is, legally. Defaulted from the owner's role but
+  /// explicitly choosable, because a coach or staff member is also allowed to
+  /// seek help for their own marriage -- they just have to say so, rather than
+  /// having a clinical file opened on them by side effect.
+  contextClass AiContextClass @default(PERSONAL_SUPPORT)
+
+  /// The owner's role at the moment the thread was opened. Frozen: promoting a
+  /// member to coach must not retroactively reclassify what they already
+  /// wrote, and demoting a coach must not expose their old workbench threads
+  /// as personal ones.
+  principalRoleAtCreation Role @default(MEMBER)
+
   pinned Boolean @default(false)
 
   messages AiChatMessage[]
@@ -1510,6 +1573,7 @@ model AiConversation {
   updatedAt DateTime @updatedAt
 
   @@index([userId, updatedAt])
+  @@index([contextClass, updatedAt])
   @@map("ai_conversations")
 }
 
@@ -1518,13 +1582,288 @@ model AiChatMessage {
   conversationId String
   conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
-  role       String // 'user' | 'assistant'
-  content    String
-  /// The full structured response object for assistant turns.
+  role String // 'user' | 'assistant'
+
+  /// Plaintext, retained only for the dual-read window. New writes go to
+  /// `encryptedContent`; this is dropped once every reader is cut over.
+  /// @deprecated read through src/lib/ai-chat-crypto.ts instead.
+  content    String?
+  /// @deprecated superseded by `encryptedStructured`.
   structured Json?
+
+  /// AES-256-GCM ciphertext of the turn. What a person types here is the same
+  /// material as a counseling message -- affairs, abuse, finances -- so it is
+  /// sealed the same way, whether or not they ever book a counselor.
+  encryptedContent    Bytes?
+  /// Sealed form of the structured assistant response.
+  encryptedStructured Bytes?
+  keyVersion          Int    @default(1)
 
   createdAt DateTime @default(now())
 
   @@index([conversationId, createdAt])
   @@map("ai_chat_messages")
+}
+
+// ===========================================================================
+// IDENTITY / CLINICAL SEPARATION
+//
+// Three lanes that must never be collapsed into one another:
+//
+//   1. Account + PHI      User (auth) -> UserPhi (encrypted identity)
+//   2. Solo AI assistant  AiConversation / AiChatMessage -- no counselor, no
+//                         session, no provider. Most people never leave this
+//                         lane, and nothing they write in it is a clinical
+//                         record.
+//   3. Human counseling   Counselor -> CounselingSession -> CounselingMessage,
+//                         keyed by a pseudonymous subject token rather than by
+//                         User.id.
+//
+// The join from a counseling record back to a real name exists in exactly one
+// place -- users_phi -- and is useless without the encryption key.
+// ===========================================================================
+
+enum ProviderType {
+  CLINICAL_THERAPIST
+  PASTORAL_COACH
+}
+
+enum CounselingSessionStatus {
+  ACTIVE
+  SUSPENDED_BY_USER
+  CLOSED
+}
+
+enum MessageSenderClass {
+  USER
+  AI
+  HUMAN_PROVIDER
+}
+
+/// Whether clergy-penitent privilege has actually been established for a
+/// provider. Deliberately defaults to UNDETERMINED: privilege is decided by
+/// jurisdiction and circumstance, and mandatory-reporting duties override it
+/// in most states, so a row has to be affirmatively reviewed before any code
+/// treats it as protected.
+enum ClergyPrivilegeStatus {
+  UNDETERMINED
+  PROTECTED_BY_ECCLESIASTICAL_BYLAWS
+  WAIVED_BY_COUNSELEE
+  NOT_APPLICABLE
+}
+
+/// Identity layer. Segregated from all activity: nothing in this table is read
+/// to render a page. Ciphertext is AES-256-GCM (see src/lib/encryption.ts).
+///
+/// `emailHmac` is a blind index -- a deterministic HMAC-SHA256 under a pepper
+/// held separately from the encryption key. It exists because AES-GCM
+/// ciphertext is non-deterministic, which makes both a lookup on
+/// `encryptedEmailAddress` and a UNIQUE constraint over it impossible. Find the
+/// row by HMAC, decrypt afterwards.
+model UserPhi {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  encryptedRealName     Bytes
+  encryptedEmailAddress Bytes
+  encryptedPhoneNumber  Bytes?
+
+  emailHmac String  @unique
+  phoneHmac String?
+
+  /// Which key generation sealed this row, so keys can rotate without a flag
+  /// day.
+  keyVersion Int @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([phoneHmac])
+  @@map("users_phi")
+}
+
+/// Master provider registry -- the record of record for anyone the platform
+/// matches a member with. Both lanes live in one table, discriminated by
+/// providerType. CoachProfile stays the public marketing listing and hangs off
+/// this; it is not a substitute for it.
+model Counselor {
+  id           String       @id @default(uuid()) @db.Uuid
+  providerType ProviderType
+
+  /// Set when the provider also holds a platform login. Nullable so a
+  /// counselor can be registered and vetted before they ever sign in.
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  firstName       String @db.VarChar(50)
+  lastName        String @db.VarChar(50)
+  emailAddress    String @unique @db.VarChar(100)
+  hourlyRateCents Int
+
+  isApproved Boolean   @default(false)
+  approvedAt DateTime? @db.Timestamptz(6)
+
+  clinicalExtension ClinicalExtension?
+  pastoralExtension PastoralExtension?
+  coachProfile      CoachProfile?
+  sessions          CounselingSession[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  /// Target for the composite foreign keys on the extension tables. This is
+  /// what makes a clinical row structurally unable to attach to a pastoral
+  /// counselor, rather than merely discouraged from doing so.
+  @@unique([id, providerType])
+  @@index([providerType, isApproved])
+  @@map("counselors")
+}
+
+/// Clinical therapists. Bound to HIPAA, state boards and malpractice mandates.
+/// A row here can only exist against a CLINICAL_THERAPIST counselor -- the
+/// composite FK plus a CHECK constraint enforce that in the database.
+model ClinicalExtension {
+  id           String       @id @default(uuid()) @db.Uuid
+  counselorId  String       @unique @db.Uuid
+  providerType ProviderType @default(CLINICAL_THERAPIST)
+  counselor    Counselor    @relation(fields: [counselorId, providerType], references: [id, providerType], onDelete: Cascade)
+
+  /// 10-digit National Provider Identifier.
+  npiNumber                 String    @unique @db.VarChar(10)
+  /// LMFT, LPC, LCSW, PsyD, ...
+  stateLicensureType        String    @db.VarChar(20)
+  licenseRegistrationNumber String    @db.VarChar(50)
+  licenseState              String?   @db.VarChar(2)
+  licenseExpiresOn          DateTime? @db.Date
+
+  malpracticePolicyNumber String @db.VarChar(100)
+  insuranceCarrierName    String @db.VarChar(150)
+
+  requiresHipaaBaa     Boolean   @default(true)
+  baaSignedAt          DateTime? @db.Timestamptz(6)
+  lastVerificationDate DateTime  @db.Date
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([counselorId, providerType])
+  @@index([lastVerificationDate])
+  @@map("clinical_extensions")
+}
+
+/// Pastoral coaches. Bound to denominational orders rather than state boards.
+/// Same structural guarantee in the other direction: only attachable to a
+/// PASTORAL_COACH counselor.
+model PastoralExtension {
+  id           String       @id @default(uuid()) @db.Uuid
+  counselorId  String       @unique @db.Uuid
+  providerType ProviderType @default(PASTORAL_COACH)
+  counselor    Counselor    @relation(fields: [counselorId, providerType], references: [id, providerType], onDelete: Cascade)
+
+  ordinationBodyName      String  @db.VarChar(150)
+  theologicalDegreeEarned String? @db.VarChar(100)
+  /// Optional Association of Certified Biblical Counselors token.
+  acbcCertificationNumber String? @db.VarChar(50)
+  /// Links to the B2B multi-tenant church subscriber table when that lands.
+  associatedLocalChurchId String? @db.Uuid
+
+  clergyPrivilegeStatus ClergyPrivilegeStatus @default(UNDETERMINED)
+  privilegeReviewedAt   DateTime?             @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([counselorId, providerType])
+  @@index([associatedLocalChurchId])
+  @@map("pastoral_extensions")
+}
+
+/// The counseling engagement. Deliberately holds no foreign key to User:
+/// `subjectId` is the pseudonymous proxy token minted on User.subjectId, so a
+/// dump of this table and everything beneath it carries no identity at all.
+/// Resolving a subject back to a person is a separate, auditable step.
+model CounselingSession {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Anonymous proxy token. Matches User.subjectId. No FK, by design.
+  subjectId String @db.Uuid
+
+  counselorId String?    @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: SetNull)
+
+  /// Frozen at match time, so a counselor cannot retroactively change the legal
+  /// regime a past session was conducted under by editing their own record.
+  providerTypeAtMatch ProviderType
+
+  status CounselingSessionStatus @default(ACTIVE)
+
+  openedAt           DateTime  @default(now()) @db.Timestamptz(6)
+  suspendedAt        DateTime? @db.Timestamptz(6)
+  closedAt           DateTime? @db.Timestamptz(6)
+  /// Record-retention clock. Clinical records carry statutory minimums that
+  /// pastoral ones do not, which is why it is held per session.
+  retentionExpiresAt DateTime? @db.Timestamptz(6)
+
+  messages CounselingMessage[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([subjectId, status])
+  @@index([counselorId, status])
+  @@index([status, openedAt])
+  @@map("counseling_sessions")
+}
+
+/// Encrypted row storage for the human-counseling channel only.
+///
+/// This is NOT where the solo AI assistant writes -- AiChatMessage covers that,
+/// and keeping the two apart is the point: a member who never books a counselor
+/// generates no rows here, so they generate no clinical record.
+/// senderClassification = AI here means an AI turn *inside* a supervised
+/// counseling session (a summary, a draft, a safety prompt), which is a
+/// different artefact under different retention than a private assistant chat.
+model CounselingMessage {
+  id        String            @id @default(uuid()) @db.Uuid
+  sessionId String            @db.Uuid
+  session   CounselingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  senderClassification MessageSenderClass
+  /// Set only when senderClassification is HUMAN_PROVIDER; a CHECK constraint
+  /// enforces the correspondence in both directions.
+  senderCounselorId    String?            @db.Uuid
+
+  /// AES-256-GCM ciphertext, sealed by the application before it ever reaches
+  /// the database.
+  encryptedContent Bytes
+  keyVersion       Int   @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([sessionId, createdAt])
+  @@map("counseling_messages")
+}
+
+/// Screening decisions from src/lib/prompt-firewall.ts.
+///
+/// Deliberately carries no message text and no userId. Recording "how do I
+/// hide assets from my wife" verbatim would manufacture exactly the
+/// discoverable record the control exists to avoid, and keying on subjectId
+/// keeps the identity decoupling intact.
+model FirewallEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Null for the unauthenticated marketing chat.
+  subjectId   String? @db.Uuid
+  verdictKind String  @db.VarChar(20)
+  /// Which rule fired, e.g. "hard_block.surveillance".
+  ruleId      String  @db.VarChar(60)
+  route       String  @db.VarChar(80)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([verdictKind, createdAt])
+  @@index([subjectId, createdAt])
+  @@map("firewall_events")
 }

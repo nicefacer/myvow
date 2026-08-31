@@ -2,6 +2,7 @@ import { streamText } from 'ai'
 import { openai } from '@ai-sdk/openai'
 import { PrismaClient } from '@prisma/client'
 import { getServerSession } from 'next-auth'
+import { guardChatRequest } from '@/lib/chat-guard'
 
 const prisma = new PrismaClient()
 
@@ -36,6 +37,21 @@ export async function POST(req: Request) {
         return new Response('A Premium or Family Matrimony+ subscription is required to access MyVow AI.', { status: 403 })
       }
     }
+
+    // Pre-flight. This route had no safety screening at all; the guard gives
+    // it the same crisis path the structured route has, plus firewall
+    // screening. responseFormat is 'text' because this route streams prose --
+    // returning the structured payload here would render as raw JSON.
+    const latest = messages?.[messages.length - 1]?.content ?? ''
+    const guard = await guardChatRequest({
+      text: latest,
+      route: 'chat',
+      responseFormat: 'text',
+      subjectId: null,
+      safetyUserId: userId,
+      clientIp: req.headers.get('x-forwarded-for'),
+    })
+    if (!guard.ok) return guard.response
 
     let systemPrompt = `You are MyVow AI, a compassionate and knowledgeable Christian marriage coach. 
 You are an AI developed by Restoring homes, one vow at a time (MyVow) for the Matrimony+ platform.
@@ -74,22 +90,24 @@ Do not omit the JSON block. Do not put any text after the JSON block.`
     const result = await streamText({
       model: openai('gpt-4o-mini'),
       system: systemPrompt,
-      messages: messages,
+      // All but the newest turn verbatim; the newest carries the guard's
+      // spotlight wrapper when one was applied.
+      messages: [
+        ...messages.slice(0, -1),
+        { ...messages[messages.length - 1], content: guard.text },
+      ],
       onFinish: async ({ text }) => {
         if (mode === 'myvow-ai' && userId !== 'dummy-user-id') {
           const jsonMatch = text.match(/```json\n([\s\S]*?)\n```/)
           if (jsonMatch) {
             try {
               const data = JSON.parse(jsonMatch[1])
-              await prisma.covenantCaseProfile.upsert({
+              // updateMany, not upsert: this enriches a case profile that
+              // already exists but will never create one. A risk assessment
+              // arriving from the model is not consent to open a health record.
+              await prisma.covenantCaseProfile.updateMany({
                 where: { userId },
-                create: {
-                  userId,
-                  riskLevel: data.risk_level,
-                  knownFacts: JSON.stringify(data.confirmed_facts || []),
-                  crisisClassification: data.acknowledgement
-                },
-                update: {
+                data: {
                   riskLevel: data.risk_level,
                   knownFacts: JSON.stringify(data.confirmed_facts || []),
                   crisisClassification: data.acknowledgement
