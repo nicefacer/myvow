@@ -4,6 +4,13 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Mic, MicOff, Send, AlertTriangle, Book, HeartHandshake, CheckCircle } from 'lucide-react'
+import { usePendingMessage } from '@/components/myvow-ai/PendingMessageContext'
+
+/**
+ * Mirrors MAX_INPUT_LENGTH in src/lib/prompt-firewall.ts. The server is
+ * authoritative; this exists so the limit is never hit by surprise mid-thought.
+ */
+const MAX_MESSAGE_LENGTH = 1000
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -25,6 +32,7 @@ export function ChatInterface() {
   const [isListening, setIsListening] = useState(false)
   const [pathwayDay, setPathwayDay] = useState<number>(1)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const pending = usePendingMessage()
 
   useEffect(() => {
     // Fetch user profile for 7-day progress
@@ -38,10 +46,10 @@ export function ChatInterface() {
       })
       .catch(err => console.error('Error fetching profile:', err))
 
-    // Check if there's an initial message from quick start
-    const initialMsg = sessionStorage.getItem('covenant_initial_message')
+    // An opening message handed over in memory by the quick-start card. Read
+    // once and cleared, so a refresh cannot replay it.
+    const initialMsg = pending?.take()
     if (initialMsg) {
-      sessionStorage.removeItem('covenant_initial_message')
       handleSendMessage(initialMsg)
     }
   }, [])
@@ -301,8 +309,14 @@ export function ChatInterface() {
               }
             }}
             placeholder="Type your response here..."
+            maxLength={MAX_MESSAGE_LENGTH}
             className="min-h-[60px] resize-none pb-4"
           />
+          {input.length >= MAX_MESSAGE_LENGTH - 100 && (
+            <p className="mt-1 text-right text-xs text-slate-500">
+              {input.length} / {MAX_MESSAGE_LENGTH}
+            </p>
+          )}
           <div className="flex flex-col gap-2 shrink-0">
             <Button 
               type="button" 
