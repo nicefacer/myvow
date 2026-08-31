@@ -117,7 +117,74 @@ function isStepUpExempt(pathname: string): boolean {
   )
 }
 
+/**
+ * Builds a per-request Content Security Policy.
+ *
+ * `script-src` needs no 'unsafe-inline' escape hatch because this app mounts
+ * no third-party scripts: @stripe/stripe-js and @vercel/analytics are
+ * installed but never imported, the Cap CAPTCHA is a bundled dynamic import,
+ * and next/font/google self-hosts at build time. 'strict-dynamic' lets Next's
+ * nonced bootstrap load the chunks it needs.
+ *
+ * `style-src` does need it: Next injects inline <style> during hydration and
+ * next/font emits inline @font-face rules.
+ */
+function contentSecurityPolicy(nonce: string): string {
+  const isDev = process.env.NODE_ENV !== 'production'
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    // Unsplash serves the blog and marketing imagery. It is a third party that
+    // sees a visitor's IP and referring page, so it is scoped to images only
+    // and must not be extended to any other directive.
+    "img-src 'self' data: blob: https://*.myvow.app https://images.unsplash.com",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    'upgrade-insecure-requests',
+  ].join('; ')
+}
+
+/**
+ * Entry point. Generates the nonce, hands the routing decision to
+ * `routeRequest`, then stamps the policy onto whatever response comes back.
+ *
+ * Wrapping the whole handler rather than each of its ten return statements
+ * keeps the routing logic readable and makes it impossible to add a new exit
+ * path that forgets the header.
+ *
+ * CSP_REPORT_ONLY=1 downgrades to Content-Security-Policy-Report-Only. It is
+ * unset by default: the policy enforces in production from first deploy. The
+ * flag exists as a rollback lever that needs no code change.
+ */
 export async function middleware(request: NextRequest) {
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
+  const csp = contentSecurityPolicy(nonce)
+
+  const requestHeaders = new Headers(request.headers)
+  // Read by the root layout, and passed to next-themes so its inline theme
+  // script carries the nonce.
+  requestHeaders.set('x-nonce', nonce)
+  // Next parses the nonce out of this request header and stamps it onto its
+  // own bootstrap script tags. Setting it on the response alone is not enough:
+  // the framework's scripts would go out un-nonced and be blocked.
+  requestHeaders.set('Content-Security-Policy', csp)
+
+  const response = await routeRequest(request, requestHeaders)
+
+  const header =
+    process.env.CSP_REPORT_ONLY === '1'
+      ? 'Content-Security-Policy-Report-Only'
+      : 'Content-Security-Policy'
+  response.headers.set(header, csp)
+  return response
+}
+
+async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   const url = request.nextUrl
   const { pathname } = url
   const hostname = request.headers.get('host') || ''
@@ -174,7 +241,7 @@ export async function middleware(request: NextRequest) {
 
   // Auth endpoints and webhooks are always reachable.
   if (pathname.startsWith('/api/auth') || pathname.startsWith('/api/webhooks')) {
-    return NextResponse.next()
+    return NextResponse.next({ request: { headers: requestHeaders } })
   }
 
   const portal = PORTALS.find(
@@ -184,7 +251,11 @@ export async function middleware(request: NextRequest) {
 
   if (!portal && !isAdminApi) {
     // Public route — but a subdomain request still has to be rewritten.
-    return prefix ? NextResponse.rewrite(new URL(routePath, request.url)) : NextResponse.next()
+    return prefix
+      ? NextResponse.rewrite(new URL(routePath, request.url), {
+          request: { headers: requestHeaders },
+        })
+      : NextResponse.next({ request: { headers: requestHeaders } })
   }
 
   const token = await getToken({ req: request })
@@ -228,7 +299,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(gateUrl)
   }
 
-  return prefix ? NextResponse.rewrite(new URL(routePath, request.url)) : NextResponse.next()
+  return prefix
+    ? NextResponse.rewrite(new URL(routePath, request.url), {
+        request: { headers: requestHeaders },
+      })
+    : NextResponse.next({ request: { headers: requestHeaders } })
 }
 
 export const config = {

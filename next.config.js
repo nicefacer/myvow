@@ -22,6 +22,35 @@ const nextConfig = {
       },
     ],
   },
+  async headers() {
+    // Static, policy-level headers. These live here rather than in middleware
+    // so they also cover paths the middleware matcher excludes (static assets).
+    //
+    // Note there is no certificate pinning: HPKP was removed from every
+    // browser and has no web equivalent. HSTS preload plus a CAA DNS record is
+    // the operative control. Pinning belongs in a native client, if one is
+    // ever built.
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=63072000; includeSubDomains; preload',
+          },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+          },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+        ],
+      },
+    ]
+  },
+
   async redirects() {
     return [
       // --- MyVow rebrand: ChatRestore became MyVow AI ---------------------
