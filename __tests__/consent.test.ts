@@ -1,0 +1,87 @@
+import { hashDisclosureBody } from '@/lib/consent'
+import { CLINICAL_DISCLOSURE_V1, PASTORAL_DISCLOSURE_V1 } from '@/lib/disclosure-text'
+
+describe('hashDisclosureBody', () => {
+  it('is stable for the same input', () => {
+    expect(hashDisclosureBody('hello')).toBe(hashDisclosureBody('hello'))
+  })
+
+  it('changes when a single character changes', () => {
+    expect(hashDisclosureBody('hello')).not.toBe(hashDisclosureBody('hellO'))
+  })
+
+  it('produces a 64-character hex digest', () => {
+    expect(hashDisclosureBody('hello')).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('detects a softened word inside a real disclosure', () => {
+    const tampered = PASTORAL_DISCLOSURE_V1.body.replace(
+      'cannot promise you that privilege applies',
+      'cannot always promise that privilege applies'
+    )
+    expect(hashDisclosureBody(tampered)).not.toBe(hashDisclosureBody(PASTORAL_DISCLOSURE_V1.body))
+  })
+})
+
+// These are the specific claims the disclosures exist to make. If a future
+// edit softens one of them, the protection the user was promised has silently
+// changed, and that must fail loudly here.
+describe('clinical disclosure', () => {
+  const body = CLINICAL_DISCLOSURE_V1.body
+
+  it('denies that clergy privilege applies', () => {
+    expect(body).toMatch(/clergy-penitent privilege does not apply/i)
+  })
+
+  it('names mandated reporting', () => {
+    expect(body).toMatch(/mandated reporter/i)
+  })
+
+  it('states the engagement is HIPAA-covered', () => {
+    expect(body).toMatch(/HIPAA/)
+  })
+
+  it('warns that records may be subpoenaed', () => {
+    expect(body).toMatch(/subpoena/i)
+  })
+})
+
+describe('pastoral disclosure', () => {
+  const body = PASTORAL_DISCLOSURE_V1.body
+
+  it('refuses to guarantee privilege', () => {
+    expect(body).toMatch(/cannot promise you that privilege applies/i)
+  })
+
+  it('states the coach is not a licensed therapist', () => {
+    expect(body).toMatch(/not a licensed mental health professional/i)
+  })
+
+  it('states HIPAA does not cover it', () => {
+    expect(body).toMatch(/not covered by HIPAA/i)
+  })
+
+  it('says mandatory reporting still applies', () => {
+    expect(body).toMatch(/mandated reporters/i)
+  })
+
+  it('offers a route to clinical care', () => {
+    expect(body).toMatch(/licensed therapist/i)
+  })
+})
+
+describe('both disclosures', () => {
+  const docs = [CLINICAL_DISCLOSURE_V1, PASTORAL_DISCLOSURE_V1]
+
+  it.each(docs)('carries the DV hotline ($title)', (doc) => {
+    expect(doc.body).toContain('1-800-799-7233')
+  })
+
+  it.each(docs)('says MyVow is not an emergency service ($title)', (doc) => {
+    expect(doc.body).toMatch(/not an emergency service/i)
+  })
+
+  it('describes the two lanes differently', () => {
+    expect(CLINICAL_DISCLOSURE_V1.body).not.toBe(PASTORAL_DISCLOSURE_V1.body)
+  })
+})

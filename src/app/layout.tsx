@@ -1,5 +1,6 @@
 import { Inter, Playfair_Display } from 'next/font/google'
 import './globals.css'
+import { headers } from 'next/headers'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 const playfair = Playfair_Display({
@@ -27,10 +28,18 @@ export const metadata = {
   twitter: { card: 'summary', images: ['/icons/logo-512.png'] },
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Set by middleware. Next stamps this onto its own bootstrap scripts, which
+  // is what lets script-src drop 'unsafe-inline' entirely.
+  const nonce = (await headers()).get('x-nonce') ?? undefined
+
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${playfair.variable} font-sans antialiased`} suppressHydrationWarning>
+      <body
+        nonce={nonce}
+        className={`${inter.variable} ${playfair.variable} font-sans antialiased`}
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>

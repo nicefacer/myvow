@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
+import { usePendingMessage } from '@/components/myvow-ai/PendingMessageContext'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Mic, MicOff, Send } from 'lucide-react'
@@ -22,6 +24,8 @@ export function CrisisQuickStart() {
   const [message, setMessage] = useState('')
   const [isListening, setIsListening] = useState(false)
   const router = useRouter()
+  const { status } = useSession()
+  const pending = usePendingMessage()
 
   const handleOptionClick = (option: string) => {
     setMessage(option)
@@ -72,10 +76,16 @@ export function CrisisQuickStart() {
     e.preventDefault()
     if (!message.trim()) return
 
-    // Save initial message for after registration
-    sessionStorage.setItem('covenant_initial_message', message)
-    
-    // Redirect to auth (assuming /register exists)
+    // A signed-in user carries the message across in memory. A signed-out one
+    // carries nothing: registration plus email verification can take minutes,
+    // and holding crisis text in the browser for that whole window -- where any
+    // injected script could read it -- is not worth saving one retype.
+    if (status === 'authenticated') {
+      pending?.set(message)
+      router.push('/myvow-ai/chat')
+      return
+    }
+
     router.push('/register?callbackUrl=/myvow-ai/chat')
   }
 

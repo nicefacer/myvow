@@ -1,71 +1,22 @@
 import { openai } from '@ai-sdk/openai';
 import { streamObject } from 'ai';
-import { z } from 'zod';
-import { processMessageSafety, getCrisisResponseText } from '@/lib/safety';
+import { guardChatRequest } from '@/lib/chat-guard';
+import { covenantResponseSchema } from '@/lib/covenant-response-schema';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
 import { PrismaClient } from '@prisma/client';
+import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { maybeAutoGeneratePlan } from '@/lib/covenant-plan';
 import { recordChatExchange } from '@/lib/gamification';
+import {
+  defaultContextClassFor,
+  permitsClinicalArtifacts,
+  sealMessage,
+} from '@/lib/ai-chat-crypto';
 
 const prisma = new PrismaClient();
-
-// Phase 2: Assessment tracking schema
-const assessmentFieldSchema = z.object({
-  value: z.string().nullable().describe("The assessed value or status"),
-  confidenceScore: z.number().min(0).max(100).describe("0-100 confidence based on user statements"),
-  sourceMessage: z.string().nullable().describe("The exact quote from the user that justifies this value"),
-});
-
-const extractedFactsSchema = z.object({
-  primary_marriage_problem: assessmentFieldSchema,
-  infidelity_status: assessmentFieldSchema,
-  third_party_contact_status: assessmentFieldSchema,
-  date_of_recent_major_event: assessmentFieldSchema,
-  emotional_withdrawal_level: assessmentFieldSchema,
-  communication_quality: assessmentFieldSchema,
-  conflict_level: assessmentFieldSchema,
-  living_arrangement: assessmentFieldSchema,
-  separation_status: assessmentFieldSchema,
-  divorce_threat_status: assessmentFieldSchema,
-  children_involved: assessmentFieldSchema,
-  financial_vulnerability: assessmentFieldSchema,
-  safety_concerns: assessmentFieldSchema,
-  users_emotional_stability: assessmentFieldSchema,
-  husbands_accountability_indicators: assessmentFieldSchema,
-  users_immediate_decision: assessmentFieldSchema,
-  users_desired_outcome: assessmentFieldSchema,
-  existing_professional_support: assessmentFieldSchema,
-});
-
-// Define the strict response schema expected from the AI
-const covenantResponseSchema = z.object({
-  acknowledgement: z.string(),
-  situation_summary: z.string(),
-  confirmed_facts: z.array(z.string()),
-  important_unknowns: z.array(z.string()),
-  emotional_state: z.string(),
-  risk_level: z.enum(['low', 'moderate', 'high', 'urgent']),
-  immediate_grounding_action: z.string(),
-  next_steps: z.array(z.string()),
-  avoid_actions: z.array(z.string()),
-  biblical_principle: z.string(),
-  scripture_references: z.array(z.string()),
-  scripture_explanation: z.string(),
-  practical_assignment: z.string(),
-  personalised_prayer: z.string(),
-  recommended_pathway: z.string(),
-  follow_up_questions: z.array(z.string()),
-  human_escalation: z.object({
-    required: z.boolean(),
-    category: z.string().nullable(),
-    reason: z.string().nullable(),
-  }),
-  extracted_facts: extractedFactsSchema.optional().describe("If new facts emerge, update these 18 assessment fields. Only output this if confidence in a new value is high (>60%)."),
-  upgrade_required: z.boolean().optional().describe("True if the user has hit their tier limit"),
-});
 
 /** The text of the newest user message, for storage. */
 function messageContentForStore(messages: { content?: string }[]): string {
@@ -92,22 +43,41 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     const sessionEmail = session?.user?.email;
     const sessionUser = sessionEmail
-      ? await prisma.user.findUnique({ where: { email: sessionEmail }, select: { id: true } })
+      ? await prisma.user.findUnique({
+          where: { email: sessionEmail },
+          select: { id: true, role: true, subjectId: true },
+        })
       : null;
     const userId: string | null = sessionUser?.id ?? null;
 
     // Threads are optional — the unauthenticated marketing chat has none — but
     // when one is supplied it has to belong to the caller.
+    //
+    // The thread also decides what this exchange *is*. Members, coaches, staff,
+    // admins and ambassadors all use this endpoint, and only a personal-support
+    // thread may leave a clinical trace. Without a thread we fall back to the
+    // capacity implied by the caller's role rather than assuming personal
+    // support, so a coach or admin poking at the assistant does not acquire a
+    // marriage case file as a side effect.
     let threadId: string | null = null;
+    let contextClass: AiContextClass = sessionUser
+      ? defaultContextClassFor(sessionUser.role)
+      : 'PERSONAL_SUPPORT';
+
     if (conversationId && userId) {
       const owned = await prisma.aiConversation.findFirst({
         where: { id: conversationId, userId },
-        select: { id: true, title: true },
+        select: { id: true, title: true, contextClass: true },
       });
       if (owned) {
         threadId = owned.id;
+        contextClass = owned.contextClass;
         await prisma.aiChatMessage.create({
-          data: { conversationId: owned.id, role: 'user', content: messageContentForStore(messages) },
+          data: {
+            conversationId: owned.id,
+            role: 'user',
+            ...sealMessage(messageContentForStore(messages)),
+          },
         });
         // Name the thread from its opening message.
         if (owned.title === 'New chat') {
@@ -118,26 +88,26 @@ export async function POST(req: Request) {
         }
       }
     }
-    
+
+    // Whether this exchange may produce a clinical artifact: a case profile,
+    // extracted assessment facts, or a restoration plan.
+    const clinical = permitsClinicalArtifacts(contextClass);
+
     // Get the latest user message
     const latestMessage = messages[messages.length - 1];
     const messageContent = latestMessage.content;
 
-    // Fetch existing CovenantCaseProfile if userId exists
+    // Read the case profile only in a personal-support exchange, and never
+    // create one implicitly. A clinical record now starts from an explicit,
+    // consented action (see /api/myvow-ai/profile), because a health record
+    // that opens itself the first time someone types is one nobody agreed to —
+    // and for a coach or staff member it would be built out of a third party's
+    // facts attributed to them.
     let profile = null;
-    if (userId) {
+    if (userId && clinical) {
       profile = await prisma.covenantCaseProfile.findUnique({
         where: { userId },
       });
-      // Auto-create profile if none exists
-      if (!profile) {
-        profile = await prisma.covenantCaseProfile.create({
-          data: {
-            userId,
-            assessmentData: {},
-          }
-        });
-      }
     }
     const existingAssessmentData = profile?.assessmentData || {};
     const pathwayDay = profile?.pathwayDay || 1;
@@ -195,44 +165,23 @@ export async function POST(req: Request) {
       });
     }
 
-    // Step 1: Safety Check
-    const fallbackUserId = userId || "guest";
+    // Step 1: Pre-flight — rate limit, length, safety, then the firewall.
+    // Safety runs inside the guard, before firewall screening, so a crisis
+    // message can never be swallowed by a legal redirect.
+    //
     // The case reference comes from the caller's own profile, not the request
     // body, so a safety event can never be filed against someone else's case.
-    const safetyResult = await processMessageSafety(
-      fallbackUserId,
-      messageContent,
-      profile?.id
-    );
-
-    if (safetyResult.riskLevel === 'HIGH' || safetyResult.riskLevel === 'URGENT') {
-      const crisisText = getCrisisResponseText(safetyResult.riskLevel) || "Safety emergency.";
-      
-      // Return a non-streamed static JSON matching the schema for crisis
-      return NextResponse.json({
-        acknowledgement: "Safety is our immediate priority.",
-        situation_summary: "Detected potential crisis or safety risk.",
-        confirmed_facts: [],
-        important_unknowns: [],
-        emotional_state: "Crisis",
-        risk_level: safetyResult.riskLevel,
-        immediate_grounding_action: crisisText,
-        next_steps: ["Contact emergency services", "Ensure physical safety"],
-        avoid_actions: ["Do not remain in a dangerous situation"],
-        biblical_principle: "God values your safety and life.",
-        scripture_references: ["Psalm 46:1"],
-        scripture_explanation: "God is our refuge and strength, an ever-present help in trouble.",
-        practical_assignment: "Reach out to a trusted local resource.",
-        personalised_prayer: "Lord, please provide immediate protection, safety, and a clear path out of danger.",
-        recommended_pathway: "Safety First",
-        follow_up_questions: [],
-        human_escalation: {
-          required: true,
-          category: "SAFETY",
-          reason: safetyResult.triggerReason || "High risk keywords detected",
-        },
-      });
-    }
+    const fallbackUserId = userId || 'guest';
+    const guard = await guardChatRequest({
+      text: messageContent,
+      route: 'myvow-ai/chat',
+      responseFormat: 'structured',
+      subjectId: sessionUser?.subjectId ?? null,
+      safetyUserId: fallbackUserId,
+      caseId: profile?.id,
+      clientIp: req.headers.get('x-forwarded-for'),
+    });
+    if (!guard.ok) return guard.response;
 
     // Step 2: Determine Category
     let category = "General Crisis";
@@ -303,7 +252,10 @@ ${pathwayContext}
 
 ${biblicalContext}`
         },
-        ...messages
+        // All but the newest turn verbatim; the newest carries the guard's
+        // spotlight wrapper when one was applied.
+        ...messages.slice(0, -1),
+        { ...messages[messages.length - 1], content: guard.text },
       ],
       temperature: 0.7,
       onFinish: async ({ object }) => {
@@ -314,8 +266,10 @@ ${biblicalContext}`
               data: {
                 conversationId: threadId,
                 role: 'assistant',
-                content: (object as { acknowledgement?: string }).acknowledgement ?? '',
-                structured: object as object,
+                ...sealMessage(
+                  (object as { acknowledgement?: string }).acknowledgement ?? '',
+                  object as object
+                ),
               },
             });
             await prisma.aiConversation.update({
@@ -326,8 +280,12 @@ ${biblicalContext}`
             console.error('[chat] failed to persist assistant message', e);
           }
         }
-        // Save the resulting facts and analysis back to the CovenantCaseProfile here
-        if (userId && object?.extracted_facts) {
+        // Save the resulting facts and analysis back to the CovenantCaseProfile.
+        // Gated on `clinical` and on the profile already existing: a provider
+        // workbench or business thread must never mine assessment facts into
+        // anyone's health record, and a personal thread must not open one that
+        // was never consented to.
+        if (userId && clinical && profile && object?.extracted_facts) {
           const facts = object.extracted_facts as any;
           // Merge old and new facts
           const mergedData: Record<string, any> = { ...(existingAssessmentData as Record<string, any>) };
@@ -362,15 +320,22 @@ ${biblicalContext}`
               );
             }
 
-            // Gamification: XP + streak + first-message badge. Fire-and-forget.
-            if (userId) {
-              recordChatExchange(userId).catch((err) =>
-                console.error('[chat->gamification] failed', err)
-              );
-            }
           } catch (e) {
             console.error("Failed to update case profile", e);
           }
+        }
+
+        // Gamification: XP + streak + first-message badge. Fire-and-forget.
+        //
+        // Lifted out of the case-profile write above, which used to be the only
+        // path to it. Now that a profile is no longer created implicitly, a
+        // member without one would otherwise stop earning XP. Restricted to
+        // personal support: streak rewards belong to someone working on their
+        // own marriage, not to a coach doing case work or staff drafting copy.
+        if (userId && clinical) {
+          recordChatExchange(userId).catch((err) =>
+            console.error('[chat->gamification] failed', err)
+          );
         }
       }
     });

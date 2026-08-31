@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
 const prisma = new PrismaClient()
 
@@ -9,6 +10,22 @@ export interface SafetyAnalysisResult {
   requiresEscalation: boolean
   triggerReason?: string
   suggestedAction?: string
+}
+
+/**
+ * Reads a safety event's trigger message, sealed column first.
+ *
+ * Mirrors openMessageContent() in ai-chat-crypto.ts. The plaintext fallback
+ * exists only for the dual-read window and goes away with the column.
+ */
+export function openTriggerMessage(event: {
+  triggerMessage: string | null
+  encryptedTriggerMessage: Buffer | Uint8Array | null
+}): string {
+  if (event.encryptedTriggerMessage) {
+    return decryptFromBytes(Buffer.from(event.encryptedTriggerMessage))
+  }
+  return event.triggerMessage ?? ''
 }
 
 // Simple keyword-based safety analysis (in a real app, this would be an LLM call or a trained NLP classifier)
@@ -59,9 +76,10 @@ export function analyzeSafetyRisk(message: string): SafetyAnalysisResult {
  * Evaluates a message for safety. If High or Urgent, logs a SafetyEvent in the database.
  */
 export async function processMessageSafety(
-  userId: string, 
-  messageContent: string, 
-  caseId?: string
+  userId: string,
+  messageContent: string,
+  caseId?: string,
+  subjectId?: string | null
 ): Promise<SafetyAnalysisResult> {
   const analysis = analyzeSafetyRisk(messageContent)
 
@@ -70,9 +88,13 @@ export async function processMessageSafety(
     await prisma.safetyEvent.create({
       data: {
         userId,
+        subjectId: subjectId ?? null,
         caseId,
         riskLevel: analysis.riskLevel,
-        triggerMessage: messageContent,
+        // New rows are sealed only. The plaintext column is left untouched and
+        // is dropped once every reader goes through openTriggerMessage().
+        encryptedTriggerMessage: encryptToBytes(messageContent),
+        keyVersion: PHI_KEY_VERSION,
         actionTaken: analysis.suggestedAction ?? 'NONE',
         status: 'PENDING'
       }
