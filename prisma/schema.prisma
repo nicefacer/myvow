@@ -1724,6 +1724,7 @@ model Counselor {
   pastoralExtension PastoralExtension?
   coachProfile      CoachProfile?
   sessions          CounselingSession[]
+  consents          EngagementConsent[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -1812,6 +1813,13 @@ model CounselingSession {
   /// regime a past session was conducted under by editing their own record.
   providerTypeAtMatch ProviderType
 
+  /// Non-nullable on purpose. A session is structurally incapable of existing
+  /// without a recorded acknowledgement -- the same class of guarantee as the
+  /// composite foreign key that stops a clinical extension attaching to a
+  /// pastoral counselor. @unique is what makes consent per-engagement.
+  consentId String            @unique @db.Uuid
+  consent   EngagementConsent @relation(fields: [consentId], references: [id], onDelete: Restrict)
+
   status CounselingSessionStatus @default(ACTIVE)
 
   openedAt           DateTime  @default(now()) @db.Timestamptz(6)
@@ -1882,4 +1890,75 @@ model FirewallEvent {
   @@index([verdictKind, createdAt])
   @@index([subjectId, createdAt])
   @@map("firewall_events")
+}
+
+/// A versioned legal-protection disclosure, one active document per provider
+/// type. Never edited in place: revising means inserting a new version and
+/// retiring the old one, so any past consent still points at the exact text
+/// the user actually saw.
+model DisclosureDocument {
+  id           String       @id @default(uuid()) @db.Uuid
+  providerType ProviderType
+  version      Int
+
+  title        String @db.VarChar(200)
+  bodyMarkdown String
+
+  /// SHA-256 of bodyMarkdown. Verified before any consent is recorded, so a
+  /// body edited directly in the database fails loudly rather than silently
+  /// binding someone to text nobody can reconstruct.
+  contentHash String @db.VarChar(64)
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  consents EngagementConsent[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([providerType, version])
+  @@index([providerType, retiredAt])
+  @@map("disclosure_documents")
+}
+
+/// Evidence that a specific person acknowledged specific disclosure text
+/// before a specific counseling engagement opened.
+///
+/// This is the record that answers a subpoena. The schema already separated
+/// clinical therapists from pastoral coaches and froze the regime per session;
+/// what was missing was any proof the user was *told* what that meant.
+///
+/// Append-only, enforced by a database trigger rather than by convention:
+/// evidence that can be edited is not evidence. Keyed on subjectId, never
+/// userId, so recording consent does not re-link identity to clinical
+/// engagement.
+model EngagementConsent {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId String @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  disclosureDocumentId String             @db.Uuid
+  disclosureDocument   DisclosureDocument @relation(fields: [disclosureDocumentId], references: [id], onDelete: Restrict)
+
+  /// Snapshot of the hash at acknowledgement. Denormalised on purpose: the
+  /// evidentiary chain must not depend on another row staying unchanged.
+  disclosureContentHash String       @db.VarChar(64)
+  providerTypeAtConsent ProviderType
+
+  acknowledgedAt DateTime @default(now()) @db.Timestamptz(6)
+  /// Retained deliberately. With the timestamp, these establish that a
+  /// particular person in a particular place saw particular text. They are the
+  /// only identity-adjacent fields here and carry no clinical content.
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(300)
+
+  session CounselingSession?
+
+  @@index([subjectId, acknowledgedAt])
+  @@index([counselorId])
+  @@map("engagement_consents")
 }
