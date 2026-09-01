@@ -1,4 +1,4 @@
-import { hashTerms, buildRetainerTerms, validateRetainerConsent } from '@/lib/pricing/rosca'
+import { hashTerms, buildRetainerTerms, validateAutoRenewalConsent } from '@/lib/pricing/rosca'
 
 const terms = buildRetainerTerms({
   counselorName: 'Grace Adeyemi',
@@ -52,10 +52,10 @@ describe('hashTerms', () => {
   })
 })
 
-describe('validateRetainerConsent', () => {
+describe('validateAutoRenewalConsent', () => {
   it('accepts a matching, acknowledged snapshot', () => {
     expect(
-      validateRetainerConsent({ termsText: terms, termsHash: hashTerms(terms), acknowledged: true })
+      validateAutoRenewalConsent({ termsText: terms, termsHash: hashTerms(terms), acknowledged: true })
     ).toEqual({ status: 'OK' })
   })
 
@@ -63,19 +63,19 @@ describe('validateRetainerConsent', () => {
   // must not be creatable.
   it('rejects an empty snapshot', () => {
     expect(
-      validateRetainerConsent({ termsText: '', termsHash: hashTerms(''), acknowledged: true })
+      validateAutoRenewalConsent({ termsText: '', termsHash: hashTerms(''), acknowledged: true })
     ).toEqual({ status: 'REJECTED', reason: 'NO_TERMS_SNAPSHOT' })
   })
 
   it('rejects a snapshot whose hash does not match', () => {
     expect(
-      validateRetainerConsent({ termsText: terms, termsHash: 'deadbeef', acknowledged: true })
+      validateAutoRenewalConsent({ termsText: terms, termsHash: 'deadbeef', acknowledged: true })
     ).toEqual({ status: 'REJECTED', reason: 'HASH_MISMATCH' })
   })
 
   it('rejects an unacknowledged subscription', () => {
     expect(
-      validateRetainerConsent({
+      validateAutoRenewalConsent({
         termsText: terms,
         termsHash: hashTerms(terms),
         acknowledged: false,

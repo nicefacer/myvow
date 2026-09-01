@@ -1758,6 +1758,8 @@ model Counselor {
   quotes            ServiceQuote[]
   packagePurchases  PackagePurchase[]
   retainers         RetainerSubscription[]
+  trainingRecords       CounselorTrainingRecord[]
+  trainingSubscriptions TrainingSubscription[]
 
   /// Stripe Connect (Express). Stripe holds the counselor's banking details
   /// and KYC and files their 1099s; MyVow never sees any of it, because
@@ -2646,10 +2648,28 @@ model Course {
   title       String @db.VarChar(150)
   description String
 
-  /// Two tiers: one seat or two. Integer minor units.
+  /// Who this course is for. A PROVIDER course is professional training for
+  /// counselors and has no couple tier.
+  audience CourseAudience @default(CLIENT)
+
+  /// Integer minor units. couplePriceCents is null on a PROVIDER course.
   singlePriceCents Int
-  couplePriceCents Int
+  couplePriceCents Int?
   currency         String @db.VarChar(3)
+
+  /// Accreditation. BOTH are required before this course may be described as
+  /// continuing education -- see src/lib/training/credential.ts, which is the
+  /// only place that decision is made.
+  accreditingBody             String? @db.VarChar(120)
+  accreditationProviderNumber String? @db.VarChar(60)
+
+  /// Contact hours, as accrediting bodies count them -- halves and quarters
+  /// are normal. Decimal here rather than integer minor units: that
+  /// convention is a money rule, not a universal one.
+  contactHours Decimal? @db.Decimal(4, 2)
+
+  /// How long a completion stays current. Null means it never lapses.
+  validityMonths Int?
 
   /// Pass mark in basis points, following the money convention rather than
   /// introducing a second percentage style. 7000 = 70%.
@@ -2657,13 +2677,15 @@ model Course {
 
   isPublished Boolean @default(false)
 
-  modules     CourseModule[]
-  enrollments CourseEnrollment[]
+  modules         CourseModule[]
+  enrollments     CourseEnrollment[]
+  trainingRecords CounselorTrainingRecord[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([isPublished, slug])
+  @@index([isPublished, audience])
   @@map("courses")
 }
 
@@ -2961,4 +2983,104 @@ model ChurchMembership {
   @@index([churchId, status])
   @@index([userId, status])
   @@map("church_memberships")
+}
+
+// ===========================================================================
+// PROVIDER TRAINING
+//
+// Reuses the course machinery behind an audience discriminator. The governing
+// property lives in src/lib/training/credential.ts: a completion may only be
+// called continuing education when a real accrediting body and provider
+// number are both recorded.
+// ===========================================================================
+
+enum CourseAudience {
+  CLIENT
+  PROVIDER
+}
+
+enum CredentialLabel {
+  TRAINING
+  CONTINUING_EDUCATION
+}
+
+enum TrainingSubscriptionStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+}
+
+/// A counselor's completed training.
+///
+/// Attaches to the professional profile rather than a pseudonymous subject:
+/// the point is a public, verifiable mark of currency on their listing.
+///
+/// The accreditation fields are SNAPSHOTS taken at completion, never
+/// recomputed from the live course. Gaining accreditation next year does not
+/// retroactively accredit last year's completions, and a record implying
+/// otherwise would be a false statement about a named person's credentials.
+model CounselorTrainingRecord {
+  id String @id @default(uuid()) @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Cascade)
+
+  courseId String @db.Uuid
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  /// One record per enrollment, so a course cannot be double-credited.
+  enrollmentId String @unique @db.Uuid
+
+  certificateId String? @db.Uuid
+
+  completedAt DateTime  @db.Timestamptz(6)
+  /// Null when the course sets no validity period.
+  expiresAt   DateTime? @db.Timestamptz(6)
+
+  // --- Snapshots, as at completion ---------------------------------------
+  contactHoursAtCompletion        Decimal?        @db.Decimal(4, 2)
+  accreditingBodyAtCompletion     String?         @db.VarChar(120)
+  accreditationNumberAtCompletion String?         @db.VarChar(60)
+  credentialLabelAtCompletion     CredentialLabel
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([counselorId, expiresAt])
+  @@map("counselor_training_records")
+}
+
+/// An annual subscription to the training library.
+///
+/// Carries its ROSCA evidence inline, the same shape as RetainerSubscription:
+/// the obligation is to prove what THIS subscriber saw.
+model TrainingSubscription {
+  id String @id @default(uuid()) @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  annualPriceCents Int
+  currency         String @db.VarChar(3)
+
+  stripeSubscriptionId String @unique @db.VarChar(100)
+
+  status TrainingSubscriptionStatus @default(ACTIVE)
+
+  currentPeriodStart DateTime? @db.Timestamptz(6)
+  currentPeriodEnd   DateTime? @db.Timestamptz(6)
+  canceledAt         DateTime? @db.Timestamptz(6)
+  /// Always the end of a paid-for year, never earlier.
+  cancelEffectiveAt DateTime? @db.Timestamptz(6)
+
+  consentTermsText String
+  consentTermsHash String   @db.VarChar(64)
+  consentedAt      DateTime @db.Timestamptz(6)
+  consentIpAddress String?  @db.VarChar(45)
+  consentUserAgent String?  @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([counselorId, status])
+  @@map("training_subscriptions")
 }

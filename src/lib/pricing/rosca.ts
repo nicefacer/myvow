@@ -47,7 +47,7 @@ export function buildRetainerTerms(input: {
 
 export type ConsentRejectionReason = 'NO_TERMS_SNAPSHOT' | 'HASH_MISMATCH' | 'NOT_ACKNOWLEDGED'
 
-export function validateRetainerConsent(input: {
+export function validateAutoRenewalConsent(input: {
   termsText: string
   termsHash: string
   acknowledged: boolean
@@ -62,4 +62,27 @@ export function validateRetainerConsent(input: {
     return { status: 'REJECTED', reason: 'NOT_ACKNOWLEDGED' }
   }
   return { status: 'OK' }
+}
+
+/**
+ * The auto-renewal disclosure for an annual training subscription.
+ *
+ * Same obligations as a retainer: material terms before the payment field,
+ * consent to renewal specifically, and cancellation as easy as signing up.
+ */
+export function buildTrainingTerms(input: { annualPriceCents: number; currency: string }): string {
+  const amount = `${input.currency} ${(input.annualPriceCents / 100).toFixed(2)}`
+  return [
+    'You are subscribing to MyVow professional training.',
+    '',
+    `You will be charged ${amount} today and then ${amount} automatically every year,`,
+    'on the same date, until you cancel. There is no minimum term.',
+    '',
+    'You can cancel at any time from your dashboard, in one step, without contacting',
+    'anyone. Cancelling stops all future charges. It takes effect at the end of the',
+    'year you have already paid for, so you keep the access you have bought.',
+    '',
+    'Training you have already completed stays on your record permanently, whether or',
+    'not you remain subscribed.',
+  ].join('\n')
 }

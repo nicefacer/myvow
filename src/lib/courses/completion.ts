@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import { scoreObjective, hasPassed } from '@/lib/courses/scoring'
 import { mintCertificateToken, hashCertificate } from '@/lib/courses/certificates'
+import { recordTrainingCompletion } from '@/lib/training/records'
 import { runDraftAssessment } from '@/lib/courses/draft-assessment'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
@@ -105,7 +106,7 @@ export async function approveReview(input: {
           completedAt: true,
           purchaserSubjectId: true,
           partnerSubjectId: true,
-          course: { select: { title: true } },
+          course: { select: { id: true, title: true, audience: true } },
         },
       },
     },
@@ -144,6 +145,32 @@ export async function approveReview(input: {
       },
     })
   })
+
+  // A provider completion also lands on the counselor's professional record,
+  // which is what earns the public badge. Client courses have no such record.
+  if (review.enrollment.course.audience === 'PROVIDER') {
+    const learner = await prisma.user.findFirst({
+      where: { subjectId: review.enrollment.purchaserSubjectId },
+      select: { id: true },
+    })
+    const counselor = learner
+      ? await prisma.counselor.findUnique({ where: { userId: learner.id }, select: { id: true } })
+      : null
+
+    if (counselor) {
+      const certificate = await prisma.certificate.findUnique({
+        where: { enrollmentId: review.enrollmentId },
+        select: { id: true },
+      })
+      await recordTrainingCompletion({
+        counselorId: counselor.id,
+        courseId: review.enrollment.course.id,
+        enrollmentId: review.enrollmentId,
+        certificateId: certificate?.id ?? null,
+        completedAt: completedOn,
+      })
+    }
+  }
 
   return { certificateToken: token }
 }

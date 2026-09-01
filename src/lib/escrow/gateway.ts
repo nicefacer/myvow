@@ -49,12 +49,18 @@ export interface PaymentGatewayAdapter {
   /** Hosted subscription checkout for a monthly retainer. */
   createSubscriptionCheckout(req: {
     subscriptionRecordId: string
+    /** The recurring amount, charged once per interval. */
     monthlyAmountCents: number
     currency: string
     productName: string
     clientEmail: string
     successUrl: string
     cancelUrl: string
+    /**
+     * Billing interval. Defaults to monthly, which retainers rely on --
+     * without this an annual subscription would bill twelve times over.
+     */
+    interval?: 'month' | 'year'
   }): Promise<{ checkoutUrl: string }>
 
   /** Stops future billing. Never cancels retroactively. */

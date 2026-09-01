@@ -16,6 +16,18 @@ describe('priceForTier', () => {
   it('the couple price is less than two singles in the seeded example', () => {
     expect(course.couplePriceCents).toBeLessThan(course.singlePriceCents * 2)
   })
+
+  // Provider training has no couple tier; falling back to the single price
+  // would silently sell a seat nobody asked for.
+  it('refuses a couple tier on a course that has no couple price', () => {
+    expect(() =>
+      priceForTier({ singlePriceCents: 9900, couplePriceCents: null }, 'COUPLE')
+    ).toThrow()
+  })
+
+  it('still serves the single tier on a course with no couple price', () => {
+    expect(priceForTier({ singlePriceCents: 9900, couplePriceCents: null }, 'SINGLE')).toBe(9900)
+  })
 })
 
 describe('canInvitePartner', () => {

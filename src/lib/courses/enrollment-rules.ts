@@ -7,10 +7,18 @@
  */
 
 export function priceForTier(
-  course: { singlePriceCents: number; couplePriceCents: number },
+  course: { singlePriceCents: number; couplePriceCents: number | null },
   tier: 'SINGLE' | 'COUPLE'
 ): number {
-  return tier === 'COUPLE' ? course.couplePriceCents : course.singlePriceCents
+  if (tier === 'COUPLE') {
+    if (course.couplePriceCents === null) {
+      // A PROVIDER course has no couple tier. Falling back to the single price
+      // would silently sell a seat nobody asked for.
+      throw new Error('This course is not sold on a couple tier.')
+    }
+    return course.couplePriceCents
+  }
+  return course.singlePriceCents
 }
 
 /**
