@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
 import { transitionEscrow } from '@/lib/escrow/ledger'
+import { materializePackageSessions } from '@/lib/pricing/package-ledger'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
@@ -21,6 +22,12 @@ export async function POST(request: NextRequest) {
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session
+
+      if (session.metadata?.type === 'counseling_package' && session.metadata.purchaseId) {
+        // Idempotent: materializePackageSessions returns 0 without writing if
+        // the sessions already exist, so a redelivered event cannot double them.
+        await materializePackageSessions(session.metadata.purchaseId)
+      }
 
       if (session.metadata?.type === 'counseling_escrow' && session.metadata.escrowId) {
         // Idempotent: transitionEscrow no-ops when the status already matches,

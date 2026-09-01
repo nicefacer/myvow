@@ -33,8 +33,12 @@ export const stripeGateway: PaymentGatewayAdapter = {
           quantity: 1,
         },
       ],
-      // Read back by the webhook to find the escrow row.
-      metadata: { type: 'counseling_escrow', escrowId: req.escrowId },
+      // Read back by the webhook to find the escrow row, or the package
+      // purchase whose session escrows it should materialise.
+      metadata:
+        req.kind === 'counseling_package'
+          ? { type: 'counseling_package', purchaseId: req.escrowId }
+          : { type: 'counseling_escrow', escrowId: req.escrowId },
       success_url: req.successUrl,
       cancel_url: req.cancelUrl,
     })

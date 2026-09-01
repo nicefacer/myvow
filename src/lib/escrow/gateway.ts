@@ -15,6 +15,8 @@ export interface CheckoutRequest {
   clientEmail: string
   successUrl: string
   cancelUrl: string
+  /** Which webhook branch handles this. Defaults to a single-session booking. */
+  kind?: 'counseling_escrow' | 'counseling_package'
 }
 
 export interface PaymentGatewayAdapter {
