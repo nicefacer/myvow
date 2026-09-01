@@ -99,7 +99,7 @@ export const stripeGateway: PaymentGatewayAdapter = {
             currency: req.currency.toLowerCase(),
             product_data: { name: req.productName },
             unit_amount: req.monthlyAmountCents,
-            recurring: { interval: 'month' },
+            recurring: { interval: req.interval ?? 'month' },
           },
           quantity: 1,
         },

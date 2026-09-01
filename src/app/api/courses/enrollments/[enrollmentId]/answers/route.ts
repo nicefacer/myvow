@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { canAccessProviderCourse } from '@/lib/training/records'
 
 const bodySchema = z.object({
   questionId: z.string().uuid(),
@@ -26,7 +27,13 @@ export async function POST(
 
   const enrollment = await prisma.courseEnrollment.findUnique({
     where: { id: enrollmentId },
-    select: { id: true, status: true, purchaserSubjectId: true, partnerSubjectId: true },
+    select: {
+      id: true,
+      status: true,
+      purchaserSubjectId: true,
+      partnerSubjectId: true,
+      course: { select: { audience: true } },
+    },
   })
   if (!enrollment) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (enrollment.status === 'PENDING_PAYMENT') {
@@ -42,6 +49,37 @@ export async function POST(
     (enrollment.partnerSubjectId !== null && user?.subjectId === enrollment.partnerSubjectId)
   if (!enrolled || !user?.subjectId) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  // A provider course opens on either route: an active subscription, or this
+  // paid enrollment. The enrollment being ACTIVE already proves the second, so
+  // only the first needs looking up.
+  if (enrollment.course.audience === 'PROVIDER') {
+    const me = await prisma.user.findFirst({
+      where: { subjectId: user.subjectId },
+      select: { id: true },
+    })
+    const counselor = me
+      ? await prisma.counselor.findUnique({ where: { userId: me.id }, select: { id: true } })
+      : null
+    const subscription = counselor
+      ? await prisma.trainingSubscription.findFirst({
+          where: { counselorId: counselor.id, status: 'ACTIVE' },
+          select: { id: true },
+        })
+      : null
+
+    if (
+      !canAccessProviderCourse({
+        hasActiveSubscription: subscription !== null,
+        hasPaidEnrollment: enrollment.status === 'ACTIVE',
+      })
+    ) {
+      return NextResponse.json(
+        { error: 'This training needs an active subscription or a purchase.' },
+        { status: 403 }
+      )
+    }
   }
 
   const question = await prisma.courseQuestion.findUnique({

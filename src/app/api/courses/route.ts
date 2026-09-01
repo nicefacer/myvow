@@ -4,7 +4,9 @@ import { prisma } from '@/lib/prisma'
 /** Public catalogue. Unpublished courses are never listed. */
 export async function GET() {
   const courses = await prisma.course.findMany({
-    where: { isPublished: true },
+    // Provider training is professional material and must not appear in the
+    // catalogue couples browse.
+    where: { isPublished: true, audience: 'CLIENT' },
     orderBy: { title: 'asc' },
     select: {
       id: true,
