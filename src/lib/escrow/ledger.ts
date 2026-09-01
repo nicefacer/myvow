@@ -81,8 +81,13 @@ export async function transitionEscrow(input: {
 export async function createBooking(input: {
   subjectId: string
   counselorId: string
-  serviceId: string
-  amountCents: number
+  /// Null for a bespoke quote, which carries its own agreed deliverables and
+  /// has no listed service to hang a scope agreement off.
+  serviceId: string | null
+  /** Price before any discount. */
+  grossCents: number
+  discountCents: number
+  discountCodeId: string | null
   currency: string
   productName: string
   clientEmail: string
@@ -101,33 +106,65 @@ export async function createBooking(input: {
   }
 
   const feeBps = await activePlatformFeeBps(input.counselorId)
-  const { platformTakeCents, counselorPayoutCents } = splitFee(input.amountCents, feeBps)
-  const scope = await activeScopeFor(input.serviceId)
+  // The platform fee is charged on the DISCOUNTED amount: a counselor's
+  // discount is their own marketing spend, not a cost shared with the
+  // platform.
+  const netCents = Math.max(0, input.grossCents - input.discountCents)
+  const { platformTakeCents, counselorPayoutCents } = splitFee(netCents, feeBps)
+  const scope = input.serviceId ? await activeScopeFor(input.serviceId) : null
 
-  const escrow = await prisma.escrowTransaction.create({
-    data: {
-      subjectId: input.subjectId,
-      counselorId: input.counselorId,
-      serviceId: input.serviceId,
-      scopeAgreementId: scope?.id ?? null,
-      scopeContentHash: scope?.contentHash ?? null,
-      sourceCurrency: input.currency,
-      targetCurrency: input.currency,
-      grossAmountSourceCents: input.amountCents,
-      grossAmountTargetCents: input.amountCents,
-      platformFeeBps: feeBps,
-      platformTakeCents,
-      counselorPayoutCents,
-      // Replaced with the real reference once checkout exists. Unique, so two
-      // concurrent bookings cannot collide before either reaches Stripe.
-      gatewayPaymentRef: `pending_${crypto.randomUUID()}`,
-    },
-    select: { id: true },
+  const escrow = await prisma.$transaction(async (tx) => {
+    const created = await tx.escrowTransaction.create({
+      data: {
+        subjectId: input.subjectId,
+        counselorId: input.counselorId,
+        serviceId: input.serviceId || null,
+        scopeAgreementId: scope?.id ?? null,
+        scopeContentHash: scope?.contentHash ?? null,
+        sourceCurrency: input.currency,
+        targetCurrency: input.currency,
+        grossAmountSourceCents: netCents,
+        grossAmountTargetCents: netCents,
+        discountCents: input.discountCents,
+        platformFeeBps: feeBps,
+        platformTakeCents,
+        counselorPayoutCents,
+        // Replaced with the real reference once checkout exists. Unique, so
+        // two concurrent bookings cannot collide before either reaches Stripe.
+        gatewayPaymentRef: `pending_${crypto.randomUUID()}`,
+      },
+      select: { id: true },
+    })
+
+    if (input.discountCodeId) {
+      // The cap check and the increment happen in ONE statement, so two
+      // clients racing for the last redemption of a capped code cannot both
+      // succeed.
+      const claimed: number = await tx.$executeRaw`
+        UPDATE discount_codes
+        SET "currentRedemptions" = "currentRedemptions" + 1
+        WHERE id = ${input.discountCodeId}::uuid
+          AND "currentRedemptions" < "maxRedemptions"`
+      if (claimed === 0) throw new Error('That code has been fully redeemed.')
+
+      // Same transaction as the escrow row: a redemption without a booking,
+      // or a discounted booking with no redemption record, is not expressible.
+      await tx.discountRedemption.create({
+        data: {
+          codeId: input.discountCodeId,
+          subjectId: input.subjectId,
+          escrowId: created.id,
+          discountCents: input.discountCents,
+        },
+      })
+    }
+
+    return created
   })
 
   const { checkoutUrl, paymentRef } = await input.gateway.createCheckout({
     escrowId: escrow.id,
-    amountCents: input.amountCents,
+    amountCents: netCents,
     currency: input.currency,
     productName: input.productName,
     clientEmail: input.clientEmail,
