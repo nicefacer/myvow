@@ -7,6 +7,7 @@ import { createToken } from '@/lib/tokens'
 import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
 import { recordReferralConversion } from '@/lib/referrals'
+import { regionForCountry } from '@/lib/residency/regions'
 
 export async function POST(request: NextRequest) {
   const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json()
-  const { firstName, lastName, email, password, captchaToken, referralCode } = body
+  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry } = body
 
   // Captcha first — no account work happens for a failed challenge.
   const captcha = await verifyCapToken(captchaToken)
@@ -26,6 +27,17 @@ export async function POST(request: NextRequest) {
 
   if (!firstName || !lastName || !email || !password) {
     return NextResponse.json({ error: 'All fields are required' }, { status: 400 })
+  }
+
+  // Optional, and only ever a two-letter code. Left null when not supplied:
+  // an undeclared country is visible as undeclared rather than silently
+  // asserted to be the United States.
+  const country =
+    typeof residencyCountry === 'string' && /^[A-Za-z]{2}$/.test(residencyCountry.trim())
+      ? residencyCountry.trim().toUpperCase()
+      : null
+  if (residencyCountry !== undefined && residencyCountry !== null && country === null) {
+    return NextResponse.json({ error: 'Use a two-letter country code' }, { status: 400 })
   }
 
   if (password.length < 8) {
@@ -50,6 +62,10 @@ export async function POST(request: NextRequest) {
       // New accounts must both verify their email and enrol a passkey before
       // they see a dashboard.
       isFirstLogin: true,
+      residencyCountry: country,
+      // Derived, never taken from the request body: a user does not choose
+      // which datacenter holds their data.
+      dataRegion: regionForCountry(country),
     },
   })
 

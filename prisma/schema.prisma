@@ -24,6 +24,19 @@ model User {
   lastName          String
   phone             String?
   address           String?
+  /// Where this person is, as ISO-3166 alpha-2. The legal fact: data
+  /// protection law attaches to where the data subject is.
+  ///
+  /// A string rather than an enum because countries are not a closed set worth
+  /// a migration every time a market opens.
+  residencyCountry  String?    @db.VarChar(2)
+  /// Which deployment holds their data. ALWAYS derived from residencyCountry
+  /// via regionForCountry() -- users do not choose a datacenter.
+  ///
+  /// Separate from residencyCountry on purpose: storing a Kenyan user's data
+  /// in Johannesburg is still a cross-border transfer under Kenya's DPA, and
+  /// one column could not express that.
+  dataRegion        DataRegion @default(US_EAST)
   avatar            String?
   emailVerified     DateTime?
   isStaff           Boolean   @default(false)
@@ -77,6 +90,8 @@ model User {
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
   counselorRecord      Counselor?
+
+  @@index([dataRegion])
 }
 
 enum Role {
@@ -3083,4 +3098,11 @@ model TrainingSubscription {
 
   @@index([counselorId, status])
   @@map("training_subscriptions")
+}
+
+/// Deployment targets. A value is added when a deployment is, not before --
+/// AFRICA_SOUTH currently holds no production rows, which is correct.
+enum DataRegion {
+  US_EAST
+  AFRICA_SOUTH
 }
