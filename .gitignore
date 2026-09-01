@@ -19,5 +19,6 @@ coverage/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+!docs/*.md
 !docs/superpowers/specs/*.md
 !docs/superpowers/plans/*.md

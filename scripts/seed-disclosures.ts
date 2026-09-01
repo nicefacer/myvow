@@ -8,6 +8,7 @@
  *
  *   npm run disclosures:seed
  */
+import './load-env'
 import { PrismaClient, type ProviderType } from '@prisma/client'
 import { hashDisclosureBody } from '../src/lib/consent'
 import { CLINICAL_DISCLOSURE_V1, PASTORAL_DISCLOSURE_V1 } from '../src/lib/disclosure-text'

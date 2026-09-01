@@ -12,6 +12,7 @@
  *   npm run safety:backfill              # report only
  *   npm run safety:backfill -- --commit  # write
  */
+import './load-env'
 import { PrismaClient } from '@prisma/client'
 import { encryptToBytes, PHI_KEY_VERSION } from '../src/lib/encryption'
 
