@@ -1,0 +1,198 @@
+/**
+ * Which models hold a data subject's personal data.
+ *
+ * REGIONAL rows move with the person they describe. GLOBAL rows are identical
+ * in every deployment.
+ *
+ * A test parses schema.prisma and fails if any model is missing here, or if
+ * any entry here no longer exists. That is the point of the file: adding a
+ * model without deciding what it holds becomes a build failure rather than
+ * something discovered halfway through a migration.
+ *
+ * It is also, incidentally, the inventory a data protection regulator asks
+ * for first.
+ *
+ * The rule when classifying: does a row name, describe, or belong to an
+ * identifiable person? If yes it is REGIONAL. Where the answer is arguable,
+ * REGIONAL is the safe side -- moving a row that did not need to move costs
+ * nothing, leaving one behind is the failure that matters.
+ */
+
+export type DataClass = 'REGIONAL' | 'GLOBAL'
+
+export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
+  // --- Identity and authentication --------------------------------------
+  User: 'REGIONAL',
+  UserPhi: 'REGIONAL',
+  Account: 'REGIONAL',
+  Session: 'REGIONAL',
+  VerificationToken: 'REGIONAL',
+  Authenticator: 'REGIONAL',
+  PasskeyCredential: 'REGIONAL',
+  // A second user table from the coach-side application. Still people.
+  CoachUser: 'REGIONAL',
+  // Key and expiry only. Nothing in a row identifies anybody.
+  CapKey: 'GLOBAL',
+
+  // --- Counselors and clinical ------------------------------------------
+  // A counselor is a data subject in their own right, in their own country.
+  Counselor: 'REGIONAL',
+  ClinicalExtension: 'REGIONAL',
+  PastoralExtension: 'REGIONAL',
+  CounselingSession: 'REGIONAL',
+  CounselingMessage: 'REGIONAL',
+  SessionFeedback: 'REGIONAL',
+  CaseNote: 'REGIONAL',
+  EngagementConsent: 'REGIONAL',
+  ServiceScopeAgreement: 'REGIONAL',
+  ServiceQuote: 'REGIONAL',
+  CovenantCaseProfile: 'REGIONAL',
+  HumanReview: 'REGIONAL',
+  SafetyEvent: 'REGIONAL',
+  CrisisEvent: 'REGIONAL',
+  // Carries subjectId: which person tripped which rule.
+  FirewallEvent: 'REGIONAL',
+
+  // --- Coach marketplace listings ---------------------------------------
+  // A public profile is still a named person's data.
+  CoachProfile: 'REGIONAL',
+  // A listing belongs to one counselor and moves with them.
+  CoachService: 'REGIONAL',
+  // Testimonials name real couples.
+  CoachTestimonial: 'REGIONAL',
+  CoachApplication: 'REGIONAL',
+  CoachSubscription: 'REGIONAL',
+  ReferralLink: 'REGIONAL',
+
+  // --- AI and self-guided work ------------------------------------------
+  AiConversation: 'REGIONAL',
+  AiChatMessage: 'REGIONAL',
+  AiMilestone: 'REGIONAL',
+  ChatFeedback: 'REGIONAL',
+  JournalEntry: 'REGIONAL',
+  MoodLog: 'REGIONAL',
+  PrayerLog: 'REGIONAL',
+  MarriageEvent: 'REGIONAL',
+  RestorationPlan: 'REGIONAL',
+  PlanDay: 'REGIONAL',
+  Streak: 'REGIONAL',
+  XPEvent: 'REGIONAL',
+  // The catalogue of badges that can be earned.
+  Badge: 'GLOBAL',
+  // Who earned one.
+  UserBadge: 'REGIONAL',
+
+  // --- Courses and certificates -----------------------------------------
+  // Curriculum reads the same in every country.
+  Course: 'GLOBAL',
+  CourseModule: 'GLOBAL',
+  CourseQuestion: 'GLOBAL',
+  // Someone's participation and their written answers about their marriage.
+  CourseEnrollment: 'REGIONAL',
+  CourseProgress: 'REGIONAL',
+  CourseAnswer: 'REGIONAL',
+  CertificateReview: 'REGIONAL',
+  Certificate: 'REGIONAL',
+  CertificateDelivery: 'REGIONAL',
+  CounselorTrainingRecord: 'REGIONAL',
+  TrainingSubscription: 'REGIONAL',
+  DisclosureDocument: 'GLOBAL',
+  KnowledgeBaseArticle: 'GLOBAL',
+
+  // --- Church ------------------------------------------------------------
+  // An organisation, not a person.
+  Church: 'GLOBAL',
+  // Links a named person to an affiliation inside their own congregation.
+  ChurchMembership: 'REGIONAL',
+
+  // --- Money -------------------------------------------------------------
+  EscrowTransaction: 'REGIONAL',
+  EscrowAuditTrail: 'REGIONAL',
+  DisputeClaim: 'REGIONAL',
+  DisputeTriage: 'REGIONAL',
+  PlatformGoodwillPayment: 'REGIONAL',
+  PackagePurchase: 'REGIONAL',
+  RetainerSubscription: 'REGIONAL',
+  CovenantSubscription: 'REGIONAL',
+  CovenantPayment: 'REGIONAL',
+  LedgerTransaction: 'REGIONAL',
+  Wallet: 'REGIONAL',
+  Order: 'REGIONAL',
+  OrderItem: 'REGIONAL',
+  // A promotion. Its redemptions are the personal part.
+  DiscountCode: 'GLOBAL',
+  DiscountRedemption: 'REGIONAL',
+  // Platform configuration, identical everywhere.
+  PlatformFeeSetting: 'GLOBAL',
+  BoostPricing: 'GLOBAL',
+  // Shop catalogue.
+  Product: 'GLOBAL',
+  // Product reviews carry an author name and email.
+  Review: 'REGIONAL',
+
+  // --- Messaging and community -------------------------------------------
+  Conversation: 'REGIONAL',
+  ConversationParticipant: 'REGIONAL',
+  Message: 'REGIONAL',
+  Notification: 'REGIONAL',
+  // A room is a container; its posts are what people wrote.
+  CommunityGroup: 'GLOBAL',
+  CommunityPost: 'REGIONAL',
+  CovenantCommunityRoom: 'GLOBAL',
+  CovenantCommunityPost: 'REGIONAL',
+  CovenantCommunityComment: 'REGIONAL',
+
+  // --- Published content --------------------------------------------------
+  // Published marketing copy, deliberately the same in every deployment. The
+  // author link is a byline, not a record about the author.
+  BlogPost: 'GLOBAL',
+  // Comments carry a commenter's name and email.
+  Comment: 'REGIONAL',
+  // Uploads can contain anything, including a photograph of somebody.
+  Media: 'REGIONAL',
+
+  // --- Ministry operations -------------------------------------------------
+  // A scheduled event is organisational.
+  Event: 'GLOBAL',
+  EventRegistration: 'REGIONAL',
+  EventVolunteer: 'REGIONAL',
+  // A programme and its activities describe work, not people.
+  Program: 'GLOBAL',
+  ProgramActivity: 'GLOBAL',
+  // Reports carry a named author.
+  ProgramReport: 'REGIONAL',
+  // People a ministry serves, with intake and needs assessments.
+  Beneficiary: 'REGIONAL',
+  BeneficiaryService: 'REGIONAL',
+  Volunteer: 'REGIONAL',
+
+  // --- Employment ----------------------------------------------------------
+  // Employees are data subjects, and these are among the most sensitive rows
+  // in the schema: salary, bank details, tax information, appraisals.
+  Staff: 'REGIONAL',
+  Attendance: 'REGIONAL',
+  PayrollRecord: 'REGIONAL',
+  PerformanceReview: 'REGIONAL',
+
+  // --- Operations ----------------------------------------------------------
+  // Records actions taken by identifiable people.
+  AuditLog: 'REGIONAL',
+}
+
+export function classifyModel(model: string): DataClass {
+  const found = MODEL_CLASSIFICATION[model]
+  if (!found) {
+    throw new Error(
+      `${model} is not classified. Decide whether it holds a data subject's personal data and add it to MODEL_CLASSIFICATION.`
+    )
+  }
+  return found
+}
+
+/** Everything that would have to move with a person. */
+export function regionalModels(): string[] {
+  return Object.entries(MODEL_CLASSIFICATION)
+    .filter(([, cls]) => cls === 'REGIONAL')
+    .map(([model]) => model)
+    .sort()
+}
