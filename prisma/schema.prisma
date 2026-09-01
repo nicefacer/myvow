@@ -1373,13 +1373,18 @@ model CoachService {
   /// How many times one client may book an INTRO service. Stops a free
   /// consultation being taken repeatedly.
   introPerClientLimit Int @default(1)
+  /// How many sessions a PACKAGE contains. priceCents is the total for all of
+  /// them, not the per-session rate.
+  packageSessionCount Int?
 
   durationMinutes Int?
   deliveryMode    String  @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
   sortOrder       Int     @default(0)
 
-  scopeAgreements ServiceScopeAgreement[]
-  escrows         EscrowTransaction[]
+  scopeAgreements  ServiceScopeAgreement[]
+  escrows          EscrowTransaction[]
+  packagePurchases PackagePurchase[]
+  retainers        RetainerSubscription[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1748,6 +1753,8 @@ model Counselor {
   goodwillPayments  PlatformGoodwillPayment[]
   discountCodes     DiscountCode[]
   quotes            ServiceQuote[]
+  packagePurchases  PackagePurchase[]
+  retainers         RetainerSubscription[]
 
   /// Stripe Connect (Express). Stripe holds the counselor's banking details
   /// and KYC and files their 1099s; MyVow never sees any of it, because
@@ -2132,6 +2139,21 @@ model EscrowTransaction {
   gatewayTransferRef String?        @db.VarChar(100)
   gatewayRefundRef   String?        @db.VarChar(100)
 
+  /// Set on the children of a package purchase. Their own gatewayPaymentRef is
+  /// synthetic (`<realRef>#<index>`) so the unique constraint holds, which
+  /// means a refund has to be issued against the real one instead.
+  gatewaySourceRef String? @db.VarChar(100)
+
+  packagePurchaseId   String?          @db.Uuid
+  packagePurchase     PackagePurchase? @relation(fields: [packagePurchaseId], references: [id], onDelete: Restrict)
+  /// 1-based position within the package.
+  packageSessionIndex Int?
+
+  retainerSubscriptionId String?               @db.Uuid
+  retainerSubscription   RetainerSubscription? @relation(fields: [retainerSubscriptionId], references: [id], onDelete: Restrict)
+  retainerPeriodStart    DateTime?             @db.Timestamptz(6)
+  retainerPeriodEnd      DateTime?             @db.Timestamptz(6)
+
   status EscrowStatus @default(PENDING_PAYMENT)
 
   counselorCompletedAt DateTime? @db.Timestamptz(6)
@@ -2152,6 +2174,8 @@ model EscrowTransaction {
   @@index([subjectId, createdAt])
   @@index([counselorId, status])
   @@index([status, autoReleaseAt])
+  @@index([packagePurchaseId, packageSessionIndex])
+  @@index([retainerSubscriptionId])
   @@map("escrow_transactions")
 }
 
@@ -2333,6 +2357,8 @@ enum PricingModel {
   FIXED
   SLIDING_SCALE
   INTRO
+  PACKAGE
+  RETAINER
 }
 
 enum DiscountOwnerType {
@@ -2458,4 +2484,120 @@ model ServiceQuote {
   @@index([subjectId, status])
   @@index([counselorId, status])
   @@map("service_quotes")
+}
+
+// ===========================================================================
+// PACKAGES & RETAINERS
+//
+// Neither changes the escrow state machine, which is the whole point of this
+// subsystem. A package is N ordinary escrow rows sharing one charge; a
+// retainer period is one ordinary escrow whose completion timestamps are set
+// to the period end, so the existing auto-release and dispute rules apply
+// untouched.
+// ===========================================================================
+
+enum PackagePurchaseStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  FULLY_DRAWN
+  REFUNDED
+}
+
+enum RetainerStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+}
+
+/// One purchase of a course of sessions.
+///
+/// Holds the single real gateway reference; the N escrow rows beneath it each
+/// hold one session's share and run the ordinary escrow lifecycle, so a client
+/// unhappy with session three can dispute it while the rest proceed. That is
+/// why this is not one escrow released in parts: DisputeClaim.escrowId is
+/// unique, and a single-escrow package would have nowhere to put that claim.
+model PackagePurchase {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId String @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  serviceId String
+  service   CoachService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  sessionCount Int
+  totalCents   Int
+  currency     String @db.VarChar(3)
+
+  /// The real gateway reference for the single charge. Children carry
+  /// `<this>#<index>`.
+  gatewayPaymentRef String @unique @db.VarChar(100)
+
+  status PackagePurchaseStatus @default(PENDING_PAYMENT)
+
+  sessions EscrowTransaction[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([subjectId, status])
+  @@index([counselorId, status])
+  @@map("package_purchases")
+}
+
+/// An ongoing monthly arrangement.
+///
+/// Each billing period produces one ordinary escrow whose completion
+/// timestamps are set to the period end, so the existing auto-release fires at
+/// period close and the client can dispute throughout the month -- no new
+/// escrow state required.
+///
+/// The consent columns are ROSCA evidence. They store the exact text the
+/// subscriber saw rather than pointing at a versioned document, because the
+/// obligation is to prove what THIS customer agreed to.
+model RetainerSubscription {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token. No FK, by design.
+  subjectId String @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  serviceId String
+  service   CoachService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  monthlyPriceCents Int
+  currency          String @db.VarChar(3)
+
+  stripeSubscriptionId String @unique @db.VarChar(100)
+
+  status RetainerStatus @default(ACTIVE)
+
+  currentPeriodStart DateTime? @db.Timestamptz(6)
+  currentPeriodEnd   DateTime? @db.Timestamptz(6)
+
+  canceledAt DateTime? @db.Timestamptz(6)
+  /// Always the end of a paid-for period, never earlier: the client keeps the
+  /// time they have already bought.
+  cancelEffectiveAt DateTime? @db.Timestamptz(6)
+
+  /// ROSCA evidence: the exact disclosure text shown before the payment field.
+  consentTermsText String
+  consentTermsHash String   @db.VarChar(64)
+  consentedAt      DateTime @db.Timestamptz(6)
+  consentIpAddress String?  @db.VarChar(45)
+  consentUserAgent String?  @db.VarChar(300)
+
+  periods EscrowTransaction[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([subjectId, status])
+  @@index([counselorId, status])
+  @@map("retainer_subscriptions")
 }

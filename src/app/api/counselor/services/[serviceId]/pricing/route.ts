@@ -6,11 +6,13 @@ import { authOptions } from '@/lib/auth'
 
 const bodySchema = z
   .object({
-    pricingModel: z.enum(['FIXED', 'SLIDING_SCALE', 'INTRO']),
+    pricingModel: z.enum(['FIXED', 'SLIDING_SCALE', 'INTRO', 'PACKAGE', 'RETAINER']),
     priceCents: z.number().int().min(0).max(100_000_00),
     minPriceCents: z.number().int().min(0).nullable().optional(),
     maxPriceCents: z.number().int().min(0).nullable().optional(),
     introPerClientLimit: z.number().int().min(1).max(5).optional(),
+    /** Required for PACKAGE. priceCents is the total for all sessions. */
+    packageSessionCount: z.number().int().min(2).max(52).nullable().optional(),
   })
   .refine(
     (v) =>
@@ -20,6 +22,12 @@ const bodySchema = z
         v.minPriceCents <= v.maxPriceCents),
     { message: 'A sliding scale needs a minimum and a maximum, with the minimum lower.' }
   )
+  .refine((v) => v.pricingModel !== 'PACKAGE' || typeof v.packageSessionCount === 'number', {
+    message: 'A package needs to say how many sessions it contains.',
+  })
+  .refine((v) => v.pricingModel !== 'RETAINER' || v.priceCents > 0, {
+    message: 'A monthly retainer needs a price.',
+  })
 
 export async function PUT(req: Request, { params }: { params: Promise<{ serviceId: string }> }) {
   const { serviceId } = await params
@@ -62,6 +70,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ serviceI
       maxPriceCents:
         parsed.data.pricingModel === 'SLIDING_SCALE' ? (parsed.data.maxPriceCents ?? null) : null,
       introPerClientLimit: parsed.data.introPerClientLimit ?? 1,
+      // Cleared when the model is not a package, so a stale session count
+      // cannot resurface if the counselor switches back later.
+      packageSessionCount:
+        parsed.data.pricingModel === 'PACKAGE' ? (parsed.data.packageSessionCount ?? null) : null,
     },
     select: { id: true, pricingModel: true, priceCents: true },
   })

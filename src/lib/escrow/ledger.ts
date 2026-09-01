@@ -273,6 +273,7 @@ export async function refundEscrow(input: {
       platformTakeCents: true,
       counselorPayoutCents: true,
       gatewayPaymentRef: true,
+      gatewaySourceRef: true,
     },
   })
   if (!escrow) throw new Error(`Unknown escrow ${input.escrowId}`)
@@ -285,7 +286,9 @@ export async function refundEscrow(input: {
   })
 
   const { refundRef } = await input.gateway.refundToClient({
-    paymentRef: escrow.gatewayPaymentRef,
+    // A package child's own reference is synthetic (`<realRef>#<index>`) so the
+    // unique constraint holds; the refund has to go against the real charge.
+    paymentRef: escrow.gatewaySourceRef ?? escrow.gatewayPaymentRef,
     amountCents: split.clientRefundCents,
     escrowId: escrow.id,
   })

@@ -33,8 +33,12 @@ export const stripeGateway: PaymentGatewayAdapter = {
           quantity: 1,
         },
       ],
-      // Read back by the webhook to find the escrow row.
-      metadata: { type: 'counseling_escrow', escrowId: req.escrowId },
+      // Read back by the webhook to find the escrow row, or the package
+      // purchase whose session escrows it should materialise.
+      metadata:
+        req.kind === 'counseling_package'
+          ? { type: 'counseling_package', purchaseId: req.escrowId }
+          : { type: 'counseling_escrow', escrowId: req.escrowId },
       success_url: req.successUrl,
       cancel_url: req.cancelUrl,
     })
@@ -83,5 +87,40 @@ export const stripeGateway: PaymentGatewayAdapter = {
   async isPayoutReady(connectAccountId: string) {
     const account = await stripe.accounts.retrieve(connectAccountId)
     return account.charges_enabled === true && account.payouts_enabled === true
+  },
+
+  async createSubscriptionCheckout(req) {
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      customer_email: req.clientEmail,
+      line_items: [
+        {
+          price_data: {
+            currency: req.currency.toLowerCase(),
+            product_data: { name: req.productName },
+            unit_amount: req.monthlyAmountCents,
+            recurring: { interval: 'month' },
+          },
+          quantity: 1,
+        },
+      ],
+      metadata: { type: 'counseling_retainer', subscriptionRecordId: req.subscriptionRecordId },
+      subscription_data: {
+        metadata: { type: 'counseling_retainer', subscriptionRecordId: req.subscriptionRecordId },
+      },
+      success_url: req.successUrl,
+      cancel_url: req.cancelUrl,
+    })
+    if (!session.url) throw new Error('Stripe returned a subscription session with no URL')
+    return { checkoutUrl: session.url }
+  },
+
+  async cancelSubscriptionAtPeriodEnd(stripeSubscriptionId: string) {
+    // cancel_at_period_end, never an immediate cancel: the client has paid for
+    // the current period and keeps it.
+    const updated = await stripe.subscriptions.update(stripeSubscriptionId, {
+      cancel_at_period_end: true,
+    })
+    return { cancelAt: updated.cancel_at ? new Date(updated.cancel_at * 1000) : null }
   },
 }

@@ -67,6 +67,8 @@ export async function POST(req: Request) {
         ? 'Please choose an amount at or above this counselor’s minimum.'
         : priced.reason === 'ABOVE_MAXIMUM'
           ? 'Please choose an amount within this counselor’s range.'
+          : priced.reason === 'WRONG_BOOKING_ROUTE'
+          ? 'This is sold as a package or a monthly arrangement, not a single session.'
           : 'Please choose what you would like to pay for this session.'
     return NextResponse.json({ error: message }, { status: 400 })
   }
