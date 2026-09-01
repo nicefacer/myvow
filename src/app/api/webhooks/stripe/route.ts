@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
+import { transitionEscrow } from '@/lib/escrow/ledger'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
@@ -20,6 +21,17 @@ export async function POST(request: NextRequest) {
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session
+
+      if (session.metadata?.type === 'counseling_escrow' && session.metadata.escrowId) {
+        // Idempotent: transitionEscrow no-ops when the status already matches,
+        // so a redelivered event produces one state change and one audit row.
+        await transitionEscrow({
+          escrowId: session.metadata.escrowId,
+          to: 'HELD',
+          action: 'PAYMENT_CONFIRMED',
+          actorClass: 'SYSTEM',
+        })
+      }
 
       if (session.metadata?.type === 'shop') {
         await prisma.order.updateMany({
@@ -41,6 +53,44 @@ export async function POST(request: NextRequest) {
     case 'customer.subscription.deleted': {
       const subscription = event.data.object as Stripe.Subscription
       console.log(`Subscription ${subscription.id} cancelled for customer ${subscription.customer}`)
+      break
+    }
+
+    case 'charge.dispute.created': {
+      const dispute = event.data.object as Stripe.Dispute
+      // Chargeback rights cannot be contracted away -- card networks allow
+      // roughly 120 days whatever our terms say. Recording it keeps the loss
+      // visible instead of surfacing later as a reconciliation hole.
+      const charge =
+        typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id
+      const paymentIntent =
+        typeof dispute.payment_intent === 'string'
+          ? dispute.payment_intent
+          : dispute.payment_intent?.id
+
+      const escrow = await prisma.escrowTransaction.findFirst({
+        where: {
+          status: { in: ['RELEASED', 'PARTIALLY_REFUNDED'] },
+          OR: [
+            { gatewayPaymentRef: paymentIntent ?? '__none__' },
+            { gatewayPaymentRef: charge ?? '__none__' },
+          ],
+        },
+        select: { id: true },
+      })
+
+      if (escrow) {
+        await transitionEscrow({
+          escrowId: escrow.id,
+          to: 'CHARGED_BACK',
+          action: 'CHARGEBACK_RECEIVED',
+          actorClass: 'SYSTEM',
+        })
+      } else {
+        // Worth knowing about even when it is not one of ours: an unmatched
+        // chargeback is money leaving with no ledger row to explain it.
+        console.warn('[webhook] chargeback with no matching escrow', dispute.id)
+      }
       break
     }
   }
