@@ -1356,8 +1356,24 @@ model CoachService {
 
   title           String
   description     String?
-  price           Decimal @db.Decimal(10, 2)
-  currency        String  @default("USD")
+
+  /// Decimal price, retained only for the dual-read window.
+  /// @deprecated read priceCents instead. C1's booking route was converting
+  /// this with Number(price) * 100 on every booking -- a decimal-to-float-to-
+  /// cents round trip, which is exactly the hazard integer minor units avoid.
+  price      Decimal? @db.Decimal(10, 2)
+  /// Integer minor units, matching Counselor.hourlyRateCents.
+  priceCents Int      @default(0)
+  currency   String   @default("USD")
+
+  pricingModel PricingModel @default(FIXED)
+  /// Sliding scale bounds. Both required when pricingModel is SLIDING_SCALE.
+  minPriceCents Int?
+  maxPriceCents Int?
+  /// How many times one client may book an INTRO service. Stops a free
+  /// consultation being taken repeatedly.
+  introPerClientLimit Int @default(1)
+
   durationMinutes Int?
   deliveryMode    String  @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
   sortOrder       Int     @default(0)
@@ -1730,6 +1746,8 @@ model Counselor {
   consents          EngagementConsent[]
   escrows           EscrowTransaction[]
   goodwillPayments  PlatformGoodwillPayment[]
+  discountCodes     DiscountCode[]
+  quotes            ServiceQuote[]
 
   /// Stripe Connect (Express). Stripe holds the counselor's banking details
   /// and KYC and files their 1099s; MyVow never sees any of it, because
@@ -2301,4 +2319,143 @@ model PlatformGoodwillPayment {
 
   @@index([counselorId, approvedAt])
   @@map("platform_goodwill_payments")
+}
+
+// ===========================================================================
+// COUNSELOR PRICING & DISCOUNTS
+//
+// Counselors price their work however they need, and run their own
+// promotions. Nothing here touches escrow state -- packages and retainers,
+// which do, are subsystem C2b.
+// ===========================================================================
+
+enum PricingModel {
+  FIXED
+  SLIDING_SCALE
+  INTRO
+}
+
+enum DiscountOwnerType {
+  COUNSELOR
+  CHURCH
+  PLATFORM
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum QuoteStatus {
+  SENT
+  ACCEPTED
+  EXPIRED
+  WITHDRAWN
+}
+
+/// A discount code, scoped to whoever owns it.
+///
+/// One engine for every owner: subsystem D reuses this for course and church
+/// codes rather than growing a second implementation. The owner scoping is a
+/// security boundary enforced in src/lib/pricing/discounts.ts -- a code owned
+/// by one counselor applying to another's service would let one counselor
+/// spend another's margin.
+model DiscountCode {
+  id   String @id @default(uuid()) @db.Uuid
+  /// Stored uppercase; lookups uppercase the input.
+  code String @unique @db.VarChar(40)
+
+  ownerType        DiscountOwnerType
+  ownerCounselorId String?           @db.Uuid
+  ownerCounselor   Counselor?        @relation(fields: [ownerCounselorId], references: [id], onDelete: Cascade)
+  /// Reserved for subsystem D. Always null until church tenancy exists.
+  ownerChurchId    String?           @db.Uuid
+
+  discountType DiscountType
+  /// Basis points for PERCENTAGE, minor units for FIXED_AMOUNT.
+  discountValue Int
+  /// Required for FIXED_AMOUNT; null for PERCENTAGE, which is
+  /// currency-agnostic.
+  currency      String? @db.VarChar(3)
+
+  maxRedemptions     Int @default(1000)
+  currentRedemptions Int @default(0)
+  /// How many times one client may use it.
+  perClientLimit     Int @default(1)
+
+  validFrom  DateTime @db.Timestamptz(6)
+  validUntil DateTime @db.Timestamptz(6)
+
+  isActive    Boolean @default(true)
+  /// Private codes handed to one client, rather than published promotions.
+  isSingleUse Boolean @default(false)
+
+  /// Counselor-facing label, never shown to clients.
+  note String? @db.VarChar(200)
+
+  redemptions DiscountRedemption[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([ownerCounselorId, isActive])
+  @@index([isActive, validUntil])
+  @@map("discount_codes")
+}
+
+/// One use of a code. Enforces the per-client limit and gives counselors a
+/// record of who redeemed what.
+model DiscountRedemption {
+  id     String       @id @default(uuid()) @db.Uuid
+  codeId String       @db.Uuid
+  code   DiscountCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId String @db.Uuid
+  escrowId  String @unique @db.Uuid
+
+  discountCents Int
+
+  redeemedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([codeId, subjectId])
+  @@map("discount_redemptions")
+}
+
+/// A bespoke price quoted to one named client.
+///
+/// Keyed on subjectId rather than userId, like the escrow and consent
+/// ledgers: a quote names a price for a specific person, so it is
+/// identity-adjacent.
+model ServiceQuote {
+  id String @id @default(uuid()) @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Cascade)
+
+  /// Pseudonymous proxy token. No FK, by design.
+  subjectId String @db.Uuid
+
+  title       String  @db.VarChar(150)
+  description String?
+
+  amountCents Int
+  currency    String @db.VarChar(3)
+
+  includedDeliverables String
+  exclusions           String
+  /// Same construction as ServiceScopeAgreement.contentHash.
+  contentHash          String @db.VarChar(64)
+
+  expiresAt DateTime    @db.Timestamptz(6)
+  status    QuoteStatus @default(SENT)
+
+  acceptedEscrowId String? @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([subjectId, status])
+  @@index([counselorId, status])
+  @@map("service_quotes")
 }
