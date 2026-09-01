@@ -5,10 +5,15 @@ import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { createBooking } from '@/lib/escrow/ledger'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
+import { resolveBookingPrice } from '@/lib/pricing/models'
+import { resolveDiscount } from '@/lib/pricing/redeem'
 
 const bodySchema = z.object({
   counselorId: z.string().uuid(),
   serviceId: z.string(),
+  /** Required for SLIDING_SCALE services, ignored otherwise. */
+  chosenAmountCents: z.number().int().min(0).optional(),
+  discountCode: z.string().max(40).optional(),
 })
 
 export async function POST(req: Request) {
@@ -32,18 +37,72 @@ export async function POST(req: Request) {
 
   const service = await prisma.coachService.findUnique({
     where: { id: parsed.data.serviceId },
-    select: { id: true, title: true, price: true, currency: true },
+    select: {
+      id: true,
+      title: true,
+      priceCents: true,
+      currency: true,
+      pricingModel: true,
+      minPriceCents: true,
+      maxPriceCents: true,
+      introPerClientLimit: true,
+    },
   })
   if (!service) return NextResponse.json({ error: 'Unknown service' }, { status: 404 })
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+
+  const priced = resolveBookingPrice(
+    {
+      pricingModel: service.pricingModel,
+      priceCents: service.priceCents,
+      minPriceCents: service.minPriceCents,
+      maxPriceCents: service.maxPriceCents,
+    },
+    parsed.data.chosenAmountCents ?? null
+  )
+  if (priced.status === 'REJECTED') {
+    const message =
+      priced.reason === 'BELOW_MINIMUM'
+        ? 'Please choose an amount at or above this counselor’s minimum.'
+        : priced.reason === 'ABOVE_MAXIMUM'
+          ? 'Please choose an amount within this counselor’s range.'
+          : 'Please choose what you would like to pay for this session.'
+    return NextResponse.json({ error: message }, { status: 400 })
+  }
+
+  // A free consultation must not be bookable repeatedly.
+  if (service.pricingModel === 'INTRO') {
+    const priorIntros = await prisma.escrowTransaction.count({
+      where: { subjectId: user.subjectId, serviceId: service.id },
+    })
+    if (priorIntros >= service.introPerClientLimit) {
+      return NextResponse.json(
+        { error: 'You have already booked this counselor’s introductory consultation.' },
+        { status: 409 }
+      )
+    }
+  }
+
+  const discount = await resolveDiscount({
+    code: parsed.data.discountCode ?? null,
+    counselorId: parsed.data.counselorId,
+    currency: service.currency,
+    grossCents: priced.grossCents,
+    subjectId: user.subjectId,
+  })
+  if (discount.error) {
+    return NextResponse.json({ error: discount.error }, { status: 400 })
+  }
 
   try {
     const { escrowId, checkoutUrl } = await createBooking({
       subjectId: user.subjectId,
       counselorId: parsed.data.counselorId,
       serviceId: service.id,
-      amountCents: Math.round(Number(service.price) * 100),
+      grossCents: priced.grossCents,
+      discountCents: discount.discountCents,
+      discountCodeId: discount.codeId,
       currency: service.currency,
       productName: service.title,
       clientEmail: session.user.email,

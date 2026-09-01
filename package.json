@@ -26,7 +26,8 @@
     "backfills:rehearse": "npx ts-node --project scripts/tsconfig.json scripts/rehearse-backfills.ts",
     "db:studio": "prisma studio",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "prices:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-service-prices.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.41",
