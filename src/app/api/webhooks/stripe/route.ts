@@ -24,6 +24,15 @@ export async function POST(request: NextRequest) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session
 
+      if (session.metadata?.type === 'course_enrollment' && session.metadata.enrollmentId) {
+        // updateMany rather than update: a redelivered event must not throw on
+        // a row that has already moved on.
+        await prisma.courseEnrollment.updateMany({
+          where: { id: session.metadata.enrollmentId, status: 'PENDING_PAYMENT' },
+          data: { status: 'ACTIVE' },
+        })
+      }
+
       if (session.metadata?.type === 'counseling_package' && session.metadata.purchaseId) {
         // Idempotent: materializePackageSessions returns 0 without writing if
         // the sessions already exist, so a redelivered event cannot double them.
