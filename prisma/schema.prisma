@@ -2601,3 +2601,270 @@ model RetainerSubscription {
   @@index([counselorId, status])
   @@map("retainer_subscriptions")
 }
+
+// ===========================================================================
+// DIGITAL COURSES
+//
+// Platform-sold curriculum, not marketplace. No counselor delivers these, so
+// nothing is escrowed and nothing is disputed over delivery.
+//
+// Course progress is NOT PHI: pre-marital education is not healthcare. The
+// certificate is treated more carefully, because it reveals that a named
+// couple undertook marriage preparation.
+// ===========================================================================
+
+enum CourseTier {
+  SINGLE
+  COUPLE
+}
+
+enum CourseQuestionKind {
+  /// Scored against a stored key. Counts toward pass or fail.
+  OBJECTIVE
+  /// The teaching part. Carries no points and cannot fail anyone; the AI
+  /// drafts an assessment for a human to read.
+  REFLECTION
+}
+
+enum EnrollmentStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  COMPLETED
+}
+
+model Course {
+  id          String @id @default(uuid()) @db.Uuid
+  slug        String @unique @db.VarChar(80)
+  title       String @db.VarChar(150)
+  description String
+
+  /// Two tiers: one seat or two. Integer minor units.
+  singlePriceCents Int
+  couplePriceCents Int
+  currency         String @db.VarChar(3)
+
+  /// Pass mark in basis points, following the money convention rather than
+  /// introducing a second percentage style. 7000 = 70%.
+  passMarkBps Int @default(7000)
+
+  isPublished Boolean @default(false)
+
+  modules     CourseModule[]
+  enrollments CourseEnrollment[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isPublished, slug])
+  @@map("courses")
+}
+
+model CourseModule {
+  id       String @id @default(uuid()) @db.Uuid
+  courseId String @db.Uuid
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  position Int
+  title    String @db.VarChar(150)
+  /// Rendered with the existing react-markdown, like DisclosureDocument.
+  bodyMarkdown String
+
+  questions CourseQuestion[]
+  progress  CourseProgress[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([courseId, position])
+  @@map("course_modules")
+}
+
+model CourseQuestion {
+  id       String       @id @default(uuid()) @db.Uuid
+  moduleId String       @db.Uuid
+  module   CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  position Int
+  kind     CourseQuestionKind
+  prompt   String
+
+  /// Objective only: the choices shown, as a JSON array of strings.
+  options Json?
+  /// Objective only: which index is right. Never sent to the client.
+  correctOptionIndex Int?
+  /// Reflection questions are always zero.
+  points Int @default(1)
+
+  answers CourseAnswer[]
+
+  @@unique([moduleId, position])
+  @@map("course_questions")
+}
+
+model CourseEnrollment {
+  id       String @id @default(uuid()) @db.Uuid
+  courseId String @db.Uuid
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  /// Pseudonymous proxy tokens, matching User.subjectId. No FK, by design.
+  purchaserSubjectId String  @db.Uuid
+  partnerSubjectId   String? @db.Uuid
+
+  tier      CourseTier
+  seatCount Int
+  paidCents Int
+  currency  String     @db.VarChar(3)
+
+  gatewayPaymentRef String @unique @db.VarChar(100)
+
+  status EnrollmentStatus @default(PENDING_PAYMENT)
+
+  /// Couple tier only. A single-seat enrollment cannot invite anyone.
+  partnerInviteEmail String?   @db.VarChar(200)
+  partnerInviteToken String?   @unique @db.VarChar(64)
+  partnerAcceptedAt  DateTime? @db.Timestamptz(6)
+
+  completedAt DateTime? @db.Timestamptz(6)
+
+  progress    CourseProgress[]
+  answers     CourseAnswer[]
+  review      CertificateReview?
+  certificate Certificate?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([purchaserSubjectId, status])
+  @@index([partnerSubjectId])
+  @@map("course_enrollments")
+}
+
+/// One row per person per module, so each partner's progress is their own.
+model CourseProgress {
+  id           String           @id @default(uuid()) @db.Uuid
+  enrollmentId String           @db.Uuid
+  enrollment   CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  subjectId String       @db.Uuid
+  moduleId  String       @db.Uuid
+  module    CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  completedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([enrollmentId, subjectId, moduleId])
+  @@map("course_progress")
+}
+
+model CourseAnswer {
+  id           String           @id @default(uuid()) @db.Uuid
+  enrollmentId String           @db.Uuid
+  enrollment   CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  subjectId  String         @db.Uuid
+  questionId String         @db.Uuid
+  question   CourseQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  selectedOptionIndex Int?
+  /// Reflection answers. Sensitive -- a couple's expectations of marriage --
+  /// even though course progress is not PHI, so it is sealed like other free
+  /// text on this platform.
+  encryptedFreeText Bytes?
+  keyVersion        Int    @default(1)
+
+  /// Objective answers only. Null on reflection answers, which are never
+  /// marked.
+  isCorrect     Boolean?
+  pointsAwarded Int      @default(0)
+
+  answeredAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([enrollmentId, subjectId, questionId])
+  @@map("course_answers")
+}
+
+enum CertificateReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// The human gate in front of every certificate.
+///
+/// A person attesting that a couple completed marriage preparation is
+/// materially more defensible to a church than a machine-issued document. The
+/// objective score is precomputed and the AI draft pre-filled so a review takes
+/// seconds, because at volume this is roughly fifty a working day.
+model CertificateReview {
+  id           String           @id @default(uuid()) @db.Uuid
+  enrollmentId String           @unique @db.Uuid
+  enrollment   CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  /// Deterministic, from src/lib/courses/scoring.ts. Never the model's view.
+  objectiveScoreBps Int
+
+  /// The AI's draft read of the reflection answers. Encrypted: a couple's
+  /// written expectations of marriage are sensitive whether or not they are
+  /// health information.
+  encryptedAiDraft Bytes?
+  aiModelVersion   String? @db.VarChar(60)
+  keyVersion       Int     @default(1)
+
+  status CertificateReviewStatus @default(PENDING)
+
+  /// A real user id. Accountability for attesting a couple's preparation has
+  /// to name a person.
+  reviewedByUserId String?
+  reviewNote       String?   @db.VarChar(1000)
+  reviewedAt       DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("certificate_reviews")
+}
+
+model Certificate {
+  id           String           @id @default(uuid()) @db.Uuid
+  enrollmentId String           @unique @db.Uuid
+  enrollment   CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+
+  /// The credential itself: 32 random bytes as hex. Presented for
+  /// verification, so it must be unguessable and non-enumerable.
+  token String @unique @db.VarChar(64)
+
+  /// SHA-256 over the printed face, so an altered document fails verification.
+  contentHash String @db.VarChar(64)
+
+  recipientNames String   @db.VarChar(200)
+  courseTitle    String   @db.VarChar(150)
+  completedOn    DateTime @db.Date
+
+  issuedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  deliveries CertificateDelivery[]
+
+  @@map("certificates")
+}
+
+/// One authorized send.
+///
+/// The couple names the recipient at the moment of naming them; nothing is
+/// disclosed to anybody they did not name. Same evidence shape as
+/// EngagementConsent.
+model CertificateDelivery {
+  id            String      @id @default(uuid()) @db.Uuid
+  certificateId String      @db.Uuid
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  recipientName  String @db.VarChar(150)
+  recipientEmail String @db.VarChar(200)
+
+  /// Pseudonymous proxy token of whoever authorized it. No FK, by design.
+  authorizedBySubjectId String   @db.Uuid
+  authorizedAt          DateTime @default(now()) @db.Timestamptz(6)
+  ipAddress             String?  @db.VarChar(45)
+
+  sentAt DateTime? @db.Timestamptz(6)
+
+  @@index([certificateId, authorizedAt])
+  @@map("certificate_deliveries")
+}

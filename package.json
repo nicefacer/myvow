@@ -27,7 +27,8 @@
     "db:studio": "prisma studio",
     "test": "jest",
     "test:watch": "jest --watch",
-    "prices:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-service-prices.ts"
+    "prices:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-service-prices.ts",
+    "courses:seed": "npx ts-node --project scripts/tsconfig.json scripts/seed-courses.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.41",
