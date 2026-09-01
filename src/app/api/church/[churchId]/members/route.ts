@@ -1,0 +1,52 @@
+import { NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { prisma } from '@/lib/prisma'
+import { authOptions } from '@/lib/auth'
+import { churchMemberView } from '@/lib/church/member-view'
+import { canAdminister, membershipFor } from '@/lib/church/membership'
+
+/**
+ * The roster.
+ *
+ * Every row goes through churchMemberView, which is a whitelist. Do not select
+ * additional fields and return them directly -- the whole point of that
+ * function is that widening the roster requires a deliberate change with a
+ * failing test attached.
+ */
+export async function GET(req: Request, { params }: { params: Promise<{ churchId: string }> }) {
+  const { churchId } = await params
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const membership = await membershipFor(session.user.email, churchId)
+  if (!membership || membership.status !== 'ACTIVE' || !canAdminister(membership.role)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  const rows = await prisma.churchMembership.findMany({
+    where: { churchId, status: { in: ['INVITED', 'ACTIVE'] } },
+    orderBy: [{ status: 'asc' }, { invitedAt: 'desc' }],
+    select: {
+      id: true,
+      role: true,
+      status: true,
+      acceptedAt: true,
+      user: { select: { firstName: true, lastName: true } },
+    },
+  })
+
+  const members = rows.map((row) => ({
+    id: row.id,
+    ...churchMemberView({
+      memberName:
+        [row.user.firstName, row.user.lastName].filter(Boolean).join(' ').trim() || 'Member',
+      role: row.role,
+      status: row.status,
+      joinedAt: row.acceptedAt,
+    }),
+  }))
+
+  return NextResponse.json({ members })
+}
