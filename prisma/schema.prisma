@@ -71,6 +71,9 @@ model User {
   conversations        ConversationParticipant[]
   sentMessages         Message[]
   aiConversations      AiConversation[]
+  // Church affiliation. Keyed on User rather than subjectId, deliberately --
+  // see the ChurchMembership model for why that is safe.
+  churchMemberships    ChurchMembership[]
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
   counselorRecord      Counselor?
@@ -1824,7 +1827,10 @@ model PastoralExtension {
   /// Optional Association of Certified Biblical Counselors token.
   acbcCertificationNumber String? @db.VarChar(50)
   /// Links to the B2B multi-tenant church subscriber table when that lands.
+  /// The congregation this coach serves. SetNull rather than Cascade: a church
+  /// leaving the platform must not delete a counselor's credential record.
   associatedLocalChurchId String? @db.Uuid
+  associatedLocalChurch   Church? @relation(fields: [associatedLocalChurchId], references: [id], onDelete: SetNull)
 
   clergyPrivilegeStatus ClergyPrivilegeStatus @default(UNDETERMINED)
   privilegeReviewedAt   DateTime?             @db.Timestamptz(6)
@@ -2394,8 +2400,10 @@ model DiscountCode {
   ownerType        DiscountOwnerType
   ownerCounselorId String?           @db.Uuid
   ownerCounselor   Counselor?        @relation(fields: [ownerCounselorId], references: [id], onDelete: Cascade)
-  /// Reserved for subsystem D. Always null until church tenancy exists.
+  /// Set when ownerType is CHURCH. Resolved against the buyer's active
+  /// memberships in src/lib/pricing/discounts.ts.
   ownerChurchId    String?           @db.Uuid
+  ownerChurch      Church?           @relation(fields: [ownerChurchId], references: [id], onDelete: Cascade)
 
   discountType DiscountType
   /// Basis points for PERCENTAGE, minor units for FIXED_AMOUNT.
@@ -2867,4 +2875,90 @@ model CertificateDelivery {
 
   @@index([certificateId, authorizedAt])
   @@map("certificate_deliveries")
+}
+
+// ===========================================================================
+// CHURCH TENANCY
+//
+// The governing property: a church administrator sees a roster and nothing
+// else. Enforced in src/lib/church/member-view.ts as a pinned whitelist, not
+// by careful querying.
+// ===========================================================================
+
+enum ChurchMemberRole {
+  MEMBER
+  LEADER
+  ADMIN
+}
+
+enum ChurchMemberStatus {
+  /// Invited by the church, has not accepted. Confers nothing.
+  INVITED
+  ACTIVE
+  REMOVED
+}
+
+/// A congregation on the platform.
+///
+/// Created by platform staff during B2B onboarding rather than self-service:
+/// churches arrive through a sales conversation, and a public directory would
+/// be a much larger surface than this needs.
+model Church {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(200)
+  slug String @unique @db.VarChar(80)
+
+  city    String? @db.VarChar(120)
+  region  String? @db.VarChar(120)
+  country String? @db.VarChar(2)
+
+  contactEmail String? @db.VarChar(200)
+
+  isActive Boolean @default(true)
+
+  memberships        ChurchMembership[]
+  discountCodes      DiscountCode[]
+  pastoralExtensions PastoralExtension[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isActive, slug])
+  @@map("churches")
+}
+
+/// Somebody's affiliation with a church.
+///
+/// Keys on userId rather than subjectId -- a deliberate departure from every
+/// other ledger here. A church roster is by design a list of named people, so
+/// the pseudonym would be indirection with no benefit: the church sees the
+/// names either way.
+///
+/// It is safe precisely BECAUSE the clinical tables key on subjectId with no
+/// foreign key back to User. There is no join path from a membership row to a
+/// counseling record, an AI conversation or a case profile.
+model ChurchMembership {
+  id String @id @default(uuid()) @db.Uuid
+
+  churchId String @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role   ChurchMemberRole   @default(MEMBER)
+  status ChurchMemberStatus @default(INVITED)
+
+  invitedByUserId String?
+  invitedAt       DateTime  @default(now()) @db.Timestamptz(6)
+  acceptedAt      DateTime? @db.Timestamptz(6)
+
+  /// 32 random bytes as hex. Single-use: cleared on acceptance, so a forwarded
+  /// invitation cannot enrol a third person.
+  inviteToken String? @unique @db.VarChar(64)
+
+  @@unique([churchId, userId])
+  @@index([churchId, status])
+  @@index([userId, status])
+  @@map("church_memberships")
 }
