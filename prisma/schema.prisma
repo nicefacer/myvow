@@ -1362,6 +1362,9 @@ model CoachService {
   deliveryMode    String  @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
   sortOrder       Int     @default(0)
 
+  scopeAgreements ServiceScopeAgreement[]
+  escrows         EscrowTransaction[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1725,6 +1728,19 @@ model Counselor {
   coachProfile      CoachProfile?
   sessions          CounselingSession[]
   consents          EngagementConsent[]
+  escrows           EscrowTransaction[]
+  goodwillPayments  PlatformGoodwillPayment[]
+
+  /// Stripe Connect (Express). Stripe holds the counselor's banking details
+  /// and KYC and files their 1099s; MyVow never sees any of it, because
+  /// counselor banking data is a liability we have no reason to hold.
+  stripeConnectAccountId String?   @unique @db.VarChar(100)
+  stripeOnboardedAt      DateTime? @db.Timestamptz(6)
+  /// False blocks booking. Taking money that cannot be paid out is worse than
+  /// refusing the sale.
+  payoutsEnabled         Boolean   @default(false)
+  /// Overrides the platform default for negotiated and launch-partner rates.
+  platformFeeBpsOverride Int?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -1961,4 +1977,328 @@ model EngagementConsent {
   @@index([subjectId, acknowledgedAt])
   @@index([counselorId])
   @@map("engagement_consents")
+}
+
+// ===========================================================================
+// ESCROW
+//
+// The marketplace takes money, holds it in Stripe's balance while a service is
+// delivered, and pays the counselor on release.
+//
+// Two rules shape every model below. Escrow keys on subjectId rather than
+// userId, so a dump of the financial tables carries no identity -- a userId
+// beside counselorId would undo migration 20260831120000. And held funds live
+// in the platform's Stripe balance, never in a MyVow bank account and never in
+// the Wallet model, either of which would make the platform a money
+// transmitter under state law.
+// ===========================================================================
+
+enum EscrowStatus {
+  PENDING_PAYMENT
+  HELD
+  DISPUTED
+  RELEASED
+  PARTIALLY_REFUNDED
+  REFUNDED
+  CHARGED_BACK
+}
+
+/// Who caused a state change. A class rather than a user id, so the financial
+/// record keeps the same identity decoupling as the clinical one.
+enum EscrowActorClass {
+  SYSTEM
+  CLIENT
+  COUNSELOR
+  ADMIN
+}
+
+enum PaymentGateway {
+  STRIPE_CONNECT
+  FLUTTERWAVE
+  PAYSTACK
+}
+
+/// The platform's cut, versioned rather than edited, so "what was our rate in
+/// March, and who changed it" has an answer. Frozen onto each escrow row at
+/// creation, so changing the default never rewrites what past bookings charged.
+model PlatformFeeSetting {
+  id     String @id @default(uuid()) @db.Uuid
+  feeBps Int
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  changedByUserId String?
+  note            String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([retiredAt, effectiveFrom])
+  @@map("platform_fee_settings")
+}
+
+/// What a service does and does not include, agreed before payment.
+///
+/// This is the prevention half of dispute handling. A counselor accepting work
+/// they cannot deliver is a matching failure, and it is cheaper and fairer to
+/// prevent at booking than to adjudicate afterwards. Versioned and
+/// content-hashed like DisclosureDocument, so a counselor cannot rewrite the
+/// deliverable after a client complains about it.
+model ServiceScopeAgreement {
+  id        String       @id @default(uuid()) @db.Uuid
+  serviceId String
+  service   CoachService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  version Int
+
+  includedDeliverables String
+  exclusions           String
+
+  /// SHA-256 over the deliverables and exclusions with a separator between
+  /// them, so moving text across the boundary changes the hash.
+  contentHash String @db.VarChar(64)
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  escrows EscrowTransaction[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([serviceId, version])
+  @@index([serviceId, retiredAt])
+  @@map("service_scope_agreements")
+}
+
+/// One booking's money.
+model EscrowTransaction {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId String @db.Uuid
+
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  /// Set once an engagement exists. Nullable because payment precedes it.
+  counselingSessionId String? @db.Uuid
+
+  serviceId String?
+  service   CoachService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  /// Snapshotted at booking so the agreed deliverable cannot move later.
+  scopeAgreementId String?                @db.Uuid
+  scopeAgreement   ServiceScopeAgreement? @relation(fields: [scopeAgreementId], references: [id], onDelete: Restrict)
+  scopeContentHash String?                @db.VarChar(64)
+
+  sourceCurrency String @db.VarChar(3)
+  targetCurrency String @db.VarChar(3)
+
+  /// Integer minor units throughout -- cents, kobo, and so on.
+  grossAmountSourceCents Int
+  grossAmountTargetCents Int
+  exchangeRateApplied    Decimal @default(1) @db.Decimal(18, 8)
+
+  /// Reserved for C2 counselor discounts, so adding them later needs no
+  /// migration against a populated financial table.
+  discountCents Int @default(0)
+
+  /// Frozen at creation. Changing the platform default must never rewrite
+  /// what a past booking charged.
+  platformFeeBps       Int
+  platformTakeCents    Int
+  counselorPayoutCents Int
+
+  paymentGateway     PaymentGateway @default(STRIPE_CONNECT)
+  gatewayPaymentRef  String         @unique @db.VarChar(100)
+  gatewayTransferRef String?        @db.VarChar(100)
+  gatewayRefundRef   String?        @db.VarChar(100)
+
+  status EscrowStatus @default(PENDING_PAYMENT)
+
+  counselorCompletedAt DateTime? @db.Timestamptz(6)
+  clientCompletedAt    DateTime? @db.Timestamptz(6)
+  /// Cleared when a claim is filed, so a claim at hour 71 is not overtaken.
+  autoReleaseAt        DateTime? @db.Timestamptz(6)
+  releasedAt           DateTime? @db.Timestamptz(6)
+  refundedAt           DateTime? @db.Timestamptz(6)
+  refundedCents        Int       @default(0)
+
+  auditTrail   EscrowAuditTrail[]
+  feedback     SessionFeedback?
+  disputeClaim DisputeClaim?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  @@index([counselorId, status])
+  @@index([status, autoReleaseAt])
+  @@map("escrow_transactions")
+}
+
+/// Append-only financial audit trail, enforced by trigger rather than by
+/// convention -- the same pattern as engagement_consents. A ledger that can be
+/// edited after the fact is not evidence of anything.
+model EscrowAuditTrail {
+  id       String            @id @default(uuid()) @db.Uuid
+  escrowId String            @db.Uuid
+  escrow   EscrowTransaction @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+
+  previousStatus EscrowStatus?
+  newStatus      EscrowStatus
+
+  triggeredByAction String           @db.VarChar(50)
+  actorClass        EscrowActorClass
+
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([escrowId, recordedAt])
+  @@map("escrow_audit_trail")
+}
+
+/// How the client felt the engagement went, with a lane-split destination.
+///
+/// Pastoral coaches may have feedback published as a testimonial. Clinical
+/// therapists may not: APA 5.05, ACA C.3.b and AAMFT all bar soliciting
+/// testimonials from therapy clients, and a public review naming a therapist
+/// discloses that its author received mental-health treatment. Clinical
+/// feedback is stored unpublished and unattributed, and used only for vetting.
+model SessionFeedback {
+  id       String            @id @default(uuid()) @db.Uuid
+  escrowId String            @unique @db.Uuid
+  escrow   EscrowTransaction @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+
+  providerTypeAtFeedback ProviderType
+
+  rating Int
+
+  /// AES-256-GCM. What a client writes about counseling is the same class of
+  /// material as a counseling message.
+  encryptedBody Bytes?
+  keyVersion    Int    @default(1)
+
+  /// False for every clinical row, always.
+  isPublishable Boolean @default(false)
+
+  publishedTestimonialId String? @unique
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([providerTypeAtFeedback, createdAt])
+  @@map("session_feedback")
+}
+
+// ===========================================================================
+// DISPUTE RESOLUTION
+//
+// AI triage, human finalisation. There is no code path that moves money on the
+// model's say-so, and the model never sees counseling content.
+// ===========================================================================
+
+enum DisputeClaimType {
+  SCOPE_FAILURE
+  QUALITY_SHORTFALL
+  MISREPRESENTATION
+}
+
+enum DisputeStatus {
+  AWAITING_COUNSELOR
+  AWAITING_REVIEW
+  RESOLVED
+  WITHDRAWN
+}
+
+/// A client's claim against one booking.
+///
+/// Statements are encrypted: a client explaining why counseling fell short
+/// will describe the counseling, so these columns hold the same class of
+/// material as CounselingMessage and get the same treatment.
+model DisputeClaim {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// One open claim per booking.
+  escrowId String            @unique @db.Uuid
+  escrow   EscrowTransaction @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+
+  claimType          DisputeClaimType
+  requestedRefundBps Int
+
+  encryptedClientStatement Bytes
+  encryptedCounselorReply  Bytes?
+  counselorRepliedAt       DateTime? @db.Timestamptz(6)
+  counselorReplyDueAt      DateTime  @db.Timestamptz(6)
+  keyVersion               Int       @default(1)
+
+  status DisputeStatus @default(AWAITING_COUNSELOR)
+
+  /// A real user id, deliberately. Accountability for a money decision has to
+  /// name a person; this is the one place the subject decoupling correctly
+  /// does not apply.
+  resolvedByUserId        String?
+  resolutionRefundBps     Int?
+  encryptedResolutionNote Bytes?
+  resolvedAt              DateTime? @db.Timestamptz(6)
+
+  /// Set when a full scope-failure refund entitles the client to a rematch
+  /// with a different counselor, carrying their original brief.
+  rematchOffered Boolean @default(false)
+
+  triage DisputeTriage?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("dispute_claims")
+}
+
+/// The AI's structured brief on a claim.
+///
+/// Records the model version and a hash of exactly what it was shown, so a
+/// challenged decision can be reconstructed. Contains no refund figure by
+/// design: a suggested number anchors reviewers hard enough that "a human
+/// finalises every refund" becomes rubber-stamping, and it would let a model
+/// change silently shift outcomes across counselors' incomes.
+model DisputeTriage {
+  id      String       @id @default(uuid()) @db.Uuid
+  claimId String       @unique @db.Uuid
+  claim   DisputeClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  modelVersion String @db.VarChar(60)
+  /// SHA-256 of the exact payload sent to the model.
+  inputHash    String @db.VarChar(64)
+
+  encryptedBrief Bytes
+  keyVersion     Int   @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("dispute_triage")
+}
+
+/// Platform-funded goodwill, structurally separate from escrow.
+///
+/// Paying a counselor out of another client's held money would be exactly the
+/// custody problem the escrow design avoids, so this can never draw on an
+/// escrow row. Always attributed to a named approver: it is a discretionary
+/// payment out of company funds.
+model PlatformGoodwillPayment {
+  id          String    @id @default(uuid()) @db.Uuid
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  amountCents Int
+  currency    String @db.VarChar(3)
+  reason      String @db.VarChar(300)
+
+  disputeClaimId String? @db.Uuid
+
+  approvedByUserId String
+  approvedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  gatewayTransferRef String? @db.VarChar(100)
+
+  @@index([counselorId, approvedAt])
+  @@map("platform_goodwill_payments")
 }

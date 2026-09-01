@@ -1,0 +1,99 @@
+import { prisma } from '@/lib/prisma'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { format } from 'date-fns'
+import { decryptFromBytes } from '@/lib/encryption'
+
+export const metadata = { title: 'Disputes | MyVow Admin' }
+export const dynamic = 'force-dynamic'
+
+function open(sealed: Uint8Array | null): string {
+  if (!sealed) return '—'
+  try {
+    return decryptFromBytes(Buffer.from(sealed))
+  } catch {
+    return '(could not decrypt)'
+  }
+}
+
+export default async function DisputesPage() {
+  const claims = await prisma.disputeClaim.findMany({
+    where: { status: { in: ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] } },
+    orderBy: { createdAt: 'asc' },
+    include: {
+      triage: true,
+      escrow: {
+        select: {
+          grossAmountSourceCents: true,
+          sourceCurrency: true,
+          scopeContentHash: true,
+          counselor: { select: { firstName: true, lastName: true, providerType: true } },
+        },
+      },
+    },
+  })
+
+  return (
+    <div className="p-6">
+      <h1 className="font-serif text-2xl">Disputes</h1>
+      <p className="mt-2 max-w-3xl text-sm text-slate-600">
+        Every refund is decided here by a person. The AI brief organises the material and
+        deliberately proposes no figure &mdash; a suggested number would anchor the decision.
+      </p>
+
+      {claims.length === 0 && (
+        <p className="mt-6 text-sm text-slate-500">Nothing awaiting review.</p>
+      )}
+
+      <div className="mt-6 space-y-4">
+        {claims.map((claim) => (
+          <Card key={claim.id}>
+            <CardHeader>
+              <CardTitle className="text-base">
+                {claim.claimType.replace(/_/g, ' ').toLowerCase()} &mdash;{' '}
+                {(claim.requestedRefundBps / 100).toFixed(0)}% requested on{' '}
+                {claim.escrow.sourceCurrency}{' '}
+                {(claim.escrow.grossAmountSourceCents / 100).toFixed(2)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p className="text-xs text-slate-500">
+                {claim.escrow.counselor.firstName} {claim.escrow.counselor.lastName} &middot;{' '}
+                {claim.escrow.counselor.providerType.replace(/_/g, ' ').toLowerCase()} &middot;
+                filed {format(claim.createdAt, 'd MMM yyyy, HH:mm')}
+                {!claim.escrow.scopeContentHash && (
+                  <span className="ml-2 font-medium text-amber-700">
+                    no scope agreement was in force
+                  </span>
+                )}
+              </p>
+              <div>
+                <p className="font-medium">Client</p>
+                <p className="text-slate-700">{open(claim.encryptedClientStatement)}</p>
+              </div>
+              <div>
+                <p className="font-medium">Counselor</p>
+                <p className="text-slate-700">
+                  {claim.counselorRepliedAt
+                    ? open(claim.encryptedCounselorReply)
+                    : `No reply yet (due ${format(claim.counselorReplyDueAt, 'd MMM, HH:mm')})`}
+                </p>
+              </div>
+              {claim.triage && (
+                <div>
+                  <p className="font-medium">AI brief</p>
+                  <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-3 text-xs">
+                    {open(claim.triage.encryptedBrief)}
+                  </pre>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {claim.triage.modelVersion} &middot; input{' '}
+                    {claim.triage.inputHash.slice(0, 12)}&hellip;
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  )
+}
