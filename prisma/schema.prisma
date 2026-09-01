@@ -1729,6 +1729,7 @@ model Counselor {
   sessions          CounselingSession[]
   consents          EngagementConsent[]
   escrows           EscrowTransaction[]
+  goodwillPayments  PlatformGoodwillPayment[]
 
   /// Stripe Connect (Express). Stripe holds the counselor's banking details
   /// and KYC and files their 1099s; MyVow never sees any of it, because
@@ -2123,8 +2124,9 @@ model EscrowTransaction {
   refundedAt           DateTime? @db.Timestamptz(6)
   refundedCents        Int       @default(0)
 
-  auditTrail EscrowAuditTrail[]
-  feedback   SessionFeedback?
+  auditTrail   EscrowAuditTrail[]
+  feedback     SessionFeedback?
+  disputeClaim DisputeClaim?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -2185,4 +2187,118 @@ model SessionFeedback {
 
   @@index([providerTypeAtFeedback, createdAt])
   @@map("session_feedback")
+}
+
+// ===========================================================================
+// DISPUTE RESOLUTION
+//
+// AI triage, human finalisation. There is no code path that moves money on the
+// model's say-so, and the model never sees counseling content.
+// ===========================================================================
+
+enum DisputeClaimType {
+  SCOPE_FAILURE
+  QUALITY_SHORTFALL
+  MISREPRESENTATION
+}
+
+enum DisputeStatus {
+  AWAITING_COUNSELOR
+  AWAITING_REVIEW
+  RESOLVED
+  WITHDRAWN
+}
+
+/// A client's claim against one booking.
+///
+/// Statements are encrypted: a client explaining why counseling fell short
+/// will describe the counseling, so these columns hold the same class of
+/// material as CounselingMessage and get the same treatment.
+model DisputeClaim {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// One open claim per booking.
+  escrowId String            @unique @db.Uuid
+  escrow   EscrowTransaction @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+
+  claimType          DisputeClaimType
+  requestedRefundBps Int
+
+  encryptedClientStatement Bytes
+  encryptedCounselorReply  Bytes?
+  counselorRepliedAt       DateTime? @db.Timestamptz(6)
+  counselorReplyDueAt      DateTime  @db.Timestamptz(6)
+  keyVersion               Int       @default(1)
+
+  status DisputeStatus @default(AWAITING_COUNSELOR)
+
+  /// A real user id, deliberately. Accountability for a money decision has to
+  /// name a person; this is the one place the subject decoupling correctly
+  /// does not apply.
+  resolvedByUserId        String?
+  resolutionRefundBps     Int?
+  encryptedResolutionNote Bytes?
+  resolvedAt              DateTime? @db.Timestamptz(6)
+
+  /// Set when a full scope-failure refund entitles the client to a rematch
+  /// with a different counselor, carrying their original brief.
+  rematchOffered Boolean @default(false)
+
+  triage DisputeTriage?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("dispute_claims")
+}
+
+/// The AI's structured brief on a claim.
+///
+/// Records the model version and a hash of exactly what it was shown, so a
+/// challenged decision can be reconstructed. Contains no refund figure by
+/// design: a suggested number anchors reviewers hard enough that "a human
+/// finalises every refund" becomes rubber-stamping, and it would let a model
+/// change silently shift outcomes across counselors' incomes.
+model DisputeTriage {
+  id      String       @id @default(uuid()) @db.Uuid
+  claimId String       @unique @db.Uuid
+  claim   DisputeClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  modelVersion String @db.VarChar(60)
+  /// SHA-256 of the exact payload sent to the model.
+  inputHash    String @db.VarChar(64)
+
+  encryptedBrief Bytes
+  keyVersion     Int   @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("dispute_triage")
+}
+
+/// Platform-funded goodwill, structurally separate from escrow.
+///
+/// Paying a counselor out of another client's held money would be exactly the
+/// custody problem the escrow design avoids, so this can never draw on an
+/// escrow row. Always attributed to a named approver: it is a discretionary
+/// payment out of company funds.
+model PlatformGoodwillPayment {
+  id          String    @id @default(uuid()) @db.Uuid
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  amountCents Int
+  currency    String @db.VarChar(3)
+  reason      String @db.VarChar(300)
+
+  disputeClaimId String? @db.Uuid
+
+  approvedByUserId String
+  approvedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  gatewayTransferRef String? @db.VarChar(100)
+
+  @@index([counselorId, approvedAt])
+  @@map("platform_goodwill_payments")
 }
