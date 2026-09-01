@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { PrismaClient } from '@prisma/client'
 import { stripe } from '@/lib/stripe'
 import { validateDiscountCode } from '@/lib/pricing/discounts'
+import { activeChurchIdsForSubject } from '@/lib/church/membership'
 import { priceForTier, canInvitePartner } from '@/lib/courses/enrollment-rules'
 
 // Re-exported so callers have one import site; the rules live apart because
@@ -55,10 +56,15 @@ export async function createEnrollment(input: {
       const subjectRedemptions = await prisma.discountRedemption.count({
         where: { codeId: record.id, subjectId: input.purchaserSubjectId },
       })
+      // A church code should work on a course -- that is the main reason a
+      // church wants one.
+      const subjectChurchIds = await activeChurchIdsForSubject(input.purchaserSubjectId)
+
       const verdict = validateDiscountCode(
         {
           ownerType: record.ownerType,
           ownerCounselorId: record.ownerCounselorId,
+          ownerChurchId: record.ownerChurchId,
           discountType: record.discountType,
           discountValue: record.discountValue,
           currency: record.currency,
@@ -71,6 +77,7 @@ export async function createEnrollment(input: {
         },
         {
           counselorId: '__course_sale__',
+          subjectChurchIds,
           currency: course.currency,
           grossCents: listPrice,
           subjectRedemptions,

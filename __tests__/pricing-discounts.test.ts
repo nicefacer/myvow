@@ -10,6 +10,7 @@ function candidate(over: Partial<DiscountCandidate> = {}): DiscountCandidate {
   return {
     ownerType: 'COUNSELOR',
     ownerCounselorId: 'counselor-a',
+    ownerChurchId: null,
     discountType: 'PERCENTAGE',
     discountValue: 2500,
     currency: null,
@@ -26,6 +27,7 @@ function candidate(over: Partial<DiscountCandidate> = {}): DiscountCandidate {
 function context(over: Partial<DiscountContext> = {}): DiscountContext {
   return {
     counselorId: 'counselor-a',
+    subjectChurchIds: [],
     currency: 'USD',
     grossCents: 20000,
     subjectRedemptions: 0,
@@ -178,5 +180,53 @@ describe('validateDiscountCode — rejections', () => {
   it('allows a second redemption when the limit permits it', () => {
     const c = candidate({ perClientLimit: 2 })
     expect(validateDiscountCode(c, context({ subjectRedemptions: 1 })).status).toBe('APPROVED')
+  })
+})
+
+// Church codes were rejected by construction until church tenancy existed.
+// Now they resolve against the buyer's active memberships.
+describe('validateDiscountCode — CHURCH scoping', () => {
+  const CHURCH_A = '11111111-1111-1111-1111-111111111111'
+  const CHURCH_B = '22222222-2222-2222-2222-222222222222'
+
+  function churchCandidate(ownerChurchId: string | null): DiscountCandidate {
+    return { ...candidate(), ownerType: 'CHURCH', ownerCounselorId: null, ownerChurchId }
+  }
+
+  it('REGRESSION: a church code applies to that church and no other', () => {
+    for (const owner of [CHURCH_A, CHURCH_B]) {
+      for (const memberOf of [CHURCH_A, CHURCH_B]) {
+        const verdict = validateDiscountCode(
+          churchCandidate(owner),
+          context({ subjectChurchIds: [memberOf] })
+        )
+        if (owner === memberOf) {
+          expect(verdict.status).toBe('APPROVED')
+        } else {
+          expect(verdict).toEqual({ status: 'REJECTED', reason: 'OWNER_MISMATCH' })
+        }
+      }
+    }
+  })
+
+  it('rejects a church code for someone in no church', () => {
+    expect(
+      validateDiscountCode(churchCandidate(CHURCH_A), context({ subjectChurchIds: [] }))
+    ).toEqual({ status: 'REJECTED', reason: 'OWNER_MISMATCH' })
+  })
+
+  it('applies when the buyer belongs to several churches including the owner', () => {
+    expect(
+      validateDiscountCode(
+        churchCandidate(CHURCH_A),
+        context({ subjectChurchIds: [CHURCH_B, CHURCH_A] })
+      ).status
+    ).toBe('APPROVED')
+  })
+
+  it('rejects a church code with no owning church set', () => {
+    expect(
+      validateDiscountCode(churchCandidate(null), context({ subjectChurchIds: [CHURCH_A] }))
+    ).toEqual({ status: 'REJECTED', reason: 'OWNER_MISMATCH' })
   })
 })

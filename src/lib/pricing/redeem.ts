@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import { validateDiscountCode } from '@/lib/pricing/discounts'
+import { activeChurchIdsForSubject } from '@/lib/church/membership'
 
 const prisma = new PrismaClient()
 
@@ -30,10 +31,13 @@ export async function resolveDiscount(input: {
     where: { codeId: record.id, subjectId: input.subjectId },
   })
 
+  const subjectChurchIds = await activeChurchIdsForSubject(input.subjectId)
+
   const verdict = validateDiscountCode(
     {
       ownerType: record.ownerType,
       ownerCounselorId: record.ownerCounselorId,
+      ownerChurchId: record.ownerChurchId,
       discountType: record.discountType,
       discountValue: record.discountValue,
       currency: record.currency,
@@ -46,6 +50,7 @@ export async function resolveDiscount(input: {
     },
     {
       counselorId: input.counselorId,
+      subjectChurchIds,
       currency: input.currency,
       grossCents: input.grossCents,
       subjectRedemptions,

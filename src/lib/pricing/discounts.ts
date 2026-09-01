@@ -21,6 +21,8 @@ export type DiscountRejectionReason =
 export interface DiscountCandidate {
   ownerType: 'COUNSELOR' | 'CHURCH' | 'PLATFORM'
   ownerCounselorId: string | null
+  /** Set when ownerType is CHURCH. */
+  ownerChurchId: string | null
   discountType: 'PERCENTAGE' | 'FIXED_AMOUNT'
   /** Basis points for PERCENTAGE, minor units for FIXED_AMOUNT. */
   discountValue: number
@@ -36,6 +38,8 @@ export interface DiscountCandidate {
 
 export interface DiscountContext {
   counselorId: string
+  /** Churches the buyer has an ACTIVE membership in. */
+  subjectChurchIds: string[]
   currency: string
   grossCents: number
   /** How many times this subject has already redeemed this code. */
@@ -58,18 +62,20 @@ function reject(reason: DiscountRejectionReason): DiscountVerdict {
  *
  * THIS IS A SECURITY BOUNDARY, not a filter. A code owned by counselor A
  * applying to counselor B's service would let one counselor spend another's
- * margin. A named regression test covers every counselor pairing.
- *
- * CHURCH codes are modelled for subsystem D and are rejected here: there is no
- * church membership to check against yet, and defaulting to "allow" on an
- * unimplemented branch is how scoping bugs happen.
+ * margin, and a church code applying outside its congregation would give away
+ * a discount the church is funding. Named regression tests cover both.
  */
 function ownsThisSale(candidate: DiscountCandidate, context: DiscountContext): boolean {
   if (candidate.ownerType === 'PLATFORM') return true
   if (candidate.ownerType === 'COUNSELOR') {
     return candidate.ownerCounselorId !== null && candidate.ownerCounselorId === context.counselorId
   }
-  return false
+  // CHURCH: the buyer must actually belong to the owning church. Invited and
+  // removed memberships are excluded upstream, so only accepted affiliations
+  // reach here.
+  return (
+    candidate.ownerChurchId !== null && context.subjectChurchIds.includes(candidate.ownerChurchId)
+  )
 }
 
 export function validateDiscountCode(
