@@ -99,3 +99,35 @@ describe('INTRO', () => {
     expect(resolveBookingPrice(intro, 9999)).toEqual({ status: 'OK', grossCents: 0 })
   })
 })
+
+// Packages and retainers have their own purchase routes. Sent through the
+// single-session booking path, a package would charge its entire total for
+// one meeting -- so the resolver refuses rather than guessing.
+describe('PACKAGE and RETAINER are not single bookings', () => {
+  it('refuses a package', () => {
+    expect(
+      resolveBookingPrice(
+        { pricingModel: 'PACKAGE', priceCents: 60000, minPriceCents: null, maxPriceCents: null },
+        null
+      )
+    ).toEqual({ status: 'REJECTED', reason: 'WRONG_BOOKING_ROUTE' })
+  })
+
+  it('refuses a retainer', () => {
+    expect(
+      resolveBookingPrice(
+        { pricingModel: 'RETAINER', priceCents: 24000, minPriceCents: null, maxPriceCents: null },
+        null
+      )
+    ).toEqual({ status: 'REJECTED', reason: 'WRONG_BOOKING_ROUTE' })
+  })
+
+  it('refuses a package even when an amount is supplied', () => {
+    expect(
+      resolveBookingPrice(
+        { pricingModel: 'PACKAGE', priceCents: 60000, minPriceCents: null, maxPriceCents: null },
+        10000
+      ).status
+    ).toBe('REJECTED')
+  })
+})
