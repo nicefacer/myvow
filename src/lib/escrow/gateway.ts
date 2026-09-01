@@ -45,6 +45,20 @@ export interface PaymentGatewayAdapter {
   }): Promise<{ url: string }>
 
   isPayoutReady(connectAccountId: string): Promise<boolean>
+
+  /** Hosted subscription checkout for a monthly retainer. */
+  createSubscriptionCheckout(req: {
+    subscriptionRecordId: string
+    monthlyAmountCents: number
+    currency: string
+    productName: string
+    clientEmail: string
+    successUrl: string
+    cancelUrl: string
+  }): Promise<{ checkoutUrl: string }>
+
+  /** Stops future billing. Never cancels retroactively. */
+  cancelSubscriptionAtPeriodEnd(stripeSubscriptionId: string): Promise<{ cancelAt: Date | null }>
 }
 
 /**
@@ -56,6 +70,7 @@ export interface PaymentGatewayAdapter {
 export class FakeGateway implements PaymentGatewayAdapter {
   transfers: { connectAccountId: string; amountCents: number; escrowId: string }[] = []
   refunds: { paymentRef: string; amountCents: number; escrowId: string }[] = []
+  subscriptionCancels: string[] = []
   failTransfers = false
 
   async createCheckout(req: CheckoutRequest) {
@@ -91,5 +106,14 @@ export class FakeGateway implements PaymentGatewayAdapter {
 
   async isPayoutReady() {
     return true
+  }
+
+  async createSubscriptionCheckout(req: { subscriptionRecordId: string }) {
+    return { checkoutUrl: `https://fake.test/subscribe/${req.subscriptionRecordId}` }
+  }
+
+  async cancelSubscriptionAtPeriodEnd(stripeSubscriptionId: string) {
+    this.subscriptionCancels.push(stripeSubscriptionId)
+    return { cancelAt: new Date('2026-10-01T00:00:00Z') }
   }
 }

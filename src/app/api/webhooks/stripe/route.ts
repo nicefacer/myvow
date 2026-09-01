@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
 import { transitionEscrow } from '@/lib/escrow/ledger'
 import { materializePackageSessions } from '@/lib/pricing/package-ledger'
+import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
@@ -29,6 +30,17 @@ export async function POST(request: NextRequest) {
         await materializePackageSessions(session.metadata.purchaseId)
       }
 
+      if (
+        session.metadata?.type === 'counseling_retainer' &&
+        session.metadata.subscriptionRecordId &&
+        typeof session.subscription === 'string'
+      ) {
+        await prisma.retainerSubscription.updateMany({
+          where: { id: session.metadata.subscriptionRecordId },
+          data: { stripeSubscriptionId: session.subscription },
+        })
+      }
+
       if (session.metadata?.type === 'counseling_escrow' && session.metadata.escrowId) {
         // Idempotent: transitionEscrow no-ops when the status already matches,
         // so a redelivered event produces one state change and one audit row.
@@ -51,9 +63,37 @@ export async function POST(request: NextRequest) {
 
     case 'invoice.payment_succeeded': {
       const invoice = event.data.object as Stripe.Invoice
-      // Recurring MyVow subscription renewals are reconciled by the
-      // subscription webhooks below; nothing to persist here yet.
-      console.log(`Invoice ${invoice.id} paid`)
+      const subscriptionId =
+        typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id
+      const line = invoice.lines?.data?.[0]
+
+      if (subscriptionId && line?.period?.start && line?.period?.end) {
+        // Idempotent: openRetainerPeriod returns null without writing when a
+        // period escrow already exists, so a redelivered invoice cannot hold
+        // the same month's money twice.
+        await openRetainerPeriod({
+          stripeSubscriptionId: subscriptionId,
+          periodStart: new Date(line.period.start * 1000),
+          periodEnd: new Date(line.period.end * 1000),
+          amountCents: invoice.amount_paid,
+          invoiceRef: invoice.id,
+        })
+      }
+      break
+    }
+
+    case 'invoice.payment_failed': {
+      const invoice = event.data.object as Stripe.Invoice
+      const subscriptionId =
+        typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id
+      if (subscriptionId) {
+        // No escrow is opened for an unpaid period, so nothing is ever held
+        // that was not collected.
+        await prisma.retainerSubscription.updateMany({
+          where: { stripeSubscriptionId: subscriptionId },
+          data: { status: 'PAST_DUE' },
+        })
+      }
       break
     }
 
