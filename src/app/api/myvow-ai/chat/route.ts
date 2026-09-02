@@ -3,6 +3,10 @@ import { streamObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { covenantResponseSchema } from '@/lib/covenant-response-schema';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
+import { activeChurchIdsForSubject } from '@/lib/church/membership';
+import { searchSermons } from '@/lib/sermons/search';
+import { buildSermonGrounding } from '@/lib/sermons/grounding';
+import { openAiAdapter } from '@/lib/sermons/ai';
 import { PrismaClient } from '@prisma/client';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
@@ -197,6 +201,29 @@ export async function POST(req: Request) {
     // Step 3: Biblical Context
     const biblicalContext = await buildBiblicalPromptInjection(category);
 
+    // Step 3b: Sermon grounding, from this member's OWN church only.
+    //
+    // Deliberately placed after guardChatRequest: retrieval must never run
+    // ahead of the safety and firewall perimeter, or a crisis message could
+    // be answered from a sermon before it is recognised as a crisis.
+    //
+    // Wrapped entirely, because this is an enhancement and nothing more. A
+    // member in distress must still get an answer if embedding fails, the
+    // corpus is empty, or they belong to no church.
+    let sermonGrounding: string | null = null;
+    try {
+      if (sessionUser?.subjectId) {
+        const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
+        if (churchIds.length > 0) {
+          const [queryEmbedding] = await openAiAdapter.embed([messageContent]);
+          const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
+          sermonGrounding = buildSermonGrounding(hits);
+        }
+      }
+    } catch (err) {
+      console.error('[chat] sermon grounding unavailable', err);
+    }
+
     // Pathway Context Injection (Phase 3)
     let pathwayContext = "";
     if (profile?.activePathway) {
@@ -240,6 +267,8 @@ Provide compassionate, biblically grounded, and practically wise guidance.
 Do not speak for God, and do not guarantee restoration if the husband is unwilling.
 
 ${modeInstruction}
+
+${sermonGrounding ?? ''}
 
 CURRENT ASSESSMENT MEMORY:
 You are tracking 18 specific fields. Here is the current known state of this user's situation:

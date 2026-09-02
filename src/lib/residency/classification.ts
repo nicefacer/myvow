@@ -174,6 +174,18 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   PayrollRecord: 'REGIONAL',
   PerformanceReview: 'REGIONAL',
 
+  // --- Sermons -------------------------------------------------------------
+  // Church content, but a transcript names congregants and describes their
+  // circumstances -- a pastor illustrating with "a couple in this church came
+  // to me last month" is personal data about identifiable people. It moves
+  // with the congregation it belongs to.
+  Sermon: 'REGIONAL',
+  SermonChunk: 'REGIONAL',
+  // Names the person who attested and is legal evidence about them.
+  SermonAttestation: 'REGIONAL',
+  // Points at one church's sermon and nothing else.
+  SermonJob: 'REGIONAL',
+
   // --- Operations ----------------------------------------------------------
   // Records actions taken by identifiable people.
   AuditLog: 'REGIONAL',

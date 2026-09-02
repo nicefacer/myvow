@@ -11,15 +11,15 @@ generator client {
 
 // === USER & AUTH ===
 model User {
-  id                String    @id @default(cuid())
+  id                String     @id @default(cuid())
   /// Pseudonymous proxy token. Every clinical/counseling record keys off this
   /// rather than off `id`, so those tables can be read, exported or handed to
   /// an auditor without carrying identity. Never expose it to the client and
   /// never log it next to an email address.
-  subjectId         String    @unique @default(uuid()) @db.Uuid
-  email             String    @unique
+  subjectId         String     @unique @default(uuid()) @db.Uuid
+  email             String     @unique
   password          String? // hashed (null for OAuth users)
-  role              Role      @default(MEMBER)
+  role              Role       @default(MEMBER)
   firstName         String
   lastName          String
   phone             String?
@@ -39,15 +39,15 @@ model User {
   dataRegion        DataRegion @default(US_EAST)
   avatar            String?
   emailVerified     DateTime?
-  isStaff           Boolean   @default(false)
-  isActive          Boolean   @default(true)
-  status            String    @default("ACTIVE") // ACTIVE, SUSPENDED, BANNED
+  isStaff           Boolean    @default(false)
+  isActive          Boolean    @default(true)
+  status            String     @default("ACTIVE") // ACTIVE, SUSPENDED, BANNED
   deletedAt         DateTime?
   resetToken        String?
   resetTokenExp     DateTime?
   // Admin-initiated password reset flow (see api/admin/users/action)
   tempPassword      String?
-  isFirstLogin      Boolean   @default(false)
+  isFirstLogin      Boolean    @default(false)
   // Passkey step-up: set by the passkey verify route once the second factor
   // has been satisfied. The JWT callback compares this against the session's
   // login time, so the client can never assert verification on its own.
@@ -55,8 +55,8 @@ model User {
   // In-flight WebAuthn challenge. Kept separate from `resetToken` so a
   // password-reset flow and a passkey ceremony can never clobber each other.
   webauthnChallenge String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
   // Relations
   staffProfile         Staff?
@@ -1201,7 +1201,7 @@ model SafetyEvent {
   id String @id @default(cuid())
 
   /// @deprecated superseded by `subjectId`; dropped once readers are cut over.
-  userId String
+  userId    String
   /// Pseudonymous subject token, matching User.subjectId. No FK, by design.
   subjectId String? @db.Uuid
 
@@ -1210,13 +1210,13 @@ model SafetyEvent {
 
   /// Plaintext, retained only for the dual-read window.
   /// @deprecated read through openTriggerMessage() in src/lib/safety.ts.
-  triggerMessage String?
+  triggerMessage          String?
   /// AES-256-GCM ciphertext of the message that tripped the pipeline. This is
   /// the single most sensitive sentence in the product -- "he hit me last
   /// night" -- and it sat in cleartext joined to a user id until this change.
   /// The PHI cutover sealed AiChatMessage and missed this table.
   encryptedTriggerMessage Bytes?
-  keyVersion              Int    @default(1)
+  keyVersion              Int     @default(1)
 
   actionTaken String
   status      String   @default("PENDING") // PENDING, RESOLVED
@@ -1372,8 +1372,8 @@ model CoachService {
   profileId String
   profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
-  title           String
-  description     String?
+  title       String
+  description String?
 
   /// Decimal price, retained only for the dual-read window.
   /// @deprecated read priceCents instead. C1's booking route was converting
@@ -1384,20 +1384,20 @@ model CoachService {
   priceCents Int      @default(0)
   currency   String   @default("USD")
 
-  pricingModel PricingModel @default(FIXED)
+  pricingModel        PricingModel @default(FIXED)
   /// Sliding scale bounds. Both required when pricingModel is SLIDING_SCALE.
-  minPriceCents Int?
-  maxPriceCents Int?
+  minPriceCents       Int?
+  maxPriceCents       Int?
   /// How many times one client may book an INTRO service. Stops a free
   /// consultation being taken repeatedly.
-  introPerClientLimit Int @default(1)
+  introPerClientLimit Int          @default(1)
   /// How many sessions a PACKAGE contains. priceCents is the total for all of
   /// them, not the per-session rate.
   packageSessionCount Int?
 
   durationMinutes Int?
-  deliveryMode    String  @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
-  sortOrder       Int     @default(0)
+  deliveryMode    String @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
+  sortOrder       Int    @default(0)
 
   scopeAgreements  ServiceScopeAgreement[]
   escrows          EscrowTransaction[]
@@ -1762,17 +1762,17 @@ model Counselor {
   isApproved Boolean   @default(false)
   approvedAt DateTime? @db.Timestamptz(6)
 
-  clinicalExtension ClinicalExtension?
-  pastoralExtension PastoralExtension?
-  coachProfile      CoachProfile?
-  sessions          CounselingSession[]
-  consents          EngagementConsent[]
-  escrows           EscrowTransaction[]
-  goodwillPayments  PlatformGoodwillPayment[]
-  discountCodes     DiscountCode[]
-  quotes            ServiceQuote[]
-  packagePurchases  PackagePurchase[]
-  retainers         RetainerSubscription[]
+  clinicalExtension     ClinicalExtension?
+  pastoralExtension     PastoralExtension?
+  coachProfile          CoachProfile?
+  sessions              CounselingSession[]
+  consents              EngagementConsent[]
+  escrows               EscrowTransaction[]
+  goodwillPayments      PlatformGoodwillPayment[]
+  discountCodes         DiscountCode[]
+  quotes                ServiceQuote[]
+  packagePurchases      PackagePurchase[]
+  retainers             RetainerSubscription[]
   trainingRecords       CounselorTrainingRecord[]
   trainingSubscriptions TrainingSubscription[]
 
@@ -2017,8 +2017,8 @@ model EngagementConsent {
   /// Retained deliberately. With the timestamp, these establish that a
   /// particular person in a particular place saw particular text. They are the
   /// only identity-adjacent fields here and carry no clinical content.
-  ipAddress String? @db.VarChar(45)
-  userAgent String? @db.VarChar(300)
+  ipAddress      String?  @db.VarChar(45)
+  userAgent      String?  @db.VarChar(300)
 
   session CounselingSession?
 
@@ -2422,12 +2422,12 @@ model DiscountCode {
   ownerChurchId    String?           @db.Uuid
   ownerChurch      Church?           @relation(fields: [ownerChurchId], references: [id], onDelete: Cascade)
 
-  discountType DiscountType
+  discountType  DiscountType
   /// Basis points for PERCENTAGE, minor units for FIXED_AMOUNT.
   discountValue Int
   /// Required for FIXED_AMOUNT; null for PERCENTAGE, which is
   /// currency-agnostic.
-  currency      String? @db.VarChar(3)
+  currency      String?      @db.VarChar(3)
 
   maxRedemptions     Int @default(1000)
   currentRedemptions Int @default(0)
@@ -2605,7 +2605,7 @@ model RetainerSubscription {
   currentPeriodStart DateTime? @db.Timestamptz(6)
   currentPeriodEnd   DateTime? @db.Timestamptz(6)
 
-  canceledAt DateTime? @db.Timestamptz(6)
+  canceledAt        DateTime? @db.Timestamptz(6)
   /// Always the end of a paid-for period, never earlier: the client keeps the
   /// time they have already bought.
   cancelEffectiveAt DateTime? @db.Timestamptz(6)
@@ -2709,8 +2709,8 @@ model CourseModule {
   courseId String @db.Uuid
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
-  position Int
-  title    String @db.VarChar(150)
+  position     Int
+  title        String @db.VarChar(150)
   /// Rendered with the existing react-markdown, like DisclosureDocument.
   bodyMarkdown String
 
@@ -2733,11 +2733,11 @@ model CourseQuestion {
   prompt   String
 
   /// Objective only: the choices shown, as a JSON array of strings.
-  options Json?
+  options            Json?
   /// Objective only: which index is right. Never sent to the client.
   correctOptionIndex Int?
   /// Reflection questions are always zero.
-  points Int @default(1)
+  points             Int   @default(1)
 
   answers CourseAnswer[]
 
@@ -2812,8 +2812,8 @@ model CourseAnswer {
   /// Reflection answers. Sensitive -- a couple's expectations of marriage --
   /// even though course progress is not PHI, so it is sealed like other free
   /// text on this platform.
-  encryptedFreeText Bytes?
-  keyVersion        Int    @default(1)
+  encryptedFreeText   Bytes?
+  keyVersion          Int    @default(1)
 
   /// Objective answers only. Null on reflection answers, which are never
   /// marked.
@@ -2956,6 +2956,12 @@ model Church {
   memberships        ChurchMembership[]
   discountCodes      DiscountCode[]
   pastoralExtensions PastoralExtension[]
+  sermons            Sermon[]
+
+  /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
+  /// the policy being actually implemented, not merely published, so the count
+  /// lives here rather than only in a terms document.
+  strikeCount Int @default(0)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -3085,7 +3091,7 @@ model TrainingSubscription {
   currentPeriodEnd   DateTime? @db.Timestamptz(6)
   canceledAt         DateTime? @db.Timestamptz(6)
   /// Always the end of a paid-for year, never earlier.
-  cancelEffectiveAt DateTime? @db.Timestamptz(6)
+  cancelEffectiveAt  DateTime? @db.Timestamptz(6)
 
   consentTermsText String
   consentTermsHash String   @db.VarChar(64)
@@ -3105,4 +3111,140 @@ model TrainingSubscription {
 enum DataRegion {
   US_EAST
   AFRICA_SOUTH
+}
+
+enum SermonStatus {
+  PENDING
+  TRANSCRIBING
+  CHUNKING
+  EMBEDDING
+  READY
+  FAILED
+  TAKEN_DOWN
+}
+
+enum SermonSourceType {
+  AUDIO
+  TEXT
+}
+
+enum SermonJobKind {
+  TRANSCRIBE
+  EMBED
+}
+
+enum SermonJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// A sermon belongs to exactly one church and is never shared with another.
+model Sermon {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  title      String    @db.VarChar(300)
+  preacher   String?   @db.VarChar(200)
+  preachedOn DateTime? @db.Date
+
+  sourceType SermonSourceType
+  /// Blob storage key. Null for a pasted transcript, which has no object.
+  storageKey String?          @db.VarChar(500)
+  mimeType   String?          @db.VarChar(120)
+
+  status          SermonStatus @default(PENDING)
+  durationSeconds Int?
+
+  /// Encrypted at rest: a transcript names identifiable people and describes
+  /// their circumstances. Same key and version as the rest of the PHI surface.
+  encryptedTranscript Bytes?
+  keyVersion          Int?
+
+  /// Tombstone. A taken-down sermon keeps its row and loses everything else,
+  /// which is what proves compliance later.
+  takedownAt        DateTime? @db.Timestamptz(6)
+  takedownReason    String?   @db.VarChar(500)
+  takedownRequester String?   @db.VarChar(200)
+
+  lastError String? @db.VarChar(1000)
+
+  chunks      SermonChunk[]
+  attestation SermonAttestation?
+  jobs        SermonJob[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([churchId, status])
+  @@map("sermons")
+}
+
+/// One passage of a sermon.
+///
+/// churchId is denormalised deliberately: the tenancy filter must not depend
+/// on a join being written correctly at every call site.
+model SermonChunk {
+  id       String @id @default(uuid()) @db.Uuid
+  sermonId String @db.Uuid
+  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+  churchId String @db.Uuid
+
+  ordinal Int
+  content String
+
+  /// vector(1536), text-embedding-3-small. Prisma has no vector type, so reads
+  /// and writes for this column go through raw SQL.
+  embedding Unsupported("vector(1536)")?
+
+  startsAtSeconds Int?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([sermonId, ordinal])
+  @@index([churchId])
+  @@map("sermon_chunks")
+}
+
+/// Append-only evidence that a named person confirmed the church holds rights.
+model SermonAttestation {
+  id       String @id @default(uuid()) @db.Uuid
+  sermonId String @unique @db.Uuid
+  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+
+  attestedByUserId String @db.VarChar(64)
+
+  termsText    String
+  termsHash    String @db.VarChar(64)
+  termsVersion Int
+
+  attestedAt DateTime @default(now()) @db.Timestamptz(6)
+  ipAddress  String?  @db.VarChar(45)
+  userAgent  String?  @db.VarChar(300)
+
+  @@map("sermon_attestations")
+}
+
+/// The work queue. A 45-minute sermon cannot transcribe inside a request, and
+/// a retry has to survive a process restart, so work is rows not promises.
+model SermonJob {
+  id       String @id @default(uuid()) @db.Uuid
+  sermonId String @db.Uuid
+  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+
+  kind   SermonJobKind
+  status SermonJobStatus @default(QUEUED)
+
+  attempts  Int       @default(0)
+  lastError String?   @db.VarChar(1000)
+  runAfter  DateTime  @default(now()) @db.Timestamptz(6)
+  startedAt DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, runAfter])
+  @@map("sermon_jobs")
 }
