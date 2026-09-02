@@ -3248,3 +3248,27 @@ model SermonJob {
   @@index([status, runAfter])
   @@map("sermon_jobs")
 }
+
+/// Who ran which named analytics query, and when.
+///
+/// A de-identified aggregate is not a disclosure, so this is not a HIPAA
+/// accounting-of-disclosures record. It exists because the audit trail is the
+/// evidence that the boundary held, and that is the first thing an auditor
+/// asks to see.
+model AnalyticsRun {
+  id String @id @default(uuid()) @db.Uuid
+
+  ranByUserId String @db.VarChar(64)
+  queryName   String @db.VarChar(80)
+
+  /// How many buckets the query produced, and how many were withheld for
+  /// being below the cohort floor. Recording the suppression is what shows a
+  /// thin result was protected rather than simply empty.
+  bucketCount     Int
+  suppressedCount Int
+
+  ranAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([ranByUserId, ranAt])
+  @@map("analytics_runs")
+}

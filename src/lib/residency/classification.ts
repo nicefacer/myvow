@@ -189,6 +189,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // --- Operations ----------------------------------------------------------
   // Records actions taken by identifiable people.
   AuditLog: 'REGIONAL',
+  // Names the staff member who ran the query. The results it describes are
+  // de-identified; the record of who asked is not.
+  AnalyticsRun: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {
