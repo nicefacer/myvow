@@ -1,0 +1,57 @@
+import { NextResponse } from 'next/server'
+import { claimNextJob, runJob } from '@/lib/sermons/jobs'
+import { openAiAdapter } from '@/lib/sermons/ai'
+import { s3Blob, blobConfigured } from '@/lib/storage/blob'
+
+/**
+ * Processes queued sermon work: transcription, then embedding.
+ *
+ * Triggered by an authenticated request rather than a platform-specific
+ * scheduler, so the same route serves a Contabo cron entry, an Azure
+ * scheduled task, or a long-lived loop. Jobs are claimed atomically, so
+ * running two of these concurrently is safe -- they will not process the same
+ * sermon twice.
+ *
+ * Fails safe: if this never runs, sermons stay in their processing state and
+ * nothing is lost. But a sermon stuck forever is this subsystem's quiet
+ * failure, so the response reports counts for monitoring.
+ */
+
+/** Bounded so one invocation cannot run indefinitely. */
+const MAX_JOBS_PER_RUN = 10
+
+export async function POST(req: Request) {
+  const secret = process.env.CRON_SECRET
+  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!blobConfigured()) {
+    // Transcription reads audio from storage. Saying so is more useful than
+    // burning three attempts per job discovering it.
+    return NextResponse.json(
+      { error: 'Blob storage is not configured; sermon jobs cannot run.' },
+      { status: 503 }
+    )
+  }
+
+  let processed = 0
+  let failed = 0
+
+  for (let i = 0; i < MAX_JOBS_PER_RUN; i += 1) {
+    const job = await claimNextJob()
+    if (!job) break
+
+    try {
+      await runJob(job, { ai: openAiAdapter, blob: s3Blob })
+      processed += 1
+    } catch (err) {
+      // runJob has already recorded the error and scheduled a retry. Caught
+      // here so one bad sermon does not abandon the rest of the batch.
+      console.error('[cron] sermon job failed', job.id, err)
+      failed += 1
+    }
+  }
+
+  return NextResponse.json({ processed, failed })
+}
