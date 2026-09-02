@@ -16,24 +16,16 @@ export async function GET(req: NextRequest) {
       userId = (session.user as any).id
     }
 
-    let profile = await prisma.covenantCaseProfile.findUnique({
+    // Read-only. This used to create a case profile on a GET, which meant
+    // merely loading the page opened a health record on whoever was signed in.
+    // A profile is now opened only by an explicit act — see openCaseProfile.
+    const profile = await prisma.covenantCaseProfile.findUnique({
       where: { userId }
     })
 
-    if (!profile) {
-      profile = await prisma.covenantCaseProfile.create({
-        data: {
-          userId,
-          assessmentData: {},
-          activePathway: 'Restoration Kickstart',
-          pathwayDay: 1,
-        }
-      })
-    }
-
-    return NextResponse.json({ 
-      activePathway: profile.activePathway || 'General Support',
-      pathwayDay: profile.pathwayDay || 1,
+    return NextResponse.json({
+      activePathway: profile?.activePathway || 'General Support',
+      pathwayDay: profile?.pathwayDay || 1,
     })
   } catch (error) {
     console.error('Error fetching profile:', error)

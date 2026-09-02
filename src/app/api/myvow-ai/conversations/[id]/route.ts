@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { openMessageContent, openMessageStructured } from '@/lib/ai-chat-crypto'
 
 const patchSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
@@ -38,13 +39,36 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     include: {
       messages: {
         orderBy: { createdAt: 'asc' },
-        select: { id: true, role: true, content: true, structured: true, createdAt: true },
+        select: {
+          id: true,
+          role: true,
+          content: true,
+          structured: true,
+          encryptedContent: true,
+          encryptedStructured: true,
+          createdAt: true,
+        },
       },
     },
   })
 
   if (!conversation) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  return NextResponse.json({ conversation })
+
+  // Unseal on the way out. Rows written before the encryption backfill still
+  // carry plaintext, so the helpers take whichever copy exists.
+  const { messages, ...thread } = conversation
+  return NextResponse.json({
+    conversation: {
+      ...thread,
+      messages: messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: openMessageContent(m),
+        structured: openMessageStructured(m),
+        createdAt: m.createdAt,
+      })),
+    },
+  })
 }
 
 /** Rename, pin, or switch the model/mode of a thread. */

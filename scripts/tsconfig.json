@@ -1,0 +1,16 @@
+{
+  // ts-node config for the one-off migration/backfill scripts in this folder.
+  //
+  // Kept as a project file rather than inline `--compiler-options {...}` on the
+  // npm script: npm mangles the unquoted JSON on Windows and ts-node dies in
+  // JSON.parse before it ever reaches the script.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "isolatedModules": false,
+    "jsx": "react-jsx"
+  },
+  "include": ["./**/*.ts", "../src/lib/**/*.ts"]
+}

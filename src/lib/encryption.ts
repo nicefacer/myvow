@@ -44,3 +44,53 @@ export function decryptData(encryptedData: string): any {
 export function hashData(data: string): string {
   return crypto.createHash('sha256').update(data + process.env.HASH_SALT).digest('hex')
 }
+
+// ---------------------------------------------------------------------------
+// PHI column helpers (users_phi)
+//
+// The identity table stores ciphertext in `bytea` rather than the `iv:tag:data`
+// text form above, so Postgres never holds a printable copy of the value.
+// ---------------------------------------------------------------------------
+
+/** Current key generation. Written to `keyVersion` so keys can rotate. */
+export const PHI_KEY_VERSION = 1
+
+/** Seals a string into an AES-256-GCM buffer laid out as iv | tag | ciphertext. */
+export function encryptToBytes(plaintext: string): Buffer {
+  const iv = crypto.randomBytes(IV_LENGTH)
+  const cipher = crypto.createCipheriv(ALGORITHM, KEY, iv)
+  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext])
+}
+
+/** Opens a buffer produced by encryptToBytes. Throws if the tag does not verify. */
+export function decryptFromBytes(sealed: Buffer): string {
+  if (sealed.length < IV_LENGTH + TAG_LENGTH) throw new Error('Sealed value is truncated')
+  const iv = sealed.subarray(0, IV_LENGTH)
+  const authTag = sealed.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH)
+  const decipher = crypto.createDecipheriv(ALGORITHM, KEY, iv)
+  decipher.setAuthTag(authTag)
+  return Buffer.concat([
+    decipher.update(sealed.subarray(IV_LENGTH + TAG_LENGTH)),
+    decipher.final(),
+  ]).toString('utf8')
+}
+
+/**
+ * Deterministic lookup key for an encrypted column (users_phi.emailHmac).
+ *
+ * AES-GCM ciphertext is randomised, so `WHERE encryptedEmailAddress = ?` can
+ * never match and a UNIQUE constraint over it would never fire. This gives one
+ * stable value per input to search and constrain on.
+ *
+ * Peppered with BLIND_INDEX_KEY, held separately from ENCRYPTION_KEY: whoever
+ * can compute these can confirm a guessed email is present, but cannot decrypt
+ * anything, and vice versa.
+ */
+export function blindIndex(value: string): string {
+  const pepper = process.env.BLIND_INDEX_KEY
+  if (!pepper) throw new Error('BLIND_INDEX_KEY is not set; refusing to write an unpeppered blind index')
+  return crypto.createHmac('sha256', Buffer.from(pepper, 'hex'))
+    .update(value.trim().toLowerCase())
+    .digest('hex')
+}

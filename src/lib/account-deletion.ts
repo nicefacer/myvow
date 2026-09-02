@@ -24,6 +24,21 @@ export async function deleteAccount(userId: string) {
       await tx.covenantCaseProfile.delete({ where: { id: profile.id } })
     }
 
+    // Assistant threads. These were previously missed: the `User` row is
+    // anonymised rather than deleted, so the cascade on aiConversations never
+    // fired and a full transcript of someone's marriage crisis survived their
+    // own deletion request. Messages cascade from the thread.
+    await tx.aiConversation.deleteMany({ where: { userId } })
+
+    // The sealed identity record. Dropping it is what completes erasure for
+    // counseling history: counseling_sessions and counseling_messages key off
+    // the pseudonymous subjectId and hold no name, so once users_phi is gone
+    // and the User row is anonymised, that history is de-identified rather
+    // than destroyed. This is the point of the split — the ministry can meet
+    // its record-retention obligations and the person's erasure request at the
+    // same time, instead of having to choose.
+    await tx.userPhi.deleteMany({ where: { userId } })
+
     // Personal MyVow data.
     await tx.chatFeedback.deleteMany({ where: { userId } })
     await tx.xPEvent.deleteMany({ where: { userId } })

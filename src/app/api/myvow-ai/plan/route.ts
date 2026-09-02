@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { generatePlanForCase, getActivePlanForCase } from '@/lib/covenant-plan'
+import { openCaseProfile } from '@/lib/case-profile'
 
 // Match the convention used by /api/myvow-ai/profile — dev fallback so the UI is developable
 // without production auth wired.
@@ -12,14 +13,12 @@ async function resolveUserId(): Promise<string> {
   return 'user123'
 }
 
+// Asking for a restoration plan is an explicit, deliberate act by the person
+// the record is about, so it is a legitimate point to open a case profile —
+// but it goes through openCaseProfile, which records consent and stamps the
+// proxy token, rather than creating a bare row.
 async function ensureCaseProfile(userId: string) {
-  let profile = await prisma.covenantCaseProfile.findUnique({ where: { userId } })
-  if (!profile) {
-    profile = await prisma.covenantCaseProfile.create({
-      data: { userId, assessmentData: {} },
-    })
-  }
-  return profile
+  return openCaseProfile(userId)
 }
 
 async function isPaidTier(userId: string): Promise<boolean> {
