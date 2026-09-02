@@ -212,3 +212,7 @@ describe('input guards', () => {
     expect(hits.length).toBeLessThanOrEqual(50)
   })
 })
+
+// Marks this file a module rather than a global script, so its top-level
+// names do not collide with the other integration suites under tsc.
+export {}
