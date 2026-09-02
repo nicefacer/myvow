@@ -19,6 +19,42 @@ import { execFileSync } from 'child_process'
 
 const SHADOW_DB = 'myvow_drift_check'
 
+/**
+ * Statements `migrate diff` always emits that are NOT drift.
+ *
+ * Every entry here is something Postgres supports and `schema.prisma` cannot
+ * express, so the migration history legitimately contains a thing the schema
+ * file does not. The diff therefore proposes removing it on every run.
+ *
+ * Keep this list tiny and exact. It is matched against whole statements, never
+ * as a substring of the diff, so an unrelated change to the same table still
+ * fails the check. Anything not listed here is drift.
+ */
+const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
+  {
+    statement: 'DROP INDEX "sermon_chunks_embedding_idx";',
+    reason:
+      "pgvector's ivfflat index type. Prisma's @@index(type:) accepts only " +
+      'Gin, Gist, BTree, Hash, SpGist and Brin, so the index can live in the ' +
+      'migration but not in schema.prisma.',
+  },
+]
+
+/**
+ * Splits a diff script into statements and drops the expected ones.
+ *
+ * Returns whatever is left, which is real drift.
+ */
+function unexpectedStatements(diff: string): string[] {
+  const expected = new Set(EXPECTED_UNEXPRESSIBLE.map((e) => e.statement))
+  return diff
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    // Comment lines like "-- DropIndex" carry no schema meaning on their own.
+    .filter((line) => line.length > 0 && !line.startsWith('--'))
+    .filter((line) => !expected.has(line))
+}
+
 function prisma(args: string[], opts: { quiet?: boolean } = {}): string {
   return execFileSync('npx', ['prisma', ...args], {
     encoding: 'utf8',
@@ -75,6 +111,15 @@ function main(): void {
 
     if (diff.includes('This is an empty migration')) {
       console.log('No drift: the migration history rebuilds schema.prisma exactly.')
+      return
+    }
+
+    const unexpected = unexpectedStatements(diff)
+    if (unexpected.length === 0) {
+      console.log('No drift: the migration history rebuilds schema.prisma exactly.')
+      for (const entry of EXPECTED_UNEXPRESSIBLE) {
+        console.log(`  (ignored, not expressible in schema.prisma) ${entry.statement}`)
+      }
       return
     }
 
