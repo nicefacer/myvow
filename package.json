@@ -37,6 +37,8 @@
     "@ai-sdk/openai": "^4.0.41",
     "@ai-sdk/react": "^4.0.67",
     "@auth/prisma-adapter": "^2.11.1",
+    "@aws-sdk/client-s3": "^3.1124.0",
+    "@aws-sdk/s3-request-presigner": "^3.1124.0",
     "@cap.js/widget": "^0.1.57",
     "@prisma/client": "^5.0.0",
     "@radix-ui/react-slot": "^1.2.4",
