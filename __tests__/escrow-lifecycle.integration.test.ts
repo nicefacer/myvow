@@ -301,6 +301,48 @@ describe('release', () => {
   })
 })
 
+describe('concurrency', () => {
+  // The failure this guards is a real operational one, not a theoretical race:
+  // the cron job, the complete route and the dispute resolver can all decide
+  // to release the same escrow within milliseconds of each other.
+  //
+  // A read-then-check cannot stop it. Both callers read HELD, both pass the
+  // assert, and both reach the gateway. Only an atomic claim can, which is why
+  // the status change is a conditional update rather than a check followed by
+  // a write.
+  it('REGRESSION: two simultaneous releases pay the counselor exactly once', async () => {
+    const { escrowId } = await bookAndFund({ grossCents: 10_000 })
+    await ledger.markCounselorComplete(escrowId)
+    await ledger.markClientComplete(escrowId)
+
+    // One shared gateway, so every transfer from either caller is counted.
+    const { gateway, calls } = fakeGateway()
+
+    const results = await Promise.allSettled([
+      ledger.releaseEscrow({ escrowId, action: 'race-a', actorClass: 'SYSTEM', gateway }),
+      ledger.releaseEscrow({ escrowId, action: 'race-b', actorClass: 'SYSTEM', gateway }),
+    ])
+
+    // The assertion that matters: the money moved once.
+    expect(calls.transfers).toHaveLength(1)
+    expect((calls.transfers[0] as { amountCents: number }).amountCents).toBe(8_300)
+
+    // Exactly one caller wins; the loser fails rather than silently no-opping,
+    // so a caller is never told a payout happened when it did not.
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1)
+
+    const escrow = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
+    expect(escrow.status).toBe('RELEASED')
+
+    // One state change means one audit row for the release.
+    const releaseRows = await prisma.escrowAuditTrail.count({
+      where: { escrowId, newStatus: 'RELEASED' },
+    })
+    expect(releaseRows).toBe(1)
+  })
+})
+
 describe('audit trail', () => {
   // The trail is append-only at the database level, enforced by a trigger. A
   // test that only exercised the application code would not prove that.

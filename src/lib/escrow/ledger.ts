@@ -229,18 +229,59 @@ export async function releaseEscrow(input: {
   const connectAccountId = escrow.counselor.stripeConnectAccountId
   if (!connectAccountId) throw new Error('Counselor has no connected account')
 
-  // Check the transition BEFORE any money moves.
+  // Reject an illegal transition early, for the clear error message. This
+  // catches the sequential case -- releasing an unfunded or already-released
+  // escrow -- and names the offending status.
   //
-  // transitionEscrow treats a repeat as a no-op, which is right for webhook
-  // redelivery but cannot protect a payout: it runs after the transfer, so
-  // without this line a second releaseEscrow call pays the counselor a second
-  // time and then silently returns. Proven at a real cost -- a 10000 booking
-  // paid out 16600.
-  //
-  // Asserting here means the second call fails before reaching the gateway,
-  // because RELEASED only permits CHARGED_BACK.
+  // It is NOT what makes the payout safe. A check followed by a write is two
+  // operations, and two callers can pass the check before either writes.
   assertTransition(escrow.status as EscrowStatusName, 'RELEASED')
 
+  // Claim the release atomically, BEFORE any money moves.
+  //
+  // This is the guard that matters. The cron job, the complete route and the
+  // dispute resolver can all decide to release the same escrow within
+  // milliseconds; a read-then-check lets all of them through and the counselor
+  // is paid once per caller. A conditional update is a compare-and-swap:
+  // Postgres serialises the row, so exactly one caller changes HELD to
+  // RELEASED and the rest match zero rows.
+  //
+  // transitionEscrow cannot serve here -- it treats a repeat as a no-op, which
+  // is correct for webhook redelivery but would let a second caller sail past
+  // and reach the gateway.
+  const claimed = await prisma.escrowTransaction.updateMany({
+    where: { id: escrow.id, status: { in: ['HELD', 'DISPUTED'] } },
+    data: { status: 'RELEASED', releasedAt: new Date() },
+  })
+  if (claimed.count === 0) {
+    throw new Error(
+      `Escrow ${escrow.id} was already claimed for release by another caller.`
+    )
+  }
+
+  // Written directly rather than via transitionEscrow, which would now no-op
+  // on RELEASED -> RELEASED and record nothing. One claim, one audit row.
+  await prisma.escrowAuditTrail.create({
+    data: {
+      escrowId: escrow.id,
+      previousStatus: escrow.status,
+      newStatus: 'RELEASED',
+      triggeredByAction: input.action,
+      actorClass: input.actorClass,
+    },
+  })
+
+  // Money moves only after the claim is won.
+  //
+  // The trade this makes: if the transfer fails here, the escrow is RELEASED
+  // with gatewayTransferRef still null -- stuck, but detectable and payable by
+  // hand. The alternative ordering risks paying twice. For money, a payout
+  // that needs chasing beats one that happened twice.
+  //
+  // Find any such rows with:
+  //   SELECT id FROM escrow_transactions
+  //   WHERE status = 'RELEASED' AND "gatewayTransferRef" IS NULL
+  //     AND "counselorPayoutCents" > 0;
   const payout = escrow.counselorPayoutCents
   if (payout > 0) {
     const { transferRef } = await input.gateway.transferToCounselor({
@@ -254,14 +295,6 @@ export async function releaseEscrow(input: {
       data: { gatewayTransferRef: transferRef },
     })
   }
-
-  await transitionEscrow({
-    escrowId: escrow.id,
-    to: 'RELEASED',
-    action: input.action,
-    actorClass: input.actorClass,
-    data: { releasedAt: new Date() },
-  })
 }
 
 /**
