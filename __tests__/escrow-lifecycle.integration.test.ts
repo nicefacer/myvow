@@ -1,0 +1,322 @@
+/**
+ * @jest-environment node
+ */
+
+/**
+ * The escrow money path, end to end, against a real database.
+ *
+ * Every other escrow test covers a pure function: splitFee, assertTransition,
+ * the claim rules. Those are the decision logic and they are fully pinned. This
+ * file covers the layer above them -- the orchestration that reads a row,
+ * decides, calls the gateway, and writes back.
+ *
+ * That distinction matters because every escrow bug found in review so far
+ * lived in this layer, not in the arithmetic: a package booked as a single
+ * session charging the full package total, a refund issued against a synthetic
+ * child reference that would not resolve at the gateway. Pure-function tests
+ * cannot see any of that. Only running the sequence can.
+ *
+ * Two things make this runnable without Stripe or the dev database:
+ *   - the gateway is already an injected PaymentGatewayAdapter, so a fake
+ *     records calls instead of moving money;
+ *   - DATABASE_URL is repointed at myvow_test before the module under test is
+ *     imported, because ledger.ts constructs its PrismaClient at import time.
+ *
+ * Set up the database once with:
+ *   npm run test:db:setup
+ */
+import crypto from 'crypto'
+import type { PaymentGatewayAdapter } from '@/lib/escrow/gateway'
+
+const TEST_DB = 'myvow_test'
+
+function testDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is not set; cannot derive the test database URL.')
+  const url = new URL(raw)
+  url.pathname = `/${TEST_DB}`
+  return url.toString()
+}
+
+// Must happen before ledger.ts is imported: it calls `new PrismaClient()` at
+// module scope, which reads DATABASE_URL once and keeps it.
+process.env.DATABASE_URL = testDatabaseUrl()
+
+/* eslint-disable @typescript-eslint/no-var-requires */
+const { PrismaClient } = require('@prisma/client')
+const ledger = require('@/lib/escrow/ledger')
+/* eslint-enable @typescript-eslint/no-var-requires */
+
+const prisma = new PrismaClient()
+
+/** Records what it was asked to do rather than doing it. */
+function fakeGateway() {
+  const calls: { transfers: unknown[]; refunds: unknown[]; checkouts: unknown[] } = {
+    transfers: [],
+    refunds: [],
+    checkouts: [],
+  }
+
+  const gateway: PaymentGatewayAdapter = {
+    async createCheckout(req) {
+      calls.checkouts.push(req)
+      // Unique per call. gatewayPaymentRef is unique in the schema -- a real
+      // gateway never reuses a payment reference, and a fake that did would
+      // make the second booking in a run fail for the wrong reason.
+      return {
+        checkoutUrl: 'https://checkout.test/session',
+        paymentRef: `pi_test_${crypto.randomUUID()}`,
+      }
+    },
+    async transferToCounselor(req) {
+      calls.transfers.push(req)
+      return { transferRef: 'tr_test_123' }
+    },
+    async refundToClient(req) {
+      calls.refunds.push(req)
+      return { refundRef: 're_test_123' }
+    },
+    async createOnboardingLink() {
+      return { url: 'https://connect.test/onboard' }
+    },
+    async isPayoutReady() {
+      return true
+    },
+    async createSubscriptionCheckout() {
+      return { checkoutUrl: 'https://checkout.test/sub' }
+    },
+    async cancelSubscriptionAtPeriodEnd() {
+      return { cancelAt: null }
+    },
+  }
+
+  return { gateway, calls }
+}
+
+const SUBJECT_ID = '11111111-1111-4111-8111-111111111111'
+let counselorId: string
+
+beforeAll(async () => {
+  // Fail loudly rather than silently running against the development database.
+  const rows = (await prisma.$queryRawUnsafe('SELECT current_database()')) as {
+    current_database: string
+  }[]
+  const db = rows[0].current_database
+  if (db !== TEST_DB) {
+    throw new Error(`Refusing to run: connected to "${db}", expected "${TEST_DB}".`)
+  }
+
+  const counselor = await prisma.counselor.create({
+    data: {
+      providerType: 'PASTORAL_COACH',
+      firstName: 'Test',
+      lastName: 'Counselor',
+      emailAddress: `escrow-lifecycle-${Date.now()}@test.invalid`,
+      hourlyRateCents: 10_000,
+      isApproved: true,
+      approvedAt: new Date(),
+      stripeConnectAccountId: `acct_test_${Date.now()}`,
+      payoutsEnabled: true,
+    },
+    select: { id: true },
+  })
+  counselorId = counselor.id
+})
+
+afterAll(async () => {
+  // No cleanup, deliberately.
+  //
+  // escrow_audit_trail is append-only, enforced by a database trigger, so a
+  // teardown that deleted its rows would either fail or -- worse -- mean the
+  // guarantee was not real. The test database is disposable instead: every run
+  // uses fresh identifiers, and `npm run test:db:reset` recreates it from the
+  // migration history when the accumulated rows stop being useful.
+  await prisma.$disconnect()
+})
+
+async function book(overrides: Partial<{ grossCents: number; discountCents: number }> = {}) {
+  const { gateway, calls } = fakeGateway()
+  const { escrowId } = await ledger.createBooking({
+    subjectId: SUBJECT_ID,
+    counselorId,
+    serviceId: null,
+    grossCents: overrides.grossCents ?? 10_000,
+    discountCents: overrides.discountCents ?? 0,
+    discountCodeId: null,
+    currency: 'USD',
+    productName: 'Test session',
+    clientEmail: 'client@test.invalid',
+    successUrl: 'https://myvow.test/ok',
+    cancelUrl: 'https://myvow.test/cancel',
+    gateway,
+  })
+  return { escrowId, calls }
+}
+
+/**
+ * Booking plus the payment webhook, which is what actually funds the escrow.
+ *
+ * createBooking leaves the row in PENDING_PAYMENT; only the gateway confirming
+ * the charge moves it to HELD. Tests about release need a funded escrow, so
+ * they go through here.
+ */
+async function bookAndFund(overrides: Parameters<typeof book>[0] = {}) {
+  const booked = await book(overrides)
+  await ledger.transitionEscrow({
+    escrowId: booked.escrowId,
+    to: 'HELD',
+    action: 'PAYMENT_CONFIRMED',
+    actorClass: 'SYSTEM',
+  })
+  return booked
+}
+
+describe('booking', () => {
+  it('creates an escrow that is not yet releasable', async () => {
+    const { escrowId, calls } = await book()
+
+    const escrow = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
+    expect(escrow).not.toBeNull()
+    expect(escrow.counselorCompletedAt).toBeNull()
+    expect(escrow.clientCompletedAt).toBeNull()
+    // Money is authorised at checkout, never transferred at booking time.
+    expect(calls.transfers).toHaveLength(0)
+    expect(calls.checkouts).toHaveLength(1)
+  })
+
+  it('refuses a counselor who has not finished payout onboarding', async () => {
+    const unready = await prisma.counselor.create({
+      data: {
+        providerType: 'PASTORAL_COACH',
+        firstName: 'Not',
+        lastName: 'Onboarded',
+        emailAddress: `unready-${Date.now()}@test.invalid`,
+        hourlyRateCents: 10_000,
+        isApproved: true,
+        approvedAt: new Date(),
+        payoutsEnabled: false,
+      },
+      select: { id: true },
+    })
+
+    const { gateway } = fakeGateway()
+    await expect(
+      ledger.createBooking({
+        subjectId: SUBJECT_ID,
+        counselorId: unready.id,
+        serviceId: null,
+        grossCents: 10_000,
+        discountCents: 0,
+        discountCodeId: null,
+        currency: 'USD',
+        productName: 'Test session',
+        clientEmail: 'client@test.invalid',
+        successUrl: 'https://myvow.test/ok',
+        cancelUrl: 'https://myvow.test/cancel',
+        gateway,
+      })
+    ).rejects.toThrow(/payout onboarding/i)
+
+    await prisma.counselor.delete({ where: { id: unready.id } })
+  })
+})
+
+describe('release', () => {
+  // releaseEscrow is deliberately a low-level primitive: it does NOT check
+  // that both parties marked complete. That rule lives in shouldAutoRelease,
+  // which every caller consults first -- the complete route, the cron job and
+  // the dispute resolver alike.
+  //
+  // What releaseEscrow itself guarantees is the state machine: an escrow that
+  // is not HELD or DISPUTED cannot pay out, whatever the caller asks.
+  it('REGRESSION: refuses to pay out an escrow that was never funded', async () => {
+    // PENDING_PAYMENT -- booked but the payment webhook never arrived.
+    const { escrowId } = await book()
+
+    const { gateway, calls } = fakeGateway()
+    await expect(
+      ledger.releaseEscrow({
+        escrowId,
+        action: 'test-release',
+        actorClass: 'SYSTEM',
+        gateway,
+      })
+    ).rejects.toThrow(/PENDING_PAYMENT/)
+
+    // The critical assertion: no money moved.
+    expect(calls.transfers).toHaveLength(0)
+  })
+
+  it('transfers the counselor share once both sides complete', async () => {
+    const { escrowId } = await bookAndFund({ grossCents: 10_000 })
+    await ledger.markCounselorComplete(escrowId)
+    await ledger.markClientComplete(escrowId)
+
+    const { gateway, calls } = fakeGateway()
+    await ledger.releaseEscrow({
+      escrowId,
+      action: 'test-release',
+      actorClass: 'SYSTEM',
+      gateway,
+    })
+
+    expect(calls.transfers).toHaveLength(1)
+    const transfer = calls.transfers[0] as { amountCents: number; escrowId: string }
+    // 17% platform fee on 10000 leaves 8300 for the counselor.
+    expect(transfer.amountCents).toBe(8_300)
+    expect(transfer.escrowId).toBe(escrowId)
+
+    const escrow = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
+    expect(escrow.status).toBe('RELEASED')
+  })
+
+  it('REGRESSION: releasing twice does not pay the counselor twice', async () => {
+    const { escrowId } = await bookAndFund()
+    await ledger.markCounselorComplete(escrowId)
+    await ledger.markClientComplete(escrowId)
+
+    const first = fakeGateway()
+    await ledger.releaseEscrow({
+      escrowId,
+      action: 'test-release',
+      actorClass: 'SYSTEM',
+      gateway: first.gateway,
+    })
+
+    expect(first.calls.transfers).toHaveLength(1)
+
+    const second = fakeGateway()
+    await expect(
+      ledger.releaseEscrow({
+        escrowId,
+        action: 'test-release-again',
+        actorClass: 'SYSTEM',
+        gateway: second.gateway,
+      })
+    ).rejects.toThrow(/RELEASED -> RELEASED/)
+
+    // The assertion that matters. Before the guard in releaseEscrow, this was
+    // 1, and a 10000 booking paid out 16600 in total.
+    expect(second.calls.transfers).toHaveLength(0)
+  })
+})
+
+describe('audit trail', () => {
+  // The trail is append-only at the database level, enforced by a trigger. A
+  // test that only exercised the application code would not prove that.
+  it('REGRESSION: rows cannot be updated or deleted', async () => {
+    const { escrowId } = await bookAndFund()
+    const entry = await prisma.escrowAuditTrail.findFirst({ where: { escrowId } })
+    expect(entry).not.toBeNull()
+
+    await expect(
+      prisma.$executeRawUnsafe(
+        `UPDATE escrow_audit_trail SET action = 'tampered' WHERE id = '${entry.id}'`
+      )
+    ).rejects.toThrow()
+
+    await expect(
+      prisma.$executeRawUnsafe(`DELETE FROM escrow_audit_trail WHERE id = '${entry.id}'`)
+    ).rejects.toThrow()
+  })
+})
