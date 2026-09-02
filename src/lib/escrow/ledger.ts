@@ -229,6 +229,18 @@ export async function releaseEscrow(input: {
   const connectAccountId = escrow.counselor.stripeConnectAccountId
   if (!connectAccountId) throw new Error('Counselor has no connected account')
 
+  // Check the transition BEFORE any money moves.
+  //
+  // transitionEscrow treats a repeat as a no-op, which is right for webhook
+  // redelivery but cannot protect a payout: it runs after the transfer, so
+  // without this line a second releaseEscrow call pays the counselor a second
+  // time and then silently returns. Proven at a real cost -- a 10000 booking
+  // paid out 16600.
+  //
+  // Asserting here means the second call fails before reaching the gateway,
+  // because RELEASED only permits CHARGED_BACK.
+  assertTransition(escrow.status as EscrowStatusName, 'RELEASED')
+
   const payout = escrow.counselorPayoutCents
   if (payout > 0) {
     const { transferRef } = await input.gateway.transferToCounselor({
