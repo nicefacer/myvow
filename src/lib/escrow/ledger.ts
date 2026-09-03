@@ -89,7 +89,6 @@ export async function createBooking(input: {
   discountCents: number
   discountCodeId: string | null
   currency: string
-  productName: string
   clientEmail: string
   successUrl: string
   cancelUrl: string
@@ -166,7 +165,7 @@ export async function createBooking(input: {
     escrowId: escrow.id,
     amountCents: netCents,
     currency: input.currency,
-    productName: input.productName,
+    kind: 'counseling_session',
     clientEmail: input.clientEmail,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
@@ -228,6 +227,25 @@ export async function releaseEscrow(input: {
 
   const connectAccountId = escrow.counselor.stripeConnectAccountId
   if (!connectAccountId) throw new Error('Counselor has no connected account')
+
+  // Checked BEFORE the compare-and-swap claim below, deliberately.
+  //
+  // After the claim the row is already RELEASED; refusing to transfer at that
+  // point produces exactly the stranded state this function's comments warn
+  // about -- RELEASED with a null transfer ref, needing manual chasing.
+  // Checking first leaves an unready counselor's escrow untouched and
+  // genuinely retryable on the next cron pass.
+  //
+  // Costs one Stripe call per release. Releases run hourly in batches of at
+  // most 200, and the alternative is a stranded row.
+  if (escrow.counselorPayoutCents > 0) {
+    const ready = await input.gateway.isPayoutReady(connectAccountId)
+    if (!ready) {
+      throw new Error(
+        `Counselor cannot currently receive payouts; escrow ${escrow.id} stays held.`
+      )
+    }
+  }
 
   // Reject an illegal transition early, for the clear error message. This
   // catches the sequential case -- releasing an unfunded or already-released

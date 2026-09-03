@@ -54,7 +54,7 @@ export async function createTrainingSubscription(input: {
     subscriptionRecordId: record.id,
     monthlyAmountCents: TRAINING_ANNUAL_PRICE_CENTS,
     currency: 'USD',
-    productName: 'MyVow professional training (annual)',
+    kind: 'provider_training',
     clientEmail: input.clientEmail,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,

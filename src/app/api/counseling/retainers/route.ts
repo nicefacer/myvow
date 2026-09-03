@@ -72,7 +72,6 @@ export async function POST(req: Request) {
       serviceId: service.id,
       monthlyPriceCents: service.priceCents,
       currency: service.currency,
-      productName: service.title,
       clientEmail: session.user.email,
       termsText,
       acknowledged: parsed.data.acknowledgedAutoRenewal,

@@ -20,7 +20,6 @@ export async function createPackagePurchase(input: {
   sessionCount: number
   totalCents: number
   currency: string
-  productName: string
   clientEmail: string
   successUrl: string
   cancelUrl: string
@@ -53,13 +52,10 @@ export async function createPackagePurchase(input: {
     escrowId: purchase.id,
     amountCents: input.totalCents,
     currency: input.currency,
-    productName: input.productName,
+    kind: 'counseling_package',
     clientEmail: input.clientEmail,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
-    // Routes the webhook to the package branch rather than the single-booking
-    // one. See CheckoutRequest.kind.
-    kind: 'counseling_package',
   })
 
   await prisma.packagePurchase.update({

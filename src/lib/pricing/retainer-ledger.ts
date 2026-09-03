@@ -20,7 +20,6 @@ export async function createRetainer(input: {
   serviceId: string
   monthlyPriceCents: number
   currency: string
-  productName: string
   clientEmail: string
   termsText: string
   acknowledged: boolean
@@ -71,7 +70,7 @@ export async function createRetainer(input: {
     subscriptionRecordId: record.id,
     monthlyAmountCents: input.monthlyPriceCents,
     currency: input.currency,
-    productName: input.productName,
+    kind: 'counseling_retainer',
     clientEmail: input.clientEmail,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
