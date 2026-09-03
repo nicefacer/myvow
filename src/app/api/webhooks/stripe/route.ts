@@ -11,10 +11,11 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
 
 /**
- * Dispatches one completed checkout.
+ * Dispatches one completed checkout to the handler for its payment kind.
  *
- * Exhaustive over PaymentKind: adding a kind without handling it fails
- * `tsc --noEmit` rather than failing in production.
+ * The `default` branch assigns `kind` to `never`, so this switch is
+ * exhaustive by construction: a PaymentKind added to the registry without a
+ * case here fails `tsc --noEmit` rather than silently no-opping in production.
  */
 export async function handleCheckoutCompleted(
   kind: PaymentKind,
@@ -85,7 +86,41 @@ export async function handleCheckoutCompleted(
       })
       return
     }
+
+    default: {
+      // Exhaustiveness guard: every PaymentKind must have a case above. If a
+      // kind is later added to the registry without a branch here, `kind`
+      // ceases to narrow to `never` and this assignment fails `tsc --noEmit` --
+      // turning "recognized kind, silently unhandled" into a build error. The
+      // throw is unreachable today (the caller has already rejected an
+      // unrecognized type) but makes the guarantee observable at runtime too.
+      const _exhaustive: never = kind
+      throw new Error(`Unhandled payment kind: ${String(_exhaustive)}`)
+    }
   }
+}
+
+/**
+ * Resolves a completed-checkout session to its payment kind and dispatches it.
+ *
+ * An unrecognised or absent metadata type is money taken with nothing to
+ * record it against: logged loudly, but not thrown and not retried -- no
+ * version of this code will ever understand the payload, so asking Stripe to
+ * redeliver it forever helps nobody. Extracted from POST so this exact
+ * decision is unit-testable without a signed-request harness.
+ */
+export async function dispatchCheckoutCompleted(
+  session: Stripe.Checkout.Session
+): Promise<void> {
+  const kind = kindFromMetadataType(session.metadata?.type)
+  if (kind === null) {
+    console.error('[webhook] checkout completed with an unrecognised metadata type', {
+      sessionId: session.id,
+      metadataType: session.metadata?.type ?? null,
+    })
+    return
+  }
+  await handleCheckoutCompleted(kind, session)
 }
 
 export async function POST(request: NextRequest) {
@@ -102,21 +137,7 @@ export async function POST(request: NextRequest) {
 
   switch (event.type) {
     case 'checkout.session.completed': {
-      const session = event.data.object as Stripe.Checkout.Session
-      const kind = kindFromMetadataType(session.metadata?.type)
-
-      if (kind === null) {
-        // Money taken with nothing recorded. Loud, but still a 200: no version
-        // of this code will ever understand this payload, so asking Stripe to
-        // retry it forever helps nobody.
-        console.error(
-          '[webhook] checkout completed with an unrecognised metadata type',
-          { sessionId: session.id, metadataType: session.metadata?.type ?? null }
-        )
-        break
-      }
-
-      await handleCheckoutCompleted(kind, session)
+      await dispatchCheckoutCompleted(event.data.object as Stripe.Checkout.Session)
       break
     }
 

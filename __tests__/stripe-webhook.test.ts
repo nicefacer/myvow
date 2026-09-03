@@ -7,6 +7,8 @@
  * money taken with nothing recorded.
  */
 import { kindFromMetadataType } from '@/lib/escrow/payment-kinds'
+import { dispatchCheckoutCompleted } from '@/app/api/webhooks/stripe/route'
+import type Stripe from 'stripe'
 
 describe('webhook dispatch', () => {
   it('resolves each metadata type to exactly one kind', () => {
@@ -34,5 +36,37 @@ describe('webhook dispatch', () => {
     expect(kindFromMetadataType(undefined)).toBeNull()
     expect(kindFromMetadataType(null)).toBeNull()
     expect(kindFromMetadataType('')).toBeNull()
+  })
+})
+
+describe('dispatchCheckoutCompleted', () => {
+  it('logs an error and does not throw when the metadata type is unrecognised', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(
+        dispatchCheckoutCompleted({
+          id: 'cs_test_unknown',
+          metadata: { type: 'counseling_esrow' },
+        } as unknown as Stripe.Checkout.Session)
+      ).resolves.toBeUndefined()
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0][1]).toMatchObject({
+        sessionId: 'cs_test_unknown',
+        metadataType: 'counseling_esrow',
+      })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('logs an error when metadata is absent entirely', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await dispatchCheckoutCompleted({ id: 'cs_test_nometa' } as unknown as Stripe.Checkout.Session)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0][1]).toMatchObject({ sessionId: 'cs_test_nometa', metadataType: null })
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
