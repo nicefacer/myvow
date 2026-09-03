@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
 import { transitionEscrow } from '@/lib/escrow/ledger'
+import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { materializePackageSessions } from '@/lib/pricing/package-ledger'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
 
@@ -146,6 +147,25 @@ export async function POST(request: NextRequest) {
         // Worth knowing about even when it is not one of ours: an unmatched
         // chargeback is money leaving with no ledger row to explain it.
         console.warn('[webhook] chargeback with no matching escrow', dispute.id)
+      }
+      break
+    }
+
+    case 'account.updated': {
+      const account = event.data.object as Stripe.Account
+      const { matched, payoutsEnabled } = await syncConnectAccountState({
+        stripeConnectAccountId: account.id,
+        flags: {
+          chargesEnabled: account.charges_enabled === true,
+          payoutsEnabled: account.payouts_enabled === true,
+        },
+      })
+      if (!matched) {
+        // Ordinary, not an error: the account may belong to another
+        // integration on the same Stripe account.
+        console.debug('[webhook] account.updated for an unknown account', account.id)
+      } else {
+        console.info('[webhook] connect state synced', account.id, { payoutsEnabled })
       }
       break
     }
