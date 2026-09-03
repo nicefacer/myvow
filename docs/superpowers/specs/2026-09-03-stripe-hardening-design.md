@@ -261,12 +261,24 @@ once, then switches on the resolved kind. Three changes of substance:
   onto `TrainingSubscription`, which is what §3 shows never happens today. This
   is what makes `cancelTrainingSubscription` work at all.
 
-`invoice.payment_succeeded` gains the same discrimination. It currently calls
-`openRetainerPeriod` for every paid invoice and relies on the lookup missing
-for non-retainers. That is left in place as a second line of defence, but the
-handler now checks the subscription's metadata type first and only opens a
-period escrow for `counseling_retainer`. Defence in depth: the guard states the
-intent, the lookup still catches anything the guard misses.
+`invoice.payment_succeeded` is deliberately left as it is. It calls
+`openRetainerPeriod` for every paid invoice, and that function's own lookup —
+`RetainerSubscription` by Stripe subscription id — is what stops a non-retainer
+invoice opening an escrow.
+
+An earlier draft of this design added a metadata-type guard above that call and
+described it as defence in depth. It was removed before implementation, because
+it could not have worked: `invoice.subscription` arrives as a string id unless
+explicitly expanded, so the guard would have read `undefined` metadata on
+essentially every invoice and fallen straight through. A check that cannot fire
+is worse than no check — it reads as protection that is not there, and it would
+have needed either an extra Stripe call to expand the subscription or a local
+lookup duplicating exactly what `openRetainerPeriod` already does.
+
+The real protection is therefore the lookup, and after §3 separates the
+metadata types a training invoice no longer claims to be a retainer in the
+first place. Stated here so the absence is understood as a decision rather than
+an oversight.
 
 ### 4. Connect account state sync
 
@@ -373,8 +385,13 @@ Extends the existing `escrow-*` jest suites; no new harness.
 - `cancelTrainingSubscription` then reaches the gateway with a real Stripe id,
   never a placeholder — a `pending_` prefix arriving at the gateway fails the
   test.
-- `invoice.payment_succeeded` for a `provider_training` subscription opens **no**
-  escrow and records **no** counselor payout.
+- A training subscription never reaches a counselor payout. Covered
+  structurally rather than by simulating an invoice: the registry test pins
+  `provider_training` to `PLATFORM` settlement, and `openRetainerPeriod`'s
+  existing lookup returns `null` for any subscription id with no
+  `RetainerSubscription` row. Noted because the earlier draft proposed a
+  metadata guard here, and that guard was removed as unworkable — see the
+  design section on `invoice.payment_succeeded`.
 
 ## Out of scope
 

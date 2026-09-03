@@ -304,6 +304,7 @@ describe('syncConnectAccountState', () => {
         discountCents: 0,
         discountCodeId: null,
         currency: 'USD',
+        productName: 'Test session',
         clientEmail: 'client@test.invalid',
         successUrl: 'https://myvow.test/ok',
         cancelUrl: 'https://myvow.test/cancel',
@@ -334,6 +335,7 @@ describe('syncConnectAccountState', () => {
       discountCents: 0,
       discountCodeId: null,
       currency: 'USD',
+      productName: 'Test session',
       clientEmail: 'client@test.invalid',
       successUrl: 'https://myvow.test/ok',
       cancelUrl: 'https://myvow.test/cancel',
@@ -354,12 +356,12 @@ describe('syncConnectAccountState', () => {
 })
 ```
 
-Note: this file is written against the **post-Task-5** `createBooking`, which no longer takes `productName`. Run it after Task 5 lands; until then it fails to compile on that field, which is expected and is why Step 6 only requires the first four tests to pass.
+Note the two `productName: 'Test session'` lines. `createBooking` still requires that field at this point in the plan, and `tsconfig.json` includes `**/*.ts`, so omitting it fails `npm run typecheck` — `it.skip` would not help, since skipping affects runtime and not the type checker. Task 4 deletes both lines when it removes the field.
 
 - [ ] **Step 6: Run the database tests**
 
-Run: `npm run test:db:reset && npx jest __tests__/connect-sync.integration.test.ts -t 'syncConnectAccountState'`
-Expected: the first four tests PASS. The `REGRESSION: a synced counselor can be booked` test will not compile until Task 5 removes `productName` from `createBooking` — mark it `it.skip` for now and re-enable it in Task 7 Step 2.
+Run: `npm run test:db:reset && npx jest __tests__/connect-sync.integration.test.ts`
+Expected: PASS, 5 tests. If `test:db:reset` fails, report BLOCKED rather than pointing the tests at the development database — `beforeAll` refuses any database not named `myvow_test`, and that guard exists for a reason.
 
 - [ ] **Step 7: Add the `account.updated` webhook branch**
 
@@ -394,7 +396,55 @@ Add this case to the `switch (event.type)` block, after the `charge.dispute.crea
 
 - [ ] **Step 8: Add the onboarding-return reconciliation**
 
-Webhooks can be delayed or dropped, and a counselor who has just finished Stripe's flow will otherwise see a dashboard that still says they cannot be paid. Append this handler to `src/app/api/counselor/connect/onboard/route.ts`:
+Webhooks can be delayed or dropped, and a counselor who has just finished Stripe's flow would otherwise see a dashboard still saying they cannot be paid. This adds a `GET` alongside the existing `POST` in `src/app/api/counselor/connect/onboard/route.ts`.
+
+Both handlers need the same session → user → counselor lookup, so extract it rather than writing it twice. Add this above the existing `POST`:
+
+```ts
+/**
+ * The signed-in user's counselor record, or the response to return instead.
+ *
+ * Both handlers in this file need the same three-step lookup. One copy, so a
+ * change to how a counselor is identified cannot apply to only half the route.
+ */
+async function requireCounselor(): Promise<
+  | { ok: true; counselor: { id: string; emailAddress: string; stripeConnectAccountId: string | null } }
+  | { ok: false; response: NextResponse }
+> {
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) {
+    return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true },
+  })
+  const counselor = user
+    ? await prisma.counselor.findUnique({
+        where: { userId: user.id },
+        select: { id: true, emailAddress: true, stripeConnectAccountId: true },
+      })
+    : null
+  if (!counselor) {
+    return { ok: false, response: NextResponse.json({ error: 'Not a counselor' }, { status: 403 }) }
+  }
+
+  return { ok: true, counselor }
+}
+```
+
+Then replace the opening of the existing `POST` — everything from `const session = await getServerSession(authOptions)` down to and including the `if (!counselor) return ...` line — with:
+
+```ts
+  const found = await requireCounselor()
+  if (!found.ok) return found.response
+  const counselor = found.counselor
+```
+
+The rest of `POST` is unchanged and keeps using `counselor`.
+
+Now append the new handler:
 
 ```ts
 /**
@@ -405,29 +455,19 @@ Webhooks can be delayed or dropped, and a counselor who has just finished Stripe
  * indefinitely, so both paths exist and both are idempotent.
  */
 export async function GET() {
-  const session = await getServerSession(authOptions)
-  if (!session?.user?.email) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const found = await requireCounselor()
+  if (!found.ok) return found.response
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { id: true },
-  })
-  const counselor = user
-    ? await prisma.counselor.findUnique({
-        where: { userId: user.id },
-        select: { stripeConnectAccountId: true },
-      })
-    : null
-  if (!counselor?.stripeConnectAccountId) {
-    return NextResponse.json({ error: 'Not a counselor' }, { status: 403 })
+  const accountId = found.counselor.stripeConnectAccountId
+  if (!accountId) {
+    // Onboarding was never started, so there is nothing to reconcile.
+    return NextResponse.json({ payoutsEnabled: false })
   }
 
   try {
-    const account = await stripe.accounts.retrieve(counselor.stripeConnectAccountId)
+    const account = await stripe.accounts.retrieve(accountId)
     const { payoutsEnabled } = await syncConnectAccountState({
-      stripeConnectAccountId: counselor.stripeConnectAccountId,
+      stripeConnectAccountId: accountId,
       flags: {
         chargesEnabled: account.charges_enabled === true,
         payoutsEnabled: account.payouts_enabled === true,
@@ -844,18 +884,29 @@ share one hardcoded metadata string."
 
 ---
 
-### Task 4: The gateway consumes a kind instead of a product name
+### Task 4: The gateway and its call sites move to payment kinds
 
-Spec design §2. Removes `productName` from the adapter surface entirely, so no caller can supply free text.
+Spec design §2 and §6, done together. Removing `productName` from the adapter surface and updating the callers that pass it is one type change: split across two commits it leaves `npm run typecheck` failing in between, and `tsconfig.json` includes `**/*.ts` so nothing hides that. Neither half is independently reviewable.
 
 **Files:**
 - Modify: `src/lib/escrow/gateway.ts` (`CheckoutRequest`, `createSubscriptionCheckout` signature, `FakeGateway`)
 - Modify: `src/lib/escrow/stripe-gateway.ts`
+- Modify: `src/lib/escrow/ledger.ts` (`createBooking`)
+- Modify: `src/lib/pricing/package-ledger.ts` (`createPackagePurchase`)
+- Modify: `src/lib/pricing/retainer-ledger.ts` (`openRetainer`)
+- Modify: `src/lib/training/subscription.ts` (`createTrainingSubscription`)
+- Modify: `src/app/api/counseling/booking/route.ts:109`
+- Modify: `src/app/api/counseling/packages/route.ts:58`
+- Modify: `src/app/api/counseling/quotes/[quoteId]/accept/route.ts:74`
+- Modify: `src/app/api/counseling/retainers/route.ts:75`
 - Modify: `__tests__/escrow-gateway.test.ts`
+- Modify: `__tests__/escrow-lifecycle.integration.test.ts` (fixture cleanup)
+- Modify: `__tests__/connect-sync.integration.test.ts` (fixture cleanup)
+- Create: `__tests__/training-subscription.integration.test.ts`
 
 **Interfaces:**
 - Consumes: `PaymentKind`, `specFor` from Task 3.
-- Produces: `CheckoutRequest` now has `kind: PaymentKind` and no `productName`. The `kind` field replaces the old optional `kind?: 'counseling_escrow' | 'counseling_package'` discriminator. `createSubscriptionCheckout` likewise takes `kind: PaymentKind` and no `productName`. `FakeGateway` gains a public `checkouts: CheckoutRequest[]` array.
+- Produces: `CheckoutRequest` now has `kind: PaymentKind` and no `productName`. The `kind` field replaces the old optional `kind?: 'counseling_escrow' | 'counseling_package'` discriminator. `createSubscriptionCheckout` likewise takes `kind: PaymentKind` and no `productName`. `FakeGateway` gains a public `checkouts: CheckoutRequest[]` array and a `payoutsReady` boolean. `createBooking`, `createPackagePurchase`, `openRetainer` and `createTrainingSubscription` all drop their `productName` parameter and hardcode their own kind — `counseling_session`, `counseling_package`, `counseling_retainer` and `provider_training` respectively.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1045,46 +1096,12 @@ Replace the body of `createSubscriptionCheckout` with:
   },
 ```
 
-- [ ] **Step 5: Run the test to confirm it passes**
+- [ ] **Step 5: Run the gateway test**
 
 Run: `npx jest __tests__/escrow-gateway.test.ts`
-Expected: PASS, 5 tests
+Expected: PASS, 5 tests. Do not run `npm run typecheck` yet — the callers updated in the next steps still pass `productName`, and that is expected until Step 8.
 
-- [ ] **Step 6: Commit**
-
-```bash
-git add src/lib/escrow/gateway.ts src/lib/escrow/stripe-gateway.ts __tests__/escrow-gateway.test.ts
-git commit -m "Drive checkout labels from the payment-kind registry
-
-productName is removed from the adapter surface, so no caller can pass
-free text. Payment-mode sessions now set statement_descriptor_suffix and
-a neutral payment_intent_data.description.
-
-Subscription-mode sessions cannot take payment_intent_data, so the
-neutral product name carries there instead; noted in the file."
-```
-
----
-
-### Task 5: Call sites pass a kind
-
-Spec design §6. The four routes stop sending titles. Titles stay in MyVow's own tables and render on the authenticated success page.
-
-**Files:**
-- Modify: `src/lib/escrow/ledger.ts` (`createBooking` input type and its `createCheckout` call)
-- Modify: `src/lib/pricing/package-ledger.ts` (`createPackagePurchase`)
-- Modify: `src/lib/pricing/retainer-ledger.ts` (`openRetainer`)
-- Modify: `src/lib/training/subscription.ts` (`createTrainingSubscription`)
-- Modify: `src/app/api/counseling/booking/route.ts:109`
-- Modify: `src/app/api/counseling/packages/route.ts:58`
-- Modify: `src/app/api/counseling/quotes/[quoteId]/accept/route.ts:74`
-- Modify: `src/app/api/counseling/retainers/route.ts:75`
-
-**Interfaces:**
-- Consumes: `CheckoutRequest.kind` from Task 4.
-- Produces: `createBooking`, `createPackagePurchase` and `openRetainer` no longer accept `productName`. `createBooking` gains no new parameter — it hardcodes `kind: 'counseling_session'`, since a booking is always a single session. `createPackagePurchase` hardcodes `'counseling_package'`, `openRetainer` hardcodes `'counseling_retainer'`, and `createTrainingSubscription` hardcodes `'provider_training'`.
-
-- [ ] **Step 1: Remove `productName` from the four library functions**
+- [ ] **Step 6: Remove `productName` from the four library functions**
 
 In `src/lib/escrow/ledger.ts`, delete the `productName: string` line from the `createBooking` input type, and in its `createCheckout` call replace `productName: input.productName,` with `kind: 'counseling_session',`.
 
@@ -1094,7 +1111,7 @@ In `src/lib/pricing/retainer-ledger.ts`, delete `productName: string` from the i
 
 In `src/lib/training/subscription.ts`, replace `productName: 'MyVow professional training (annual)',` with `kind: 'provider_training',`.
 
-- [ ] **Step 2: Remove `productName` from the four routes**
+- [ ] **Step 7: Remove `productName` from the four routes**
 
 `src/app/api/counseling/booking/route.ts` — delete line 109, `productName: service.title,`.
 
@@ -1104,17 +1121,17 @@ In `src/lib/training/subscription.ts`, replace `productName: 'MyVow professional
 
 `src/app/api/counseling/retainers/route.ts` — delete line 75, `productName: service.title,`.
 
-- [ ] **Step 3: Verify the compiler found every remaining caller**
+- [ ] **Step 8: Verify the compiler found every remaining caller**
 
 Run: `npm run typecheck`
 Expected: no errors. Any error here names a caller still passing `productName` — delete that line too and re-run.
 
-- [ ] **Step 4: Confirm no title can still reach the gateway**
+- [ ] **Step 9: Confirm no title can still reach the gateway**
 
 Run: `grep -rn "productName" src/`
 Expected: no output. If anything remains, it is a live leak path — remove it.
 
-- [ ] **Step 5: Write the training regression test**
+- [ ] **Step 10: Write the training regression test**
 
 This is the §3 defect's regression: training must no longer ride the retainer's metadata. Create `__tests__/training-subscription.integration.test.ts`:
 
@@ -1214,30 +1231,44 @@ describe('createTrainingSubscription', () => {
 Run: `npx jest __tests__/training-subscription.integration.test.ts`
 Expected: PASS
 
-- [ ] **Step 6: Run the full suite**
+- [ ] **Step 11: Clean up the test fixtures and run the full suite**
+
+`productName` is now gone from the type, so every fixture still passing it is an excess-property type error. Delete that key from all four:
+
+- `__tests__/escrow-lifecycle.integration.test.ts` — inside `book()` (around line 147) and inside the `'refuses a counselor who has not finished payout onboarding'` test (around line 212)
+- `__tests__/connect-sync.integration.test.ts` — both `productName: 'Test session'` lines in the `'REGRESSION: a synced counselor can be booked'` test. These were added in Task 1 only to satisfy the old signature; this is where they come out.
 
 Run: `npm run typecheck && npx jest`
-Expected: PASS. Two fixtures in `__tests__/escrow-lifecycle.integration.test.ts` still pass `productName` — at line 147 inside `book()` and line 212 inside the `'refuses a counselor who has not finished payout onboarding'` test. Delete that key from both; an extra property is a type error now that the field is gone.
+Expected: PASS across the whole suite. This is the first typecheck since Step 5, and it must be clean — if it is not, a caller was missed.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 12: Commit**
 
 ```bash
-git add src/lib/escrow/ledger.ts src/lib/pricing/package-ledger.ts src/lib/pricing/retainer-ledger.ts src/lib/training/subscription.ts src/app/api/counseling
-git commit -m "Stop sending counselor-authored titles to Stripe
+git add src/lib/escrow src/lib/pricing src/lib/training src/app/api/counseling __tests__
+git commit -m "Move checkout labelling to the payment-kind registry
 
-The four booking routes passed service.title or quote.title into
-product_data.name, which reaches Stripe's receipt emails and its retained
-charge records. Stripe signs no BAA, so that is treatment-descriptive
-text disclosed outside any business-associate relationship.
+productName is removed from the adapter surface, so no caller can pass
+free text. The four booking routes passed service.title or quote.title
+into product_data.name, which reaches Stripe's receipt emails and its
+retained charge records; Stripe signs no BAA, so that is treatment-
+descriptive text disclosed outside any business-associate relationship.
 
-Each call site now names its payment kind and the registry supplies a
-constant label. The real title stays in MyVow's tables and renders on the
-authenticated success page."
+Payment-mode sessions now set statement_descriptor_suffix and a neutral
+payment_intent_data.description. Subscription-mode sessions cannot take
+payment_intent_data, so the neutral product name carries there instead;
+noted in the file.
+
+Training now declares provider_training rather than riding the retainer's
+metadata. The real service title stays in MyVow's tables and renders on
+the authenticated success page.
+
+The gateway type change and its callers land together: split apart they
+leave typecheck failing in between, and neither half is reviewable alone."
 ```
 
 ---
 
-### Task 6: The webhook reads the registry
+### Task 5: The webhook reads the registry
 
 Spec design §3. Closes the silent branch and adds the `provider_training` handler that makes training cancellation possible.
 
@@ -1412,24 +1443,7 @@ export async function handleCheckoutCompleted(
 }
 ```
 
-- [ ] **Step 4: Guard `invoice.payment_succeeded` by kind**
-
-Inside that case, immediately after `const line = invoice.lines?.data?.[0]`, insert:
-
-```ts
-      // Only a counseling retainer opens a period escrow. openRetainerPeriod
-      // would also miss on its own lookup, but relying on a lookup miss states
-      // no intent -- and training revenue reaching a counselor payout is
-      // exactly the failure this guard names.
-      const subKind = kindFromMetadataType(
-        typeof invoice.subscription === 'string'
-          ? undefined
-          : invoice.subscription?.metadata?.type
-      )
-      if (subKind !== null && subKind !== 'counseling_retainer') break
-```
-
-- [ ] **Step 5: Add a `default` to the outer event switch**
+- [ ] **Step 4: Add a `default` to the outer event switch**
 
 At the end of the `switch (event.type)` block, after the last case:
 
@@ -1441,12 +1455,12 @@ At the end of the `switch (event.type)` block, after the last case:
       break
 ```
 
-- [ ] **Step 6: Verify types and run the suite**
+- [ ] **Step 5: Verify types and run the suite**
 
 Run: `npm run typecheck && npx jest`
 Expected: PASS throughout. A `tsc` error naming a missing `PaymentKind` case means a kind was added without a branch — add it.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add src/app/api/webhooks/stripe/route.ts __tests__/stripe-webhook.test.ts
@@ -1463,7 +1477,7 @@ keeps its pending_ placeholder and cancellation can never reach Stripe."
 
 ---
 
-### Task 7: Full-suite verification
+### Task 6: Full-suite verification
 
 **Files:** none modified.
 
@@ -1474,12 +1488,10 @@ keeps its pending_ placeholder and cancellation can never reach Stripe."
 Run: `npm run test:db:reset`
 Expected: completes without error
 
-- [ ] **Step 2: Re-enable the deferred blocker regression**
+- [ ] **Step 2: Confirm nothing is skipped**
 
-In `__tests__/connect-sync.integration.test.ts`, change the `it.skip` on `'REGRESSION: a synced counselor can be booked'` back to `it`. It was deferred in Task 1 Step 6 because it is written against the post-Task-5 `createBooking` signature, which now exists.
-
-Run: `npx jest __tests__/connect-sync.integration.test.ts`
-Expected: PASS, 5 tests, none skipped
+Run: `npx jest 2>&1 | grep -iE "skipped|todo" || echo "none skipped"`
+Expected: `none skipped`. A quietly skipped test in this branch is a requirement nobody is checking — the blocker regression in `connect-sync.integration.test.ts` in particular must be running.
 
 - [ ] **Step 3: Run everything**
 
