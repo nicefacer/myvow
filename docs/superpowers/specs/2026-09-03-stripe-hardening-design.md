@@ -10,8 +10,11 @@ cannot stall waiting on an Azure subscription or a provisioned host.
 
 ## Problem
 
-Three defects, one of which is a privacy harm to users and two of which are
-silent-failure paths in money movement.
+Four defects: one privacy harm to users, two silent-failure paths in money
+movement, and one that stops the counseling marketplace working at all.
+
+The fourth was found while planning this work, after the design below was
+first drafted. It is the reason this spec grew a Connect-sync component.
 
 ### 1. Counselor free text reaches Stripe
 
@@ -110,6 +113,37 @@ The inverse failure is equally reachable: a booking whose metadata is mistyped
 never opens an escrow, so funds settle to the platform balance and are never
 transferred. The counselor is simply not paid, and nothing reports it.
 
+### 4. `payoutsEnabled` is never written, so no booking can succeed
+
+Found while planning. This is a total functional blocker, not a subtle defect.
+
+`Counselor.payoutsEnabled` is declared `Boolean @default(false)`
+(`schema.prisma:1786`) and is **read in four places and written in none** —
+not in `src/`, not in `scripts/`, not in any seed or migration beyond the
+column default:
+
+| Reader | Behaviour when false |
+| --- | --- |
+| `escrow/ledger.ts:104` (`createBooking`) | throws |
+| `pricing/package-ledger.ts:35` (`createPackagePurchase`) | throws |
+| `pricing/retainer-ledger.ts:48` (`openRetainer`) | throws |
+| `analytics/readable.ts:123` | read-only, reports the stale value |
+
+Every counselor row therefore holds `payoutsEnabled = false` permanently, and
+every path that takes money raises `'Counselor has not completed payout
+onboarding'`. **The counseling marketplace cannot accept a single booking.**
+
+The cause is the same one behind the orphaned `isPayoutReady`: nothing syncs
+Connect account state back from Stripe. `counselor/connect/onboard/route.ts`
+creates the Express account, stores `stripeConnectAccountId`, and returns a
+hosted onboarding link — then the flow ends. Stripe signals completion by
+firing `account.updated`, and the webhook has no branch for it. `stripeOnboardedAt`
+is likewise never set.
+
+This is fixed here rather than deferred because §5's release-time guard is
+meaningless while the flag it complements is permanently false, and because a
+marketplace that cannot take a booking is not a hardening problem.
+
 ### Also found, not fixed here
 
 - `src/app/api/stripe/checkout/route.ts` is a **stub**. The real
@@ -121,7 +155,8 @@ transferred. The counselor is simply not paid, and nothing reports it.
   than importing the shared singleton from `@/lib/prisma`, opening a second
   connection pool.
 - `isPayoutReady()` is defined on the interface, the Stripe adapter, the fake
-  and the test double, and **called from nowhere**. Fixed here (§4).
+  and the test double, and **called from nowhere**. Fixed here (§5), together
+  with the flag it was meant to complement (§4).
 
 ## Design
 
@@ -233,7 +268,34 @@ handler now checks the subscription's metadata type first and only opens a
 period escrow for `counseling_retainer`. Defence in depth: the guard states the
 intent, the lookup still catches anything the guard misses.
 
-### 4. The payout-ready guard
+### 4. Connect account state sync
+
+The missing half of §4's problem. Two writers, because one is not enough:
+
+**`account.updated` webhook branch.** Stripe fires this whenever a connected
+account's capabilities change — onboarding completed, requirements satisfied,
+or a previously good account restricted. The handler maps
+`charges_enabled && payouts_enabled` onto `Counselor.payoutsEnabled`, and
+stamps `stripeOnboardedAt` the first time it turns true. Matched on
+`stripeConnectAccountId`, which is already unique.
+
+Note this branch must tolerate accounts it does not recognise: the same Stripe
+account can serve other integrations, and an unmatched `account.updated` is
+normal, not an error. It is logged at debug level and ignored — deliberately
+unlike the unknown-`metadata.type` case in §3, where an unmatched *payment* is
+money with no home.
+
+**Reconciliation on the onboarding return.** Webhooks can be delayed or missed,
+and a counselor who has just finished Stripe's flow will be looking at a
+dashboard that still says they cannot be paid. The `?onboarding=done` return
+triggers one `isPayoutReady` call and writes the same fields. Same logic, two
+triggers, so neither a dropped webhook nor an abandoned redirect leaves the
+flag wrong indefinitely.
+
+Both writers funnel through one function, `syncConnectAccountState`, so the
+mapping from Stripe's flags to MyVow's column is stated once.
+
+### 5. The payout-ready guard
 
 `releaseEscrow` calls `gateway.isPayoutReady(connectAccountId)` before
 `transferToCounselor`. Not ready — a counselor who began Express onboarding and
@@ -250,7 +312,7 @@ leaves the escrow untouched and genuinely retryable on the next cron pass.
 This does add a Stripe API call to the release path. Acceptable: releases run
 hourly in batches of at most 200, and the alternative is a stranded row.
 
-### 5. Call sites
+### 6. Call sites
 
 The four routes stop passing titles and pass a `kind` instead. `service.title`
 and `quote.title` continue to be stored in MyVow's own tables and render on the
@@ -288,6 +350,19 @@ Extends the existing `escrow-*` jest suites; no new harness.
   told to retry a payload no version of the code will ever handle, but the
   operator must find out.
 - Absent metadata is handled without throwing.
+
+**`__tests__/connect-account-sync.test.ts`** (new — the §4 regression)
+- `charges_enabled && payouts_enabled` ⇒ `payoutsEnabled` true and
+  `stripeOnboardedAt` stamped.
+- Either flag false ⇒ `payoutsEnabled` false. A restricted account must be able
+  to go back to false, not only forward to true.
+- `stripeOnboardedAt` is stamped once and not overwritten on a later sync, so
+  it records when onboarding first completed rather than the last webhook.
+- An `account.updated` for an unknown `stripeConnectAccountId` is ignored
+  without throwing.
+- **The blocker regression:** a counselor who has completed onboarding can
+  reach `createBooking` without `'Counselor has not completed payout
+  onboarding'`. This is the assertion that fails against today's code.
 
 **`__tests__/training-subscription.test.ts`** (new — the §3 regression)
 - A training checkout carries `metadataType: 'provider_training'`, **not**
