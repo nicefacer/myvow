@@ -5,9 +5,88 @@ import { transitionEscrow } from '@/lib/escrow/ledger'
 import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { materializePackageSessions } from '@/lib/pricing/package-ledger'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
+import { kindFromMetadataType, type PaymentKind } from '@/lib/escrow/payment-kinds'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
+
+/**
+ * Dispatches one completed checkout.
+ *
+ * Exhaustive over PaymentKind: adding a kind without handling it fails
+ * `tsc --noEmit` rather than failing in production.
+ */
+export async function handleCheckoutCompleted(
+  kind: PaymentKind,
+  session: Stripe.Checkout.Session
+): Promise<void> {
+  switch (kind) {
+    case 'course_enrollment': {
+      if (!session.metadata?.enrollmentId) return
+      // updateMany rather than update: a redelivered event must not throw on
+      // a row that has already moved on.
+      await prisma.courseEnrollment.updateMany({
+        where: { id: session.metadata.enrollmentId, status: 'PENDING_PAYMENT' },
+        data: { status: 'ACTIVE' },
+      })
+      return
+    }
+
+    case 'counseling_package': {
+      if (!session.metadata?.purchaseId) return
+      // Idempotent: materializePackageSessions returns 0 without writing if
+      // the sessions already exist, so a redelivered event cannot double them.
+      await materializePackageSessions(session.metadata.purchaseId)
+      return
+    }
+
+    case 'counseling_retainer': {
+      if (!session.metadata?.subscriptionRecordId || typeof session.subscription !== 'string') {
+        return
+      }
+      await prisma.retainerSubscription.updateMany({
+        where: { id: session.metadata.subscriptionRecordId },
+        data: { stripeSubscriptionId: session.subscription },
+      })
+      return
+    }
+
+    case 'provider_training': {
+      if (!session.metadata?.subscriptionRecordId || typeof session.subscription !== 'string') {
+        return
+      }
+      // Without this the record keeps its pending_<uuid> placeholder forever
+      // and cancelTrainingSubscription can never reach Stripe -- which ROSCA
+      // does not permit, since cancelling must be as easy as signing up.
+      await prisma.trainingSubscription.updateMany({
+        where: { id: session.metadata.subscriptionRecordId },
+        data: { stripeSubscriptionId: session.subscription },
+      })
+      return
+    }
+
+    case 'counseling_session': {
+      if (!session.metadata?.escrowId) return
+      // Idempotent: transitionEscrow no-ops when the status already matches,
+      // so a redelivered event produces one state change and one audit row.
+      await transitionEscrow({
+        escrowId: session.metadata.escrowId,
+        to: 'HELD',
+        action: 'PAYMENT_CONFIRMED',
+        actorClass: 'SYSTEM',
+      })
+      return
+    }
+
+    case 'shop_order': {
+      await prisma.order.updateMany({
+        where: { id: session.metadata?.orderId },
+        data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
+      })
+      return
+    }
+  }
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.text()
@@ -24,50 +103,20 @@ export async function POST(request: NextRequest) {
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session
+      const kind = kindFromMetadataType(session.metadata?.type)
 
-      if (session.metadata?.type === 'course_enrollment' && session.metadata.enrollmentId) {
-        // updateMany rather than update: a redelivered event must not throw on
-        // a row that has already moved on.
-        await prisma.courseEnrollment.updateMany({
-          where: { id: session.metadata.enrollmentId, status: 'PENDING_PAYMENT' },
-          data: { status: 'ACTIVE' },
-        })
+      if (kind === null) {
+        // Money taken with nothing recorded. Loud, but still a 200: no version
+        // of this code will ever understand this payload, so asking Stripe to
+        // retry it forever helps nobody.
+        console.error(
+          '[webhook] checkout completed with an unrecognised metadata type',
+          { sessionId: session.id, metadataType: session.metadata?.type ?? null }
+        )
+        break
       }
 
-      if (session.metadata?.type === 'counseling_package' && session.metadata.purchaseId) {
-        // Idempotent: materializePackageSessions returns 0 without writing if
-        // the sessions already exist, so a redelivered event cannot double them.
-        await materializePackageSessions(session.metadata.purchaseId)
-      }
-
-      if (
-        session.metadata?.type === 'counseling_retainer' &&
-        session.metadata.subscriptionRecordId &&
-        typeof session.subscription === 'string'
-      ) {
-        await prisma.retainerSubscription.updateMany({
-          where: { id: session.metadata.subscriptionRecordId },
-          data: { stripeSubscriptionId: session.subscription },
-        })
-      }
-
-      if (session.metadata?.type === 'counseling_escrow' && session.metadata.escrowId) {
-        // Idempotent: transitionEscrow no-ops when the status already matches,
-        // so a redelivered event produces one state change and one audit row.
-        await transitionEscrow({
-          escrowId: session.metadata.escrowId,
-          to: 'HELD',
-          action: 'PAYMENT_CONFIRMED',
-          actorClass: 'SYSTEM',
-        })
-      }
-
-      if (session.metadata?.type === 'shop') {
-        await prisma.order.updateMany({
-          where: { id: session.metadata?.orderId },
-          data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
-        })
-      }
+      await handleCheckoutCompleted(kind, session)
       break
     }
 
@@ -169,6 +218,12 @@ export async function POST(request: NextRequest) {
       }
       break
     }
+
+    default:
+      // Not an error: Stripe sends event types nobody subscribed to. Recorded
+      // at debug so an unexpected volume is at least visible.
+      console.debug('[webhook] unhandled event type', event.type)
+      break
   }
 
   return NextResponse.json({ received: true })
