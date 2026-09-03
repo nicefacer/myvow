@@ -71,7 +71,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ quoteId
       discountCents: 0,
       discountCodeId: null,
       currency: quote.currency,
-      productName: quote.title,
       clientEmail: session.user.email,
       successUrl: `${baseUrl}/counseling/booking/success?session={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${baseUrl}/coach`,

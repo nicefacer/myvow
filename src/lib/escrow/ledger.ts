@@ -89,7 +89,6 @@ export async function createBooking(input: {
   discountCents: number
   discountCodeId: string | null
   currency: string
-  productName: string
   clientEmail: string
   successUrl: string
   cancelUrl: string
@@ -166,7 +165,7 @@ export async function createBooking(input: {
     escrowId: escrow.id,
     amountCents: netCents,
     currency: input.currency,
-    productName: input.productName,
+    kind: 'counseling_session',
     clientEmail: input.clientEmail,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,

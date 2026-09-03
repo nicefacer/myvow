@@ -55,7 +55,6 @@ export async function POST(req: Request) {
       sessionCount: service.packageSessionCount,
       totalCents: service.priceCents,
       currency: service.currency,
-      productName: `${service.title} (${service.packageSessionCount} sessions)`,
       clientEmail: session.user.email,
       successUrl: `${baseUrl}/counseling/booking/success?session={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${baseUrl}/coach`,

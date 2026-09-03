@@ -106,7 +106,6 @@ export async function POST(req: Request) {
       discountCents: discount.discountCents,
       discountCodeId: discount.codeId,
       currency: service.currency,
-      productName: service.title,
       clientEmail: session.user.email,
       // Stripe substitutes the session id into this single-braced placeholder.
       successUrl: `${baseUrl}/counseling/booking/success?session={CHECKOUT_SESSION_ID}`,

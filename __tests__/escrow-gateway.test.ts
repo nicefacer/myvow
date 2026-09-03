@@ -39,12 +39,30 @@ describe('FakeGateway', () => {
       escrowId: 'e42',
       amountCents: 20000,
       currency: 'USD',
-      productName: 'Four-session intensive',
+      kind: 'counseling_session',
       clientEmail: 'client@example.invalid',
       successUrl: 'https://example.invalid/ok',
       cancelUrl: 'https://example.invalid/no',
     })
     expect(checkoutUrl).toContain('e42')
     expect(paymentRef).toContain('e42')
+  })
+
+  it('accepts no field that could carry a counselor-authored title', async () => {
+    const gateway = new FakeGateway()
+    await gateway.createCheckout({
+      escrowId: 'e43',
+      amountCents: 20000,
+      currency: 'USD',
+      kind: 'counseling_session',
+      clientEmail: 'client@example.invalid',
+      successUrl: 'https://example.invalid/ok',
+      cancelUrl: 'https://example.invalid/no',
+    })
+    // The whole request is recorded. Nothing in it is free text, so nothing a
+    // counselor typed can reach Stripe however the caller is later changed.
+    const recorded = JSON.stringify(gateway.checkouts[0])
+    expect(recorded).not.toMatch(/intensive|infidelity|divorce|marriage/i)
+    expect(gateway.checkouts[0]).not.toHaveProperty('productName')
   })
 })
