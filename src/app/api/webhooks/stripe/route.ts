@@ -80,8 +80,9 @@ export async function handleCheckoutCompleted(
     }
 
     case 'shop_order': {
+      if (!session.metadata?.orderId) return
       await prisma.order.updateMany({
-        where: { id: session.metadata?.orderId },
+        where: { id: session.metadata.orderId },
         data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
       })
       return

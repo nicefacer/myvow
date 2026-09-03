@@ -1,6 +1,31 @@
 import { stripe } from '@/lib/stripe'
 import type { PaymentGatewayAdapter, CheckoutRequest } from '@/lib/escrow/gateway'
-import { specFor } from '@/lib/escrow/payment-kinds'
+import { specFor, type PaymentKind } from '@/lib/escrow/payment-kinds'
+
+/**
+ * The metadata a one-time checkout must carry so the webhook can find what the
+ * payment was for. Each kind names a different id field -- the webhook reads
+ * `purchaseId` for a package, `escrowId` for a single session -- so a wrong
+ * mapping here silently mis-tags a live charge.
+ *
+ * `createCheckout` serves one-time counseling payments only. Any other kind is
+ * a caller error, and failing loudly here is far better than emitting a charge
+ * Stripe records under the wrong shape. When course or shop one-time checkout
+ * is built, add its case; do not let it fall through.
+ */
+export function checkoutMetadata(kind: PaymentKind, id: string): Record<string, string> {
+  const type = specFor(kind).metadataType
+  switch (kind) {
+    case 'counseling_session':
+      return { type, escrowId: id }
+    case 'counseling_package':
+      return { type, purchaseId: id }
+    default:
+      throw new Error(
+        `createCheckout does not serve payment kind '${kind}'; it is for one-time counseling checkouts only`
+      )
+  }
+}
 
 /**
  * Stripe Connect, separate charges and transfers.
@@ -43,10 +68,7 @@ export const stripeGateway: PaymentGatewayAdapter = {
       },
       // Read back by the webhook to find the escrow row, or the package
       // purchase whose session escrows it should materialise.
-      metadata:
-        req.kind === 'counseling_package'
-          ? { type: spec.metadataType, purchaseId: req.escrowId }
-          : { type: spec.metadataType, escrowId: req.escrowId },
+      metadata: checkoutMetadata(req.kind, req.escrowId),
       success_url: req.successUrl,
       cancel_url: req.cancelUrl,
     })

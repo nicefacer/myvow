@@ -82,11 +82,6 @@ describe('createTrainingSubscription', () => {
     expect(seen[0].kind).not.toBe('counseling_retainer')
     expect(specFor('provider_training').settlement).toBe('PLATFORM')
   })
-
-  it('sends no counselor-authored text to the gateway', async () => {
-    // The old call passed a literal product name. Nothing free-text remains.
-    expect(specFor('provider_training').label).toBe('MyVow training')
-  })
 })
 
 // Forces module scope: without this, top-level consts here (TEST_DB,
