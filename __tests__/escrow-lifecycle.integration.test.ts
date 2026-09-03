@@ -299,6 +299,35 @@ describe('release', () => {
     // 1, and a 10000 booking paid out 16600 in total.
     expect(second.calls.transfers).toHaveLength(0)
   })
+
+  it('leaves the escrow HELD when the counselor cannot receive payouts', async () => {
+    // bookAndFund builds its own gateway internally, so the release gets a
+    // separate one whose readiness can be steered.
+    const { escrowId } = await bookAndFund()
+
+    const { gateway, calls } = fakeGateway()
+    gateway.isPayoutReady = async () => false
+
+    await expect(
+      ledger.releaseEscrow({
+        escrowId,
+        action: 'AUTO_RELEASE',
+        actorClass: 'SYSTEM',
+        gateway,
+      })
+    ).rejects.toThrow('cannot currently receive payouts')
+
+    const after = await prisma.escrowTransaction.findUnique({
+      where: { id: escrowId },
+      select: { status: true, gatewayTransferRef: true, releasedAt: true },
+    })
+    // Untouched and genuinely retryable on the next cron pass, rather than
+    // RELEASED with a null transfer ref needing manual chasing.
+    expect(after.status).toBe('HELD')
+    expect(after.gatewayTransferRef).toBeNull()
+    expect(after.releasedAt).toBeNull()
+    expect(calls.transfers).toHaveLength(0)
+  })
 })
 
 describe('concurrency', () => {
