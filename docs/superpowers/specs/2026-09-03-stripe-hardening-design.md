@@ -351,7 +351,7 @@ Extends the existing `escrow-*` jest suites; no new harness.
   operator must find out.
 - Absent metadata is handled without throwing.
 
-**`__tests__/connect-account-sync.test.ts`** (new — the §4 regression)
+**`__tests__/connect-sync.test.ts` + `__tests__/connect-sync.integration.test.ts`** (new — the §4 regression)
 - `charges_enabled && payouts_enabled` ⇒ `payoutsEnabled` true and
   `stripeOnboardedAt` stamped.
 - Either flag false ⇒ `payoutsEnabled` false. A restricted account must be able
@@ -364,7 +364,7 @@ Extends the existing `escrow-*` jest suites; no new harness.
   reach `createBooking` without `'Counselor has not completed payout
   onboarding'`. This is the assertion that fails against today's code.
 
-**`__tests__/training-subscription.test.ts`** (new — the §3 regression)
+**`__tests__/training-subscription.integration.test.ts`** (new — the §3 regression)
 - A training checkout carries `metadataType: 'provider_training'`, **not**
   `'counseling_retainer'`. This is the assertion that would have caught the
   live bug.
