@@ -39,6 +39,8 @@
     "@auth/prisma-adapter": "^2.11.1",
     "@aws-sdk/client-s3": "^3.1124.0",
     "@aws-sdk/s3-request-presigner": "^3.1124.0",
+    "@azure/identity": "^4.13.2",
+    "@azure/keyvault-keys": "^4.10.2",
     "@cap.js/widget": "^0.1.57",
     "@prisma/client": "^5.0.0",
     "@radix-ui/react-slot": "^1.2.4",
