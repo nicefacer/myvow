@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import { EnvKekProvider } from '@/lib/crypto/env-kek'
-import { initEncryption, resetEncryptionForTests, activeVersion } from '@/lib/crypto/data-key'
+import { initEncryption, resetEncryptionForTests } from '@/lib/crypto/data-key'
 import {
   encryptToBytes,
   decryptFromBytes,

@@ -27,8 +27,8 @@ const dryRun = process.argv.includes('--dry')
 
 async function main() {
   await initEncryption()
-  if (!process.env.ENCRYPTION_KEY || !process.env.BLIND_INDEX_KEY) {
-    throw new Error('ENCRYPTION_KEY and BLIND_INDEX_KEY must both be set')
+  if (!process.env.BLIND_INDEX_KEY) {
+    throw new Error('BLIND_INDEX_KEY must be set')
   }
 
   const total = await prisma.user.count()

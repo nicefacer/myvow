@@ -4,6 +4,8 @@
  * here, before any request can reach a crypto call.
  */
 export async function register() {
-  const { initEncryption } = await import('@/lib/crypto/data-key')
-  await initEncryption()
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { initEncryption } = await import('@/lib/crypto/data-key')
+    await initEncryption()
+  }
 }

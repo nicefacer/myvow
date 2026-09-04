@@ -23,9 +23,6 @@ const BATCH = 200
 
 async function main() {
   await initEncryption()
-  if (!process.env.ENCRYPTION_KEY) {
-    throw new Error('ENCRYPTION_KEY is not set; refusing to run')
-  }
 
   console.log(COMMIT ? 'Backfilling safety events (COMMIT)' : 'Dry run — no writes')
 

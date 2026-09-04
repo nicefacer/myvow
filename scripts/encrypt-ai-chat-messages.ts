@@ -29,7 +29,6 @@ const dryRun = process.argv.includes('--dry')
 
 async function main() {
   await initEncryption()
-  if (!process.env.ENCRYPTION_KEY) throw new Error('ENCRYPTION_KEY must be set')
 
   const pending = await prisma.aiChatMessage.count({ where: { encryptedContent: null } })
   console.log(`${dryRun ? '[dry run] ' : ''}messages awaiting encryption: ${pending}`)

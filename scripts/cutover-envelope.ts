@@ -10,6 +10,10 @@
  *   PASS 2 re-seals under the DEK and stamps keyVersion. Only runs if PASS 1
  *          read every row cleanly.
  *
+ * PASS 2 runs as a single interactive transaction, so it is all-or-nothing: a
+ * mid-pass failure rolls back the whole re-seal and leaves the database
+ * exactly as PASS 1 found it, so a re-run is always safe.
+ *
  * This is what proves, at runtime, that the cutover is still clean rather
  * than assuming it: if any row fails to decrypt under the old key, the whole
  * run aborts before touching the database. Pre-launch there is only seed
@@ -97,55 +101,61 @@ async function main() {
   }
 
   // PASS 2 -- re-seal under the DEK and stamp keyVersion. Only runs if PASS 1
-  // read everything.
+  // read everything. Runs as a single interactive transaction so a mid-pass
+  // failure rolls back cleanly instead of wedging the migration.
   let resealed = 0
-  for (const { table, column } of BYTE_COLUMNS) {
-    const rows = await prisma.$queryRawUnsafe<{ id: string; v: Buffer }[]>(
-      `SELECT id, "${column}" AS v FROM "${table}" WHERE "${column}" IS NOT NULL`
-    )
-    for (const r of rows) {
-      const plaintext = legacyDecryptFromBytes(r.v, oldKey)
-      const sealed = encryptToBytes(plaintext)
-      await prisma.$executeRawUnsafe(
-        `UPDATE "${table}" SET "${column}" = $1, "keyVersion" = $2 WHERE id = $3`,
-        sealed,
-        PHI_KEY_VERSION,
-        r.id
-      )
-      resealed++
-    }
-  }
+  await prisma.$transaction(
+    async (tx) => {
+      for (const { table, column } of BYTE_COLUMNS) {
+        const rows = await tx.$queryRawUnsafe<{ id: string; v: Buffer }[]>(
+          `SELECT id, "${column}" AS v FROM "${table}" WHERE "${column}" IS NOT NULL`
+        )
+        for (const r of rows) {
+          const plaintext = legacyDecryptFromBytes(r.v, oldKey)
+          const sealed = encryptToBytes(plaintext)
+          await tx.$executeRawUnsafe(
+            `UPDATE "${table}" SET "${column}" = $1, "keyVersion" = $2 WHERE id = $3`,
+            sealed,
+            PHI_KEY_VERSION,
+            r.id
+          )
+          resealed++
+        }
+      }
 
-  // String-path columns (iv:tag:data hex, no keyVersion column; active
-  // generation only). Confirmed against schema.prisma on 2026-09-03: the
-  // string-encrypted fields are Staff.taxInfo, Staff.bankAccount (both
-  // nullable) and PayrollRecord.deductions (required). If the schema adds
-  // another string-encrypted column, add it here before running -- an omitted
-  // column keeps its old-key ciphertext and becomes unreadable once the old
-  // key is retired.
-  const staff = await prisma.staff.findMany({
-    select: { id: true, taxInfo: true, bankAccount: true },
-  })
-  for (const s of staff) {
-    const data: Record<string, unknown> = {}
-    if (s.taxInfo) data.taxInfo = reencryptString(String(s.taxInfo), oldKey)
-    if (s.bankAccount) data.bankAccount = reencryptString(String(s.bankAccount), oldKey)
-    if (Object.keys(data).length) {
-      await prisma.staff.update({ where: { id: s.id }, data })
-      resealed++
-    }
-  }
+      // String-path columns (iv:tag:data hex, no keyVersion column; active
+      // generation only). Confirmed against schema.prisma on 2026-09-03: the
+      // string-encrypted fields are Staff.taxInfo, Staff.bankAccount (both
+      // nullable) and PayrollRecord.deductions (required). If the schema adds
+      // another string-encrypted column, add it here before running -- an omitted
+      // column keeps its old-key ciphertext and becomes unreadable once the old
+      // key is retired.
+      const staff = await tx.staff.findMany({
+        select: { id: true, taxInfo: true, bankAccount: true },
+      })
+      for (const s of staff) {
+        const data: Record<string, unknown> = {}
+        if (s.taxInfo) data.taxInfo = reencryptString(String(s.taxInfo), oldKey)
+        if (s.bankAccount) data.bankAccount = reencryptString(String(s.bankAccount), oldKey)
+        if (Object.keys(data).length) {
+          await tx.staff.update({ where: { id: s.id }, data })
+          resealed++
+        }
+      }
 
-  // PayrollRecord (delegate prisma.payrollRecord, table "payroll").
-  const payrolls = await prisma.payrollRecord.findMany({ select: { id: true, deductions: true } })
-  for (const p of payrolls) {
-    if (!p.deductions) continue
-    await prisma.payrollRecord.update({
-      where: { id: p.id },
-      data: { deductions: reencryptString(String(p.deductions), oldKey) },
-    })
-    resealed++
-  }
+      // PayrollRecord (delegate prisma.payrollRecord, table "payroll").
+      const payrolls = await tx.payrollRecord.findMany({ select: { id: true, deductions: true } })
+      for (const p of payrolls) {
+        if (!p.deductions) continue
+        await tx.payrollRecord.update({
+          where: { id: p.id },
+          data: { deductions: reencryptString(String(p.deductions), oldKey) },
+        })
+        resealed++
+      }
+    },
+    { timeout: 120000 }
+  )
 
   console.log(`Re-sealed ${resealed} values under DEK v${PHI_KEY_VERSION}.`)
 }
