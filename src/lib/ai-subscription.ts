@@ -70,6 +70,6 @@ export async function markAiSubscriptionPastDue(stripeSubscriptionId: string): P
 export async function downgradeAiSubscriptionToFree(stripeSubscriptionId: string): Promise<void> {
   await prisma.covenantSubscription.updateMany({
     where: { stripeSubId: stripeSubscriptionId },
-    data: { tier: 'FREE', status: 'CANCELED' },
+    data: { tier: 'FREE', status: 'CANCELED', stripeSubId: null },
   })
 }

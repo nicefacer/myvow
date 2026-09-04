@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 import { isPaidAiTier, priceIdForTier } from '@/lib/ai-subscription'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
@@ -23,6 +24,20 @@ export async function POST(req: NextRequest) {
   const { tier } = await req.json().catch(() => ({}))
   if (!isPaidAiTier(tier)) {
     return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
+  }
+
+  // Refuse to start a second subscription while one is live. An upsert on
+  // userId would overwrite stripeSubId and orphan the old Stripe subscription
+  // to bill forever. A tier switch is cancel-then-resubscribe for now.
+  const existing = await prisma.covenantSubscription.findUnique({
+    where: { userId },
+    select: { stripeSubId: true, status: true },
+  })
+  if (existing?.stripeSubId && (existing.status === 'ACTIVE' || existing.status === 'PAST_DUE')) {
+    return NextResponse.json(
+      { error: 'You already have an active subscription. Cancel it first to change plans.' },
+      { status: 409 }
+    )
   }
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'

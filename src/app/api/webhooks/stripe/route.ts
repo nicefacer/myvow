@@ -202,9 +202,11 @@ export async function POST(request: NextRequest) {
 
     case 'customer.subscription.deleted': {
       const subscription = event.data.object as Stripe.Subscription
-      // The period-end downgrade for a cancelled AI subscription. updateMany
-      // no-ops for any subscription that is not an AI one.
+      // The period-end downgrade for a cancelled AI subscription. No-ops for
+      // any subscription that is not an AI one; logged so an unexpected
+      // volume of these is still visible.
       await downgradeAiSubscriptionToFree(subscription.id)
+      console.debug('[webhook] subscription.deleted processed', subscription.id)
       break
     }
 

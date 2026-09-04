@@ -69,6 +69,7 @@ describe('AI subscription appliers', () => {
     const row = await prisma.covenantSubscription.findUnique({ where: { userId: u.id } })
     expect(row.tier).toBe('FREE')
     expect(row.status).toBe('CANCELED')
+    expect(row.stripeSubId).toBeNull()
   })
 
   it('an event for an unknown subscription changes nothing', async () => {
