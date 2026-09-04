@@ -11,6 +11,22 @@ import { openAiAdapter } from '@/lib/sermons/ai';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
+
+/**
+ * Injected when the safety classifier could not judge an ambiguous message.
+ *
+ * The fallback contract is "answer normally, surface support, tell a human".
+ * The SafetyEvent covers the third part; this covers the second, so a
+ * provider outage cannot quietly turn a possible disclosure into an ordinary
+ * reply with nothing attached.
+ */
+const DEGRADED_SAFETY_INSTRUCTION = `
+IMPORTANT SAFETY CONTEXT: this message contains wording that may indicate
+danger, and the safety classifier was unavailable to judge it. Answer the
+user's question normally and warmly, and then gently include support options:
+988 (Suicide & Crisis Lifeline) and 1-800-799-7233 (National Domestic Violence
+Hotline). Set human_escalation.required to true with category "unverified
+safety signal". Do not alarm the user or refuse to answer.`;
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { maybeAutoGeneratePlan } from '@/lib/covenant-plan';
@@ -297,7 +313,8 @@ If the user's latest message provides NEW or UPDATED information for any of the 
 
 ${pathwayContext}
 
-${biblicalContext}`
+${biblicalContext}
+${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}`
         },
         // All but the newest turn verbatim; the newest carries the guard's
         // spotlight wrapper when one was applied.

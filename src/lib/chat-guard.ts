@@ -23,7 +23,19 @@ export interface GuardInput {
   clientIp?: string | null
 }
 
-export type GuardResult = { ok: true; text: string } | { ok: false; response: NextResponse }
+export type GuardResult =
+  | {
+      ok: true
+      text: string
+      /**
+       * True when the safety classifier could not judge an ambiguous message.
+       * The turn proceeds, but the caller must surface support resources
+       * alongside the answer -- the fallback is "answer, offer help, tell a
+       * human", and a flag nobody reads delivers only the last third.
+       */
+      degraded: boolean
+    }
+  | { ok: false; response: NextResponse }
 
 const REQUESTS_PER_MINUTE = 20
 
@@ -101,10 +113,10 @@ export async function guardChatRequest(input: GuardInput): Promise<GuardResult> 
 
   if (verdict.kind === 'LOG_AND_PROCEED') {
     recordFirewallEvent({ subjectId, verdictKind: verdict.kind, ruleId: verdict.ruleId, route })
-    return { ok: true, text: spotlight(text) }
+    return { ok: true, text: spotlight(text), degraded: safety.degraded }
   }
 
-  return { ok: true, text }
+  return { ok: true, text, degraded: safety.degraded }
 }
 
 /** The existing crisis response, lifted so both chat routes share one copy. */

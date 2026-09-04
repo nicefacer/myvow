@@ -48,12 +48,28 @@ export default async function MyVowAISessionPage() {
     redirect('/auth/passkey?callbackUrl=/myvow-ai/chat')
   }
 
+  // Past the gate the user has proved it is them, so the thread is theirs
+  // again. Without this the row stays SUSPENDED_BY_USER forever and the
+  // passkey ceremony fires on every visit once the window lapses.
+  if (suspended) {
+    await prisma.aiConversation.updateMany({
+      where: { id: suspended.id, userId: user.id, status: 'SUSPENDED_BY_USER' },
+      data: { status: 'ACTIVE', suspendedAt: null },
+    })
+  }
+
   return (
     <div className="bg-slate-100 min-h-screen py-8">
       <div className="container mx-auto px-4">
         <ChatInterface />
       </div>
-      <PanicAnchor conversationId={suspended?.id} />
+      {/*
+        No conversationId: a panic suspends every ACTIVE thread this user has.
+        Passing the id resolved above would be wrong twice over -- it names an
+        already-suspended thread, which suspendConversations filters out by
+        status, so the panic would silently suspend nothing at all.
+      */}
+      <PanicAnchor />
     </div>
   )
 }
