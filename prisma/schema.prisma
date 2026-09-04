@@ -3290,18 +3290,29 @@ model AnalyticsRun {
   @@map("analytics_runs")
 }
 
-/// One roadmap viewer, one row.
+/// Which gated pages a grant opens.
+enum AccessScope {
+  ROADMAP
+  MILESTONES
+}
+
+/// One outside viewer, one row.
 ///
 /// A single shared password would be unrevocable per person and
 /// un-auditable: the moment one recipient forwards it, everyone holding it is
 /// indistinguishable. A grant per viewer can be revoked alone, and records who
 /// issued it and when it was last used.
-model RoadmapAccessGrant {
+model ContentAccessGrant {
   id String @id @default(uuid()) @db.Uuid
 
   /// Who this was issued to, in the admin's own words. Deliberately not an
   /// email, so the table carries no contact data.
   label String @db.VarChar(120)
+
+  /// Which pages this password opens. An investor usually gets both, so they
+  /// carry one password rather than two; revoking the grant closes both at
+  /// once, which is the behaviour you want when a relationship ends.
+  scopes AccessScope[]
 
   /// bcrypt hash. The plaintext is shown once at creation and never stored.
   passwordHash String @db.VarChar(72)
@@ -3315,5 +3326,5 @@ model RoadmapAccessGrant {
   viewCount    Int       @default(0)
 
   @@index([revokedAt, expiresAt])
-  @@map("roadmap_access_grants")
+  @@map("content_access_grants")
 }

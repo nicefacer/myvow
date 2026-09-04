@@ -1,5 +1,7 @@
 import bcrypt from 'bcryptjs'
 import {
+  grantCoversScope,
+  SCOPE_COOKIES,
   generatePassword,
   hashPassword,
   grantIsUsable,
@@ -8,7 +10,7 @@ import {
   serialiseGrant,
   ROADMAP_COOKIE,
   activeGrantIdFromCookie,
-} from '@/lib/roadmap-access'
+} from '@/lib/access-grants'
 
 const SECRET = 'test-secret-value'
 
@@ -141,6 +143,7 @@ describe('serialiseGrant', () => {
   const grant = {
     id: 'g1',
     label: 'Investor A',
+    scopes: ['ROADMAP', 'MILESTONES'],
     passwordHash: '$2a$12$abcdefghijklmnopqrstuv',
     createdAt: new Date('2026-09-01'),
     expiresAt: null,
@@ -160,7 +163,54 @@ describe('serialiseGrant', () => {
     expect(out.revoked).toBe(false)
   })
 
+  it('carries the scopes so an admin can see what a password opens', () => {
+    expect(serialiseGrant(grant).scopes).toEqual(['ROADMAP', 'MILESTONES'])
+  })
+
   it('reports a revoked grant as revoked', () => {
     expect(serialiseGrant({ ...grant, revokedAt: new Date() }).revoked).toBe(true)
+  })
+})
+
+describe('scopes', () => {
+  it('lets a grant open the roadmap only', () => {
+    const g = { scopes: ['ROADMAP'] }
+    expect(grantCoversScope(g, 'ROADMAP')).toBe(true)
+    expect(grantCoversScope(g, 'MILESTONES')).toBe(false)
+  })
+
+  it('lets a grant open milestones only', () => {
+    const g = { scopes: ['MILESTONES'] }
+    expect(grantCoversScope(g, 'MILESTONES')).toBe(true)
+    expect(grantCoversScope(g, 'ROADMAP')).toBe(false)
+  })
+
+  it('lets one grant open both, so an investor carries one password', () => {
+    const g = { scopes: ['ROADMAP', 'MILESTONES'] }
+    expect(grantCoversScope(g, 'ROADMAP')).toBe(true)
+    expect(grantCoversScope(g, 'MILESTONES')).toBe(true)
+  })
+
+  it('opens nothing when a grant carries no scopes', () => {
+    const g = { scopes: [] as string[] }
+    expect(grantCoversScope(g, 'ROADMAP')).toBe(false)
+    expect(grantCoversScope(g, 'MILESTONES')).toBe(false)
+  })
+})
+
+describe('scope cookies', () => {
+  it('uses a distinct cookie per scope, so one page never implies the other', () => {
+    expect(SCOPE_COOKIES.ROADMAP.name).not.toBe(SCOPE_COOKIES.MILESTONES.name)
+  })
+
+  it('scopes the roadmap cookie tightly to its only path', () => {
+    expect(SCOPE_COOKIES.ROADMAP.path).toBe('/roadmap')
+  })
+
+  // Middleware rewrites myvowai.<host>/milestones to /ai/milestones, and the
+  // browser scopes a cookie by the path it requested. A narrow path would work
+  // on one host and silently fail on the other.
+  it('gives milestones a path that works on both hosts', () => {
+    expect(SCOPE_COOKIES.MILESTONES.path).toBe('/')
   })
 })
