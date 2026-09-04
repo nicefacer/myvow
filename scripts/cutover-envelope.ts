@@ -68,6 +68,34 @@ async function main() {
     }
   }
 
+  // PASS 1 (continued) -- verify the string-path columns are readable too, so
+  // a staff/payroll row that cannot be decrypted aborts BEFORE any write,
+  // exactly as the byte columns do. These hold bank/tax data; a partial
+  // migration here is the worst place for one.
+  const staffCheck = await prisma.staff.findMany({ select: { id: true, taxInfo: true, bankAccount: true } })
+  for (const s of staffCheck) {
+    try {
+      if (s.taxInfo) legacyDecryptString(String(s.taxInfo), oldKey)
+      if (s.bankAccount) legacyDecryptString(String(s.bankAccount), oldKey)
+    } catch {
+      throw new Error(
+        `cannot decrypt staff ${s.id} string PHI with the old key -- aborting before any write. ` +
+          `Real data may have arrived; a dual-read migration is needed, not a clean cutover.`
+      )
+    }
+  }
+  const payrollCheck = await prisma.payrollRecord.findMany({ select: { id: true, deductions: true } })
+  for (const p of payrollCheck) {
+    try {
+      if (p.deductions) legacyDecryptString(String(p.deductions), oldKey)
+    } catch {
+      throw new Error(
+        `cannot decrypt payroll ${p.id} deductions with the old key -- aborting before any write. ` +
+          `Real data may have arrived; a dual-read migration is needed, not a clean cutover.`
+      )
+    }
+  }
+
   // PASS 2 -- re-seal under the DEK and stamp keyVersion. Only runs if PASS 1
   // read everything.
   let resealed = 0
@@ -122,15 +150,19 @@ async function main() {
   console.log(`Re-sealed ${resealed} values under DEK v${PHI_KEY_VERSION}.`)
 }
 
-// Old string form was iv:tag:data hex under the static key.
-function reencryptString(oldSealed: string, oldKeyHex: string): string {
+// Decrypts a pre-envelope string value (iv:tag:data hex under the static key).
+function legacyDecryptString(oldSealed: string, oldKeyHex: string): string {
   const crypto = require('crypto')
   const [ivHex, tagHex, data] = oldSealed.split(':')
   const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(oldKeyHex, 'hex'), Buffer.from(ivHex, 'hex'))
   decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
   let plain = decipher.update(data, 'hex', 'utf8')
   plain += decipher.final('utf8')
-  return encryptData(JSON.parse(plain))
+  return plain
+}
+
+function reencryptString(oldSealed: string, oldKeyHex: string): string {
+  return encryptData(JSON.parse(legacyDecryptString(oldSealed, oldKeyHex)))
 }
 
 main()
