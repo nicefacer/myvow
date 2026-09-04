@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowUpRight, Sparkles } from 'lucide-react'
 import { ChatInterface } from '@/components/myvow-ai/ChatInterface'
+import { resumeConversation } from '@/lib/conversation-resume'
+import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { requireUser } from '@/lib/session'
 
 export const metadata: Metadata = {
@@ -13,6 +15,14 @@ export const dynamic = 'force-dynamic'
 
 export default async function DashboardMyVowAIPage() {
   const user = await requireUser('/auth/a/login')
+
+  // A thread id is what makes turns persist: without one the chat route
+  // writes nothing, so there is never anything to come back to.
+  const { id: conversationId, messages } = await resumeConversation(
+    user.id,
+    user.role,
+    defaultContextClassFor(user.role)
+  )
 
   return (
     <div className="space-y-6">
@@ -35,7 +45,7 @@ export default async function DashboardMyVowAIPage() {
         </Link>
       </div>
 
-      <ChatInterface />
+      <ChatInterface conversationId={conversationId} initialMessages={messages} />
     </div>
   )
 }

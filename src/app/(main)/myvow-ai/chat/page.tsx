@@ -5,6 +5,8 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { hasActivePlatformConsent } from '@/lib/consent'
 import { requiresReentry } from '@/lib/reentry'
+import { resumeConversation } from '@/lib/conversation-resume'
+import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { ChatInterface } from '@/components/myvow-ai/ChatInterface'
 import { PanicAnchor } from '@/components/myvow-ai/PanicAnchor'
 
@@ -29,7 +31,7 @@ export default async function MyVowAISessionPage() {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, subjectId: true, passkeyVerifiedAt: true },
+    select: { id: true, role: true, subjectId: true, passkeyVerifiedAt: true },
   })
   if (!user?.subjectId) redirect('/auth/c/login?callbackUrl=/myvow-ai/chat')
 
@@ -50,7 +52,8 @@ export default async function MyVowAISessionPage() {
 
   // Past the gate the user has proved it is them, so the thread is theirs
   // again. Without this the row stays SUSPENDED_BY_USER forever and the
-  // passkey ceremony fires on every visit once the window lapses.
+  // passkey ceremony fires on every visit once the window lapses. Reactivated
+  // before resolving what to resume, so the thread they fled is a candidate.
   if (suspended) {
     await prisma.aiConversation.updateMany({
       where: { id: suspended.id, userId: user.id, status: 'SUSPENDED_BY_USER' },
@@ -58,10 +61,16 @@ export default async function MyVowAISessionPage() {
     })
   }
 
+  const { id: conversationId, messages } = await resumeConversation(
+    user.id,
+    user.role,
+    defaultContextClassFor(user.role)
+  )
+
   return (
     <div className="bg-slate-100 min-h-screen py-8">
       <div className="container mx-auto px-4">
-        <ChatInterface />
+        <ChatInterface conversationId={conversationId} initialMessages={messages} />
       </div>
       {/*
         No conversationId: a panic suspends every ACTIVE thread this user has.

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Mic, MicOff, Send, AlertTriangle, Book, HeartHandshake, CheckCircle } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { usePendingMessage } from '@/components/myvow-ai/PendingMessageContext'
 
 /**
@@ -19,8 +20,20 @@ interface ChatMessage {
   structured?: any
 }
 
-export function ChatInterface() {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+/**
+ * `conversationId` is required for anything to persist: the chat route leaves
+ * its thread null when none is supplied and writes no messages at all, which
+ * is why history could not be resumed before. The page resolves the thread and
+ * unseals its turns server-side, so the encryption key never reaches here.
+ */
+export function ChatInterface({
+  conversationId,
+  initialMessages = [],
+}: {
+  conversationId?: string
+  initialMessages?: ChatMessage[]
+} = {}) {
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
@@ -33,6 +46,7 @@ export function ChatInterface() {
   const [pathwayDay, setPathwayDay] = useState<number>(1)
   const bottomRef = useRef<HTMLDivElement>(null)
   const pending = usePendingMessage()
+  const router = useRouter()
 
   useEffect(() => {
     // Fetch user profile for 7-day progress
@@ -100,13 +114,31 @@ export function ChatInterface() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: newMessages.map(m => ({ role: m.role, content: m.content })),
-          // In a real app, grab from auth context
-          userId: 'user123',
+          // The route takes identity from the session and ignores anything the
+          // body claims, so no user id is sent. The thread id is not identity:
+          // it is checked for ownership before a single turn is written to it.
+          conversationId,
           mode
         })
       })
 
-      if (!res.ok || !res.body) throw new Error('API Error')
+      // The chat route refuses an unauthenticated or un-consented caller with a
+      // machine-readable code. Several dashboards render this component
+      // without a gate of their own, so handling it here sends the user
+      // somewhere useful instead of showing them a dead error.
+      if (!res.ok) {
+        const payload = await res.json().catch(() => ({}))
+        if (payload?.code === 'CONSENT_REQUIRED') {
+          router.push('/myvow-ai/consent')
+          return
+        }
+        if (payload?.code === 'AUTH_REQUIRED') {
+          router.push('/auth/c/login?callbackUrl=/myvow-ai/chat')
+          return
+        }
+        throw new Error(payload?.error || 'API Error')
+      }
+      if (!res.body) throw new Error('API Error')
 
       // Reading the streamed JSON object (assuming partial JSON or full JSON at the end)
       // Since ai-sdk streamObject sends text chunks of partial JSON

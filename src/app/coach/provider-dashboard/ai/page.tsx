@@ -3,6 +3,8 @@ import { Sparkles, Lock, Check } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { ChatInterface } from '@/components/myvow-ai/ChatInterface'
+import { resumeConversation } from '@/lib/conversation-resume'
+import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { PAID_TIERS } from '@/lib/pricing'
 
 export const metadata = { title: 'MyVow AI | MyVow' }
@@ -13,6 +15,16 @@ export const dynamic = 'force-dynamic'
 
 export default async function CoachAIPage() {
   const user = await requireUser('/auth/o/login')
+
+  // A thread id is what makes turns persist: without one the chat route
+  // writes nothing, so there is never anything to come back to. A coach's
+  // default class is the provider workbench, so this never resumes a personal
+  // thread into their professional screen.
+  const { id: conversationId, messages } = await resumeConversation(
+    user.id,
+    user.role,
+    defaultContextClassFor(user.role)
+  )
 
   const subscription = await prisma.covenantSubscription.findUnique({
     where: { userId: user.id },
@@ -88,7 +100,7 @@ export default async function CoachAIPage() {
         </p>
       </div>
 
-      <ChatInterface />
+      <ChatInterface conversationId={conversationId} initialMessages={messages} />
     </div>
   )
 }
