@@ -1,7 +1,6 @@
 import crypto from 'crypto'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 
-const prisma = new PrismaClient()
 
 /** Single-use invitation token. Cleared on acceptance. */
 export function mintInviteToken(): string {

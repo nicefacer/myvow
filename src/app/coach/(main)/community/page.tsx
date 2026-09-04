@@ -1,11 +1,10 @@
 import { Users, ShieldAlert, HeartHandshake, MessageSquare, Plus, Lock, Globe, ThumbsUp, CheckCircle2, Crown, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { AnonymousPostForm } from '@/components/coach/AnonymousPostForm'
 import { requireCoachProfile } from '@/lib/coach-profile'
 
-const prisma = new PrismaClient()
 
 // Seed a default group if it doesn't exist to prevent empty states
 async function getOrCreateDefaultGroup() {

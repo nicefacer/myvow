@@ -1,11 +1,10 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 import { BookOpen, Calendar, Clock, Plus, Filter, Heart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-const prisma = new PrismaClient()
 
 export default async function PrayerCompanionPage() {
   const session = await getServerSession(authOptions)

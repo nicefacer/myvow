@@ -1,8 +1,7 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { validateDiscountCode } from '@/lib/pricing/discounts'
 import { activeChurchIdsForSubject } from '@/lib/church/membership'
 
-const prisma = new PrismaClient()
 
 /**
  * Looks a code up and validates it against this sale.

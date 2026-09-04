@@ -1,11 +1,10 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { scoreObjective, hasPassed } from '@/lib/courses/scoring'
 import { mintCertificateToken, hashCertificate } from '@/lib/courses/certificates'
 import { recordTrainingCompletion } from '@/lib/training/records'
 import { runDraftAssessment } from '@/lib/courses/draft-assessment'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
-const prisma = new PrismaClient()
 
 /**
  * Submits a finished course for review.

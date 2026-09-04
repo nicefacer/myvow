@@ -1,12 +1,10 @@
 import crypto from 'crypto'
 import {
-  PrismaClient,
   type DisclosureDocument,
   type EngagementConsent,
   type ProviderType,
 } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { prisma } from '@/lib/prisma'
 
 /** SHA-256 of a disclosure body, as stored in `contentHash`. */
 export function hashDisclosureBody(body: string): string {

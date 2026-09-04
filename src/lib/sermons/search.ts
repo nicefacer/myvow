@@ -20,9 +20,8 @@
  * test constructs another church's chunk to be the NEARER match and asserts it
  * is never returned.
  */
-import { PrismaClient, Prisma } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 
 export interface SermonHit {
   sermonId: string
