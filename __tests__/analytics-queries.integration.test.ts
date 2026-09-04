@@ -42,6 +42,29 @@ beforeAll(async () => {
     throw new Error(`Refusing to run: connected to "${rows[0].current_database}".`)
   }
 
+  // Start from an empty database, whatever else ran first.
+  //
+  // These queries AGGREGATE across the whole schema, so unlike every other
+  // integration suite they are sensitive to rows any earlier suite left in the
+  // shared myvow_test -- a stray cohort can push a bucket over or under the
+  // k-anonymity floor and flake the assertions below. Truncating here makes the
+  // suite hermetic regardless of jest's file order. TRUNCATE fires only
+  // statement-level TRUNCATE triggers, so it does not trip the BEFORE-DELETE
+  // append-only guards on escrow_audit_trail / engagement_consents. The
+  // current_database check above is what makes this safe to run.
+  await prisma.$executeRawUnsafe(`
+    DO $$
+    DECLARE r RECORD;
+    BEGIN
+      FOR r IN
+        SELECT tablename FROM pg_tables
+        WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
+      LOOP
+        EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
+      END LOOP;
+    END $$;
+  `)
+
   // Seed above the suppression floor.
   //
   // Without this the test database is thin enough that every bucket is
