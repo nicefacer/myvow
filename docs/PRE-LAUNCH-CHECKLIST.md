@@ -168,14 +168,20 @@ passes.
 
 - [ ] **STANDER/MIRACLE chat subscription is a stub.** `src/app/api/stripe/checkout/route.ts`
   returns a mock redirect; the real Stripe subscription call is commented out.
-  Wire it before charging for the AI tiers.
-- [ ] **Test-DB isolation.** Integration suites share `myvow_test` and race
-  under parallel jest. Run `--runInBand`, or give the suites per-worker DBs.
-- [ ] **Payroll on the versioned crypto path.** Payroll uses the legacy string
-  crypto (active-generation only); migrating it onto the versioned byte path is
-  a future cleanup so a DEK rotation doesn't have to re-seal it wholesale.
-- [ ] **Duplicate PrismaClient** in `src/lib/training/subscription.ts` (opens a
-  second pool); fold onto the shared singleton.
+  Wire it before charging for the AI tiers. *(In progress — being specced and
+  wired.)*
+- [ ] **Admin payroll page reads a non-existent `createdAt`.**
+  `src/app/admin/staff/../admin/payroll/page.tsx` filters/renders
+  `record.createdAt`, but `PayrollRecord` has no such column, so the
+  "Records This Month" count and Date column are always wrong. Pre-existing;
+  small fix, separate from the encryption work.
+- [x] ~~Test-DB isolation~~ — done. jest is serial (`maxWorkers:1`) and the
+  analytics aggregator truncates in its `beforeAll`; suite is stable at 429/429.
+- [x] ~~Payroll on the versioned crypto path~~ — done. `Staff.taxInfo`/
+  `bankAccount` and `PayrollRecord.deductions` are now versioned `Bytes` sealed
+  via `sealJson`; the write routes require ADMIN and GET omits the fields.
+- [x] ~~Duplicate PrismaClient~~ — done. All 39 per-file clients now use the
+  shared singleton.
 
 ---
 
