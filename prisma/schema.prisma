@@ -2006,8 +2006,11 @@ model EngagementConsent {
   /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
   subjectId String @db.Uuid
 
-  counselorId String    @db.Uuid
-  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+  /// Null only for AI_COMPANION consent, which has no human provider. A check
+  /// constraint keeps it non-null for the two human provider types, so this
+  /// cannot go null for a real engagement by accident.
+  counselorId String?    @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: Restrict)
 
   disclosureDocumentId String             @db.Uuid
   disclosureDocument   DisclosureDocument @relation(fields: [disclosureDocumentId], references: [id], onDelete: Restrict)
