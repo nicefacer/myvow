@@ -6,6 +6,12 @@ import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { materializePackageSessions } from '@/lib/pricing/package-ledger'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
 import { kindFromMetadataType, type PaymentKind } from '@/lib/escrow/payment-kinds'
+import {
+  activateAiSubscription,
+  markAiSubscriptionPastDue,
+  downgradeAiSubscriptionToFree,
+  isPaidAiTier,
+} from '@/lib/ai-subscription'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
@@ -84,6 +90,19 @@ export async function handleCheckoutCompleted(
       await prisma.order.updateMany({
         where: { id: session.metadata.orderId },
         data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
+      })
+      return
+    }
+
+    case 'ai_subscription': {
+      const userId = session.metadata?.userId
+      const tier = session.metadata?.tier
+      if (!userId || !isPaidAiTier(tier)) return
+      await activateAiSubscription({
+        userId,
+        tier,
+        stripeCustomerId: typeof session.customer === 'string' ? session.customer : null,
+        stripeSubscriptionId: typeof session.subscription === 'string' ? session.subscription : null,
       })
       return
     }
@@ -174,13 +193,20 @@ export async function POST(request: NextRequest) {
           where: { stripeSubscriptionId: subscriptionId },
           data: { status: 'PAST_DUE' },
         })
+        // An AI subscription that failed to renew: flag PAST_DUE, keep the tier
+        // as a short grace. updateMany no-ops for a non-AI subscription id.
+        await markAiSubscriptionPastDue(subscriptionId)
       }
       break
     }
 
     case 'customer.subscription.deleted': {
       const subscription = event.data.object as Stripe.Subscription
-      console.log(`Subscription ${subscription.id} cancelled for customer ${subscription.customer}`)
+      // The period-end downgrade for a cancelled AI subscription. No-ops for
+      // any subscription that is not an AI one; logged so an unexpected
+      // volume of these is still visible.
+      await downgradeAiSubscriptionToFree(subscription.id)
+      console.debug('[webhook] subscription.deleted processed', subscription.id)
       break
     }
 

@@ -2,55 +2,61 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { isPaidAiTier, priceIdForTier } from '@/lib/ai-subscription'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
   apiVersion: '2023-10-16' as any,
 })
 
+/**
+ * Starts a real Stripe subscription checkout for a MyVow AI paid tier. This
+ * route only STARTS the session; the tier itself is granted solely by the
+ * signed checkout.session.completed webhook, so a client cannot self-grant.
+ */
 export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions)
+  const userId = (session?.user as any)?.id
+  if (!session?.user || !userId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const { tier } = await req.json().catch(() => ({}))
+  if (!isPaidAiTier(tier)) {
+    return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
+  }
+
+  // Refuse to start a second subscription while one is live. An upsert on
+  // userId would overwrite stripeSubId and orphan the old Stripe subscription
+  // to bill forever. A tier switch is cancel-then-resubscribe for now.
+  const existing = await prisma.covenantSubscription.findUnique({
+    where: { userId },
+    select: { stripeSubId: true, status: true },
+  })
+  if (existing?.stripeSubId && (existing.status === 'ACTIVE' || existing.status === 'PAST_DUE')) {
+    return NextResponse.json(
+      { error: 'You already have an active subscription. Cancel it first to change plans.' },
+      { status: 409 }
+    )
+  }
+
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const { tier } = await req.json()
-
-    if (!tier) {
-      return NextResponse.json({ error: 'Tier is required' }, { status: 400 })
-    }
-
-    // Map tiers to prices (in a real app, these would be actual Stripe Price IDs)
-    let priceId = ''
-    if (tier === 'STANDER') {
-      priceId = process.env.STRIPE_PRICE_STANDER || 'price_mock_stander'
-    } else if (tier === 'MIRACLE') {
-      priceId = process.env.STRIPE_PRICE_MIRACLE || 'price_mock_miracle'
-    } else {
-      return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
-    }
-
-    // In a real implementation, you'd create a Stripe Checkout session:
-    /*
-    const checkoutSession = await stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
-      line_items: [{ price: priceId, quantity: 1 }],
+    const checkout = await stripe.checkout.sessions.create({
       mode: 'subscription',
-      success_url: `${process.env.NEXT_PUBLIC_APP_URL}/myvow-ai/chat?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/myvow-ai/chat`,
-      client_reference_id: (session.user as any).id,
-      customer_email: session.user.email,
+      line_items: [{ price: priceIdForTier(tier), quantity: 1 }],
+      customer_email: session.user.email ?? undefined,
+      client_reference_id: userId,
+      metadata: { type: 'ai_subscription', userId, tier },
+      subscription_data: { metadata: { type: 'ai_subscription', userId, tier } },
+      success_url: `${baseUrl}/myvow-ai/chat?upgraded=1`,
+      cancel_url: `${baseUrl}/myvow-ai/chat`,
     })
-    return NextResponse.json({ url: checkoutSession.url })
-    */
-
-    // For MVP demonstration / local dev without a real Stripe account hooked up yet:
-    return NextResponse.json({ 
-      url: `/payment-mock-redirect?tier=${tier}&userId=${(session.user as any).id}` 
-    })
-
+    if (!checkout.url) throw new Error('Stripe returned a session with no URL')
+    return NextResponse.json({ url: checkout.url })
   } catch (error) {
-    console.error('[stripe-checkout] error:', error)
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+    console.error('[ai-checkout] error:', error)
+    return NextResponse.json({ error: 'Could not start checkout.' }, { status: 500 })
   }
 }

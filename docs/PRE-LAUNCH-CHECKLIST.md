@@ -126,6 +126,10 @@ passes.
 
 - [ ] Complete Stripe **live-mode** onboarding; enable **Connect** on the
   account. Set the live `STRIPE_SECRET_KEY`.
+- [ ] **Create the two MyVow AI recurring Prices** in Stripe (monthly, one per
+  tier) and set `STRIPE_PRICE_STANDER` / `STRIPE_PRICE_MIRACLE` in the secret
+  manager. The AI checkout route fails loudly (`priceIdForTier` throws) if
+  either is unset, so a paid AI tier cannot be purchased until these exist.
 - [ ] Create the live webhook endpoint pointing at `POST /api/webhooks/stripe`
   and set `STRIPE_WEBHOOK_SECRET` from it. Subscribe at minimum to:
   `checkout.session.completed`, `invoice.payment_succeeded`,
@@ -166,10 +170,13 @@ passes.
 
 ## Known follow-ups (not launch blockers, but track them)
 
-- [ ] **STANDER/MIRACLE chat subscription is a stub.** `src/app/api/stripe/checkout/route.ts`
-  returns a mock redirect; the real Stripe subscription call is commented out.
-  Wire it before charging for the AI tiers. *(In progress — being specced and
-  wired.)*
+- [x] ~~STANDER/MIRACLE chat subscription is a stub.~~ **Done** — the checkout
+  route now creates a real Stripe subscription session, the tier is granted only
+  by the signed webhook, and the unauthenticated `covenant-payment` free-tier
+  grant was deleted. Operator step moved to Phase 3 (create the two Stripe
+  Prices). Follow-up left: a mid-period STANDER↔MIRACLE switch is
+  cancel-then-resubscribe (no proration), and concurrent double-checkout has a
+  small TOCTOU window the 409 guard doesn't close — acceptable for MVP.
 - [ ] **Admin payroll page reads a non-existent `createdAt`.**
   `src/app/admin/staff/../admin/payroll/page.tsx` filters/renders
   `record.createdAt`, but `PayrollRecord` has no such column, so the
