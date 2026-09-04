@@ -1599,6 +1599,13 @@ enum AiContextClass {
   BUSINESS_OPERATIONS
 }
 
+enum AiConversationStatus {
+  ACTIVE
+  /// Set by the panic control. The thread is intact and resumable; it is
+  /// simply not the thing on screen any more.
+  SUSPENDED_BY_USER
+}
+
 model AiConversation {
   id     String @id @default(cuid())
   userId String
@@ -1624,6 +1631,9 @@ model AiConversation {
   principalRoleAtCreation Role @default(MEMBER)
 
   pinned Boolean @default(false)
+
+  status      AiConversationStatus @default(ACTIVE)
+  suspendedAt DateTime?            @db.Timestamptz(6)
 
   messages AiChatMessage[]
 
