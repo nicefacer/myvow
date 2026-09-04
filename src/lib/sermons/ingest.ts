@@ -6,13 +6,11 @@
  * row without an attestation is exactly the record MyVow would be unable to
  * defend if a rights holder ever asked who authorised the upload.
  */
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import type { SermonSourceType } from '@prisma/client'
 import { validateSermonAttestation, SERMON_TERMS_VERSION } from '@/lib/sermons/attestation'
 import { objectKeyFor, type BlobPort } from '@/lib/storage/blob'
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
-
-const prisma = new PrismaClient()
 
 export interface CreateSermonInput {
   churchId: string

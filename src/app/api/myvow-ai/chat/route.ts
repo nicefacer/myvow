@@ -7,7 +7,7 @@ import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { openAiAdapter } from '@/lib/sermons/ai';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
@@ -19,8 +19,6 @@ import {
   permitsClinicalArtifacts,
   sealMessage,
 } from '@/lib/ai-chat-crypto';
-
-const prisma = new PrismaClient();
 
 /** The text of the newest user message, for storage. */
 function messageContentForStore(messages: { content?: string }[]): string {

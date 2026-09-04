@@ -1,10 +1,9 @@
 'use server'
 
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 
-const prisma = new PrismaClient()
 
 export async function requestHumanReview(caseId: string, summary: string) {
   const session = await getServerSession(authOptions)

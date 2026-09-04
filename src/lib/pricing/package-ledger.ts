@@ -1,11 +1,10 @@
 import crypto from 'crypto'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { splitPackage } from '@/lib/pricing/packages'
 import { splitFee } from '@/lib/escrow/money'
 import { activePlatformFeeBps, refundEscrow } from '@/lib/escrow/ledger'
 import type { PaymentGatewayAdapter } from '@/lib/escrow/gateway'
 
-const prisma = new PrismaClient()
 
 /**
  * Buys a course of sessions.

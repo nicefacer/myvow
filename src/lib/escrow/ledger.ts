@@ -1,11 +1,10 @@
 import crypto from 'crypto'
-import { PrismaClient, type EscrowStatus, type EscrowActorClass } from '@prisma/client'
+import { type EscrowStatus, type EscrowActorClass } from '@prisma/client'
 import { splitFee, splitRefund, DEFAULT_PLATFORM_FEE_BPS } from '@/lib/escrow/money'
 import { assertTransition, type EscrowStatusName } from '@/lib/escrow/state'
 import type { PaymentGatewayAdapter } from '@/lib/escrow/gateway'
 import { activeScopeFor } from '@/lib/escrow/scope'
-
-const prisma = new PrismaClient()
+import { prisma } from '@/lib/prisma'
 
 /** How long a client has to confirm or dispute after the counselor delivers. */
 export const CLIENT_WINDOW_HOURS = 72

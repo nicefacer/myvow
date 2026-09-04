@@ -1,12 +1,11 @@
 import OpenAI from 'openai'
 import { processMessageSafety, getCrisisResponseText } from './safety'
 import { buildBiblicalPromptInjection } from './biblical'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 })
-const prisma = new PrismaClient()
 
 export interface CovenantResponse {
   acknowledgement: string

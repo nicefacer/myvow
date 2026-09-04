@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
-const prisma = new PrismaClient()
 
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'URGENT'
 

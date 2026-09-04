@@ -1,10 +1,9 @@
 import { streamText } from 'ai'
 import { openai } from '@ai-sdk/openai'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { guardChatRequest } from '@/lib/chat-guard'
 
-const prisma = new PrismaClient()
 
 export async function POST(req: Request) {
   try {

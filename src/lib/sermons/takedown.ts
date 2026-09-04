@@ -15,10 +15,9 @@
  * deleted by hand, or a takedown retried after a partial failure -- must not
  * block the rest of the purge.
  */
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import type { BlobPort } from '@/lib/storage/blob'
 
-const prisma = new PrismaClient()
 
 export async function takedownSermon(input: {
   sermonId: string

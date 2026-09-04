@@ -1,12 +1,11 @@
 import { ShieldAlert, ArrowLeft, MessageSquare, Globe, HeartHandshake } from 'lucide-react'
 import Link from 'next/link'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { GeneralAnonymousPostForm } from '@/components/community/GeneralAnonymousPostForm'
 
-const prisma = new PrismaClient()
 
 export default async function CovenantCommunityRoomPage({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;

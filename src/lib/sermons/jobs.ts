@@ -5,14 +5,12 @@
  * transcribe inside an HTTP request, and a retry has to survive a process
  * restart. Neither is true of an in-memory queue.
  */
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import type { SermonJob } from '@prisma/client'
 import { chunkTranscript } from '@/lib/sermons/chunking'
 import { assertEmbeddingShape, type SermonAiAdapter } from '@/lib/sermons/ai'
 import type { BlobPort } from '@/lib/storage/blob'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
-
-const prisma = new PrismaClient()
 
 export const MAX_ATTEMPTS = 3
 

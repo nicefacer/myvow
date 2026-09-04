@@ -1,11 +1,10 @@
 import crypto from 'crypto'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { splitFee } from '@/lib/escrow/money'
 import { activePlatformFeeBps } from '@/lib/escrow/ledger'
 import type { PaymentGatewayAdapter } from '@/lib/escrow/gateway'
 import { validateAutoRenewalConsent, hashTerms } from '@/lib/pricing/rosca'
 
-const prisma = new PrismaClient()
 
 /**
  * Starts a monthly retainer.

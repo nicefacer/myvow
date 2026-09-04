@@ -1,8 +1,7 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
-const prisma = new PrismaClient()
 
 export default async function CovenantRevenuePage() {
   const subscriptions = await prisma.covenantSubscription.findMany({

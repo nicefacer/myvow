@@ -1,7 +1,6 @@
 import crypto from 'crypto'
-import { PrismaClient, type ServiceScopeAgreement } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { type ServiceScopeAgreement } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 
 /**
  * Content hash of a scope agreement.
