@@ -22,6 +22,7 @@
     "safety:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-safety-events.ts",
     "phi:verify": "npx ts-node --project scripts/tsconfig.json scripts/verify-phi-cutover.ts",
     "phi:keys": "npx ts-node --project scripts/tsconfig.json scripts/generate-production-keys.ts",
+    "phi:cutover": "npx ts-node --project scripts/tsconfig.json scripts/cutover-envelope.ts",
     "cases:remediate": "npx ts-node --project scripts/tsconfig.json scripts/remediate-case-profiles.ts",
     "backfills:rehearse": "npx ts-node --project scripts/tsconfig.json scripts/rehearse-backfills.ts",
     "db:studio": "prisma studio",
