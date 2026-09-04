@@ -19,12 +19,14 @@
 import './load-env'
 import { PrismaClient } from '@prisma/client'
 import { PHI_KEY_VERSION, blindIndex, encryptToBytes } from '../src/lib/encryption'
+import { initEncryption } from '@/lib/crypto/data-key'
 
 const prisma = new PrismaClient()
 const BATCH = 200
 const dryRun = process.argv.includes('--dry')
 
 async function main() {
+  await initEncryption()
   if (!process.env.ENCRYPTION_KEY || !process.env.BLIND_INDEX_KEY) {
     throw new Error('ENCRYPTION_KEY and BLIND_INDEX_KEY must both be set')
   }

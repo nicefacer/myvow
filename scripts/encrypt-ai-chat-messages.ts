@@ -21,12 +21,14 @@
 import './load-env'
 import { PrismaClient } from '@prisma/client'
 import { PHI_KEY_VERSION, encryptToBytes } from '../src/lib/encryption'
+import { initEncryption } from '@/lib/crypto/data-key'
 
 const prisma = new PrismaClient()
 const BATCH = 500
 const dryRun = process.argv.includes('--dry')
 
 async function main() {
+  await initEncryption()
   if (!process.env.ENCRYPTION_KEY) throw new Error('ENCRYPTION_KEY must be set')
 
   const pending = await prisma.aiChatMessage.count({ where: { encryptedContent: null } })

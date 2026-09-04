@@ -27,3 +27,21 @@ if (typeof (globalThis as any).Request === 'undefined') {
 // real key in the environment is never overridden.
 process.env.ENCRYPTION_KEY ||= '0'.repeat(64)
 process.env.BLIND_INDEX_KEY ||= '1'.repeat(64)
+
+// PHI envelope encryption: a fixed test KEK and a freshly wrapped test DEK, so
+// every suite runs against a live cache exactly as production does after boot.
+process.env.PHI_KEK ||= '4'.repeat(64)
+process.env.PHI_KEK_PROVIDER ||= 'env'
+
+beforeAll(async () => {
+  const crypto = require('crypto')
+  const { EnvKekProvider } = require('@/lib/crypto/env-kek')
+  const { initEncryption, isInitialized } = require('@/lib/crypto/data-key')
+  if (!process.env.WRAPPED_DEK) {
+    const wrapped = await new EnvKekProvider(process.env.PHI_KEK).wrapDek(crypto.randomBytes(32))
+    process.env.WRAPPED_DEK = Buffer.from(
+      JSON.stringify({ activeVersion: 2, keys: { '2': wrapped.toString('base64') } })
+    ).toString('base64')
+  }
+  if (!isInitialized()) await initEncryption()
+})

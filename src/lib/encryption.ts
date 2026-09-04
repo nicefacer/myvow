@@ -1,38 +1,51 @@
 import crypto from 'crypto'
+import { activeDek, activeVersion, dekForVersion, isInitialized } from '@/lib/crypto/data-key'
 
 const ALGORITHM = 'aes-256-gcm'
-const KEY = Buffer.from(process.env.ENCRYPTION_KEY || '', 'hex')
 const IV_LENGTH = 12
 const TAG_LENGTH = 16
 
+/**
+ * The DEK generation this code seals new data under. Written to the keyVersion
+ * column for querying and audit; the sealed bytes independently carry their own
+ * version byte, so decryption never depends on the column being correct.
+ */
+export const PHI_KEY_VERSION = 2
+
+function requireInit(): void {
+  if (!isInitialized()) {
+    throw new Error('encryption not initialized -- initEncryption() must run at boot')
+  }
+}
+
+/**
+ * String-form seal (iv:tag:data hex), sealed under the ACTIVE DEK only.
+ *
+ * Used exclusively by payroll, which has no keyVersion column. A DEK rotation
+ * must re-seal every string-path value in the same step that advances the
+ * active generation -- there is no per-value version to fall back on.
+ */
 export function encryptData(plaintext: any): string {
+  requireInit()
   const iv = crypto.randomBytes(IV_LENGTH)
-  const cipher = crypto.createCipheriv(ALGORITHM, KEY, iv)
-  
+  const cipher = crypto.createCipheriv(ALGORITHM, activeDek(), iv)
   const json = JSON.stringify(plaintext)
   let encrypted = cipher.update(json, 'utf8', 'hex')
   encrypted += cipher.final('hex')
   const authTag = cipher.getAuthTag()
-  
-  // Combine IV + tag + encrypted data
   return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted}`
 }
 
 export function decryptData(encryptedData: string): any {
+  requireInit()
   try {
     const parts = encryptedData.split(':')
     if (parts.length !== 3) throw new Error('Invalid encrypted data format')
-    
     const [ivHex, tagHex, encrypted] = parts
-    const iv = Buffer.from(ivHex, 'hex')
-    const authTag = Buffer.from(tagHex, 'hex')
-    
-    const decipher = crypto.createDecipheriv(ALGORITHM, KEY, iv)
-    decipher.setAuthTag(authTag)
-    
+    const decipher = crypto.createDecipheriv(ALGORITHM, activeDek(), Buffer.from(ivHex, 'hex'))
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
     let decrypted = decipher.update(encrypted, 'hex', 'utf8')
     decrypted += decipher.final('utf8')
-    
     return JSON.parse(decrypted)
   } catch (error) {
     console.error('Decryption failed:', error)
@@ -46,32 +59,36 @@ export function hashData(data: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// PHI column helpers (users_phi)
+// PHI column helpers (bytea).
 //
-// The identity table stores ciphertext in `bytea` rather than the `iv:tag:data`
-// text form above, so Postgres never holds a printable copy of the value.
+// Layout: versionByte(1) | iv(12) | tag(16) | ciphertext. The leading byte
+// names the DEK generation, so decryptFromBytes selects the right key with no
+// argument and no dependence on the row's keyVersion column.
 // ---------------------------------------------------------------------------
 
-/** Current key generation. Written to `keyVersion` so keys can rotate. */
-export const PHI_KEY_VERSION = 1
-
-/** Seals a string into an AES-256-GCM buffer laid out as iv | tag | ciphertext. */
+/** Seals a string into a self-describing AES-256-GCM buffer under the active DEK. */
 export function encryptToBytes(plaintext: string): Buffer {
+  requireInit()
+  const version = activeVersion()
+  if (version < 0 || version > 255) throw new Error(`key version ${version} out of byte range`)
   const iv = crypto.randomBytes(IV_LENGTH)
-  const cipher = crypto.createCipheriv(ALGORITHM, KEY, iv)
+  const cipher = crypto.createCipheriv(ALGORITHM, activeDek(), iv)
   const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext])
+  return Buffer.concat([Buffer.from([version]), iv, cipher.getAuthTag(), ciphertext])
 }
 
 /** Opens a buffer produced by encryptToBytes. Throws if the tag does not verify. */
 export function decryptFromBytes(sealed: Buffer): string {
-  if (sealed.length < IV_LENGTH + TAG_LENGTH) throw new Error('Sealed value is truncated')
-  const iv = sealed.subarray(0, IV_LENGTH)
-  const authTag = sealed.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH)
-  const decipher = crypto.createDecipheriv(ALGORITHM, KEY, iv)
+  requireInit()
+  if (sealed.length < 1 + IV_LENGTH + TAG_LENGTH) throw new Error('Sealed value is truncated')
+  const version = sealed[0]
+  const dek = dekForVersion(version)
+  const iv = sealed.subarray(1, 1 + IV_LENGTH)
+  const authTag = sealed.subarray(1 + IV_LENGTH, 1 + IV_LENGTH + TAG_LENGTH)
+  const decipher = crypto.createDecipheriv(ALGORITHM, dek, iv)
   decipher.setAuthTag(authTag)
   return Buffer.concat([
-    decipher.update(sealed.subarray(IV_LENGTH + TAG_LENGTH)),
+    decipher.update(sealed.subarray(1 + IV_LENGTH + TAG_LENGTH)),
     decipher.final(),
   ]).toString('utf8')
 }
