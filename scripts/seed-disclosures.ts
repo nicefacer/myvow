@@ -11,13 +11,18 @@
 import './load-env'
 import { PrismaClient, type ProviderType } from '@prisma/client'
 import { hashDisclosureBody } from '../src/lib/consent'
-import { CLINICAL_DISCLOSURE_V1, PASTORAL_DISCLOSURE_V1 } from '../src/lib/disclosure-text'
+import {
+  CLINICAL_DISCLOSURE_V1,
+  PASTORAL_DISCLOSURE_V1,
+  AI_COMPANION_DISCLOSURE_V1,
+} from '../src/lib/disclosure-text'
 
 const prisma = new PrismaClient()
 
 const SEEDS: { providerType: ProviderType; doc: { title: string; body: string } }[] = [
   { providerType: 'CLINICAL_THERAPIST', doc: CLINICAL_DISCLOSURE_V1 },
   { providerType: 'PASTORAL_COACH', doc: PASTORAL_DISCLOSURE_V1 },
+  { providerType: 'AI_COMPANION', doc: AI_COMPANION_DISCLOSURE_V1 },
 ]
 
 async function main() {
