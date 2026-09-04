@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { generatePassword, hashPassword, serialiseGrant } from '@/lib/roadmap-access'
+import { generatePassword, hashPassword, serialiseGrant } from '@/lib/access-grants'
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN']
 
@@ -28,7 +28,7 @@ export async function GET() {
   const admin = await requireAdmin()
   if (!admin) return NextResponse.json({ error: 'Not permitted.' }, { status: 403 })
 
-  const grants = await prisma.roadmapAccessGrant.findMany({ orderBy: { createdAt: 'desc' } })
+  const grants = await prisma.contentAccessGrant.findMany({ orderBy: { createdAt: 'desc' } })
   return NextResponse.json({ grants: grants.map(serialiseGrant) })
 }
 
@@ -45,12 +45,25 @@ export async function POST(req: Request) {
   if (expiresAt && Number.isNaN(expiresAt.getTime()))
     return NextResponse.json({ error: 'expiresAt is not a valid date.' }, { status: 400 })
 
+  // A grant that opens nothing is almost certainly a mistake in the form, and
+  // it would hand someone a password that silently never works.
+  const allowed = ['ROADMAP', 'MILESTONES']
+  const scopes: string[] = Array.isArray(body.scopes)
+    ? body.scopes.filter((v: unknown) => typeof v === 'string' && allowed.includes(v))
+    : []
+  if (scopes.length === 0)
+    return NextResponse.json(
+      { error: 'Choose at least one page this password should open.' },
+      { status: 400 }
+    )
+
   const password = generatePassword()
-  const grant = await prisma.roadmapAccessGrant.create({
+  const grant = await prisma.contentAccessGrant.create({
     data: {
       label,
       passwordHash: await hashPassword(password),
       issuedByUserId: admin.id,
+      scopes: scopes as ('ROADMAP' | 'MILESTONES')[],
       expiresAt,
     },
   })
@@ -70,7 +83,7 @@ export async function DELETE(req: Request) {
 
   // updateMany with revokedAt:null makes a double-revoke a no-op rather than
   // moving the timestamp forward and losing when access actually ended.
-  await prisma.roadmapAccessGrant.updateMany({
+  await prisma.contentAccessGrant.updateMany({
     where: { id: body.id, revokedAt: null },
     data: { revokedAt: new Date() },
   })

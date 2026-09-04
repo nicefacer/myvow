@@ -2,7 +2,8 @@ import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
 
 /**
- * Per-viewer roadmap access.
+ * Per-viewer access to the gated pages: the confidential roadmap and the
+ * investor milestones record.
  *
  * bcrypt rather than argon2id: bcrypt is already a dependency here, and adding
  * a native module for one call site is not worth the build burden. Cost 12.
@@ -68,7 +69,34 @@ export function verifyGrantCookie(value: string, secret: string): string | null 
   return grantId
 }
 
+export type AccessScope = 'ROADMAP' | 'MILESTONES'
+
+/**
+ * A cookie per scope, so opening one page never implies the other.
+ *
+ * Paths differ deliberately. /roadmap is only ever served from the main host,
+ * so its cookie is scoped tightly to that path. Milestones is reachable both
+ * as myvowai.<host>/milestones and as <host>/ai/milestones -- middleware
+ * rewrites the first into the second -- and the browser scopes a cookie by the
+ * path *it* requested, so a narrow path would silently fail on one of the two.
+ * The value is HMAC-signed and re-checked against the row on every request, so
+ * the wider path costs nothing but extra cookie traffic.
+ */
+export const SCOPE_COOKIES: Record<AccessScope, { name: string; path: string }> = {
+  ROADMAP: { name: 'myvow_roadmap', path: '/roadmap' },
+  MILESTONES: { name: 'myvow_milestones', path: '/' },
+}
+
+/** @deprecated use SCOPE_COOKIES.ROADMAP.name */
 export const ROADMAP_COOKIE = 'myvow_roadmap'
+
+/** Whether a grant opens the page being asked for. */
+export function grantCoversScope(
+  grant: { scopes: string[] },
+  scope: AccessScope
+): boolean {
+  return grant.scopes.includes(scope)
+}
 
 function roadmapSecret(): string {
   const secret = process.env.NEXTAUTH_SECRET
@@ -94,6 +122,7 @@ export function issueRoadmapCookie(grantId: string): string {
 export interface GrantView {
   id: string
   label: string
+  scopes: string[]
   createdAt: Date
   expiresAt: Date | null
   revoked: boolean
@@ -110,6 +139,7 @@ export interface GrantView {
 export function serialiseGrant(grant: {
   id: string
   label: string
+  scopes: string[]
   createdAt: Date
   expiresAt: Date | null
   revokedAt: Date | null
@@ -119,6 +149,7 @@ export function serialiseGrant(grant: {
   return {
     id: grant.id,
     label: grant.label,
+    scopes: grant.scopes,
     createdAt: grant.createdAt,
     expiresAt: grant.expiresAt,
     revoked: grant.revokedAt !== null,

@@ -1,7 +1,5 @@
-import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
-import { activeGrantIdFromCookie, grantIsUsable, ROADMAP_COOKIE } from '@/lib/roadmap-access'
+import { activeGrantFor } from '@/lib/access-gate'
 import { DIVISIONS } from '@/lib/divisions/registry'
 import { MILESTONES } from '@/lib/roadmap-content'
 
@@ -15,12 +13,8 @@ export const dynamic = 'force-dynamic'
 export const metadata = { robots: { index: false, follow: false } }
 
 export default async function RoadmapPage() {
-  const cookieStore = await cookies()
-  const grantId = activeGrantIdFromCookie(cookieStore.get(ROADMAP_COOKIE)?.value)
-  if (!grantId) redirect('/roadmap/login')
-
-  const grant = await prisma.roadmapAccessGrant.findUnique({ where: { id: grantId } })
-  if (!grant || !grantIsUsable(grant)) redirect('/roadmap/login')
+  const grant = await activeGrantFor('ROADMAP')
+  if (!grant) redirect('/roadmap/login')
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-12 text-slate-800">
