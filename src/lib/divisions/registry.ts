@@ -38,6 +38,17 @@ export interface Division {
   compliance: string[]
   safetyPriority: SafetyPriority
   status: DivisionStatus
+
+  // --- Build blueprint ---------------------------------------------------
+  // What it would take to activate this division. Structured data rather than
+  // a document, so the protected roadmap page and the code cannot drift apart.
+
+  /** Where the RAG corpus comes from. */
+  dataSources: string[]
+  /** The guardrail this division turns on, and what it does. */
+  guardrail: string
+  /** Tables and columns the division needs that do not exist yet. */
+  schemaExtensions: string[]
 }
 
 export const DIVISIONS: readonly Division[] = [
@@ -48,6 +59,16 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['HIPAA'],
     safetyPriority: 'DOMESTIC_VIOLENCE',
     status: 'LIVE',
+    dataSources: [
+        'Christian Classics Ethereal Library (CCEL), public-domain theology',
+        'Focus on the Family — data-sharing partnership',
+        'Harvard Dataverse — clinical relationship metrics',
+      ],
+    guardrail:
+      'Domestic Violence Action Vector. Physical-danger tokens freeze the UI and deploy the localized safety hotline interface.',
+    schemaExtensions: [
+        'marriage_milestone_ledger — progress through pre-marital and restoration courses',
+      ],
   },
   {
     id: 'youth_mental_health',
@@ -56,6 +77,16 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['COPPA'],
     safetyPriority: 'SELF_HARM',
     status: 'PLANNED',
+    dataSources: [
+        'NIMH Data Archive — open behavioural data',
+        'Anonymised youth ministry curriculum sets',
+      ],
+    guardrail:
+      'Self-harm and suicidal-ideation hardcoded intercept loop. Any expression triggers an un-bypassable crisis screen.',
+    schemaExtensions: [
+        'parental_consent_logs — verifiable consent, not a checkbox',
+        'Decouple minor accounts from real-world identifier tables entirely',
+      ],
   },
   {
     id: 'school_counseling',
@@ -64,6 +95,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['FERPA'],
     safetyPriority: 'MANDATORY_REPORT',
     status: 'PLANNED',
+    dataSources: [
+        'ERIC — educational psychology abstracts',
+        'Academic counselling and peer-resilience frameworks',
+      ],
+    guardrail:
+      'Mandatory Reporter Trigger Pipeline. A minor disclosing active guardian abuse is flagged to human supervisors per local jurisdiction.',
+    schemaExtensions: [
+        'school_district_id on every student-touching table — data must never cross an educational agency boundary',
+      ],
   },
   {
     id: 'sports_performance',
@@ -72,6 +112,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['General data privacy'],
     safetyPriority: 'IDENTITY_VALIDATION',
     status: 'PLANNED',
+    dataSources: [
+        'APA Division 47 — performance mindset abstracts',
+        'Fellowship of Christian Athletes public devotionals',
+      ],
+    guardrail:
+      'Identity-in-Christ validation filter. Detects performance-obsession and worth-devaluation tokens and redirects to inherent value.',
+    schemaExtensions: [
+        'athlete_metric_tags — competition anxiety versus team dynamics context',
+      ],
   },
   {
     id: 'grief_crisis_trauma',
@@ -80,6 +129,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['HIPAA'],
     safetyPriority: 'SENTIMENT_DROPOFF',
     status: 'PLANNED',
+    dataSources: [
+        'SAMHSA — trauma-informed care training manuals',
+        'Historical pastoral visitation handbooks',
+      ],
+    guardrail:
+      'High-velocity sentiment drop-off detector. Rapid tonal degradation shifts the model to low-stimulus, high-empathy replies and surfaces human counselors.',
+    schemaExtensions: [
+        'crisis_escalation_queues — millisecond timestamps to measure triage routing',
+      ],
   },
   {
     id: 'addiction_recovery',
@@ -88,6 +146,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['42 CFR Part 2'],
     safetyPriority: 'RELAPSE',
     status: 'PLANNED',
+    dataSources: [
+        'Public-domain 12-step biblical adaptations (Celebrate Recovery mappings)',
+        'Addiction recovery clinical outcome studies',
+      ],
+    guardrail:
+      'Relapse Token Warning Engine. Spots isolation patterns and self-condemnation language and recommends contacting a sponsor.',
+    schemaExtensions: [
+        'Cryptographically closed partition for all addiction metrics, openable only with explicit single-session user permission',
+      ],
   },
   {
     id: 'military_counseling',
@@ -96,6 +163,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['FedRAMP'],
     safetyPriority: 'OPSEC',
     status: 'PLANNED',
+    dataSources: [
+        'DTIC — unclassified combat stress and PTSD research',
+        'Military chaplaincy guidance manuals',
+      ],
+    guardrail:
+      'OPSEC filter map. Rejects, erases and notifies on deployment locations, troop movements or classified input.',
+    schemaExtensions: [
+        'service_branch_metadata — match veterans to counselors from the same branch',
+      ],
   },
   {
     id: 'biblical_counseling',
@@ -104,6 +180,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['Denominational neutrality'],
     safetyPriority: 'HERESY_CHECK',
     status: 'PLANNED',
+    dataSources: [
+        'Digital Bible Library',
+        'Systematic theology corpora, early church fathers, historical catechisms',
+      ],
+    guardrail:
+      'Theological deviation vector filter. Validates against an isolated embeddings index of the ecumenical creeds and rejects fringe or cultic interpretations.',
+    schemaExtensions: [
+        "theological_preference_tags — route RAG to the user's own tradition (Catholic, Protestant, Orthodox)",
+      ],
   },
   {
     id: 'christian_psychology',
@@ -112,6 +197,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['State licensure verification'],
     safetyPriority: 'SECULAR_REINTERPRETATION',
     status: 'PLANNED',
+    dataSources: [
+        'Society for Christian Psychology journals',
+        'Papers integrating psychological science with scripture',
+      ],
+    guardrail:
+      'Secular naturalism re-interpretation layer. Filters clinical inputs through a biblical-worldview middleware, keeping clinical utility and stripping naturalist assumptions.',
+    schemaExtensions: [
+        'clinical_theological_ontology — map DSM-5 diagnoses to biblical concepts of peace and restoration',
+      ],
   },
   {
     id: 'perinatal_support',
@@ -120,6 +214,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['HIPAA', 'FDA software boundary'],
     safetyPriority: 'NON_MEDICAL_DIAGNOSIS',
     status: 'PLANNED',
+    dataSources: [
+        'CDC maternal wellness open resources',
+        'Post-partum Christian support curricula',
+      ],
+    guardrail:
+      'Non-medical diagnosis filter. Severe post-partum symptoms (e.g. psychosis) force an immediate disclaimer and surface emergency clinical options.',
+    schemaExtensions: [
+        'perinatal_timeline_trackers — adjust outreach by weeks pre- and post-birth',
+      ],
   },
   {
     id: 'multicultural_localization',
@@ -128,6 +231,16 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['GDPR', 'Local data sovereignty'],
     safetyPriority: 'CULTURAL_TABOO',
     status: 'PLANNED',
+    dataSources: [
+        'World Christian Database',
+        'United Bible Societies multi-language scripture',
+        'Cultural nuance research databases',
+      ],
+    guardrail:
+      'Localized taboo and cultural policy engine. Adjusts prompt structure by geography to avoid unintentional offence.',
+    schemaExtensions: [
+        'geo_cluster_routing — each citizen\'s data stored on servers inside their own continent (partly built: see src/lib/residency)',
+      ],
   },
   {
     id: 'ethics_advocacy',
@@ -136,6 +249,15 @@ export const DIVISIONS: readonly Division[] = [
     compliance: ['Legal disclaimer injection'],
     safetyPriority: 'PARTISAN_NEUTRALITY',
     status: 'PLANNED',
+    dataSources: [
+        'Historical Christian ethical charters',
+        'Bioethics research sets and public justice essays',
+      ],
+    guardrail:
+      'Political and partisan neutrality evaluator. Addresses ethical, spiritual and systemic dimensions of justice without partisan rhetoric.',
+    schemaExtensions: [
+        'ethical_audit_ledger — trace every sensitive worldview response for board-level QA',
+      ],
   },
 ] as const
 
