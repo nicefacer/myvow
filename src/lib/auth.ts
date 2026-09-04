@@ -128,7 +128,14 @@ if (process.env.EMAIL_SERVER) {
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma) as any,
-  session: { strategy: 'jwt' },
+  // HIPAA 164.312(a)(2)(iii) (automatic logoff) is an *addressable*
+  // specification: assess it, then either implement it or document why not.
+  // It was neither -- no maxAge meant NextAuth's 30-day default with no idle
+  // expiry at all, on sessions that reach PHI. Twelve hours covers a normal
+  // day of use; updateAge slides the window on activity, so an active user is
+  // never signed out mid-conversation. The rationale is recorded in
+  // docs/PRE-LAUNCH-CHECKLIST.md.
+  session: { strategy: 'jwt', maxAge: 12 * 60 * 60, updateAge: 60 * 60 },
   pages: {
     signIn: '/auth/c/login',
     error: '/auth/c/login',

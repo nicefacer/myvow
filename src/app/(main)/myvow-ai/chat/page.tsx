@@ -1,12 +1,59 @@
 import React from 'react'
+import { redirect } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { hasActivePlatformConsent } from '@/lib/consent'
+import { requiresReentry } from '@/lib/reentry'
 import { ChatInterface } from '@/components/myvow-ai/ChatInterface'
+import { PanicAnchor } from '@/components/myvow-ai/PanicAnchor'
 
-export default function MyVowAISessionPage() {
+/**
+ * The chat screen, behind three gates.
+ *
+ * Signed in, then consented, then -- only if the user previously fled this
+ * screen with the panic control -- a fresh passkey assertion. The first two
+ * mirror what /api/myvow-ai/chat enforces, so the UI never renders a surface
+ * the API would refuse.
+ *
+ * The passkey check reads User.passkeyVerifiedAt rather than the session
+ * token, because the token carries only a boolean and the question here is how
+ * *recently* the factor was satisfied.
+ */
+export const dynamic = 'force-dynamic'
+
+export default async function MyVowAISessionPage() {
+  const session = await getServerSession(authOptions)
+  const email = session?.user?.email
+  if (!email) redirect('/auth/c/login?callbackUrl=/myvow-ai/chat')
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, subjectId: true, passkeyVerifiedAt: true },
+  })
+  if (!user?.subjectId) redirect('/auth/c/login?callbackUrl=/myvow-ai/chat')
+
+  if (!(await hasActivePlatformConsent(user.subjectId))) redirect('/myvow-ai/consent')
+
+  // Most recently suspended thread, if any. Only a suspended one is gated:
+  // the passkey tap is the price of reopening something the user fled, not of
+  // ordinary use.
+  const suspended = await prisma.aiConversation.findFirst({
+    where: { userId: user.id, status: 'SUSPENDED_BY_USER' },
+    orderBy: { suspendedAt: 'desc' },
+    select: { id: true, status: true },
+  })
+
+  if (requiresReentry(suspended, user.passkeyVerifiedAt?.getTime() ?? null)) {
+    redirect('/auth/passkey?callbackUrl=/myvow-ai/chat')
+  }
+
   return (
     <div className="bg-slate-100 min-h-screen py-8">
       <div className="container mx-auto px-4">
         <ChatInterface />
       </div>
+      <PanicAnchor conversationId={suspended?.id} />
     </div>
   )
 }
