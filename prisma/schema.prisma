@@ -1684,6 +1684,10 @@ model AiChatMessage {
 enum ProviderType {
   CLINICAL_THERAPIST
   PASTORAL_COACH
+  /// The automated triage assistant. Not a person, and never matched to one:
+  /// it exists here so the AI's own disclosure lives in the same sealed
+  /// ledger as the human ones rather than in a parallel mechanism.
+  AI_COMPANION
 }
 
 enum CounselingSessionStatus {
