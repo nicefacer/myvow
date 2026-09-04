@@ -1,0 +1,184 @@
+# MyVow — Pre-Launch Checklist
+
+**Purpose:** everything to do before and after deploying, up to opening the MVP
+to real users. Work top to bottom. Nothing here runs automatically — each item
+is a deliberate step.
+
+**Last updated:** 2026-09-03. Owner: founder/CTO.
+
+Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
+*(not built yet)*.
+
+---
+
+## Phase 0 — Before you deploy anything
+
+### 0.1 Secrets and keys
+
+- [ ] Fill in a production env from `.env.example`. Every value with a
+  placeholder must be replaced. Pay special attention to the PHI block.
+- [ ] Generate the production crypto material:
+  ```bash
+  npm run phi:keys
+  ```
+  This writes `PHI_KEK`, `WRAPPED_DEK`, `BLIND_INDEX_KEY`, `HASH_SALT` to
+  `.env.production.local` (gitignored, mode 0600). **Transport only.**
+- [ ] Copy those four into your secret manager, verify they are readable there,
+  then **delete `.env.production.local`**.
+- [ ] **Back up `PHI_KEK` and `WRAPPED_DEK` somewhere recoverable.** Losing them
+  after the cutover (Phase 2) makes every PHI row permanently unreadable. They
+  must stay a matched pair.
+- [ ] Confirm `PHI_KEK`, `BLIND_INDEX_KEY`, and `HASH_SALT` are three DISTINCT
+  values. The whole point of the split is defeated if any two match.
+- [ ] Set the remaining production secrets in the secret manager:
+  `DATABASE_URL` (production Postgres, not localhost:5433), `NEXTAUTH_SECRET`,
+  `STRIPE_SECRET_KEY` (live key), `STRIPE_WEBHOOK_SECRET` (from the live
+  endpoint, see 3.x), `OPENAI_API_KEY`, `CRON_SECRET`, `CAP_SECRET`, the `S3_*`
+  Contabo storage keys, and SMTP.
+
+### 0.2 Legal / policy pages
+
+- [ ] Set the `NEXT_PUBLIC_LEGAL_*` and `NEXT_PUBLIC_*_CONTACT_EMAIL` vars.
+  Until they are set, `/privacy`, `/terms` and `/refund` show a "not yet
+  finalised" banner and are not launch-ready.
+
+### 0.3 Green build
+
+- [ ] `npm run typecheck` — clean.
+- [ ] `npm run test:db:reset && npx jest --runInBand` — all green.
+  (Use `--runInBand`; the integration suites share `myvow_test` and flake under
+  parallel workers. A parallel `npx jest` may show one analytics failure —
+  re-run serially to confirm it is only the known shared-DB race.)
+- [ ] `npm run build` — succeeds (produces the `standalone` server for Contabo).
+
+---
+
+## Phase 1 — Deploy (Spec 3: Contabo + Azure) *(not built yet)*
+
+> Spec 3 — dropping Vercel for a Contabo host plus the Azure Key Vault — is
+> scoped but not yet implemented. The Terraform in `infra/keyvault/` is written
+> and validated but **never applied**. The items below are the intended
+> sequence; treat them as the plan for that work, not as ready-to-run steps.
+
+### 1.1 Contabo host
+
+- [ ] Provision the Contabo VPS; note its **static egress IP** (the Key Vault
+  firewall needs it — this is why the app must leave Vercel's rotating IPs).
+- [ ] Deploy the app (the repo's `Dockerfile` builds the Next `standalone`
+  server). Set `NODE_ENV=production`.
+- [ ] Replace the Vercel cron with a systemd timer (or cron) hitting
+  `POST /api/cron/release-escrow` hourly with the `CRON_SECRET` bearer token.
+  `vercel.json` no longer applies once off Vercel.
+- [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
+  operative pinning control).
+
+### 1.2 Azure Key Vault
+
+- [ ] Create the Azure subscription and Entra tenant.
+- [ ] Issue the service-principal **client certificate**; place the `.pem` on
+  the Contabo host at the path you will set in `AZURE_CLIENT_CERTIFICATE_PATH`.
+- [ ] In `infra/keyvault/`, set the Terraform variables: `resource_group_name`,
+  `contabo_egress_cidr` (the static IP from 1.1, as a /32), `app_sp_object_id`,
+  `log_analytics_workspace_id`. Then `terraform init && terraform apply`.
+  (Note: with default-deny networking, `apply` needs data-plane reachability to
+  create the key, and RBAC role propagation can lag — run from an allowed host.)
+- [ ] Switch the app to the vault by setting, in the secret manager:
+  `PHI_KEK_PROVIDER=azure`, `PHI_KEK_AZURE_KEY_ID`, `AZURE_TENANT_ID`,
+  `AZURE_CLIENT_ID`, `AZURE_CLIENT_CERTIFICATE_PATH`. No code change.
+- [ ] **Re-wrap the DEK under the Azure KEK** and update `WRAPPED_DEK` (the
+  env-provider envelope was wrapped by `PHI_KEK`, not the vault key). Verify the
+  app boots and can decrypt a known row before proceeding.
+
+---
+
+## Phase 2 — Database and PHI cutover (production data)
+
+Do this once, against production, after the app is deployed but before real
+users exist.
+
+- [ ] Apply migrations to the production database (use `prisma migrate diff` +
+  `prisma migrate deploy`; **not** `migrate dev`, which fails non-interactively
+  and is dev-only).
+- [ ] Seed reference data as needed: `npm run disclosures:seed`,
+  `npm run courses:seed`, and any `*:backfill` scripts relevant to your data.
+- [ ] **Run the envelope cutover** — re-seals existing PHI under the DEK:
+  ```bash
+  ENCRYPTION_KEY_OLD=<the previous static ENCRYPTION_KEY> npm run phi:cutover
+  ```
+  - It runs PASS 1 (verify every row decrypts with the old key, write nothing)
+    then PASS 2 (re-seal, in one transaction). It **aborts and writes nothing**
+    if any row cannot be read with the old key — that abort means real data
+    arrived and you need a dual-read migration, not a clean cutover. Stop and
+    reassess if it aborts.
+  - Confirm `PHI_KEK`/`WRAPPED_DEK` are backed up (Phase 0) BEFORE running this.
+- [ ] `npm run phi:verify` — confirms the cutover landed.
+- [ ] Remove `ENCRYPTION_KEY` / `ENCRYPTION_KEY_OLD` from the environment once
+  verified; the live app no longer reads them.
+
+---
+
+## Phase 3 — Payments verification (Stripe, live-mode gate)
+
+The escrow/Connect code has **never been run against a real Stripe account** —
+this repo has no credentials, and `src/lib/escrow/stripe-gateway.ts` carries a
+standing warning to that effect. Do not open payments to users until this
+passes.
+
+- [ ] Complete Stripe **live-mode** onboarding; enable **Connect** on the
+  account. Set the live `STRIPE_SECRET_KEY`.
+- [ ] Create the live webhook endpoint pointing at `POST /api/webhooks/stripe`
+  and set `STRIPE_WEBHOOK_SECRET` from it. Subscribe at minimum to:
+  `checkout.session.completed`, `invoice.payment_succeeded`,
+  `invoice.payment_failed`, `customer.subscription.deleted`,
+  `charge.dispute.created`, and **`account.updated`** (without this, counselor
+  payout onboarding never completes and no booking can be taken).
+- [ ] **Test-mode end-to-end run** *(manual, in Stripe test mode first)*:
+  1. A counselor completes Express onboarding → confirm `account.updated`
+     fires and the counselor's `payoutsEnabled` flips true.
+  2. A client books a session → checkout completes → escrow moves to `HELD`.
+  3. Both parties complete → the hourly release transfers the counselor's share
+     into a **test connected account**.
+  4. A refund and a chargeback path each record correctly.
+- [ ] Confirm the checkout page, the **receipt email**, and the Stripe charge
+  record all show only neutral labels ("MyVow session", etc.) — never a
+  counselor's service title. (This is enforced in code; verify it visually once
+  against a real Stripe receipt.)
+- [ ] Confirm the card **statement descriptor** on the Stripe account is set to
+  something neutral (the app sets a suffix; the account prefix is yours).
+- [ ] Only after all the above pass in test mode: repeat one live-mode booking
+  with a real card and a real (your own) connected account, then refund it.
+
+---
+
+## Phase 4 — Launch readiness
+
+- [ ] Point the CI to run `terraform -chdir=infra/keyvault validate` (it is not
+  validated locally — Terraform isn't installed in the dev environment).
+- [ ] Verify Key Vault **audit logging** is flowing to Log Analytics
+  (HIPAA §164.312(b)).
+- [ ] Confirm the escrow release cron is actually firing in production (check
+  the route's `{considered, released, failed}` response in logs).
+- [ ] Smoke-test auth (passkeys + email), a booking, an AI chat, and a sermon
+  upload against production.
+- [ ] Confirm backups: production Postgres, and the KEK/DEK material.
+
+---
+
+## Known follow-ups (not launch blockers, but track them)
+
+- [ ] **STANDER/MIRACLE chat subscription is a stub.** `src/app/api/stripe/checkout/route.ts`
+  returns a mock redirect; the real Stripe subscription call is commented out.
+  Wire it before charging for the AI tiers.
+- [ ] **Test-DB isolation.** Integration suites share `myvow_test` and race
+  under parallel jest. Run `--runInBand`, or give the suites per-worker DBs.
+- [ ] **Payroll on the versioned crypto path.** Payroll uses the legacy string
+  crypto (active-generation only); migrating it onto the versioned byte path is
+  a future cleanup so a DEK rotation doesn't have to re-seal it wholesale.
+- [ ] **Duplicate PrismaClient** in `src/lib/training/subscription.ts` (opens a
+  second pool); fold onto the shared singleton.
+
+---
+
+*This checklist reflects the state after Spec 1 (Stripe hardening) and Spec 2
+(envelope encryption) merged to main. Spec 3 (Contabo + Azure deployment) is
+Phase 1 above and is not yet implemented.*
