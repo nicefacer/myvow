@@ -115,8 +115,8 @@ model Staff {
   hireDate         DateTime
   salary           Decimal
   paymentSchedule  PaymentSchedule @default(MONTHLY)
-  bankAccount      String? // encrypted
-  taxInfo          String?
+  bankAccount      Bytes?
+  taxInfo          Bytes?
   emergencyContact String?
   status           StaffStatus     @default(ACTIVE)
 
@@ -149,7 +149,7 @@ model PayrollRecord {
   periodStart   DateTime
   periodEnd     DateTime
   grossSalary   Decimal
-  deductions    String // {tax, insurance, pension, other}
+  deductions    Bytes // {tax, insurance, pension, other}
   netSalary     Decimal
   paymentDate   DateTime?
   paymentMethod PaymentMethod?

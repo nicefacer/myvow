@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { encryptData, decryptData } from '@/lib/encryption'
+import { sealJson, openJson } from '@/lib/payroll/crypto'
 import { calculateTaxDeductions, calculateBenefits, initiatePayment } from '@/lib/payroll/calculations'
 import { sendPaymentConfirmation } from '@/lib/email'
 
@@ -33,7 +33,7 @@ export async function processPayroll({
   const grossSalary = Number(staff.salary)
   const deductions = await calculateTaxDeductions({
     grossSalary,
-    taxInfo: staff.taxInfo ? decryptData(String(staff.taxInfo)) : null,
+    taxInfo: staff.taxInfo ? openJson(staff.taxInfo) : null,
     location: (staff.user.address as any)?.country || 'US'
   })
   
@@ -55,7 +55,7 @@ export async function processPayroll({
       periodStart,
       periodEnd,
       grossSalary,
-      deductions: encryptData(deductions),
+      deductions: sealJson(deductions),
       netSalary,
       status: 'APPROVED',
       approvedBy,
@@ -68,7 +68,7 @@ export async function processPayroll({
     const paymentResult = await initiatePayment({
       recipient: {
         name: `${staff.user.firstName} ${staff.user.lastName}`,
-        account: decryptData(String(staff.bankAccount ?? '')),
+        account: staff.bankAccount ? openJson<string>(staff.bankAccount) : '',
         amount: netSalary,
         currency: 'USD'
       },

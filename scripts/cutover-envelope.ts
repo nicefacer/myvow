@@ -24,7 +24,7 @@ import './load-env'
 import { prisma } from '@/lib/prisma'
 import { initEncryption } from '@/lib/crypto/data-key'
 import { legacyDecryptFromBytes } from '@/lib/crypto/legacy-decrypt'
-import { encryptToBytes, encryptData, PHI_KEY_VERSION } from '@/lib/encryption'
+import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
 // Every bytea PHI column, as { table, column }.
 const BYTE_COLUMNS: { table: string; column: string }[] = [
@@ -72,33 +72,13 @@ async function main() {
     }
   }
 
-  // PASS 1 (continued) -- verify the string-path columns are readable too, so
-  // a staff/payroll row that cannot be decrypted aborts BEFORE any write,
-  // exactly as the byte columns do. These hold bank/tax data; a partial
-  // migration here is the worst place for one.
-  const staffCheck = await prisma.staff.findMany({ select: { id: true, taxInfo: true, bankAccount: true } })
-  for (const s of staffCheck) {
-    try {
-      if (s.taxInfo) legacyDecryptString(String(s.taxInfo), oldKey)
-      if (s.bankAccount) legacyDecryptString(String(s.bankAccount), oldKey)
-    } catch {
-      throw new Error(
-        `cannot decrypt staff ${s.id} string PHI with the old key -- aborting before any write. ` +
-          `Real data may have arrived; a dual-read migration is needed, not a clean cutover.`
-      )
-    }
-  }
-  const payrollCheck = await prisma.payrollRecord.findMany({ select: { id: true, deductions: true } })
-  for (const p of payrollCheck) {
-    try {
-      if (p.deductions) legacyDecryptString(String(p.deductions), oldKey)
-    } catch {
-      throw new Error(
-        `cannot decrypt payroll ${p.id} deductions with the old key -- aborting before any write. ` +
-          `Real data may have arrived; a dual-read migration is needed, not a clean cutover.`
-      )
-    }
-  }
+  // Staff.taxInfo/bankAccount and PayrollRecord.deductions used to be a third,
+  // string-encrypted (iv:tag:data hex) path handled here. The payroll-encryption
+  // migration (20260911000000_payroll_encrypted_bytes) dropped and re-added those
+  // three columns as Bytes -- the census behind that migration found zero rows,
+  // so there was never any legacy string ciphertext to carry forward. Anything in
+  // those columns from now on is written by sealJson() in the versioned envelope
+  // format already, so this script has nothing to do for them.
 
   // PASS 2 -- re-seal under the DEK and stamp keyVersion. Only runs if PASS 1
   // read everything. Runs as a single interactive transaction so a mid-pass
@@ -122,57 +102,11 @@ async function main() {
           resealed++
         }
       }
-
-      // String-path columns (iv:tag:data hex, no keyVersion column; active
-      // generation only). Confirmed against schema.prisma on 2026-09-03: the
-      // string-encrypted fields are Staff.taxInfo, Staff.bankAccount (both
-      // nullable) and PayrollRecord.deductions (required). If the schema adds
-      // another string-encrypted column, add it here before running -- an omitted
-      // column keeps its old-key ciphertext and becomes unreadable once the old
-      // key is retired.
-      const staff = await tx.staff.findMany({
-        select: { id: true, taxInfo: true, bankAccount: true },
-      })
-      for (const s of staff) {
-        const data: Record<string, unknown> = {}
-        if (s.taxInfo) data.taxInfo = reencryptString(String(s.taxInfo), oldKey)
-        if (s.bankAccount) data.bankAccount = reencryptString(String(s.bankAccount), oldKey)
-        if (Object.keys(data).length) {
-          await tx.staff.update({ where: { id: s.id }, data })
-          resealed++
-        }
-      }
-
-      // PayrollRecord (delegate prisma.payrollRecord, table "payroll").
-      const payrolls = await tx.payrollRecord.findMany({ select: { id: true, deductions: true } })
-      for (const p of payrolls) {
-        if (!p.deductions) continue
-        await tx.payrollRecord.update({
-          where: { id: p.id },
-          data: { deductions: reencryptString(String(p.deductions), oldKey) },
-        })
-        resealed++
-      }
     },
     { timeout: 120000 }
   )
 
   console.log(`Re-sealed ${resealed} values under DEK v${PHI_KEY_VERSION}.`)
-}
-
-// Decrypts a pre-envelope string value (iv:tag:data hex under the static key).
-function legacyDecryptString(oldSealed: string, oldKeyHex: string): string {
-  const crypto = require('crypto')
-  const [ivHex, tagHex, data] = oldSealed.split(':')
-  const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(oldKeyHex, 'hex'), Buffer.from(ivHex, 'hex'))
-  decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
-  let plain = decipher.update(data, 'hex', 'utf8')
-  plain += decipher.final('utf8')
-  return plain
-}
-
-function reencryptString(oldSealed: string, oldKeyHex: string): string {
-  return encryptData(JSON.parse(legacyDecryptString(oldSealed, oldKeyHex)))
 }
 
 main()
