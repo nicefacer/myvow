@@ -82,6 +82,12 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'SHOP',
     settlement: 'PLATFORM',
   },
+  ai_subscription: {
+    metadataType: 'ai_subscription',
+    label: 'MyVow chat',
+    statementSuffix: 'AI',
+    settlement: 'PLATFORM',
+  },
 } as const satisfies Record<string, PaymentKindSpec>
 
 export type PaymentKind = keyof typeof PAYMENT_KINDS

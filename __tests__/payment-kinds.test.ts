@@ -59,6 +59,11 @@ describe('PAYMENT_KINDS', () => {
     expect(specFor('course_enrollment').metadataType).toBe('course_enrollment')
     expect(specFor('shop_order').metadataType).toBe('shop')
   })
+
+  it('classifies the AI subscription as platform revenue', () => {
+    expect(specFor('ai_subscription').settlement).toBe('PLATFORM')
+    expect(specFor('ai_subscription').metadataType).toBe('ai_subscription')
+  })
 })
 
 describe('statement suffixes', () => {
