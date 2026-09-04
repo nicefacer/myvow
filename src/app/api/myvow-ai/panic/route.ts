@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { suspendConversations } from '@/lib/panic'
+import { suspendConversations, recordPanicEvent } from '@/lib/panic'
 
 /**
  * Fire-and-forget. The client has already swapped to the decoy view before
@@ -29,6 +29,8 @@ export async function POST(req: Request) {
     conversationId = undefined
   }
 
-  await suspendConversations(user.id, conversationId)
+  const suspended = await suspendConversations(user.id, conversationId)
+  await recordPanicEvent(user.id, suspended)
+
   return NextResponse.json({ ok: true })
 }
