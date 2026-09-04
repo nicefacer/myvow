@@ -12,10 +12,15 @@ import { createContext, useContext, useRef, type ReactNode } from 'react'
  * sessionStorage put it somewhere any injected script could read it, for as
  * long as the tab stayed open.
  *
- * A signed-out user is sent to /register instead, and their text is carried
- * nowhere at all: a registration flow with email verification can take
- * minutes, and holding crisis text in the browser for that whole window to
- * save one retype is not a trade worth making.
+ * A signed-out user is sent to sign in, and the text rides along in this ref
+ * for that navigation only -- in memory, never persisted. It survives the
+ * fast same-tab login path and is shown back on the chat screen.
+ *
+ * It deliberately does NOT survive registration. An email verification round
+ * trip can take minutes and may lose the tab entirely, so there is nothing to
+ * restore into; and an encrypted server-side draft would put crisis text on
+ * the server *before* consent was recorded, which inverts the point of the
+ * disclosure gate. There, the user retypes.
  */
 const PendingMessageContext = createContext<{
   set: (text: string) => void

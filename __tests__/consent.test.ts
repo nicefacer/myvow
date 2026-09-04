@@ -1,5 +1,9 @@
 import { hashDisclosureBody } from '@/lib/consent'
-import { CLINICAL_DISCLOSURE_V1, PASTORAL_DISCLOSURE_V1 } from '@/lib/disclosure-text'
+import {
+  CLINICAL_DISCLOSURE_V1,
+  PASTORAL_DISCLOSURE_V1,
+  AI_COMPANION_DISCLOSURE_V1,
+} from '@/lib/disclosure-text'
 
 describe('hashDisclosureBody', () => {
   it('is stable for the same input', () => {
@@ -83,5 +87,56 @@ describe('both disclosures', () => {
 
   it('describes the two lanes differently', () => {
     expect(CLINICAL_DISCLOSURE_V1.body).not.toBe(PASTORAL_DISCLOSURE_V1.body)
+  })
+})
+
+// The specific claims Part 3 exists to make. Softening any of these changes
+// what the user was told, so it must fail loudly here.
+describe('AI companion disclosure', () => {
+  const body = AI_COMPANION_DISCLOSURE_V1.body
+
+  it('states the user is talking to an AI', () => {
+    expect(body).toMatch(/artificial intelligence/i)
+  })
+
+  it('denies any patient-therapist relationship', () => {
+    expect(body).toMatch(/does not establish a patient-therapist\s+relationship/i)
+  })
+
+  it('denies diagnosis', () => {
+    expect(body).toMatch(/diagnos/i)
+  })
+
+  it('separates clinical therapists from pastoral coaches', () => {
+    expect(body).toMatch(/mandated\s+reporter/i)
+    expect(body).toMatch(/pastoral coach/i)
+    expect(body).toMatch(/clergy-penitent/i)
+  })
+
+  it('refuses to guarantee clergy privilege', () => {
+    expect(body).toMatch(/cannot promise/i)
+  })
+
+  it('states it is not an emergency service', () => {
+    expect(body).toMatch(/not an emergency/i)
+  })
+
+  it('names the crisis numbers', () => {
+    expect(body).toMatch(/988/)
+    expect(body).toMatch(/1-800-799-7233/)
+    expect(body).toMatch(/911/)
+  })
+
+  it('describes the automated crisis lock', () => {
+    expect(body).toMatch(/freeze/i)
+  })
+
+  it('admits the safety lock is imperfect', () => {
+    expect(body).toMatch(/can miss things/i)
+  })
+
+  it('states conversations are not used for training or advertising', () => {
+    expect(body).toMatch(/not used to train/i)
+    expect(body).toMatch(/advertising/i)
   })
 })

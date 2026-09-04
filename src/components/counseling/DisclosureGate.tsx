@@ -18,23 +18,29 @@ export function DisclosureGate({
   providerType,
   title,
   bodyMarkdown,
+  mode = 'counselor',
 }: {
   counselorId: string
   counselorName: string
-  providerType: 'CLINICAL_THERAPIST' | 'PASTORAL_COACH'
+  providerType: 'CLINICAL_THERAPIST' | 'PASTORAL_COACH' | 'AI_COMPANION'
   title: string
   bodyMarkdown: string
+  /** 'platform' acknowledges the AI disclosure; 'counselor' opens a session. */
+  mode?: 'counselor' | 'platform'
 }) {
   const [readToEnd, setReadToEnd] = useState(false)
+  const [checked, setChecked] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
   const lede =
-    providerType === 'CLINICAL_THERAPIST'
-      ? `You are about to connect with ${counselorName}, a licensed clinical therapist.`
-      : `You are about to connect with ${counselorName}, a pastoral coach, who is not a licensed therapist.`
+    providerType === 'AI_COMPANION'
+      ? 'You are about to begin using the automated assistant. It is software, not a person.'
+      : providerType === 'CLINICAL_THERAPIST'
+        ? `You are about to connect with ${counselorName}, a licensed clinical therapist.`
+        : `You are about to connect with ${counselorName}, a pastoral coach, who is not a licensed therapist.`
 
   function onScroll() {
     const el = scrollRef.current
@@ -46,14 +52,15 @@ export function DisclosureGate({
     setSubmitting(true)
     setError(null)
     try {
-      const res = await fetch('/api/counseling/consent', {
+      const endpoint = mode === 'platform' ? '/api/myvow-ai/consent' : '/api/counseling/consent'
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ counselorId }),
+        body: JSON.stringify(mode === 'platform' ? {} : { counselorId }),
       })
       const payload = await res.json()
       if (!res.ok) throw new Error(payload.error ?? 'Could not record your acknowledgement')
-      router.push(`/counseling/${payload.sessionId}`)
+      router.push(mode === 'platform' ? '/myvow-ai' : `/counseling/${payload.sessionId}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
       setSubmitting(false)
@@ -68,6 +75,7 @@ export function DisclosureGate({
       <div
         ref={scrollRef}
         onScroll={onScroll}
+        data-testid="disclosure-scroll"
         className="prose prose-sm mt-6 max-h-[60vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6"
       >
         <ReactMarkdown>{bodyMarkdown}</ReactMarkdown>
@@ -83,13 +91,27 @@ export function DisclosureGate({
         </p>
       )}
 
+      <label className="mt-4 flex items-start gap-3 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={!readToEnd}
+          onChange={(e) => setChecked(e.target.checked)}
+          className="mt-1 disabled:cursor-not-allowed"
+        />
+        <span>
+          I certify that I have read, understood, and voluntarily accept the rules, liability
+          limits, and data classification parameters bound within this disclosure.
+        </span>
+      </label>
+
       <button
         type="button"
         onClick={acknowledge}
-        disabled={!readToEnd || submitting}
+        disabled={!readToEnd || !checked || submitting}
         className="mt-6 w-full rounded-lg bg-rose-700 px-4 py-3 font-medium text-white transition-colors hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {submitting ? 'Recording…' : 'I have read this and understand what protections apply'}
+        {submitting ? 'Recording…' : 'I certify the above and wish to continue'}
       </button>
     </div>
   )

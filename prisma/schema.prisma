@@ -1599,6 +1599,13 @@ enum AiContextClass {
   BUSINESS_OPERATIONS
 }
 
+enum AiConversationStatus {
+  ACTIVE
+  /// Set by the panic control. The thread is intact and resumable; it is
+  /// simply not the thing on screen any more.
+  SUSPENDED_BY_USER
+}
+
 model AiConversation {
   id     String @id @default(cuid())
   userId String
@@ -1624,6 +1631,9 @@ model AiConversation {
   principalRoleAtCreation Role @default(MEMBER)
 
   pinned Boolean @default(false)
+
+  status      AiConversationStatus @default(ACTIVE)
+  suspendedAt DateTime?            @db.Timestamptz(6)
 
   messages AiChatMessage[]
 
@@ -1684,6 +1694,10 @@ model AiChatMessage {
 enum ProviderType {
   CLINICAL_THERAPIST
   PASTORAL_COACH
+  /// The automated triage assistant. Not a person, and never matched to one:
+  /// it exists here so the AI's own disclosure lives in the same sealed
+  /// ledger as the human ones rather than in a parallel mechanism.
+  AI_COMPANION
 }
 
 enum CounselingSessionStatus {
@@ -2002,8 +2016,11 @@ model EngagementConsent {
   /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
   subjectId String @db.Uuid
 
-  counselorId String    @db.Uuid
-  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+  /// Null only for AI_COMPANION consent, which has no human provider. A check
+  /// constraint keeps it non-null for the two human provider types, so this
+  /// cannot go null for a real engagement by accident.
+  counselorId String?    @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: Restrict)
 
   disclosureDocumentId String             @db.Uuid
   disclosureDocument   DisclosureDocument @relation(fields: [disclosureDocumentId], references: [id], onDelete: Restrict)
@@ -3271,4 +3288,32 @@ model AnalyticsRun {
 
   @@index([ranByUserId, ranAt])
   @@map("analytics_runs")
+}
+
+/// One roadmap viewer, one row.
+///
+/// A single shared password would be unrevocable per person and
+/// un-auditable: the moment one recipient forwards it, everyone holding it is
+/// indistinguishable. A grant per viewer can be revoked alone, and records who
+/// issued it and when it was last used.
+model RoadmapAccessGrant {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Who this was issued to, in the admin's own words. Deliberately not an
+  /// email, so the table carries no contact data.
+  label String @db.VarChar(120)
+
+  /// bcrypt hash. The plaintext is shown once at creation and never stored.
+  passwordHash String @db.VarChar(72)
+
+  issuedByUserId String    @db.VarChar(64)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt      DateTime? @db.Timestamptz(6)
+  revokedAt      DateTime? @db.Timestamptz(6)
+
+  lastViewedAt DateTime? @db.Timestamptz(6)
+  viewCount    Int       @default(0)
+
+  @@index([revokedAt, expiresAt])
+  @@map("roadmap_access_grants")
 }

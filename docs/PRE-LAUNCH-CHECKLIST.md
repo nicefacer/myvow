@@ -195,3 +195,21 @@ passes.
 *This checklist reflects the state after Spec 1 (Stripe hardening) and Spec 2
 (envelope encryption) merged to main. Spec 3 (Contabo + Azure deployment) is
 Phase 1 above and is not yet implemented.*
+
+### Automatic logoff — §164.312(a)(2)(iii)
+
+Addressable, and implemented rather than waived. Sessions carry a 12-hour
+`maxAge` with a 1-hour `updateAge` (`src/lib/auth.ts`), so an idle session
+expires within a working day while an active one slides forward. Before this,
+`session: { strategy: 'jwt' }` carried no `maxAge` at all, which meant
+NextAuth's 30-day default and no idle expiry on sessions that reach PHI.
+
+Twelve hours was chosen over a shorter window because the product is used in
+crisis, and signing someone out mid-disclosure is its own harm.
+
+The panic control (`PanicAnchor`) is deliberately **not** a logoff: it suspends
+the conversation and swaps the view while leaving authentication intact.
+Re-opening counseling content requires a passkey tap (`src/lib/reentry.ts`). No
+statute requires a user-initiated panic control to terminate a session, and
+terminating one would cost the user their place in a conversation they may need
+to return to.

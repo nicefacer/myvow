@@ -115,3 +115,77 @@ therapist at any time — different protections apply, and we will explain them
 before you connect.
 ${CRISIS_FOOTER}`.trim(),
 }
+
+/**
+ * The platform-level agreement covering the AI companion itself.
+ *
+ * Distinct from the two provider disclosures above: those describe what a
+ * named human owes you, this describes what the software does and, more
+ * importantly, what it does not. Shown once, before the first conversation.
+ */
+export const AI_COMPANION_DISCLOSURE_V1 = {
+  title: 'Using the AI companion',
+  body: `
+# Before you begin
+
+Please read this before your first conversation. It explains what this tool
+is, what it is not, and what protections apply to what you type.
+
+## 1. You are talking to software
+
+The AI companion — the "Pastor-in-Pocket" — is an **artificial intelligence**
+system built on large language models with retrieval over a curated library.
+It is not a person, and it is not supervised in real time by a person.
+
+It exists to offer informational support, scriptural reference and
+communication frameworks. It **does not** perform diagnostic evaluation,
+**does not** provide psychotherapy, and **does not** issue clinical findings
+or diagnoses. Using it **does not establish a patient-therapist
+relationship**, and nothing it says is medical advice. Its answers can be
+wrong. Decisions about your health belong with a licensed professional who
+knows you.
+
+## 2. Human providers are a separate thing, with separate rules
+
+If you move beyond automated triage into our marketplace, your legal
+protections depend on **who you choose**:
+
+- **Clinical therapists** are licensed by state boards (LMFT, LPC, LCSW).
+  Those sessions are healthcare, covered by HIPAA, and your therapist is a
+  **mandated reporter** for abuse of a child or a dependent adult, and for a
+  credible threat of serious harm.
+- **Pastoral coaches** are ministers or biblical life coaches. Those
+  conversations are spiritual. **Clergy-penitent** privilege may apply
+  depending on your state and your church, and we **cannot promise** that it
+  does. Pastoral coaches hold no state clinical licence, issue no diagnoses,
+  and carry no medical malpractice cover.
+
+You will be shown the full disclosure for whichever you pick, before you
+connect. This one covers the AI only.
+
+## 3. In an emergency, do not use this app
+
+MyVow is **not an emergency service** and not a crisis dispatcher. If you are
+in immediate danger, being hurt, or thinking about harming yourself, leave
+this app and get help now:
+
+- Emergency services: **911**
+- 988 Suicide & Crisis Lifeline: call or text **988**
+- National Domestic Violence Hotline: **1-800-799-7233**
+
+The app watches for language indicating severe danger. When it sees some, it
+will **freeze** the conversation and show an emergency screen you cannot
+dismiss by continuing to type. That safety lock is a backstop, not a
+substitute for calling for help — it **can miss things**, and it can trigger
+on messages you did not mean that way.
+
+## What we do with what you write
+
+Your conversations are encrypted. They are not sold, not used for
+advertising, and **not used to train** models. Messages that trip the safety
+lock are recorded so a member of our team can review them.
+
+By checking the box below, you confirm you have read and understood this, and
+that you accept the limits described here.
+`.trim(),
+}

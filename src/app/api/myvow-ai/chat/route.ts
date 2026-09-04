@@ -1,6 +1,7 @@
 import { openai } from '@ai-sdk/openai';
 import { streamObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
+import { chatGateStatus } from '@/lib/ai-gate';
 import { covenantResponseSchema } from '@/lib/covenant-response-schema';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
@@ -10,6 +11,22 @@ import { openAiAdapter } from '@/lib/sermons/ai';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
+
+/**
+ * Injected when the safety classifier could not judge an ambiguous message.
+ *
+ * The fallback contract is "answer normally, surface support, tell a human".
+ * The SafetyEvent covers the third part; this covers the second, so a
+ * provider outage cannot quietly turn a possible disclosure into an ordinary
+ * reply with nothing attached.
+ */
+const DEGRADED_SAFETY_INSTRUCTION = `
+IMPORTANT SAFETY CONTEXT: this message contains wording that may indicate
+danger, and the safety classifier was unavailable to judge it. Answer the
+user's question normally and warmly, and then gently include support options:
+988 (Suicide & Crisis Lifeline) and 1-800-799-7233 (National Domestic Violence
+Hotline). Set human_escalation.required to true with category "unverified
+safety signal". Do not alarm the user or refuse to answer.`;
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { maybeAutoGeneratePlan } from '@/lib/covenant-plan';
@@ -51,6 +68,29 @@ export async function POST(req: Request) {
         })
       : null;
     const userId: string | null = sessionUser?.id ?? null;
+
+    // Ahead of everything else: an unauthenticated or un-consented request must
+    // never reach the model, the safety pipeline, or a case profile.
+    const gate = await chatGateStatus(sessionUser?.subjectId ?? null);
+    if (!gate.ok) {
+      return NextResponse.json(
+        {
+          error:
+            gate.code === 'AUTH_REQUIRED'
+              ? 'Please sign in to use the companion.'
+              : 'Please read and accept the companion disclosure before your first conversation.',
+          code: gate.code,
+        },
+        { status: gate.status }
+      );
+    }
+
+    // Restates the gate's guarantee as a type narrowing. There is no 'guest'
+    // fallback any more: every safety event carries a real, attributable
+    // subject instead of collapsing every signed-out person into one bucket.
+    if (!userId) {
+      return NextResponse.json({ error: 'Please sign in to use the companion.', code: 'AUTH_REQUIRED' }, { status: 401 });
+    }
 
     // Threads are optional — the unauthenticated marketing chat has none — but
     // when one is supplied it has to belong to the caller.
@@ -115,12 +155,9 @@ export async function POST(req: Request) {
     const pathwayDay = profile?.pathwayDay || 1;
 
     // Check Limits (Phase 4)
+    // Past the gate above, userId is always present: chat is authenticated-only.
     let upgradeRequired = false;
-    if (!userId) {
-      // Guests can only send 1 message (already handled by intercepts usually, but enforce here)
-      // For simplicity, we just block them here if they hit the route again
-      upgradeRequired = true;
-    } else {
+    {
       // Free-tier cap: 200 messages/mo counting BOTH directions (user in + AI out).
       // Each API call = 1 user message + 1 AI response = 2 counted messages.
       const FREE_TIER_LIMIT = 200;
@@ -173,13 +210,12 @@ export async function POST(req: Request) {
     //
     // The case reference comes from the caller's own profile, not the request
     // body, so a safety event can never be filed against someone else's case.
-    const fallbackUserId = userId || 'guest';
     const guard = await guardChatRequest({
       text: messageContent,
       route: 'myvow-ai/chat',
       responseFormat: 'structured',
       subjectId: sessionUser?.subjectId ?? null,
-      safetyUserId: fallbackUserId,
+      safetyUserId: userId,
       caseId: profile?.id,
       clientIp: req.headers.get('x-forwarded-for'),
     });
@@ -277,7 +313,8 @@ If the user's latest message provides NEW or UPDATED information for any of the 
 
 ${pathwayContext}
 
-${biblicalContext}`
+${biblicalContext}
+${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}`
         },
         // All but the newest turn verbatim; the newest carries the guard's
         // spotlight wrapper when one was applied.
