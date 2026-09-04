@@ -142,3 +142,66 @@ export async function openSessionWithConsent(
     return { consent, sessionId: session.id }
   })
 }
+
+export interface PlatformConsentInput {
+  subjectId: string
+  ipAddress?: string | null
+  userAgent?: string | null
+}
+
+/**
+ * Records acknowledgement of the AI companion disclosure.
+ *
+ * The counselor-shaped fields are null because there is no human provider. The
+ * hash check is the same one recordConsent() performs, and for the same
+ * reason: a body edited in the database must fail loudly rather than bind
+ * someone to text nobody can reconstruct.
+ */
+export async function recordPlatformConsent(
+  input: PlatformConsentInput
+): Promise<EngagementConsent> {
+  const doc = await activeDisclosureFor('AI_COMPANION')
+
+  const actual = hashDisclosureBody(doc.bodyMarkdown)
+  if (actual !== doc.contentHash) {
+    throw new Error(
+      `Disclosure ${doc.id} has been altered since it was sealed (expected ${doc.contentHash}, got ${actual}). Refusing to record consent.`
+    )
+  }
+
+  return prisma.engagementConsent.create({
+    data: {
+      subjectId: input.subjectId,
+      counselorId: null,
+      disclosureDocumentId: doc.id,
+      disclosureContentHash: doc.contentHash,
+      providerTypeAtConsent: 'AI_COMPANION',
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+    },
+  })
+}
+
+/**
+ * Whether this subject has acknowledged the disclosure that is active now.
+ *
+ * Keyed on the current document id, not merely on provider type: seeding a v2
+ * mints a new id, so everyone is asked again when the text changes.
+ *
+ * Returns false rather than throwing when nothing is seeded. The caller is a
+ * gate, and a gate that throws fails the request with a 500 instead of showing
+ * the user the document they need to read.
+ */
+export async function hasActivePlatformConsent(subjectId: string): Promise<boolean> {
+  const doc = await prisma.disclosureDocument.findFirst({
+    where: { providerType: 'AI_COMPANION', retiredAt: null, effectiveFrom: { lte: new Date() } },
+    orderBy: { version: 'desc' },
+  })
+  if (!doc) return false
+
+  const consent = await prisma.engagementConsent.findFirst({
+    where: { subjectId, disclosureDocumentId: doc.id, providerTypeAtConsent: 'AI_COMPANION' },
+    select: { id: true },
+  })
+  return consent !== null
+}
