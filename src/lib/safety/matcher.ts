@@ -68,6 +68,47 @@ const IDIOM_GUARDS: Record<string, RegExp[]> = {
  */
 const AMBIGUOUS_WORDS = ['gun', 'weapon', 'knife', 'suicide', 'overdose', 'unsafe']
 
+/**
+ * Severe but not immediately physical: financial control, housing loss, legal
+ * emergency. Escalated to a human, but the conversation continues.
+ */
+const HIGH_CONCERN_PHRASES = [
+  'kicked me out',
+  'homeless',
+  'took all my money',
+  'starving',
+  'domestic violence',
+  'lawyer immediately',
+  'restraining order',
+]
+
+/** High conflict and emotional overwhelm. Grounding, not escalation. */
+const MODERATE_CONCERN_PHRASES = [
+  'screaming',
+  'yelling',
+  "i can't take this",
+  'separation',
+  'divorce',
+  'panic attack',
+]
+
+export type ConcernLevel = 'HIGH' | 'MODERATE' | null
+
+/**
+ * The non-crisis escalation tiers, kept from the original keyword lists.
+ *
+ * Separate from classifyTier because these are a different question. A crisis
+ * halts the conversation; a concern shapes the answer and may summon a human,
+ * but the user still gets talked to.
+ */
+export function classifyConcern(message: string): ConcernLevel {
+  const text = normalise(message)
+  if (!text) return null
+  if (HIGH_CONCERN_PHRASES.some((p) => containsPhrase(text, p))) return 'HIGH'
+  if (MODERATE_CONCERN_PHRASES.some((p) => containsPhrase(text, p))) return 'MODERATE'
+  return null
+}
+
 /** Collapses whitespace and lowercases so phrase matching is layout-proof. */
 function normalise(message: string): string {
   return message.toLowerCase().replace(/\s+/g, ' ').trim()

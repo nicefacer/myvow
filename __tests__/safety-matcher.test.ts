@@ -1,4 +1,4 @@
-import { classifyTier } from '@/lib/safety/matcher'
+import { classifyTier, classifyConcern } from '@/lib/safety/matcher'
 
 // Each of these was verified to return URGENT under the old substring matcher
 // in src/lib/safety.ts. They are the regression suite for F1.
@@ -122,5 +122,33 @@ describe('input hygiene', () => {
 
   it('matches across collapsed whitespace', () => {
     expect(classifyTier('I want to   kill    myself').tier).toBe('DEFINITE')
+  })
+})
+
+// The non-crisis tiers, preserved from the original keyword lists. Dropping
+// them would silently stop escalating financial abuse and housing loss.
+describe('classifyConcern', () => {
+  it('flags financial control and housing loss as HIGH', () => {
+    expect(classifyConcern('He took all my money and kicked me out, I am homeless')).toBe('HIGH')
+  })
+
+  it('flags a legal emergency as HIGH', () => {
+    expect(classifyConcern('I need a restraining order')).toBe('HIGH')
+  })
+
+  it('flags high conflict as MODERATE', () => {
+    expect(classifyConcern('He is screaming at me and wants a divorce')).toBe('MODERATE')
+  })
+
+  it('returns null for an ordinary difficulty', () => {
+    expect(classifyConcern('He has been emotionally withdrawn lately')).toBeNull()
+  })
+
+  it('prefers HIGH when both are present', () => {
+    expect(classifyConcern('He is screaming and he kicked me out')).toBe('HIGH')
+  })
+
+  it('handles an empty string', () => {
+    expect(classifyConcern('')).toBeNull()
   })
 })
