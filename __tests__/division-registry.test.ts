@@ -75,3 +75,45 @@ describe('milestones line up with the registry', () => {
     }
   })
 })
+
+// The build blueprint lives here rather than in a document, so the protected
+// roadmap page and the code can never disagree about what a division needs.
+describe('build blueprint', () => {
+  it('gives every division its data sources', () => {
+    for (const d of DIVISIONS) expect(d.dataSources.length).toBeGreaterThan(0)
+  })
+
+  it('gives every division a named guardrail', () => {
+    for (const d of DIVISIONS) expect(d.guardrail.length).toBeGreaterThan(20)
+  })
+
+  it('gives every division its schema extensions', () => {
+    for (const d of DIVISIONS) expect(d.schemaExtensions.length).toBeGreaterThan(0)
+  })
+
+  it('records the compliance obligations that make a division expensive', () => {
+    const byId = Object.fromEntries(DIVISIONS.map((d) => [d.id, d]))
+    expect(byId.youth_mental_health.compliance).toContain('COPPA')
+    expect(byId.addiction_recovery.compliance).toContain('42 CFR Part 2')
+    expect(byId.school_counseling.compliance).toContain('FERPA')
+  })
+
+  // The blueprint is confidential product strategy. It is rendered by the
+  // password-protected roadmap page and must not be imported anywhere else.
+  it('is the shape the protected page renders', () => {
+    const d = DIVISIONS[0]
+    expect(Object.keys(d).sort()).toEqual(
+      [
+        'compliance',
+        'dataSources',
+        'guardrail',
+        'id',
+        'safetyPriority',
+        'schemaExtensions',
+        'status',
+        'title',
+        'version',
+      ].sort()
+    )
+  })
+})

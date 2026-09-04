@@ -32,6 +32,16 @@ export default async function RoadmapPage() {
         Shared with {grant.label}. Not for redistribution.
       </p>
 
+      <div className="mt-8 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="font-medium">MVP scope: marriage counselling only.</p>
+        <p className="mt-1">
+          Version 1.0 is what launches. Everything below it is planned, not
+          built &mdash; declared in the codebase so that adding one is data
+          entry, and refused at runtime so a half-built division cannot be
+          reached early.
+        </p>
+      </div>
+
       <section className="mt-12">
         <h2 className="font-serif text-2xl text-slate-900">Release milestones</h2>
         <ol className="mt-6 space-y-8">
@@ -52,40 +62,62 @@ export default async function RoadmapPage() {
 
       <section className="mt-14">
         <h2 className="font-serif text-2xl text-slate-900">Division architectures</h2>
-        {/* Wide content scrolls inside its own container so the page body never does. */}
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-slate-300 text-left">
-                <th className="py-2 pr-4 font-medium">Division</th>
-                <th className="py-2 pr-4 font-medium">Version</th>
-                <th className="py-2 pr-4 font-medium">Compliance</th>
-                <th className="py-2 pr-4 font-medium">Safety priority</th>
-                <th className="py-2 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DIVISIONS.map((d) => (
-                <tr key={d.id} className="border-b border-slate-100">
-                  <td className="py-2 pr-4">{d.title}</td>
-                  <td className="py-2 pr-4 tabular-nums">{d.version}</td>
-                  <td className="py-2 pr-4 text-slate-600">{d.compliance.join(', ')}</td>
-                  <td className="py-2 pr-4 text-slate-600">{d.safetyPriority}</td>
-                  <td className="py-2">
-                    <span
-                      className={
-                        d.status === 'LIVE'
-                          ? 'rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800'
-                          : 'rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600'
-                      }
-                    >
-                      {d.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <p className="mt-2 text-sm text-slate-500">
+          What each division would take to build: corpus, guardrail, compliance
+          regime and the schema it needs that does not exist yet.
+        </p>
+
+        <div className="mt-8 space-y-6">
+          {DIVISIONS.map((d) => (
+            <article
+              key={d.id}
+              className="rounded-lg border border-slate-200 bg-white p-5"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-medium text-slate-900">{d.title}</h3>
+                <span
+                  className={
+                    d.status === 'LIVE'
+                      ? 'rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800'
+                      : 'rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600'
+                  }
+                >
+                  v{d.version} &middot; {d.status}
+                </span>
+              </div>
+
+              <dl className="mt-4 space-y-3 text-sm">
+                <div>
+                  <dt className="font-medium text-slate-700">Guardrail</dt>
+                  <dd className="mt-0.5 text-slate-600">{d.guardrail}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-700">Compliance</dt>
+                  <dd className="mt-0.5 text-slate-600">{d.compliance.join(', ')}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-700">Where the data comes from</dt>
+                  <dd className="mt-0.5">
+                    <ul className="list-disc space-y-0.5 pl-5 text-slate-600">
+                      {d.dataSources.map((src) => (
+                        <li key={src}>{src}</li>
+                      ))}
+                    </ul>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-700">Schema it still needs</dt>
+                  <dd className="mt-0.5">
+                    <ul className="list-disc space-y-0.5 pl-5 text-slate-600">
+                      {d.schemaExtensions.map((ext) => (
+                        <li key={ext}>{ext}</li>
+                      ))}
+                    </ul>
+                  </dd>
+                </div>
+              </dl>
+            </article>
+          ))}
         </div>
       </section>
     </main>
