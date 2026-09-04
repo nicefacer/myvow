@@ -1,0 +1,192 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+
+interface GrantView {
+  id: string
+  label: string
+  createdAt: string
+  expiresAt: string | null
+  revoked: boolean
+  lastViewedAt: string | null
+  viewCount: number
+}
+
+/**
+ * Mint and revoke per-viewer roadmap access.
+ *
+ * The minted password is displayed exactly once, because it is stored only as
+ * a bcrypt hash and genuinely cannot be shown again.
+ */
+export default function RoadmapAccessPage() {
+  const [grants, setGrants] = useState<GrantView[]>([])
+  const [label, setLabel] = useState('')
+  const [expiresAt, setExpiresAt] = useState('')
+  const [minted, setMinted] = useState<{ label: string; password: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const res = await fetch('/api/admin/roadmap-grants')
+    if (!res.ok) {
+      setError('Could not load grants.')
+      return
+    }
+    setGrants((await res.json()).grants)
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function mint(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/roadmap-grants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, expiresAt: expiresAt || null }),
+      })
+      const payload = await res.json()
+      if (!res.ok) throw new Error(payload.error ?? 'Could not create the grant.')
+      setMinted({ label, password: payload.password })
+      setLabel('')
+      setExpiresAt('')
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function revoke(id: string, grantLabel: string) {
+    if (!confirm(`Revoke roadmap access for ${grantLabel}? They lose it on their next page load.`))
+      return
+    await fetch('/api/admin/roadmap-grants', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+    await load()
+  }
+
+  return (
+    <div className="p-8">
+      <h1 className="font-serif text-2xl text-slate-900">Roadmap Access</h1>
+      <p className="mt-2 max-w-2xl text-sm text-slate-600">
+        One grant per viewer, so access can be withdrawn from one person without
+        disturbing anyone else. Passwords are stored hashed and shown once.
+      </p>
+
+      <form onSubmit={mint} className="mt-8 flex flex-wrap items-end gap-3">
+        <div>
+          <label htmlFor="label" className="block text-sm font-medium">
+            Issued to
+          </label>
+          <input
+            id="label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={120}
+            placeholder="e.g. Acme Ventures — first meeting"
+            className="mt-1 w-72 rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="expires" className="block text-sm font-medium">
+            Expires (optional)
+          </label>
+          <input
+            id="expires"
+            type="date"
+            value={expiresAt}
+            onChange={(e) => setExpiresAt(e.target.value)}
+            className="mt-1 rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={!label.trim() || busy}
+          className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+        >
+          {busy ? 'Creating…' : 'Create grant'}
+        </button>
+      </form>
+
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+
+      {minted && (
+        <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <p className="text-sm font-medium text-amber-900">
+            Password for {minted.label} — copy it now, it cannot be shown again.
+          </p>
+          <code className="mt-2 block select-all font-mono text-lg tracking-wider text-amber-950">
+            {minted.password}
+          </code>
+          <button
+            onClick={() => setMinted(null)}
+            className="mt-3 text-xs text-amber-800 underline"
+          >
+            I have copied it
+          </button>
+        </div>
+      )}
+
+      <div className="mt-10 overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-slate-300 text-left">
+              <th className="py-2 pr-4 font-medium">Issued to</th>
+              <th className="py-2 pr-4 font-medium">Created</th>
+              <th className="py-2 pr-4 font-medium">Expires</th>
+              <th className="py-2 pr-4 font-medium">Views</th>
+              <th className="py-2 pr-4 font-medium">Last viewed</th>
+              <th className="py-2 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {grants.map((g) => (
+              <tr key={g.id} className="border-b border-slate-100">
+                <td className="py-2 pr-4">{g.label}</td>
+                <td className="py-2 pr-4">{new Date(g.createdAt).toLocaleDateString()}</td>
+                <td className="py-2 pr-4">
+                  {g.expiresAt ? new Date(g.expiresAt).toLocaleDateString() : '—'}
+                </td>
+                <td className="py-2 pr-4 tabular-nums">{g.viewCount}</td>
+                <td className="py-2 pr-4">
+                  {g.lastViewedAt ? new Date(g.lastViewedAt).toLocaleString() : 'never'}
+                </td>
+                <td className="py-2">
+                  {g.revoked ? (
+                    <span className="text-slate-400">Revoked</span>
+                  ) : (
+                    <button
+                      onClick={() => revoke(g.id, g.label)}
+                      className="text-red-700 underline"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {grants.length === 0 && (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-slate-400">
+                  No grants yet.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

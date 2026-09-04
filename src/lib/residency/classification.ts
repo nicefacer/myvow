@@ -125,6 +125,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Platform configuration, identical everywhere.
   PlatformFeeSetting: 'GLOBAL',
   BoostPricing: 'GLOBAL',
+  // Roadmap access. Arguable, so REGIONAL per the rule above: `label` is free
+  // text an admin writes to identify the recipient and will in practice hold
+  // people's names, `issuedByUserId` names the admin who granted it, and
+  // lastViewedAt/viewCount describe an identifiable person's behaviour.
+  RoadmapAccessGrant: 'REGIONAL',
   // Shop catalogue.
   Product: 'GLOBAL',
   // Product reviews carry an author name and email.

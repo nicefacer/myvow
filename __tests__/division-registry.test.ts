@@ -1,4 +1,5 @@
 import { DIVISIONS, requireLiveDivision } from '@/lib/divisions/registry'
+import { MILESTONES } from '@/lib/roadmap-content'
 
 describe('the registry', () => {
   it('declares all twelve divisions', () => {
@@ -46,6 +47,31 @@ describe('requireLiveDivision', () => {
   it('keeps the divisions with unbuilt compliance obligations planned', () => {
     for (const id of ['youth_mental_health', 'addiction_recovery', 'school_counseling']) {
       expect(DIVISIONS.find((d) => d.id === id)!.status).toBe('PLANNED')
+    }
+  })
+})
+
+// The roadmap page resolves milestone entries against the registry, so an id
+// that does not exist would render a blank row rather than failing loudly.
+describe('milestones line up with the registry', () => {
+  it('references only ids that exist', () => {
+    const ids = new Set(DIVISIONS.map((d) => d.id))
+    for (const m of MILESTONES) {
+      for (const id of m.divisionIds) expect(ids.has(id)).toBe(true)
+    }
+  })
+
+  it('covers every division exactly once', () => {
+    const listed = MILESTONES.flatMap((m) => [...m.divisionIds])
+    expect(listed).toHaveLength(DIVISIONS.length)
+    expect(new Set(listed).size).toBe(DIVISIONS.length)
+  })
+
+  it('places each division in the milestone matching its version', () => {
+    for (const m of MILESTONES) {
+      for (const id of m.divisionIds) {
+        expect(DIVISIONS.find((d) => d.id === id)!.version).toBe(m.version)
+      }
     }
   })
 })

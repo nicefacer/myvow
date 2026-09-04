@@ -24,6 +24,7 @@ const ADMIN_NAV = [
   { href: '/admin/myvow-ai-moderation', icon: Users, label: 'MyVow AI: Moderation' },
   { href: '/admin/myvow-ai-revenue', icon: Wallet, label: 'MyVow AI: Revenue' },
   { href: '/admin/myvow-ai-milestones', icon: Milestone, label: 'MyVow AI: Milestones' },
+  { href: '/admin/roadmap-access', icon: ShieldCheck, label: 'Roadmap Access' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
