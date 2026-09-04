@@ -7,7 +7,7 @@
  * money taken with nothing recorded.
  */
 import { kindFromMetadataType } from '@/lib/escrow/payment-kinds'
-import { dispatchCheckoutCompleted } from '@/app/api/webhooks/stripe/route'
+import { dispatchCheckoutCompleted } from '@/lib/stripe-checkout'
 import type Stripe from 'stripe'
 
 describe('webhook dispatch', () => {
