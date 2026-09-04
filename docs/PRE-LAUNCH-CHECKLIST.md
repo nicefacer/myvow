@@ -213,3 +213,37 @@ Re-opening counseling content requires a passkey tap (`src/lib/reentry.ts`). No
 statute requires a user-initiated panic control to terminate a session, and
 terminating one would cost the user their place in a conversation they may need
 to return to.
+
+### Disclosure text — counsel review (LAUNCH BLOCKER)
+
+`src/lib/disclosure-text.ts` says it plainly at the top: the bodies are a
+good-faith draft, not counsel-approved copy. Nothing in this repository can
+discharge that. It is listed here so it is tracked rather than assumed.
+
+Three documents are seeded and must each be reviewed:
+
+- [ ] `CLINICAL_DISCLOSURE_V1` — asserts HIPAA coverage, mandated-reporter
+      duties, that clergy-penitent privilege does **not** attach, and that
+      records may be subpoenaed.
+- [ ] `PASTORAL_DISCLOSURE_V1` — asserts that privilege *may* apply and
+      refuses to guarantee it, that HIPAA does not cover the engagement, and
+      that mandatory reporting still applies.
+- [ ] `AI_COMPANION_DISCLOSURE_V1` — asserts no patient-therapist
+      relationship, no diagnosis or treatment, the clinical/pastoral
+      separation, and that the app is not an emergency service.
+
+Two claims deserve specific attention because they vary by state and are the
+ones most likely to be wrong somewhere: **clergy-penitent privilege** and the
+scope of **mandated reporting**. Both differ materially across jurisdictions,
+and both are stated in the text as though settled.
+
+**How to revise.** Never edit a seeded body. A recorded consent points at the
+SHA-256 of exactly what the user read, and `recordConsent` throws if a stored
+body no longer matches its hash. Revising means adding a `_V2` constant, adding
+it to `scripts/seed-disclosures.ts`, and re-running `npm run disclosures:seed`.
+Seeding a v2 mints a new document id, and `hasActivePlatformConsent` keys on
+that id, so every user is asked to acknowledge again automatically.
+
+**Verify the seals before launch:** every seeded body must still hash to its
+stored `contentHash`. `npm test` covers the constants; the database copies are
+checked by the drift warning in `npm run disclosures:seed`.
