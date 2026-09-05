@@ -197,6 +197,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Names the staff member who ran the query. The results it describes are
   // de-identified; the record of who asked is not.
   AnalyticsRun: 'REGIONAL',
+  // A couple's milestones, keyed on their pseudonymous subject token.
+  MarriageMilestone: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {

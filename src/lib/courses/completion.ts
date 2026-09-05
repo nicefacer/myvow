@@ -4,6 +4,7 @@ import { mintCertificateToken, hashCertificate } from '@/lib/courses/certificate
 import { recordTrainingCompletion } from '@/lib/training/records'
 import { runDraftAssessment } from '@/lib/courses/draft-assessment'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { recordMarriageMilestone, milestoneKindForCourse } from '@/lib/marriage-milestones'
 
 
 /**
@@ -20,6 +21,8 @@ export async function requestCompletion(
     select: {
       id: true,
       status: true,
+      purchaserSubjectId: true,
+      partnerSubjectId: true,
       course: {
         select: {
           title: true,
@@ -80,6 +83,21 @@ export async function requestCompletion(
     where: { id: enrollmentId },
     data: { status: 'COMPLETED', completedAt: new Date() },
   })
+
+  // The couple-level record, alongside the module-level one CourseProgress
+  // already holds. Only on a pass: reaching the end of a course you did not
+  // pass is not a milestone. Never throws, so the ledger cannot fail the
+  // completion it is describing.
+  if (passed) {
+    await recordMarriageMilestone({
+      subjectId: enrollment.purchaserSubjectId,
+      partnerSubjectId: enrollment.partnerSubjectId,
+      kind: milestoneKindForCourse(enrollment.course.title),
+      label: `Completed ${enrollment.course.title}`,
+      sourceType: 'CourseEnrollment',
+      sourceId: enrollmentId,
+    })
+  }
 
   return { reviewId: review.id, scoreBps, passed }
 }

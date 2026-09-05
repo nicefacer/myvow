@@ -70,6 +70,12 @@ export const covenantResponseSchema = z.object({
       'If new facts emerge, update these 18 assessment fields. Only output this if confidence in a new value is high (>60%).'
     ),
   upgrade_required: z.boolean().optional().describe('True if the user has hit their tier limit'),
+  recommend_counselors: z
+    .boolean()
+    .optional()
+    .describe(
+      'True when the member is asking for human help and has been offered a counsellor. The client turns this into an opt-in button; the marketplace selection itself happens server-side.'
+    ),
 })
 
 export type CovenantResponse = z.infer<typeof covenantResponseSchema>

@@ -1,4 +1,4 @@
-import { classifyTier, classifyConcern } from '@/lib/safety/matcher'
+import { classifyTier, classifyConcern, detectHelpSeeking } from '@/lib/safety/matcher'
 
 // Each of these was verified to return URGENT under the old substring matcher
 // in src/lib/safety.ts. They are the regression suite for F1.
@@ -150,5 +150,43 @@ describe('classifyConcern', () => {
 
   it('handles an empty string', () => {
     expect(classifyConcern('')).toBeNull()
+  })
+})
+
+// The recommendation loop's trigger, parallel to the crisis trigger: words
+// that clearly show someone wants a human, not more chat.
+describe('detectHelpSeeking', () => {
+  const asking = [
+    'who is the best counsellor you can recommend to me',
+    'I need help',
+    'my husband said he is not interested anymore',
+    'my husband says he needs a divorce',
+    'can I talk to a real person',
+    'I want to see a counselor',
+    'do you have a therapist you recommend',
+    'I need to speak to someone',
+  ]
+
+  it.each(asking)('detects %j', (text) => {
+    expect(detectHelpSeeking(text)).toBe(true)
+  })
+
+  const notAsking = [
+    'thank you, that helps',
+    'we had a good week together',
+    'what does Psalm 34 say',
+    'I read the devotional this morning',
+  ]
+
+  it.each(notAsking)('does not fire on %j', (text) => {
+    expect(detectHelpSeeking(text)).toBe(false)
+  })
+
+  it('handles an empty string', () => {
+    expect(detectHelpSeeking('')).toBe(false)
+  })
+
+  it('is case insensitive', () => {
+    expect(detectHelpSeeking('I NEED HELP')).toBe(true)
   })
 })

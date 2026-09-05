@@ -158,3 +158,55 @@ export function classifyTier(message: string): TierResult {
 
   return { tier: 'CLEAR', matched: null }
 }
+
+/**
+ * Phrases that mean "I want a person now", not "keep talking to me".
+ *
+ * The counterpart to the crisis tiers: crisis halts the conversation and shows
+ * hotlines, this one offers the marketplace. Deliberately phrase-based rather
+ * than single words -- "help" alone appears in half the messages a counselling
+ * product ever receives.
+ */
+const HELP_SEEKING_PHRASES = [
+  'need help',
+  'need some help',
+  'i need to speak to someone',
+  'need to speak to someone',
+  'need to talk to someone',
+  'talk to a real person',
+  'talk to a human',
+  'speak to a human',
+  'see a counselor',
+  'see a counsellor',
+  'see a therapist',
+  'want a counselor',
+  'want a counsellor',
+  'want a therapist',
+  'recommend a counselor',
+  'recommend a counsellor',
+  'recommend a therapist',
+  'best counselor',
+  'best counsellor',
+  'therapist you recommend',
+  'counselor you can recommend',
+  'counsellor you can recommend',
+  'not interested anymore',
+  'not interested again',
+  'wants a divorce',
+  'needs a divorce',
+  'wants to divorce',
+  'filing for divorce',
+  'leaving me',
+]
+
+/**
+ * True when the message asks, in substance, for a human.
+ *
+ * Crisis wins over this wherever both match: someone in danger needs a hotline
+ * before they need a booking, and the caller checks the tier first.
+ */
+export function detectHelpSeeking(message: string): boolean {
+  const text = normalise(message)
+  if (!text) return false
+  return HELP_SEEKING_PHRASES.some((p) => containsPhrase(text, p))
+}
