@@ -81,7 +81,7 @@ already read. Layer ③ is a net, not the wall.
 
 | Path | Responsibility | Purity |
 | --- | --- | --- |
-| `src/lib/scripture/books.ts` | Canonical book names and accepted abbreviations | Pure |
+| `src/lib/scripture/books.ts` | Canonical book names, eBible code map, accepted abbreviations | Pure |
 | `src/lib/scripture/citations.ts` | `parseCitations`, `normaliseCitation`, `verifyCitations` | Pure |
 | `src/lib/scripture/allowlist.ts` | Assemble permitted citations from this turn's retrieval | Pure |
 | `src/lib/scripture/corpus.ts` | Resolve citation to canonical verse text; wording comparison | DB |
@@ -184,17 +184,57 @@ model answers pastorally without citing. This case is explicitly tested.
 
 ## Corpus sourcing
 
-`scripts/seed-scripture.ts` reads a machine-readable World English Bible (WEB)
-file from a local path, given as `--source <path>`. A local file is the
-contract; there is no network fetch, so the seed is reproducible offline and in
-CI. WEB is public domain and modern-English, so it carries no licensing
-exposure.
+The corpus is the World English Bible (WEB), 2020 stable text edition,
+retrieved from its canonical publisher:
 
-The script validates before it writes: the file must parse, book names must
-resolve against `books.ts`, and chapter/verse numbers must be positive
+| | |
+| --- | --- |
+| Source | `https://ebible.org/Scriptures/eng-web_vpl.zip` |
+| Archive SHA-256 | `2dee3ce71cd1e459bbad81c0195f0121690f5364c4b391c64282018106d60f53` |
+| Format | Verse-per-line, `BOOKCODE C:V text` |
+| Full archive | 38,058 verses (includes Apocrypha) |
+| Seeded subset | 31,103 verses, 66-book Protestant canon |
+
+WEB is explicitly public domain: "The World English Bible is in the Public
+Domain. That means that it is not copyrighted." `World English Bible` is a
+trademark of eBible.org, under one condition — altered text may not still be
+called the World English Bible. The corpus is stored verbatim, so the condition
+is met. That condition is also a second argument for this whole design: a
+corpus quoted exactly cannot drift, where a model paraphrasing verses into new
+wording would.
+
+**The filtered corpus is committed to the repository**, gzipped, at 1.29MB
+(4.3MB raw). This reverses the earlier "do not commit a 5MB blob" position: the
+filtered, compressed file is a quarter of that size, and committing it makes
+the seed deterministic, reproducible, and offline — CI never depends on
+eBible.org remaining reachable. A `SOURCE.md` beside it records origin,
+edition, retrieval date, checksum, and the full license statement.
+
+The script validates before it writes: the file must parse, book codes must
+resolve against `books.ts`, and chapter and verse numbers must be positive
 integers. A malformed corpus fails the seed loudly rather than half-loading a
-table that verification then treats as authoritative. `docs/` records where to
-obtain the file and which edition was used.
+table that verification then treats as authoritative.
+
+### Book codes are eBible's, not standard USFM
+
+eBible's verse-per-line export uses its own three-letter codes, and several
+differ from standard USFM: `JOH` (not `JHN`) for John, `MAR` (not `MRK`) for
+Mark, `PHI` (not `PHP`) for Philippians, `SOL` (not `SNG`) for Song of Solomon,
+`JOE` (not `JOL`) for Joel.
+
+`books.ts` therefore maps eBible's codes explicitly. Assuming standard USFM
+would silently fail to seed roughly a dozen books, and every citation to them
+would then fail verification — a failure that looks like a working guardrail
+while quietly refusing to cite the Gospel of John.
+
+### Translation choice
+
+WEB renders the divine name as "Yahweh" throughout the Old Testament, where
+most English translations use "the LORD". This was weighed and accepted for the
+MVP: it needs no disclaimer and no altered text, and the marriage-counselling
+corpus draws mostly on Ephesians, Colossians, 1 Corinthians, Proverbs and the
+Gospels, where the question does not arise. Revisited at v2 alongside the
+NIV/ESV licensing conversation.
 
 The corpus file is not committed. It is roughly 5MB, would live in git history
 forever, and is reproducible from a documented source. Tests use a small
@@ -236,6 +276,10 @@ Added:
   layer ②, so a refactor cannot silently widen it back to `z.string()`)
 - free-text fields carrying an inline citation are scanned (regression pin on
   layer ③)
+- every one of the 66 Protestant book codes in the committed corpus resolves
+  through `books.ts`, so the eBible-vs-USFM code divergence cannot silently
+  drop a book
+- the committed corpus matches its recorded SHA-256
 
 ## Queued slices
 
