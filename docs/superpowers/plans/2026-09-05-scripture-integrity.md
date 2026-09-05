@@ -535,7 +535,7 @@ const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\
  * capitalised, and without this "the ratio is 3:5" scans as Isaiah 3:5 and
  * "for 5:25 minutes" scans as a citation to a book called "for".
  */
-const CITATION_PATTERN = String.raw`((?:[1-3]|First|Second|Third|I{1,3})\s+)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)`
+const CITATION_PATTERN = String.raw`((?:[1-3]|First|Second|Third|I{1,3})\s*)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)`
 
 /** Untrusted prose -- model output. Book name must be capitalised. */
 const SCAN_RE = new RegExp(CITATION_PATTERN, 'g')
