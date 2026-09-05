@@ -22,3 +22,6 @@ Thumbs.db
 !docs/*.md
 !docs/superpowers/specs/*.md
 !docs/superpowers/plans/*.md
+
+# Provenance must travel with the data it describes.
+!prisma/data/**/*.md
