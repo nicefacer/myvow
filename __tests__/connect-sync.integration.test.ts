@@ -197,3 +197,8 @@ describe('syncConnectAccountState', () => {
     expect(escrowId).toBeTruthy()
   })
 })
+
+// Makes this file a module. Without it TypeScript treats it as a global
+// script, and its top-level TEST_DB/prisma collide with the identically named
+// declarations in sibling integration suites.
+export {}
