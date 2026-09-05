@@ -87,8 +87,3 @@ ${context.safetyLimitation ? `- Safety Limitation: ${context.safetyLimitation}` 
     source: { reference: context.scripture || null, body: context.context || null },
   }
 }
-
-/** Back-compat wrapper for callers that only need the prompt string. */
-export async function buildBiblicalPromptInjection(category: string): Promise<string> {
-  return (await buildBiblicalContextBlock(category)).prompt
-}
