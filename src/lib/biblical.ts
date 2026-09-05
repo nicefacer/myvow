@@ -51,20 +51,44 @@ export async function getBiblicalContext(category: string): Promise<BiblicalCont
 }
 
 /**
- * Generates an orchestrator prompt context string using the approved biblical data.
+ * Generates the prompt context and returns the structured source alongside it.
+ *
+ * The route needs both: the string goes into the system prompt, and the
+ * structured half seeds the citation allowlist. Returning them together means
+ * the allowlist can never drift from what was actually injected -- if they
+ * came from two calls, a change to one would silently not reach the other.
+ *
+ * The context is fenced with explicit delimiters, matching
+ * buildSermonGrounding. Writes to KnowledgeBaseArticle are admin-only today,
+ * so this is hardening rather than a live hole, but an unfenced interpolation
+ * of database text into a system prompt is a shape worth not having.
  */
-export async function buildBiblicalPromptInjection(category: string): Promise<string> {
+export async function buildBiblicalContextBlock(
+  category: string
+): Promise<{ prompt: string; source: { reference: string | null; body: string | null } }> {
   const context = await getBiblicalContext(category)
-  
-  return `
-[APPROVED BIBLICAL CONTEXT]
-You must strictly use the following biblical principles and scriptures for your response. Do not invent or misapply other scriptures outside of this approved context.
+
+  const prompt = `
+[APPROVED BIBLICAL CONTEXT — BEGIN]
+Use only the principles and scripture below. Do not introduce scripture from
+outside this block. If it does not address the question, answer pastorally
+without citing scripture rather than reaching for a verse.
 
 - Principle: ${context.principle}
 - Scripture: ${context.scripture}
 - Context: ${context.context}
 - Application: ${context.application}
 ${context.safetyLimitation ? `- Safety Limitation: ${context.safetyLimitation}` : ''}
-[END APPROVED BIBLICAL CONTEXT]
+[APPROVED BIBLICAL CONTEXT — END]
   `.trim()
+
+  return {
+    prompt,
+    source: { reference: context.scripture || null, body: context.context || null },
+  }
+}
+
+/** Back-compat wrapper for callers that only need the prompt string. */
+export async function buildBiblicalPromptInjection(category: string): Promise<string> {
+  return (await buildBiblicalContextBlock(category)).prompt
 }

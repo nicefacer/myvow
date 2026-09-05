@@ -4,12 +4,17 @@ import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
 import { detectHelpSeeking } from '@/lib/safety/matcher';
 import { lockConversationForSafety } from '@/lib/panic';
-import { covenantResponseSchema } from '@/lib/covenant-response-schema';
-import { buildBiblicalPromptInjection } from '@/lib/biblical';
+import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { openAiAdapter } from '@/lib/sermons/ai';
+import { buildAllowlist } from '@/lib/scripture/allowlist';
+import { lookupVerses } from '@/lib/scripture/corpus';
+import { verifyResponse, sanitiseResponse } from '@/lib/scripture/verify';
+import { parseCitations } from '@/lib/scripture/citations';
+import { covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
+import { recordFirewallEvent } from '@/lib/firewall-events';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
@@ -252,8 +257,13 @@ export async function POST(req: Request) {
       category = "Withdrawal";
     }
 
-    // Step 3: Biblical Context
-    const biblicalContext = await buildBiblicalPromptInjection(category);
+    // Step 3: Biblical Context. Sources are collected as they are injected, so
+    // the allowlist can only ever contain what the model was actually shown.
+    const allowlistSources: Array<{ reference?: string | null; body?: string | null }> = [];
+
+    const biblical = await buildBiblicalContextBlock(category);
+    const biblicalContext = biblical.prompt;
+    allowlistSources.push(biblical.source);
 
     // Step 3b: Sermon grounding, from this member's OWN church only.
     //
@@ -272,6 +282,7 @@ export async function POST(req: Request) {
           const [queryEmbedding] = await openAiAdapter.embed([messageContent]);
           const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
+          for (const hit of hits) allowlistSources.push({ body: hit.content });
         }
       }
     } catch (err) {
@@ -288,6 +299,7 @@ export async function POST(req: Request) {
         }
       });
       if (module) {
+        allowlistSources.push({ reference: module.reference, body: module.content });
         pathwayContext = `
 PATHWAY PROGRESS:
 The user is currently on Day ${profile.pathwayDay} of the '${profile.activePathway}' pathway.
@@ -308,10 +320,16 @@ INSTRUCTION: Ensure your response incorporates this specific biblical module, ex
       modeInstruction = "YOU ARE IN DECISION-SUPPORT MODE. The user is facing a major decision. Outline the biblical framework for this decision, list the practical pros and cons, and guide them to seek wise counsel.";
     }
 
+    // The scripture guardrail. Narrowing the schema is what actually prevents
+    // a fabricated citation: the route streams partial JSON to the browser, so
+    // a check that only ran at onFinish would be detecting text the user has
+    // already read.
+    const scriptureAllowlist = buildAllowlist(allowlistSources);
+
     // Step 4: Stream the validated object
     const result = await streamObject({
       model: openai('gpt-4o'),
-      schema: covenantResponseSchema,
+      schema: covenantResponseSchemaFor(scriptureAllowlist),
       messages: [
         {
           role: 'system',
@@ -344,16 +362,63 @@ ${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`
       ],
       temperature: 0.7,
       onFinish: async ({ object }) => {
+        // Scripture integrity. The narrowed schema has already prevented an
+        // off-allowlist value in scripture_references; this catches an inline
+        // citation in a free-text field, which the enum cannot see.
+        //
+        // The stream is already gone, so this cannot un-show anything. What it
+        // does is keep the fabrication out of the stored record, so history,
+        // exports and any later human review never carry it -- and file an
+        // event, so how often this happens is a measured number rather than a
+        // guess.
+        let persisted = object as Record<string, unknown> | undefined;
+        if (object) {
+          try {
+            const cited = parseCitations(
+              [
+                (object as Record<string, unknown>).scripture_explanation,
+                (object as Record<string, unknown>).biblical_principle,
+                (object as Record<string, unknown>).personalised_prayer,
+                (object as Record<string, unknown>).practical_assignment,
+                ...(((object as Record<string, unknown>).scripture_references as string[]) ?? []),
+              ]
+                .filter((v) => typeof v === 'string')
+                .join('\n')
+            );
+            const verses = await lookupVerses(cited);
+            const verdict = verifyResponse({
+              response: object as Record<string, unknown>,
+              allowlist: scriptureAllowlist,
+              verses,
+            });
+            if (!verdict.ok) {
+              for (const v of verdict.violations) {
+                recordFirewallEvent({
+                  subjectId: sessionUser?.subjectId ?? null,
+                  verdictKind: 'scripture_integrity',
+                  ruleId: `scripture.${v.kind}`,
+                  route: 'chatrestore/chat',
+                });
+              }
+              persisted = sanitiseResponse(object as Record<string, unknown>, verdict.violations);
+            }
+          } catch (err) {
+            // Never let verification break the turn. A failure here means we
+            // could not check, not that the content is bad.
+            console.error('[chat] scripture verification unavailable', err);
+          }
+        }
+
         // Persist the assistant turn against the thread, if there is one.
-        if (threadId && object) {
+        if (threadId && persisted) {
           try {
             await prisma.aiChatMessage.create({
               data: {
                 conversationId: threadId,
                 role: 'assistant',
                 ...sealMessage(
-                  (object as { acknowledgement?: string }).acknowledgement ?? '',
-                  object as object
+                  (persisted as { acknowledgement?: string }).acknowledgement ?? '',
+                  persisted as object
                 ),
               },
             });
