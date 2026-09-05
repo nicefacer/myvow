@@ -75,17 +75,47 @@ describe('canon shape', () => {
 // verification -- a guardrail that looks healthy while refusing to cite John.
 describe('eBible codes that differ from standard USFM', () => {
   const divergent: Array<[string, string]> = [
-    ['JOH', 'John'],
-    ['MAR', 'Mark'],
-    ['PHI', 'Philippians'],
-    ['SOL', 'Song of Solomon'],
-    ['JOE', 'Joel'],
-    ['JUD', 'Jude'],
-    ['JDG', 'Judges'],
+    ['JOH', 'John'], // USFM: JHN
+    ['MAR', 'Mark'], // USFM: MRK
+    ['PHI', 'Philippians'], // USFM: PHP
+    ['SOL', 'Song of Solomon'], // USFM: SNG
+    ['JOE', 'Joel'], // USFM: JOL
   ]
 
   it.each(divergent)('resolves %s to %s', (code, name) => {
     expect(resolveBook(code)).toBe(name)
+  })
+
+  // JUD and JDG are the same in both schemes. Included because they are the
+  // pair most often confused with each other, not because eBible differs.
+  it('keeps Jude and Judges apart', () => {
+    expect(resolveBook('JUD')).toBe('Jude')
+    expect(resolveBook('JDG')).toBe('Judges')
+  })
+})
+
+describe('alias ambiguity', () => {
+  // 'hb' is ambiguous between Habakkuk and Hebrews, so it belongs to neither.
+  // Before this was fixed, the lookup map's flatMap construction let Hebrews
+  // silently shadow Habakkuk -- a wrong confident answer, which is the one
+  // failure mode this module exists to avoid.
+  it('returns null for an ambiguous abbreviation rather than picking one', () => {
+    expect(resolveBook('hb')).toBeNull()
+    expect(resolveBook('Hb')).toBeNull()
+  })
+
+  it('still resolves both books by their unambiguous forms', () => {
+    expect(resolveBook('Hab')).toBe('Habakkuk')
+    expect(resolveBook('HAB')).toBe('Habakkuk')
+    expect(resolveBook('Heb')).toBe('Hebrews')
+    expect(resolveBook('HEB')).toBe('Hebrews')
+  })
+
+  // The module refuses to load on a duplicate spelling, so this is really a
+  // test that importing it at all still works. Kept explicit because the
+  // guarantee is easy to delete by accident.
+  it('loads without a collision', () => {
+    expect(() => require('@/lib/scripture/books')).not.toThrow()
   })
 })
 
@@ -182,7 +212,10 @@ const BOOKS: ReadonlyArray<{ code: string; name: string; aliases: string[] }> = 
   { code: 'JON', name: 'Jonah', aliases: ['jon', 'jnh'] },
   { code: 'MIC', name: 'Micah', aliases: ['mic', 'mc'] },
   { code: 'NAH', name: 'Nahum', aliases: ['nah', 'na'] },
-  { code: 'HAB', name: 'Habakkuk', aliases: ['hab', 'hb'] },
+  // 'hb' is deliberately absent from both Habakkuk and Hebrews: it is a
+  // genuinely ambiguous abbreviation, and this module returns null rather than
+  // guessing. A silent wrong-book resolution is worse than no resolution.
+  { code: 'HAB', name: 'Habakkuk', aliases: ['hab'] },
   { code: 'ZEP', name: 'Zephaniah', aliases: ['zep', 'zph', 'zeph'] },
   { code: 'HAG', name: 'Haggai', aliases: ['hag', 'hg'] },
   { code: 'ZEC', name: 'Zechariah', aliases: ['zec', 'zch', 'zech'] },
@@ -205,7 +238,7 @@ const BOOKS: ReadonlyArray<{ code: string; name: string; aliases: string[] }> = 
   { code: '2TI', name: '2 Timothy', aliases: ['2ti', '2tim'] },
   { code: 'TIT', name: 'Titus', aliases: ['tit', 'ti'] },
   { code: 'PHM', name: 'Philemon', aliases: ['phm', 'phlm', 'pm'] },
-  { code: 'HEB', name: 'Hebrews', aliases: ['heb', 'hb'] },
+  { code: 'HEB', name: 'Hebrews', aliases: ['heb'] },
   { code: 'JAM', name: 'James', aliases: ['jam', 'jas', 'jm'] },
   { code: '1PE', name: '1 Peter', aliases: ['1pe', '1pet', '1pt'] },
   { code: '2PE', name: '2 Peter', aliases: ['2pe', '2pet', '2pt'] },
@@ -232,12 +265,38 @@ function key(input: string): string {
     .replace(/[.\s]/g, '')
 }
 
-const LOOKUP: ReadonlyMap<string, string> = new Map(
-  BOOKS.flatMap((b) => {
-    const forms = [b.code, b.name, ...b.aliases]
-    return forms.map((f) => [key(f), b.name] as const)
-  })
-)
+/**
+ * Built with an explicit collision check rather than `new Map(pairs)`.
+ *
+ * The obvious construction silently lets a later book overwrite an earlier
+ * one's spelling -- 'hb' claimed by both Habakkuk and Hebrews would resolve to
+ * whichever came last. That is a wrong, confident answer, which is precisely
+ * the failure this module is built to avoid, and it is invisible unless a test
+ * happens to try that exact string.
+ *
+ * Throwing at import time makes the mistake impossible to ship: a duplicate
+ * spelling fails the entire test suite on the first import, loudly, naming
+ * both books. If a genuinely ambiguous abbreviation comes up, the answer is to
+ * give it to neither book and let resolveBook return null.
+ */
+const LOOKUP: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>()
+  for (const b of BOOKS) {
+    for (const form of [b.code, b.name, ...b.aliases]) {
+      const k = key(form)
+      const prior = map.get(k)
+      if (prior && prior !== b.name) {
+        throw new Error(
+          `Ambiguous scripture book spelling ${JSON.stringify(form)}: claimed by both ` +
+            `${prior} and ${b.name}. Give it to neither -- resolveBook must return null ` +
+            `rather than silently pick one.`
+        )
+      }
+      map.set(k, b.name)
+    }
+  }
+  return map
+})()
 
 /**
  * Resolves any accepted spelling to the canonical book name.
