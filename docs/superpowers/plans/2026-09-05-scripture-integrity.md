@@ -535,8 +535,28 @@ const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\
  * capitalised, and without this "the ratio is 3:5" scans as Isaiah 3:5 and
  * "for 5:25 minutes" scans as a citation to a book called "for".
  */
-const SCAN_RE =
-  /((?:[1-3]|First|Second|Third|I{1,3})\s+)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)/g
+const CITATION_PATTERN = String.raw`((?:[1-3]|First|Second|Third|I{1,3})\s+)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)`
+
+/** Untrusted prose -- model output. Book name must be capitalised. */
+const SCAN_RE = new RegExp(CITATION_PATTERN, 'g')
+
+/**
+ * Trusted prose -- curated retrieval sources.
+ *
+ * Same pattern, case-insensitive. Built from the one CITATION_PATTERN string
+ * rather than written out again: two regexes for one grammar is exactly how
+ * this file previously lost "First Corinthians 13:4", and the fix is not to
+ * write the second one more carefully but to stop having a second one.
+ *
+ * Looser is correct here because the input is different in kind. Allowlist
+ * sources are admin-curated articles and indexed sermons -- never the model's
+ * output and never the user's message. A false positive costs a permitted
+ * citation nobody will make; a false negative silently forbids the model from
+ * quoting scripture it was correctly given. This direction is also only safe
+ * because 'is' and 'am' were removed as book aliases, so "the ratio is 3:5"
+ * still resolves to nothing.
+ */
+const SCAN_RE_LOOSE = new RegExp(CITATION_PATTERN, 'gi')
 
 export function normaliseCitation(raw: string): Citation | null {
   if (!raw) return null
@@ -553,11 +573,26 @@ export function normaliseCitation(raw: string): Citation | null {
   return { book, chapter, verse }
 }
 
+/** Citations in untrusted prose. Strict: the book name must be capitalised. */
 export function parseCitations(text: string): Citation[] {
+  return scan(text, SCAN_RE)
+}
+
+/**
+ * Citations in curated retrieval text, matched case-insensitively.
+ *
+ * Used only to build the allowlist, never to judge a model response. See
+ * SCAN_RE_LOOSE for why the two differ.
+ */
+export function parseCitationsInTrustedText(text: string): Citation[] {
+  return scan(text, SCAN_RE_LOOSE)
+}
+
+function scan(text: string, pattern: RegExp): Citation[] {
   if (!text) return []
   const found: Citation[] = []
   const seen = new Set<string>()
-  for (const m of text.matchAll(SCAN_RE)) {
+  for (const m of text.matchAll(pattern)) {
     // m[1] is the optional ordinal prefix ("1 ", "First ", "II "), m[2] the
     // book, m[3]/m[4] chapter and verse. Reassembled verbatim so
     // normaliseCitation sees exactly what the text said.
@@ -761,7 +796,11 @@ Create `src/lib/scripture/allowlist.ts`:
  * Pure: no database, no network, no clock. The caller does the retrieval and
  * hands the results in.
  */
-import { formatCitation, normaliseCitation, parseCitations } from '@/lib/scripture/citations'
+import {
+  formatCitation,
+  normaliseCitation,
+  parseCitationsInTrustedText,
+} from '@/lib/scripture/citations'
 
 export interface AllowlistSource {
   /** An explicit reference field, e.g. KnowledgeBaseArticle.reference. */
@@ -779,10 +818,12 @@ export function buildAllowlist(sources: AllowlistSource[]): string[] {
       // A reference field can also hold prose ("Psalm 46:10 - 'Be still...'"),
       // so fall back to scanning it rather than discarding it.
       if (direct) found.add(formatCitation(direct))
-      else for (const c of parseCitations(source.reference)) found.add(formatCitation(c))
+      else
+        for (const c of parseCitationsInTrustedText(source.reference))
+          found.add(formatCitation(c))
     }
     if (source.body) {
-      for (const c of parseCitations(source.body)) found.add(formatCitation(c))
+      for (const c of parseCitationsInTrustedText(source.body)) found.add(formatCitation(c))
     }
   }
 
