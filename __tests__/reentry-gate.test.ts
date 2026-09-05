@@ -1,4 +1,4 @@
-import { requiresReentry, REENTRY_WINDOW_MS } from '@/lib/reentry'
+import { requiresReentry, REENTRY_WINDOW_MS, LOCKED_STATUSES } from '@/lib/reentry'
 
 const NOW = 1_700_000_000_000
 
@@ -45,5 +45,27 @@ describe('requiresReentry', () => {
 
   it('declares a window short enough to matter', () => {
     expect(REENTRY_WINDOW_MS).toBeLessThanOrEqual(15 * 60 * 1000)
+  })
+})
+
+// The panic control and the safety lock close the same door; the same passkey
+// opens it.
+describe('safety lock', () => {
+  it('gates a conversation the safety pipeline locked', () => {
+    expect(requiresReentry({ status: 'LOCKED_BY_SAFETY' }, null, NOW)).toBe(true)
+  })
+
+  it('opens after a fresh passkey assertion', () => {
+    expect(requiresReentry({ status: 'LOCKED_BY_SAFETY' }, NOW - 1000, NOW)).toBe(false)
+  })
+
+  it('re-gates once the assertion ages out', () => {
+    expect(requiresReentry({ status: 'LOCKED_BY_SAFETY' }, NOW - REENTRY_WINDOW_MS - 1, NOW)).toBe(
+      true
+    )
+  })
+
+  it('names both closed states', () => {
+    expect(LOCKED_STATUSES).toEqual(['SUSPENDED_BY_USER', 'LOCKED_BY_SAFETY'])
   })
 })

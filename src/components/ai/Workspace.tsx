@@ -22,6 +22,8 @@ import {
   X,
 } from 'lucide-react'
 import { API_PRICING } from '@/lib/pricing'
+import { shouldLockForCrisis } from '@/lib/crisis-lock'
+import { CrisisLock } from '@/components/myvow-ai/CrisisLock'
 
 /* ===========================================================================
    Types
@@ -114,6 +116,9 @@ export function Workspace({
   const [model, setModel] = useState(API_PRICING[1].model)
   const [mode, setMode] = useState<string>('NORMAL')
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // The safety lock. On this surface the app IS the chat, so locking the
+  // conversation locks everything the user can reach.
+  const [crisisReason, setCrisisReason] = useState<string | null>(null)
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -255,6 +260,12 @@ export function Workspace({
         },
       ])
 
+      // Raised after the turn is stored, so the conversation is intact
+      // underneath once the passkey reopens it.
+      if (shouldLockForCrisis(structured)) {
+        setCrisisReason(structured?.human_escalation?.reason ?? null)
+      }
+
       // Reflect the auto-generated title the server derived.
       setConversations((prev) =>
         prev.map((c) =>
@@ -277,6 +288,15 @@ export function Workspace({
   /* ================================================================ Render */
 
   return (
+    <>
+      {/*
+        On this surface the app is only the chat, so a locked conversation is a
+        locked app: the overlay covers the sidebar and thread list too, and the
+        passkey is the only way through.
+      */}
+      {crisisReason !== null && (
+        <CrisisLock reason={crisisReason} onUnlocked={() => setCrisisReason(null)} />
+      )}
     <div className="flex h-full">
       {/* ------------------------------------------------------- Sidebar */}
       <aside
@@ -527,6 +547,7 @@ export function Workspace({
         </div>
       </div>
     </div>
+    </>
   )
 }
 

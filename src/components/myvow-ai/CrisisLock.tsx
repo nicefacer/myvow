@@ -1,6 +1,8 @@
 'use client'
 
-import { AlertOctagon, Phone } from 'lucide-react'
+import { useState } from 'react'
+import { startAuthentication } from '@simplewebauthn/browser'
+import { AlertOctagon, Phone, Fingerprint } from 'lucide-react'
 import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
 
 /**
@@ -10,20 +12,58 @@ import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
  * rather than merely annotated. It cannot be dismissed by continuing to type,
  * which is the exact wording users certify they have read.
  *
- * It CAN be dismissed by one deliberate acknowledgement. A lock with no exit
- * would trap someone whose message tripped the detector by accident, and being
- * unable to reach help is its own harm in a product people open in crisis.
+ * It is not dismissible by a button. The only way back into the conversation
+ * is the passkey -- the second factor this account already uses -- so someone
+ * who picks up the unlocked phone cannot simply tap past it and read on.
+ *
+ * That is safe to insist on because the hotlines are ON this screen. Nobody in
+ * real distress has to authenticate before they can call for help; the passkey
+ * gates the chat, never the phone numbers.
  *
  * The panic anchor stays reachable underneath: someone who is unsafe *and*
  * being watched needs both the hotlines and a way to hide the screen.
  */
 export function CrisisLock({
   reason,
-  onAcknowledge,
+  onUnlocked,
 }: {
   reason?: string
-  onAcknowledge: () => void
+  onUnlocked: () => void
 }) {
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function unlock() {
+    setWorking(true)
+    setError(null)
+    try {
+      // The existing step-up ceremony. The platform decides how to verify --
+      // face, fingerprint, or the device PIN as its own fallback.
+      const optionsRes = await fetch('/api/auth/passkey/step-up/generate-options', {
+        method: 'POST',
+      })
+      if (!optionsRes.ok) throw new Error('Could not start passkey verification.')
+
+      const assertion = await startAuthentication({ optionsJSON: await optionsRes.json() })
+
+      const verifyRes = await fetch('/api/auth/passkey/step-up/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(assertion),
+      })
+      if (!verifyRes.ok) throw new Error('That passkey was not accepted.')
+
+      const unlockRes = await fetch('/api/myvow-ai/unlock', { method: 'POST' })
+      const payload = await unlockRes.json()
+      if (!unlockRes.ok) throw new Error(payload.error ?? 'Could not reopen the conversation.')
+
+      onUnlocked()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Verification did not complete.')
+      setWorking(false)
+    }
+  }
+
   return (
     <div
       role="alertdialog"
@@ -66,16 +106,24 @@ export function CrisisLock({
           ))}
         </ul>
 
+        {error && (
+          <p role="alert" className="mt-8 text-sm text-red-600">
+            {error}
+          </p>
+        )}
+
         <button
           type="button"
-          onClick={onAcknowledge}
-          className="mt-10 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          onClick={unlock}
+          disabled={working}
+          className="mt-10 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
         >
-          I am safe right now — return to the conversation
+          <Fingerprint className="h-4 w-4" aria-hidden="true" />
+          {working ? 'Verifying…' : 'Unlock with your passkey to continue'}
         </button>
 
         <p className="mt-4 text-center text-xs text-slate-400">
-          A member of our team has been notified.
+          A member of our team has been notified. The conversation is saved.
         </p>
       </div>
     </div>

@@ -59,3 +59,43 @@ export async function recordPanicEvent(userId: string, suspendedCount: number): 
     console.error('[panic] could not record telemetry', err)
   }
 }
+
+
+/**
+ * Closes a conversation because the safety pipeline tripped.
+ *
+ * The disclosure promises the app "will freeze the conversation"; this is the
+ * server half of that promise, so the freeze survives a page reload rather
+ * than living only in client state where a refresh would clear it.
+ *
+ * Never throws. A crisis response must reach the user even if this write does
+ * not land.
+ */
+export async function lockConversationForSafety(
+  userId: string,
+  conversationId: string | undefined
+): Promise<void> {
+  if (!conversationId) return
+  try {
+    await prisma.aiConversation.updateMany({
+      where: { userId, id: conversationId, status: 'ACTIVE' },
+      data: { status: 'LOCKED_BY_SAFETY', suspendedAt: new Date() },
+    })
+  } catch (err) {
+    console.error('[safety] could not lock the conversation', err)
+  }
+}
+
+/**
+ * Reopens a thread the user has just proved they own.
+ *
+ * Scoped by userId, and only lifts the two closed states -- it can never
+ * resurrect something closed for another reason.
+ */
+export async function unlockConversations(userId: string): Promise<number> {
+  const result = await prisma.aiConversation.updateMany({
+    where: { userId, status: { in: ['SUSPENDED_BY_USER', 'LOCKED_BY_SAFETY'] } },
+    data: { status: 'ACTIVE', suspendedAt: null },
+  })
+  return result.count
+}
