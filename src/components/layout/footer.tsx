@@ -17,7 +17,12 @@ const LINKS = {
   ],
   resources: [
     { href: '/shop', label: 'Shop' },
-    { href: '/chatrestore', label: 'ChatRestore' },
+    // The assistant lives on its own subdomain, so this is absolute rather
+    // than a relative path -- the same shape as the Marriage Coach link above.
+    {
+      href: process.env.NEXT_PUBLIC_CHATRESTORE_URL || 'http://chatrestore.localhost:3001',
+      label: 'About ChatRestore',
+    },
     { href: '/chatrestore-funding', label: 'ChatRestore Funding' },
     { href: '/community', label: 'Community' },
     { href: '/journal', label: 'Journal' },

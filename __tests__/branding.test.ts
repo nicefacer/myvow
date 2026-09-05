@@ -21,6 +21,16 @@ function walk(dir: string, out: string[] = []): string[] {
 const files = walk(SRC)
 const read = (f: string) => fs.readFileSync(f, 'utf8')
 
+/**
+ * Config at the repo root, which walk(SRC) does not reach.
+ *
+ * .env.example kept both the old product name and the old subdomain through
+ * the whole rebrand precisely because the guard only looked inside src/.
+ */
+const ROOT_FILES = ['.env.example', 'next.config.js']
+  .map((f) => path.join(process.cwd(), f))
+  .filter((f) => fs.existsSync(f))
+
 describe('ChatRestore branding', () => {
   it('has no "MyVow AI" left anywhere', () => {
     const offenders = files.filter((f) => read(f).includes('MyVow AI'))
@@ -44,6 +54,18 @@ describe('ChatRestore branding', () => {
       // Every live mention must be part of the forward, never a route guard.
       expect(line).toMatch(/startsWith|replace/)
     }
+  })
+
+  it('has no old name left in root config either', () => {
+    const offenders = ROOT_FILES.filter((f) => {
+      const text = read(f)
+      // next.config.js names old paths as redirect sources, which is correct.
+      const stripped = f.endsWith('next.config.js')
+        ? text.replace(/source: '[^']*'/g, '')
+        : text
+      return stripped.includes('MyVow AI') || stripped.includes('myvowai')
+    })
+    expect(offenders.map((f) => path.basename(f))).toEqual([])
   })
 
   it('routes the assistant subdomain to chatrestore', () => {
