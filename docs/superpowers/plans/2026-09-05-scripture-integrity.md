@@ -629,6 +629,33 @@ export function wordingOverlap(quoted: string, verse: string): number {
   }
   return hits / q.length
 }
+
+/**
+ * Shortest quoted span worth scoring.
+ *
+ * Because wordingOverlap divides by the quote's length, a one-word quote of a
+ * word that really is in the verse scores a perfect 1.0. That is not evidence
+ * of faithful quotation -- it is too little text to carry a claim either way,
+ * and treating it as a pass makes the check look stronger than it is.
+ *
+ * Four tokens is the point where a span starts to assert something. Below it
+ * we decline to judge rather than returning a verdict we cannot support.
+ */
+export const MIN_VERIFIABLE_QUOTE_TOKENS = 4
+
+/**
+ * Quoted spans long enough to be worth checking.
+ *
+ * Separate from extractQuotedSpans so extraction stays honest about what the
+ * text contains and this function carries the policy. A caller that wants to
+ * know "what did it quote" and one that wants to know "what can I verify" are
+ * asking different questions.
+ */
+export function verifiableQuotes(text: string): string[] {
+  return extractQuotedSpans(text).filter(
+    (span) => tokens(span).length >= MIN_VERIFIABLE_QUOTE_TOKENS
+  )
+}
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1423,10 +1450,9 @@ Create `src/lib/scripture/verify.ts`:
  * alone, which bounds it to verses that were actually retrieved.
  */
 import {
-  extractQuotedSpans,
   formatCitation,
-  normaliseCitation,
   parseCitations,
+  verifiableQuotes,
   wordingOverlap,
 } from '@/lib/scripture/citations'
 
@@ -1488,8 +1514,11 @@ export function verifyResponse(input: {
       }
     }
 
-    // Wording, for quoted spans only.
-    const quotes = extractQuotedSpans(text)
+    // Wording, for quoted spans long enough to assert something. A one- or
+    // two-word span scores 1.0 against any verse containing those words, which
+    // is not evidence of anything -- verifiableQuotes drops them so we decline
+    // to judge rather than returning a pass we cannot support.
+    const quotes = verifiableQuotes(text)
     if (quotes.length === 0) continue
 
     for (const citation of parseCitations(text)) {
