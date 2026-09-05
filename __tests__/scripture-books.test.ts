@@ -16,17 +16,22 @@ describe('canon shape', () => {
 // verification -- a guardrail that looks healthy while refusing to cite John.
 describe('eBible codes that differ from standard USFM', () => {
   const divergent: Array<[string, string]> = [
-    ['JOH', 'John'],
-    ['MAR', 'Mark'],
-    ['PHI', 'Philippians'],
-    ['SOL', 'Song of Solomon'],
-    ['JOE', 'Joel'],
-    ['JUD', 'Jude'],
-    ['JDG', 'Judges'],
+    ['JOH', 'John'], // USFM: JHN
+    ['MAR', 'Mark'], // USFM: MRK
+    ['PHI', 'Philippians'], // USFM: PHP
+    ['SOL', 'Song of Solomon'], // USFM: SNG
+    ['JOE', 'Joel'], // USFM: JOL
   ]
 
   it.each(divergent)('resolves %s to %s', (code, name) => {
     expect(resolveBook(code)).toBe(name)
+  })
+
+  // JUD and JDG are the same in both schemes. Included because they are the
+  // pair most often confused with each other, not because eBible differs.
+  it('keeps Jude and Judges apart', () => {
+    expect(resolveBook('JUD')).toBe('Jude')
+    expect(resolveBook('JDG')).toBe('Judges')
   })
 })
 
@@ -58,5 +63,30 @@ describe('resolveBook', () => {
   it('returns null for apocrypha', () => {
     expect(resolveBook('SIR')).toBeNull()
     expect(resolveBook('Tobit')).toBeNull()
+  })
+})
+
+describe('alias ambiguity', () => {
+  // 'hb' is ambiguous between Habakkuk and Hebrews, so it belongs to neither.
+  // Before this was fixed, the lookup map's flatMap construction let Hebrews
+  // silently shadow Habakkuk -- a wrong confident answer, which is the one
+  // failure mode this module exists to avoid.
+  it('returns null for an ambiguous abbreviation rather than picking one', () => {
+    expect(resolveBook('hb')).toBeNull()
+    expect(resolveBook('Hb')).toBeNull()
+  })
+
+  it('still resolves both books by their unambiguous forms', () => {
+    expect(resolveBook('Hab')).toBe('Habakkuk')
+    expect(resolveBook('HAB')).toBe('Habakkuk')
+    expect(resolveBook('Heb')).toBe('Hebrews')
+    expect(resolveBook('HEB')).toBe('Hebrews')
+  })
+
+  // The module refuses to load on a duplicate spelling, so this is really a
+  // test that importing it at all still works. Kept explicit because the
+  // guarantee is easy to delete by accident.
+  it('loads without a collision', () => {
+    expect(() => require('@/lib/scripture/books')).not.toThrow()
   })
 })
