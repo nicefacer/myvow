@@ -1,0 +1,117 @@
+/**
+ * Loads the verified verse corpus into ScriptureVerse.
+ *
+ * Reads the committed, gzipped file rather than fetching: the seed must be
+ * deterministic and must work offline and in CI, which a network dependency on
+ * a third-party host cannot promise. See prisma/data/scripture/SOURCE.md.
+ *
+ * Idempotent. Re-running replaces the translation's rows wholesale rather than
+ * merging, so a corrected corpus cannot leave stale verses behind for the
+ * guardrail to treat as authoritative.
+ */
+import { readFileSync } from 'fs'
+import { gunzipSync } from 'zlib'
+import path from 'path'
+import { PrismaClient } from '@prisma/client'
+import { resolveBook } from '../src/lib/scripture/books'
+
+const TRANSLATION = 'WEB'
+const LICENSE_NOTE =
+  'World English Bible (WEB), 2020 stable text edition. Public Domain. ' +
+  '"World English Bible" is a trademark of eBible.org; text is stored unaltered.'
+
+const CORPUS = path.join(process.cwd(), 'prisma/data/scripture/web-protestant.txt.gz')
+
+export interface ParsedVerse {
+  book: string
+  chapter: number
+  verse: number
+  text: string
+}
+
+/** One line of eBible verse-per-line format: `CODE C:V text`. */
+export function parseVplLine(line: string): ParsedVerse | null {
+  const m = /^([A-Z0-9]{3})\s+(\d+):(\d+)\s+(.+)$/.exec(line.trim())
+  if (!m) return null
+  const book = resolveBook(m[1])
+  // Apocryphal codes resolve to null. Skipping them here is how the canon
+  // filter is enforced at seed time as well as in the committed file.
+  if (!book) return null
+  const chapter = Number(m[2])
+  const verse = Number(m[3])
+  if (chapter < 1 || verse < 1) return null
+  return { book, chapter, verse, text: m[4].trim() }
+}
+
+/**
+ * A reference carrying no text at all.
+ *
+ * WEB follows a critical text, and five verses present in the Textus Receptus
+ * are absent from it -- Luke 17:36, Acts 8:37, Acts 15:34, Acts 24:7 and
+ * Romans 16:25. WEB keeps the verse number as a placeholder with nothing after
+ * it. These lines are well-formed, not corrupt.
+ */
+const OMITTED_RE = /^([A-Z0-9]{3})\s+(\d+):(\d+)\s*$/
+
+export function isOmittedVerse(line: string): boolean {
+  return OMITTED_RE.test(line.trim())
+}
+
+export function readCorpus(): { verses: ParsedVerse[]; omitted: number } {
+  const lines = gunzipSync(readFileSync(CORPUS)).toString('utf8').split('\n')
+  const verses: ParsedVerse[] = []
+  let omitted = 0
+  for (const line of lines) {
+    if (!line.trim()) continue
+
+    // Not seeded. There is no text to check a quotation against, so storing an
+    // empty string would score every quote attributed to these references at
+    // zero overlap and flag faithful ones as fabrications. Absent from the
+    // corpus is the honest state: the wording check then declines to judge,
+    // exactly as it does when the corpus is unavailable, while the allowlist
+    // check still governs. Counted rather than silently dropped -- a corpus
+    // that quietly loses rows is how a guardrail rots.
+    if (isOmittedVerse(line)) {
+      omitted++
+      continue
+    }
+
+    const parsed = parseVplLine(line)
+    // Fail loudly. A half-loaded corpus is worse than none: verification would
+    // treat the gaps as "this verse does not exist" and reject real citations.
+    if (!parsed) throw new Error(`Unparseable corpus line: ${line.slice(0, 80)}`)
+    verses.push(parsed)
+  }
+  if (verses.length === 0) throw new Error('Corpus parsed to zero verses')
+  return { verses, omitted }
+}
+
+async function main() {
+  const prisma = new PrismaClient()
+  try {
+    const { verses, omitted } = readCorpus()
+    console.log(`Parsed ${verses.length} verses (${omitted} textual-critical omissions skipped)`)
+
+    await prisma.scriptureVerse.deleteMany({ where: { translation: TRANSLATION } })
+
+    const rows = verses.map((v) => ({ ...v, translation: TRANSLATION, licenseNote: LICENSE_NOTE }))
+    // Chunked: a single 31k-row insert exceeds the driver's parameter limit.
+    const CHUNK = 2000
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      await prisma.scriptureVerse.createMany({ data: rows.slice(i, i + CHUNK) })
+      console.log(`  seeded ${Math.min(i + CHUNK, rows.length)}/${rows.length}`)
+    }
+
+    const count = await prisma.scriptureVerse.count({ where: { translation: TRANSLATION } })
+    console.log(`Done. ${count} verses in ${TRANSLATION}.`)
+  } finally {
+    await prisma.$disconnect()
+  }
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}

@@ -30,6 +30,7 @@
     "test:watch": "jest --watch",
     "prices:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-service-prices.ts",
     "courses:seed": "npx ts-node --project scripts/tsconfig.json scripts/seed-courses.ts",
+    "scripture:seed": "npx ts-node --project scripts/tsconfig.json scripts/seed-scripture.ts",
     "residency:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-residency.ts",
     "test:db:reset": "npx ts-node --project scripts/tsconfig.json scripts/reset-test-db.ts",
     "test:integration": "npx jest --testPathPattern=integration"
