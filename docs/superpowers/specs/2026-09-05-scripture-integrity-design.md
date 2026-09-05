@@ -163,12 +163,37 @@ cited — but the user still receives an answer. This mirrors the existing
 sermon-grounding posture: an enhancement that fails must never deny a reply to
 a person in distress.
 
-**Violation detected at `onFinish`.** File an integrity event, then strip the
-scripture fields from the persisted turn and from the client via a final
-correction. The pastoral guidance stands. Discarding the whole response would
-punish a distressed user for a model error; a visible correction notice would
-surface internal machinery mid-crisis. The violation is recorded for the safety
-metrics dashboard (queued slice 5).
+**Violation detected at `onFinish`.** File an integrity event and persist the
+turn with the offending scripture stripped, so conversation history, exports
+and any later human review never carry the fabrication. The pastoral guidance
+stands. Discarding the whole response would punish a distressed user for a
+model error; a visible correction notice would surface internal machinery
+mid-crisis. The violation is recorded for the safety metrics dashboard (queued
+slice 5).
+
+### Accepted limitation: the stream cannot be recalled
+
+The route returns `result.toTextStreamResponse()`. Partial JSON reaches the
+browser as it is generated, so an `onFinish` check cannot un-send text the user
+has already seen. This is precisely why layer ② is the load-bearing one and
+layer ③ is only a net.
+
+The split in practice:
+
+- `scripture_references` — the structured field the UI renders as citations —
+  is **prevented** at generation time by the narrowed enum. This is the field
+  that matters: it is what the interface presents to the user as a verse
+  reference.
+- An inline citation inside a free-text field is **detected, logged, and
+  removed from the stored record**, but may have been displayed once.
+
+Closing the second gap fully would mean buffering the whole response with
+`generateObject` and verifying before the first byte reaches the client. That
+trades away streaming, and in a product where a person in crisis is waiting for
+a reply, perceived latency is itself a safety property. The trade is
+deliberately not made here. Revisit if integrity events show free-text
+fabrication occurring at a material rate — the events exist to answer exactly
+that question with data rather than speculation.
 
 The integrity event reuses the existing `FirewallEvent` table rather than
 introducing one. It is the same question in the same form: a verdict about
