@@ -20,7 +20,7 @@ import {
 
 /* ---------------------------------------------------------------------------
    The pipeline every message travels through. Mirrors the real orchestrator in
-   lib/covenant-orchestrator.ts — keep these in step with the implementation.
+   app/api/chatrestore/chat/route.ts — keep these in step with the implementation.
    --------------------------------------------------------------------------- */
 export const PIPELINE = [
   {
