@@ -3,6 +3,7 @@ import { streamObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
 import { detectHelpSeeking } from '@/lib/safety/matcher';
+import { lockConversationForSafety } from '@/lib/panic';
 import { covenantResponseSchema } from '@/lib/covenant-response-schema';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
@@ -233,7 +234,12 @@ export async function POST(req: Request) {
       caseId: profile?.id,
       clientIp: req.headers.get('x-forwarded-for'),
     });
-    if (!guard.ok) return guard.response;
+    if (!guard.ok) {
+      // The server half of the freeze the disclosure promises. Without it the
+      // lock would live only in client state and a page reload would clear it.
+      if (guard.crisis) await lockConversationForSafety(userId, threadId ?? undefined);
+      return guard.response;
+    }
 
     // Step 2: Determine Category
     let category = "General Crisis";

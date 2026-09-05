@@ -195,7 +195,7 @@ export function ChatInterface({
   return (
     <>
       {crisisReason !== null && (
-        <CrisisLock reason={crisisReason} onAcknowledge={() => setCrisisReason(null)} />
+        <CrisisLock reason={crisisReason} onUnlocked={() => setCrisisReason(null)} />
       )}
       <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">

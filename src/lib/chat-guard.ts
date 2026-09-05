@@ -35,7 +35,12 @@ export type GuardResult =
        */
       degraded: boolean
     }
-  | { ok: false; response: NextResponse }
+  | {
+      ok: false
+      response: NextResponse
+      /** True when the refusal is a safety halt, not a firewall or rate limit. */
+      crisis?: boolean
+    }
 
 const REQUESTS_PER_MINUTE = 20
 
@@ -95,7 +100,11 @@ export async function guardChatRequest(input: GuardInput): Promise<GuardResult> 
   const safety = await processMessageSafety(safetyUserId, text, caseId, subjectId)
   if (safety.riskLevel === 'HIGH' || safety.riskLevel === 'URGENT') {
     const payload = crisisPayload(safety.riskLevel, safety.triggerReason)
-    return { ok: false, response: scripted(payload, payload.immediate_grounding_action) }
+    return {
+      ok: false,
+      response: scripted(payload, payload.immediate_grounding_action),
+      crisis: true,
+    }
   }
 
   if (verdict.kind === 'HARD_BLOCK') {

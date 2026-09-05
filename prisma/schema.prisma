@@ -1604,6 +1604,11 @@ enum AiConversationStatus {
   /// Set by the panic control. The thread is intact and resumable; it is
   /// simply not the thing on screen any more.
   SUSPENDED_BY_USER
+  /// Set by the safety pipeline when severe danger language is detected. The
+  /// difference from SUSPENDED_BY_USER is who decided: the user chose to hide
+  /// the screen, this one the system closed. Both need the same passkey to
+  /// reopen.
+  LOCKED_BY_SAFETY
 }
 
 model AiConversation {

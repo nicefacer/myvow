@@ -1,4 +1,4 @@
-import { suspendConversations } from '@/lib/panic'
+import { suspendConversations, lockConversationForSafety, unlockConversations } from '@/lib/panic'
 
 jest.mock('@/lib/prisma', () => ({
   prisma: { aiConversation: { updateMany: jest.fn() } },
@@ -45,5 +45,50 @@ describe('suspendConversations', () => {
   it('returns how many threads were suspended', async () => {
     updateMany().mockResolvedValue({ count: 3 })
     expect(await suspendConversations('user-1', undefined)).toBe(3)
+  })
+})
+
+describe('lockConversationForSafety', () => {
+  beforeEach(() => {
+    ;(prisma.aiConversation.updateMany as jest.Mock).mockResolvedValue({ count: 1 })
+  })
+
+  it('locks the thread that tripped the pipeline', async () => {
+    await lockConversationForSafety('user-1', 'conv-1')
+    const arg = (prisma.aiConversation.updateMany as jest.Mock).mock.calls[0][0]
+    expect(arg.data.status).toBe('LOCKED_BY_SAFETY')
+    expect(arg.where).toMatchObject({ userId: 'user-1', id: 'conv-1' })
+  })
+
+  it('does nothing when there is no thread to lock', async () => {
+    await lockConversationForSafety('user-1', undefined)
+    expect(prisma.aiConversation.updateMany).not.toHaveBeenCalled()
+  })
+
+  // The crisis response must reach the user even if this write fails.
+  it('never throws', async () => {
+    ;(prisma.aiConversation.updateMany as jest.Mock).mockRejectedValue(new Error('db down'))
+    await expect(lockConversationForSafety('user-1', 'conv-1')).resolves.toBeUndefined()
+  })
+})
+
+describe('unlockConversations', () => {
+  beforeEach(() => {
+    ;(prisma.aiConversation.updateMany as jest.Mock).mockResolvedValue({ count: 2 })
+  })
+
+  it('reopens both closed states', async () => {
+    await unlockConversations('user-1')
+    const arg = (prisma.aiConversation.updateMany as jest.Mock).mock.calls[0][0]
+    expect(arg.where.status.in).toEqual(['SUSPENDED_BY_USER', 'LOCKED_BY_SAFETY'])
+    expect(arg.data.status).toBe('ACTIVE')
+    expect(arg.data.suspendedAt).toBeNull()
+  })
+
+  it('is always scoped to the calling user', async () => {
+    await unlockConversations('user-1')
+    expect((prisma.aiConversation.updateMany as jest.Mock).mock.calls[0][0].where.userId).toBe(
+      'user-1'
+    )
   })
 })
