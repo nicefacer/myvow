@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 
-/** The MyVow AI tiers that require payment. FREE/GUEST are not sold. */
+/** The ChatRestore tiers that require payment. FREE/GUEST are not sold. */
 export type PaidAiTier = 'STANDER' | 'MIRACLE'
 
 export function isPaidAiTier(value: unknown): value is PaidAiTier {

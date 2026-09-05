@@ -73,7 +73,7 @@ export default function CouplesCheckoutPage() {
                 <li>You will be assigned <strong>joint challenges</strong> that require both of you to complete.</li>
               </ul>
               <p className="italic text-xs opacity-80">
-                Note: Conversations with MyVow AI remain 100% private to ensure a safe space for raw emotions, unless you choose to share them.
+                Note: Conversations with ChatRestore remain 100% private to ensure a safe space for raw emotions, unless you choose to share them.
               </p>
             </div>
 

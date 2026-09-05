@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const BENEFITS = [
   { title: 'Track every referral', body: 'See clicks, conversions and earnings from the people you reach.' },
-  { title: 'Share what matters', body: 'Ready-made links for MyVow AI, programs and events.' },
+  { title: 'Share what matters', body: 'Ready-made links for ChatRestore, programs and events.' },
   { title: 'Publish your own voice', body: 'Draft blog posts and host events under the MyVow banner.' },
   { title: 'Get paid transparently', body: 'Monthly earnings you can see the working for.' },
 ]

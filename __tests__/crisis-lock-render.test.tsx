@@ -34,9 +34,16 @@ describe('CrisisLock', () => {
     }
   })
 
-  it('states plainly that MyVow cannot send help', () => {
+  it('states plainly that the app cannot send help', () => {
     render(<CrisisLock onUnlocked={() => {}} />)
     expect(screen.getByText(/not an emergency service/i)).toBeInTheDocument()
+  })
+
+  // This screen renders inside MyVow and inside ChatRestore. Naming either one
+  // would be wrong half the time, in a crisis, on the screen that matters most.
+  it('names neither product, so it reads correctly on both', () => {
+    const { container } = render(<CrisisLock onUnlocked={() => {}} />)
+    expect(container.textContent).not.toMatch(/MyVow|ChatRestore/)
   })
 
   // The lock is not dismissible by a button. The only way back is the passkey,

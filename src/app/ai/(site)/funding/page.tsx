@@ -6,7 +6,7 @@ import { mainSiteUrl } from '@/lib/site-urls'
 export const metadata = {
   title: 'Funding',
   description:
-    'The MyVow AI founding-supporter round: the ask, the governance, the risks we have named, and where the full prospectus lives.',
+    'The ChatRestore founding-supporter round: the ask, the governance, the risks we have named, and where the full prospectus lives.',
 }
 
 /** The full prospectus and deck stay on the main site. */
@@ -33,7 +33,7 @@ export default function AiFundingPage() {
             Where machine meets the Word
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
-            We are raising a founding-supporter round to finish training MyVow AI and take it to
+            We are raising a founding-supporter round to finish training ChatRestore and take it to
             launch. This page is the summary. The full prospectus — cost model, projections, stress
             test, cap table and exit terms — is on the main site.
           </p>

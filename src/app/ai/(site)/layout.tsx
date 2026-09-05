@@ -6,11 +6,11 @@ import { mainSiteUrl } from '@/lib/site-urls'
 
 export const metadata: Metadata = {
   title: {
-    default: 'MyVow AI — a restoration model, not a chatbot',
-    template: '%s | MyVow AI',
+    default: 'ChatRestore — a restoration model, not a chatbot',
+    template: '%s | ChatRestore',
   },
   description:
-    'MyVow AI is a purpose-built, scripture-anchored model for marriage restoration: a deterministic safety layer, a cited Scripture Vault, and structured guidance on every response.',
+    'ChatRestore is a purpose-built, scripture-anchored model for marriage restoration: a deterministic safety layer, a cited Scripture Vault, and structured guidance on every response.',
 }
 
 /** The main site, reachable from the AI subdomain's footer. */
@@ -20,7 +20,7 @@ const FOOTER_GROUPS = [
   {
     heading: 'Product',
     links: [
-      { href: '/about', label: 'About MyVow AI' },
+      { href: '/about', label: 'About ChatRestore' },
       { href: '/model', label: 'Model & benchmarks' },
       { href: '/pricing', label: 'Pricing' },
       { href: '/app', label: 'Open the workspace' },
@@ -47,7 +47,7 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
         <div className="container mx-auto grid gap-10 px-4 py-14 md:grid-cols-4">
           <div className="md:col-span-2">
             <p className="font-serif text-xl font-bold text-white">
-              MyVow<span className="text-mv-rose"> AI</span>
+              Chat<span className="text-mv-rose">Restore</span>
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/55">
               A scripture-anchored restoration model. Built on Llama 3.1, aligned by licensed

@@ -8,9 +8,9 @@ import { LogoMark } from '@/components/brand/Logo'
 import { cn } from '@/lib/utils'
 
 /**
- * Navigation for the MyVow AI subdomain.
+ * Navigation for the ChatRestore subdomain.
  *
- * Hrefs are host-relative: on myvowai.<host> the middleware rewrites `/model`
+ * Hrefs are host-relative: on chatrestore.<host> the middleware rewrites `/model`
  * to `/ai/model`, so the links here must not carry the `/ai` prefix themselves.
  */
 export const AI_NAV = [
@@ -36,7 +36,7 @@ export function AiSiteNav() {
         <Link href="/" className="flex shrink-0 items-center gap-2.5">
           <LogoMark priority className="h-9 w-9" />
           <span className="font-serif text-lg font-bold tracking-tight text-white">
-            MyVow<span className="text-mv-rose"> AI</span>
+            Chat<span className="text-mv-rose">Restore</span>
           </span>
         </Link>
 
@@ -64,7 +64,7 @@ export function AiSiteNav() {
             href="/app"
             className="rounded-lg bg-mv-rose px-4 py-2 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
           >
-            Open MyVow AI
+            Open ChatRestore
           </Link>
           <button
             type="button"

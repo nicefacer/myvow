@@ -23,7 +23,7 @@ function Slide({
       }
     >
       <div className="absolute top-4 sm:top-6 left-4 sm:left-8 text-[10px] sm:text-xs uppercase tracking-[0.25em] text-mv-plum/50">
-        <span className="font-semibold">MyVow AI</span> · Slide {num} · {label}
+        <span className="font-semibold">ChatRestore</span> · Slide {num} · {label}
       </div>
       <div className="w-full container px-4 sm:px-8 py-16 sm:py-20">{children}</div>
       <div className="absolute bottom-4 sm:bottom-6 right-4 sm:right-8 text-[10px] sm:text-xs uppercase tracking-[0.25em] text-mv-plum/40">
@@ -63,7 +63,7 @@ export default function DeckPage() {
             A MyVow initiative
           </span>
           <h1 className="font-serif text-4xl sm:text-5xl md:text-7xl leading-tight font-semibold">
-            MyVow AI
+            ChatRestore
           </h1>
           <p className="mt-4 text-lg sm:text-xl md:text-2xl text-mv-rose font-serif italic">
             Where Machine Meets The WORD
@@ -173,7 +173,7 @@ export default function DeckPage() {
               { name: 'Hallow', v: '$50M', r: 'Series C' },
               { name: 'Glorify', v: '$40M', r: 'Series A' },
               { name: 'YouVersion', v: '600M+', r: 'Installs' },
-              { name: 'MyVow AI', v: '$300K', r: 'Seed', us: true },
+              { name: 'ChatRestore', v: '$300K', r: 'Seed', us: true },
             ].map((c) => (
               <div
                 key={c.name}
@@ -198,7 +198,7 @@ export default function DeckPage() {
           </div>
           <p className="mt-6 text-sm sm:text-base text-mv-ink/70 max-w-2xl">
             Yet no enterprise-grade AI exists for marriage reconciliation grounded in scripture.
-            <strong className="text-mv-plum"> MyVow AI captures a blue ocean.</strong>
+            <strong className="text-mv-plum"> ChatRestore captures a blue ocean.</strong>
           </p>
         </div>
       </Slide>

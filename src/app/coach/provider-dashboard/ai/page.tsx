@@ -7,7 +7,7 @@ import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { PAID_TIERS } from '@/lib/pricing'
 
-export const metadata = { title: 'MyVow AI | MyVow' }
+export const metadata = { title: 'ChatRestore | MyVow' }
 
 export const dynamic = 'force-dynamic'
 
@@ -48,7 +48,7 @@ export default async function CoachAIPage() {
 
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-3">
-              Unlock MyVow AI
+              Unlock ChatRestore
             </h1>
             <p className="text-slate-500 leading-relaxed">
               Draft coaching materials, analyse session notes and prepare exercises with the same
@@ -93,7 +93,7 @@ export default async function CoachAIPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
           <Sparkles className="w-6 h-6 text-mv-rose" />
-          MyVow AI
+          ChatRestore
         </h1>
         <p className="text-slate-500 mt-1">
           Draft materials, analyse notes, and prepare exercises for the couples you serve.

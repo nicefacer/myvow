@@ -7,10 +7,10 @@ type QA = { q: string; a: React.ReactNode }
 
 const items: QA[] = [
   {
-    q: 'What exactly is MyVow AI?',
+    q: 'What exactly is ChatRestore?',
     a: (
       <>
-        MyVow AI is a scripture-trained AI companion built for three audiences: <strong>women navigating marital crisis</strong>,{' '}
+        ChatRestore is a scripture-trained AI companion built for three audiences: <strong>women navigating marital crisis</strong>,{' '}
         <strong>Christian counsellors</strong> who need a 24/7 first-response layer for their clients, and{' '}
         <strong>churches</strong> that want a private, safe, biblically-anchored tool their marriage ministries can offer members.
         It is a &ldquo;secret friend&rdquo; that speaks with radical scriptural truth rather than secular sentiment.
@@ -43,7 +43,7 @@ const items: QA[] = [
     q: 'Why will Apple and Google approve it?',
     a: (
       <>
-        We legally position MyVow AI as a <strong>Spiritual Mentorship and Faith Devotional Companion</strong>. No clinical or
+        We legally position ChatRestore as a <strong>Spiritual Mentorship and Faith Devotional Companion</strong>. No clinical or
         medical terminology appears in metadata, marketing, or in-app copy — no &ldquo;therapy&rdquo;, &ldquo;treatment&rdquo;, or
         &ldquo;psychology&rdquo;. This is the same category as Hallow and Glorify, both of which sit comfortably in the App Store.
       </>
@@ -72,7 +72,7 @@ const items: QA[] = [
     q: 'How do I get my money back?',
     a: (
       <>
-        Two paths. First, the <strong>Guaranteed Corporate Buy-Back Provision</strong>: starting Q4 2028, MyVow AI allocates 10%
+        Two paths. First, the <strong>Guaranteed Corporate Buy-Back Provision</strong>: starting Q4 2028, ChatRestore allocates 10%
         of monthly net cash flows into a redemption fund. If you want out, the company buys back your shares at an independent,
         third-party audited fair market valuation. Second, standard preferred-equity dividend distributions from Q2 2027 as we hit
         profitability, plus optional strategic acquisition within 3–5 years.

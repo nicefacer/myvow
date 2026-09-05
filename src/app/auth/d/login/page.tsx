@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const BENEFITS = [
   { title: 'Full oversight', body: 'Users, coaches, staff, payroll, orders and reporting in one place.' },
-  { title: 'MyVow AI quality control', body: 'Review model output, escalated cases and moderation queues.' },
+  { title: 'ChatRestore quality control', body: 'Review model output, escalated cases and moderation queues.' },
   { title: 'Content approval', body: 'Nothing reaches the public site without passing your desk.' },
   { title: 'Audited by default', body: 'Every privileged action is written to the audit log.' },
 ]

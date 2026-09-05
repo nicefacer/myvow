@@ -113,7 +113,7 @@ export default async function AiBlogPostPage({ params }: { params: Promise<{ slu
           href="/app"
           className="mt-5 inline-block rounded-xl bg-mv-rose px-6 py-3 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
         >
-          Open MyVow AI
+          Open ChatRestore
         </Link>
       </footer>
     </article>

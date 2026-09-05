@@ -521,7 +521,7 @@ export function Workspace({
                 }}
                 rows={1}
                 maxLength={4000}
-                placeholder="Tell MyVow AI what is happening…"
+                placeholder="Tell ChatRestore what is happening…"
                 aria-label="Message"
                 className="max-h-[200px] flex-1 resize-none bg-transparent px-3 py-2 text-[15px] leading-relaxed placeholder:text-[#8f8f8f] focus:outline-none"
               />
@@ -540,7 +540,7 @@ export function Workspace({
             </form>
 
             <p className="mt-2.5 text-center text-xs text-[#8f8f8f]">
-              MyVow AI offers pastoral guidance, not legal, medical or clinical advice. In immediate
+              ChatRestore offers pastoral guidance, not legal, medical or clinical advice. In immediate
               danger, contact your local emergency number.
             </p>
           </div>

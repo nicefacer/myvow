@@ -2,7 +2,7 @@
  * Where a signed-in user goes once both auth factors are satisfied.
  *
  * This has to account for the host. Each product subdomain rewrites unknown
- * paths into its own tree — myvowai.<host>/client/dashboard becomes
+ * paths into its own tree — chatrestore.<host>/client/dashboard becomes
  * /ai/client/dashboard — so sending a member there from the AI subdomain is a
  * 404, not a dashboard. Every subdomain serves exactly one dashboard, and that
  * is the only place a post-login redirect may land.
@@ -28,14 +28,14 @@ const ROLE_HOME: Record<string, string> = {
 
 /** The single dashboard a product subdomain can serve, or null for the main site. */
 export function hostHome(hostname: string): string | null {
-  if (hostname.startsWith('myvowai.')) return '/app'
+  if (hostname.startsWith('chatrestore.')) return '/app'
   if (hostname.startsWith('coach.')) return '/coach/provider-dashboard'
   return null
 }
 
 /** The label to show for a subdomain's one dashboard. */
 export function hostLabel(hostname: string): string | null {
-  if (hostname.startsWith('myvowai.')) return 'MyVow AI'
+  if (hostname.startsWith('chatrestore.')) return 'ChatRestore'
   if (hostname.startsWith('coach.')) return 'Coach Dashboard'
   return null
 }

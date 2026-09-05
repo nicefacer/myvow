@@ -76,7 +76,7 @@ export type AccessScope = 'ROADMAP' | 'MILESTONES'
  *
  * Paths differ deliberately. /roadmap is only ever served from the main host,
  * so its cookie is scoped tightly to that path. Milestones is reachable both
- * as myvowai.<host>/milestones and as <host>/ai/milestones -- middleware
+ * as chatrestore.<host>/milestones and as <host>/ai/milestones -- middleware
  * rewrites the first into the second -- and the browser scopes a cookie by the
  * path *it* requested, so a narrow path would silently fail on one of the two.
  * The value is HMAC-signed and re-checked against the row on every request, so

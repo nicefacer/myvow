@@ -16,7 +16,7 @@ export interface RevenuePoint {
 }
 
 /**
- * Monthly MyVow AI revenue. Data is queried on the server and passed in, so
+ * Monthly ChatRestore revenue. Data is queried on the server and passed in, so
  * this component holds no fixtures of its own.
  */
 export function RevenueChart({ data }: { data: RevenuePoint[] }) {

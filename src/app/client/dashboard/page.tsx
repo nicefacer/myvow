@@ -120,7 +120,7 @@ export default async function ClientDashboardOverview() {
           </CardHeader>
           <CardContent className="grid sm:grid-cols-2 gap-3">
             {[
-              { label: 'Talk to MyVow AI', href: '/client/dashboard/myvow-ai' },
+              { label: 'Talk to ChatRestore', href: '/client/dashboard/myvow-ai' },
               { label: 'Write in your journal', href: '/client/dashboard/journal' },
               { label: 'Visit the community', href: '/client/dashboard/community' },
               { label: 'View your 7-day plan', href: '/myvow-ai/plan' },

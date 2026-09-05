@@ -2,7 +2,7 @@ import type { AiChatMessage, AiContextClass, Role } from '@prisma/client'
 import { PHI_KEY_VERSION, decryptFromBytes, encryptToBytes } from '@/lib/encryption'
 
 /**
- * The MyVow AI assistant is used by everyone on the platform — members,
+ * The ChatRestore assistant is used by everyone on the platform — members,
  * coaches, staff, admins and ambassadors — but what they type means different
  * things in law. This module holds the two rules that follow from that:
  * how a thread is classified, and how its contents are sealed.

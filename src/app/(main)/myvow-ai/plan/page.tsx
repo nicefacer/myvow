@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { PlanView } from '@/components/myvow-ai/plan-view'
 
 export const metadata: Metadata = {
-  title: 'Your 7-Day Restoration Plan · MyVow AI',
+  title: 'Your 7-Day Restoration Plan · ChatRestore',
   description: 'A personalized 7-day biblical restoration plan drawn from your assessment.',
 }
 

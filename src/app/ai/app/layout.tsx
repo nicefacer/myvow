@@ -3,8 +3,8 @@ import '../../globals.css'
 import { AuthProvider } from '@/components/auth-provider'
 
 export const metadata: Metadata = {
-  title: 'MyVow AI',
-  description: 'Your MyVow AI workspace.',
+  title: 'ChatRestore',
+  description: 'Your ChatRestore workspace.',
 }
 
 export const viewport = {

@@ -100,7 +100,7 @@ export default function Home() {
               { icon: BookOpen, title: 'Marriage Principles', desc: 'Biblical foundations for lasting unions through scripture-based teaching', tile: 'from-plum-100 to-plum-200', icon_color: 'text-plum-700' },
               { icon: Users, title: 'Family Restoration', desc: 'Healing broken relationships through faith and professional counseling', tile: 'from-rose-100 to-rose-200', icon_color: 'text-rose-600' },
               { icon: Calendar, title: 'Workshops & Events', desc: 'Interactive learning experiences and couples retreats', tile: 'from-leaf-100 to-leaf-200', icon_color: 'text-leaf-700' },
-              { icon: Sparkles, title: 'MyVow AI', desc: 'A scripture-anchored AI companion available to you around the clock', tile: 'from-rose-200 to-plum-200', icon_color: 'text-plum-700' },
+              { icon: Sparkles, title: 'ChatRestore', desc: 'A scripture-anchored AI companion available to you around the clock', tile: 'from-rose-200 to-plum-200', icon_color: 'text-plum-700' },
             ].map((item, i) => (
               <Card key={i} className="border-0 shadow-xl hover:shadow-2xl transition-all duration-300 group cursor-pointer overflow-hidden card-hover">
                 <CardContent className="p-8 text-center relative">
@@ -256,7 +256,7 @@ export default function Home() {
                 <Link href="/contact">Get in Touch</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-2 border-white text-white hover:bg-white/10 text-lg px-8 py-6 rounded-xl">
-                <Link href="/myvow-ai">Meet MyVow AI</Link>
+                <Link href="/myvow-ai">Meet ChatRestore</Link>
               </Button>
             </div>
           </div>

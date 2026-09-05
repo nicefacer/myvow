@@ -13,7 +13,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms & Conditions"
-      subtitle="The agreement between you and MyVow. Please read section 4 carefully — it explains what MyVow AI is not, and when you must seek help elsewhere."
+      subtitle="The agreement between you and MyVow. Please read section 4 carefully — it explains what ChatRestore is not, and when you must seek help elsewhere."
     >
       <h2 id="agreement">1. This agreement</h2>
       <p>
@@ -47,10 +47,10 @@ export default function TermsPage() {
         <li>One person, one account. Do not share credentials or let anyone else use your account.</li>
       </ul>
 
-      <h2 id="not-professional-advice">4. What MyVow AI is — and what it is not</h2>
+      <h2 id="not-professional-advice">4. What ChatRestore is — and what it is not</h2>
       <p>
         <strong>
-          MyVow AI is a scripture-anchored support tool. It is not a licensed therapist,
+          ChatRestore is a scripture-anchored support tool. It is not a licensed therapist,
           psychologist, physician, lawyer, or emergency service.
         </strong>
       </p>
@@ -107,7 +107,7 @@ export default function TermsPage() {
 
       <h3>4.2 Accuracy and reliance</h3>
       <p>
-        MyVow AI produces text by prediction. It can state something confidently and be wrong, omit
+        ChatRestore produces text by prediction. It can state something confidently and be wrong, omit
         something important, or misread your situation. You are responsible for the decisions you
         make. Before acting on anything consequential — legal steps, medical care, financial
         commitments, decisions about children — seek advice from a qualified professional.
@@ -164,7 +164,7 @@ export default function TermsPage() {
 
       <h2 id="our-content">7. Our content</h2>
       <p>
-        The Service, its software, design, text, and the MyVow AI model are owned by us or our
+        The Service, its software, design, text, and the ChatRestore model are owned by us or our
         licensors and protected by intellectual property law. We grant you a personal,
         non-exclusive, non-transferable, revocable licence to use the Service for your own
         non-commercial purposes. Nothing else is granted.
@@ -174,7 +174,7 @@ export default function TermsPage() {
       <h3>8.1 Plans</h3>
       <p>
         The Service offers a free tier and paid subscription plans. Current plans and prices are
-        shown on the <Link href="/myvow-ai#pricing">MyVow AI page</Link> and are the prices that
+        shown on the <Link href="/myvow-ai#pricing">ChatRestore page</Link> and are the prices that
         apply at the moment you subscribe.
       </p>
       <h3>8.2 Billing</h3>
@@ -245,7 +245,7 @@ export default function TermsPage() {
         To the fullest extent permitted by law, the Service is provided <strong>&ldquo;as is&rdquo;</strong> and{' '}
         <strong>&ldquo;as available&rdquo;</strong>, without warranties of any kind, express or
         implied, including merchantability, fitness for a particular purpose, and non-infringement.
-        We do not warrant that MyVow AI&apos;s output is accurate, complete, or suitable for your
+        We do not warrant that ChatRestore&apos;s output is accurate, complete, or suitable for your
         situation.
       </p>
       <p>
@@ -257,7 +257,7 @@ export default function TermsPage() {
       <p>
         To the fullest extent permitted by law, we are not liable for indirect, incidental, special,
         consequential or punitive damages, or for loss of profits, data, goodwill, or any decision
-        you take in reliance on MyVow AI&apos;s output.
+        you take in reliance on ChatRestore&apos;s output.
       </p>
       <p>
         Our total aggregate liability arising out of or relating to the Service is limited to the

@@ -7,7 +7,7 @@ import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { requireUser } from '@/lib/session'
 
 export const metadata: Metadata = {
-  title: 'MyVow AI · MyVow',
+  title: 'ChatRestore · MyVow',
   description: 'Your scripture-anchored AI companion.',
 }
 
@@ -30,7 +30,7 @@ export default async function DashboardMyVowAIPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-mv-plum flex items-center gap-2">
             <Sparkles className="w-6 h-6 text-mv-rose" />
-            MyVow AI
+            ChatRestore
           </h1>
           <p className="text-slate-500 mt-1">
             Hello {user.firstName} — scripture-anchored guidance, any hour of the day.

@@ -14,7 +14,7 @@ function CovenantAssessmentCard({ data }: { data: any }) {
   if (!data) return null;
   return (
     <div className="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4 text-sm text-slate-800">
-      <h4 className="font-serif font-bold text-slate-900 border-b border-slate-200 pb-2">MyVow AI Assessment</h4>
+      <h4 className="font-serif font-bold text-slate-900 border-b border-slate-200 pb-2">ChatRestore Assessment</h4>
       
       {data.risk_level && (
         <div><strong className="text-slate-600 uppercase text-xs">Risk Level:</strong> <span className={`font-semibold ${data.risk_level === 'urgent' ? 'text-red-600' : 'text-slate-900'}`}>{data.risk_level}</span></div>
@@ -62,7 +62,7 @@ function CoachChatContent() {
         role: 'assistant',
         content: isCrisis 
           ? `I can see you're facing a difficult moment with: ${trigger?.replace('_', ' ').toLowerCase()}. I am here for you right now. Take a deep breath. How can I help you navigate this?`
-          : "Hello. I am MyVow AI, your Matrimony+ Marriage Coach. I'm here to support you with biblical principles and practical guidance. How can I help you and your marriage today?"
+          : "Hello. I am ChatRestore, your Matrimony+ Marriage Coach. I'm here to support you with biblical principles and practical guidance. How can I help you and your marriage today?"
       }
     ]
   } as any) as any
@@ -83,7 +83,7 @@ function CoachChatContent() {
           </Link>
           <div>
             <h1 className="text-xl font-serif font-bold flex items-center gap-2">
-              <span className={isCrisis ? "text-red-700" : "text-slate-900"}>MyVow AI</span>
+              <span className={isCrisis ? "text-red-700" : "text-slate-900"}>ChatRestore</span>
               <span className={isCrisis ? "bg-red-100 text-red-700 text-xs px-2 py-0.5 rounded-full uppercase tracking-wider font-sans" : "bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full uppercase tracking-wider font-sans"}>
                 {isCrisis ? "CRISIS MODE" : "AI Coach"}
               </span>
@@ -166,7 +166,7 @@ function CoachChatContent() {
         </Button>
       </form>
       <p className="text-center text-xs text-slate-400 mt-4">
-        MyVow AI can make mistakes. Consider verifying important information. If you are in physical danger, please call emergency services.
+        ChatRestore can make mistakes. Consider verifying important information. If you are in physical danger, please call emergency services.
       </p>
     </div>
   )

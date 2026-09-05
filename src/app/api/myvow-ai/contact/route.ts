@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   const from = process.env.SMTP_FROM || process.env.EMAIL_FROM || user
 
   const emailText = [
-    `New MyVow AI supporter inquiry`,
+    `New ChatRestore supporter inquiry`,
     ``,
     `Name: ${name}`,
     `Email: ${email}`,
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   ].filter(Boolean).join('\n')
 
   if (!host || !user || !pass) {
-    console.log('[MyVow AI contact] SMTP not configured — logging only:\n' + emailText)
+    console.log('[ChatRestore contact] SMTP not configured — logging only:\n' + emailText)
     return NextResponse.json({
       ok: true,
       delivered: false,
@@ -73,12 +73,12 @@ export async function POST(req: NextRequest) {
       from,
       to,
       replyTo: email,
-      subject: `[MyVow AI] Supporter inquiry from ${name}`,
+      subject: `[ChatRestore] Supporter inquiry from ${name}`,
       text: emailText,
     })
     return NextResponse.json({ ok: true, delivered: true })
   } catch (err) {
-    console.error('[MyVow AI contact] mail error', err)
+    console.error('[ChatRestore contact] mail error', err)
     return NextResponse.json({ ok: false, error: 'Mail delivery failed' }, { status: 502 })
   }
 }

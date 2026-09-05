@@ -315,7 +315,7 @@ INSTRUCTION: Ensure your response incorporates this specific biblical module, ex
       messages: [
         {
           role: 'system',
-          content: `You are MyVow AI, a 24/7 AI-powered Christian marriage restoration guidance platform.
+          content: `You are ChatRestore, a 24/7 AI-powered Christian marriage restoration guidance platform.
 Your audience is a Christian wife experiencing marital distress.
 Provide compassionate, biblically grounded, and practically wise guidance.
 Do not speak for God, and do not guarantee restoration if the husband is unwilling.

@@ -6,7 +6,7 @@ export default function MilestonesLoginPage() {
   return (
     <AccessLogin
       scope="MILESTONES"
-      title="MyVow AI Milestones"
+      title="ChatRestore Milestones"
       blurb="The delivery record is shared privately with investors. Enter the password you were given."
       next="/milestones"
     />

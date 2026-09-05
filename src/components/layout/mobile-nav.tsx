@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 const TABS = [
   { href: '/', icon: Home, label: 'Home' },
   { href: '/events', icon: Calendar, label: 'Events' },
-  { href: '/myvow-ai', icon: Sparkles, label: 'MyVow AI' },
+  { href: '/myvow-ai', icon: Sparkles, label: 'ChatRestore' },
   { href: '/shop', icon: ShoppingBag, label: 'Shop' },
   { href: '/account', icon: User, label: 'Account' },
 ]

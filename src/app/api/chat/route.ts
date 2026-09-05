@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const mode = url.searchParams.get('mode')
     const trigger = url.searchParams.get('trigger')
 
-    // Paywall Check for MyVow AI
+    // Paywall Check for ChatRestore
     if (mode === 'myvow-ai') {
       let hasAccess = false
       
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       }
 
       if (!hasAccess) {
-        return new Response('A Premium or Family Matrimony+ subscription is required to access MyVow AI.', { status: 403 })
+        return new Response('A Premium or Family Matrimony+ subscription is required to access ChatRestore.', { status: 403 })
       }
     }
 
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     })
     if (!guard.ok) return guard.response
 
-    let systemPrompt = `You are MyVow AI, a compassionate and knowledgeable Christian marriage coach. 
+    let systemPrompt = `You are ChatRestore, a compassionate and knowledgeable Christian marriage coach. 
 You are an AI developed by Restoring homes, one vow at a time (MyVow) for the Matrimony+ platform.
 Your purpose is to help Christian couples rebuild trust, resolve conflict, and grow closer to God and each other.
 Always respond with grace, empathy, and biblical principles. Use scripture when appropriate, but keep it conversational.
@@ -60,13 +60,13 @@ Do not provide medical or legal advice. If a situation sounds like abuse, strong
 Keep your responses concise, supportive, and action-oriented.`
 
     if (mode === 'crisis') {
-      systemPrompt = `CRITICAL CRISIS MODE: You are MyVow AI, a Christian marriage coach. 
+      systemPrompt = `CRITICAL CRISIS MODE: You are ChatRestore, a Christian marriage coach. 
 The user is currently in a state of emotional crisis triggered by: ${trigger || 'an unknown emergency'}. 
 Your primary goal is immediate de-escalation, comfort, and providing a biblical anchor. 
 Do NOT overwhelm them with long paragraphs. Be extremely concise, highly empathetic, and direct them to prayer and safety.
 If they mention any form of physical danger, self-harm, or abuse, strongly and clearly instruct them to call emergency services (e.g., 911) immediately.`
     } else if (mode === 'myvow-ai') {
-      systemPrompt = `You are MyVow AI, a structured Christian marriage restoration support system.
+      systemPrompt = `You are ChatRestore, a structured Christian marriage restoration support system.
 You are helping a user in a marital crisis.
 You must provide your response in TWO parts:
 Part 1: A brief, conversational, and empathetic message responding directly to the user (no more than 3 paragraphs).

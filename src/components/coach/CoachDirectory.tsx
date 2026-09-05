@@ -74,7 +74,7 @@ export function CoachDirectory({
           </h1>
           <p className="text-mv-ink/70 max-w-2xl text-base sm:text-lg leading-relaxed">
             Trained counsellors and coaches who walk with couples through restoration — and who pick
-            up when MyVow AI hands a case over.
+            up when ChatRestore hands a case over.
           </p>
 
           <div className="relative mt-8 max-w-xl">

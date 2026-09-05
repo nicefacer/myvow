@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 }
 
 const BENEFITS = [
-  { title: 'MyVow AI holds the gaps', body: 'Clients are supported between sessions, not left waiting.' },
+  { title: 'ChatRestore holds the gaps', body: 'Clients are supported between sessions, not left waiting.' },
   { title: 'Handoff-ready notes', body: 'Structured summaries instead of raw transcripts to wade through.' },
   { title: 'Your own forum', body: 'A private community space for the couples you serve.' },
   { title: 'Earnings you control', body: 'Set your rates, track payouts, own your practice.' },

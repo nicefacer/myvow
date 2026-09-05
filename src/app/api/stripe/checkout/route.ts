@@ -10,7 +10,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
 })
 
 /**
- * Starts a real Stripe subscription checkout for a MyVow AI paid tier. This
+ * Starts a real Stripe subscription checkout for a ChatRestore paid tier. This
  * route only STARTS the session; the tier itself is granted solely by the
  * signed checkout.session.completed webhook, so a client cannot self-grant.
  */
