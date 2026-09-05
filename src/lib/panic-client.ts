@@ -1,5 +1,5 @@
 /** Key prefixes holding anything conversational. */
-export const CHAT_STORAGE_PREFIXES = ['myvow-ai:', 'myvow-chat:', 'ai-conversation:']
+export const CHAT_STORAGE_PREFIXES = ['chatrestore:', 'myvow-chat:', 'ai-conversation:']
 
 /**
  * Clears chat keys from the given storages.

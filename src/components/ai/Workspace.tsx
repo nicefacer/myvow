@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import { API_PRICING } from '@/lib/pricing'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
-import { CrisisLock } from '@/components/myvow-ai/CrisisLock'
+import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 
 /* ===========================================================================
    Types
@@ -142,7 +142,7 @@ export function Workspace({
     setLoadingThread(true)
     setError(null)
     try {
-      const res = await fetch(`/api/myvow-ai/conversations/${id}`)
+      const res = await fetch(`/api/chatrestore/conversations/${id}`)
       if (!res.ok) throw new Error('load failed')
       const data = await res.json()
       setModel(data.conversation.model)
@@ -172,7 +172,7 @@ export function Workspace({
   const renameThread = useCallback(async (id: string, current: string) => {
     const title = window.prompt('Rename this conversation', current)
     if (!title || title.trim() === current) return
-    const res = await fetch(`/api/myvow-ai/conversations/${id}`, {
+    const res = await fetch(`/api/chatrestore/conversations/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim() }),
@@ -188,7 +188,7 @@ export function Workspace({
   const deleteThread = useCallback(
     async (id: string) => {
       if (!window.confirm('Delete this conversation? This cannot be undone.')) return
-      const res = await fetch(`/api/myvow-ai/conversations/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/chatrestore/conversations/${id}`, { method: 'DELETE' })
       if (res.ok) {
         setConversations((prev) => prev.filter((c) => c.id !== id))
         if (activeId === id) newThread()
@@ -216,7 +216,7 @@ export function Workspace({
       // A thread is created on the first message so the sidebar can show it.
       let threadId = activeId
       if (!threadId) {
-        const created = await fetch('/api/myvow-ai/conversations', {
+        const created = await fetch('/api/chatrestore/conversations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ model, mode }),
@@ -228,7 +228,7 @@ export function Workspace({
         setConversations((prev) => [conversation, ...prev])
       }
 
-      const res = await fetch('/api/myvow-ai/chat', {
+      const res = await fetch('/api/chatrestore/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

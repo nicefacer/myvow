@@ -7,10 +7,10 @@ import { rateLimit } from '@/lib/rate-limit'
 
 export interface GuardInput {
   text: string
-  /** Route identifier for the audit row, e.g. "myvow-ai/chat". */
+  /** Route identifier for the audit row, e.g. "chatrestore/chat". */
   route: string
   /**
-   * How this route talks to its client. /api/myvow-ai/chat streams a
+   * How this route talks to its client. /api/chatrestore/chat streams a
    * structured object; /api/chat streams prose. Returning the wrong one shows
    * the user raw JSON.
    */

@@ -17,8 +17,8 @@ const LINKS = {
   ],
   resources: [
     { href: '/shop', label: 'Shop' },
-    { href: '/myvow-ai', label: 'ChatRestore' },
-    { href: '/myvow-ai-funding', label: 'ChatRestore Funding' },
+    { href: '/chatrestore', label: 'ChatRestore' },
+    { href: '/chatrestore-funding', label: 'ChatRestore Funding' },
     { href: '/community', label: 'Community' },
     { href: '/journal', label: 'Journal' },
   ],

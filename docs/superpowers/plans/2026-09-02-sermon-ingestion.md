@@ -1287,7 +1287,7 @@ git commit -m "Add sermon upload, takedown and worker routes"
 
 **Files:**
 - Create: `src/lib/sermons/grounding.ts`
-- Modify: `src/app/api/myvow-ai/chat/route.ts`
+- Modify: `src/app/api/chatrestore/chat/route.ts`
 - Test: `__tests__/sermon-grounding.test.ts`
 
 **Interfaces:**
@@ -1354,7 +1354,7 @@ Append `grounding` to the system prompt alongside `buildBiblicalPromptInjection`
 npx jest __tests__/sermon-grounding.test.ts
 npm test
 npx tsc --noEmit > /tmp/tsc.out 2>&1; echo "tsc exit=$?"
-git add src/lib/sermons/grounding.ts src/app/api/myvow-ai/chat/route.ts __tests__/sermon-grounding.test.ts
+git add src/lib/sermons/grounding.ts src/app/api/chatrestore/chat/route.ts __tests__/sermon-grounding.test.ts
 git commit -m "Ground AI answers in the member's own church sermons"
 ```
 

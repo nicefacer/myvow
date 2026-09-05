@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { CrisisLock } from '@/components/myvow-ai/CrisisLock'
+import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 
 describe('CrisisLock', () => {
   it('announces itself as a modal alert dialog', () => {

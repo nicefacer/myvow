@@ -85,7 +85,7 @@ export default function AccountPage() {
               <CardHeader><CardTitle>ChatRestore Subscription</CardTitle></CardHeader>
               <CardContent>
                 <p className="text-gray-500 text-center py-8">Your plan and billing history will appear here.</p>
-                <div className="text-center"><Link href="/myvow-ai"><Button variant="outline">View Plans</Button></Link></div>
+                <div className="text-center"><Link href="/chatrestore"><Button variant="outline">View Plans</Button></Link></div>
               </CardContent>
             </Card>
           </TabsContent>

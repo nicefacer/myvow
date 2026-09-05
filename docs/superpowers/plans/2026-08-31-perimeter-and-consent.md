@@ -360,7 +360,7 @@ The chat client renders whatever conforms to `covenantResponseSchema`. Scripted 
 **Files:**
 - Create: `src/lib/covenant-response-schema.ts`
 - Create: `src/lib/firewall-responses.ts`
-- Modify: `src/app/api/myvow-ai/chat/route.ts` — delete the inline schema definitions, import instead
+- Modify: `src/app/api/chatrestore/chat/route.ts` — delete the inline schema definitions, import instead
 - Test: `__tests__/firewall-responses.test.ts`
 
 **Interfaces:**
@@ -369,11 +369,11 @@ The chat client renders whatever conforms to `covenantResponseSchema`. Scripted 
   - from `covenant-response-schema.ts`: `covenantResponseSchema` (Zod), `type CovenantResponse = z.infer<typeof covenantResponseSchema>`, `assessmentFieldSchema`, `extractedFactsSchema`
   - from `firewall-responses.ts`: `DV_HOTLINE: '1-800-799-7233'`, `careRedirectResponse(topic: CareTopic): CovenantResponse`, `careRedirectText(topic: CareTopic): string`, `hardBlockBody(): { error: string; code: 'REQUEST_DECLINED' }`
 
-**Why two shapes:** the two chat routes speak different protocols. `/api/myvow-ai/chat` streams a structured object validated against `covenantResponseSchema`; `/api/chat` streams plain prose via `streamText`. A JSON payload returned to the second would render to the user as raw JSON, so each needs its own rendering of the same content.
+**Why two shapes:** the two chat routes speak different protocols. `/api/chatrestore/chat` streams a structured object validated against `covenantResponseSchema`; `/api/chat` streams plain prose via `streamText`. A JSON payload returned to the second would render to the user as raw JSON, so each needs its own rendering of the same content.
 
 - [ ] **Step 1: Move the schema out of the route**
 
-Create `src/lib/covenant-response-schema.ts` by cutting the three schema constants verbatim out of `src/app/api/myvow-ai/chat/route.ts` (they sit between the `PrismaClient` construction and the `messageContentForStore` helper) and exporting them:
+Create `src/lib/covenant-response-schema.ts` by cutting the three schema constants verbatim out of `src/app/api/chatrestore/chat/route.ts` (they sit between the `PrismaClient` construction and the `messageContentForStore` helper) and exporting them:
 
 ```ts
 import { z } from 'zod'
@@ -444,7 +444,7 @@ export const covenantResponseSchema = z.object({
 export type CovenantResponse = z.infer<typeof covenantResponseSchema>
 ```
 
-In `src/app/api/myvow-ai/chat/route.ts`, delete the now-duplicated `assessmentFieldSchema`, `extractedFactsSchema` and `covenantResponseSchema` declarations, and add to the imports:
+In `src/app/api/chatrestore/chat/route.ts`, delete the now-duplicated `assessmentFieldSchema`, `extractedFactsSchema` and `covenantResponseSchema` declarations, and add to the imports:
 
 ```ts
 import { covenantResponseSchema } from '@/lib/covenant-response-schema'
@@ -656,7 +656,7 @@ Expected: PASS, and no type errors.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/lib/covenant-response-schema.ts src/lib/firewall-responses.ts src/app/api/myvow-ai/chat/route.ts __tests__/firewall-responses.test.ts
+git add src/lib/covenant-response-schema.ts src/lib/firewall-responses.ts src/app/api/chatrestore/chat/route.ts __tests__/firewall-responses.test.ts
 git commit -m "Add scripted care responses for legal questions"
 ```
 
@@ -844,7 +844,7 @@ curl -sI http://localhost:3000/ | grep -iE 'content-security-policy|strict-trans
 
 Expected: all five headers present, with a `nonce-` value inside the CSP.
 
-Then load in a browser and check the devtools console for CSP violations on: the homepage, `/register`, a login portal page carrying the Cap CAPTCHA, and `/myvow-ai/chat`. Expected: zero violations. If the CAPTCHA reports one, capture the exact violation text before changing anything — the fix is a targeted directive, never a blanket `'unsafe-inline'`.
+Then load in a browser and check the devtools console for CSP violations on: the homepage, `/register`, a login portal page carrying the Cap CAPTCHA, and `/chatrestore/chat`. Expected: zero violations. If the CAPTCHA reports one, capture the exact violation text before changing anything — the fix is a targeted directive, never a blanket `'unsafe-inline'`.
 
 - [ ] **Step 6: Commit**
 
@@ -862,7 +862,7 @@ git commit -m "Enforce a nonce-based CSP and static security headers"
 - Create: `prisma/migrations/<timestamp>_add_firewall_events/migration.sql` (generated)
 - Create: `src/lib/firewall-events.ts`
 - Create: `src/lib/chat-guard.ts`
-- Modify: `src/app/api/myvow-ai/chat/route.ts`
+- Modify: `src/app/api/chatrestore/chat/route.ts`
 - Modify: `src/app/api/chat/route.ts`
 
 **Interfaces:**
@@ -955,10 +955,10 @@ import { rateLimit } from '@/lib/rate-limit'
 
 export interface GuardInput {
   text: string
-  /** Route identifier for the audit row, e.g. "myvow-ai/chat". */
+  /** Route identifier for the audit row, e.g. "chatrestore/chat". */
   route: string
   /**
-   * How this route talks to its client. /api/myvow-ai/chat streams a
+   * How this route talks to its client. /api/chatrestore/chat streams a
    * structured object; /api/chat streams prose. Returning the wrong one shows
    * the user raw JSON.
    */
@@ -1092,7 +1092,7 @@ function crisisPayload(riskLevel: 'HIGH' | 'URGENT', triggerReason?: string) {
 
 - [ ] **Step 5: Wire it into the main chat route**
 
-In `src/app/api/myvow-ai/chat/route.ts`, add the import:
+In `src/app/api/chatrestore/chat/route.ts`, add the import:
 
 ```ts
 import { guardChatRequest } from '@/lib/chat-guard'
@@ -1114,7 +1114,7 @@ and ends at the closing brace of the `if (safetyResult.riskLevel === 'HIGH' || .
     const fallbackUserId = userId || 'guest'
     const guard = await guardChatRequest({
       text: messageContent,
-      route: 'myvow-ai/chat',
+      route: 'chatrestore/chat',
       responseFormat: 'structured',
       subjectId: sessionUser?.subjectId ?? null,
       safetyUserId: fallbackUserId,
@@ -1149,7 +1149,7 @@ Add the import:
 import { guardChatRequest } from '@/lib/chat-guard'
 ```
 
-Immediately after the paywall block closes (after the `if (mode === 'myvow-ai') { ... }` block, before `let systemPrompt = ...`), insert:
+Immediately after the paywall block closes (after the `if (mode === 'chatrestore') { ... }` block, before `let systemPrompt = ...`), insert:
 
 ```ts
     // Pre-flight. This route had no safety screening at all; the guard gives
@@ -1223,7 +1223,7 @@ Inspect `firewall_events`: rows present, and no column contains message text.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add prisma/schema.prisma prisma/migrations src/lib/firewall-events.ts src/lib/chat-guard.ts src/app/api/myvow-ai/chat/route.ts src/app/api/chat/route.ts
+git add prisma/schema.prisma prisma/migrations src/lib/firewall-events.ts src/lib/chat-guard.ts src/app/api/chatrestore/chat/route.ts src/app/api/chat/route.ts
 git commit -m "Screen every chat turn through the guard, safety first"
 ```
 
@@ -1232,8 +1232,8 @@ git commit -m "Screen every chat turn through the guard, safety first"
 ### Task 5: Client input constriction and volatile crisis handoff
 
 **Files:**
-- Modify: `src/components/myvow-ai/CrisisQuickStart.tsx:76`
-- Modify: `src/components/myvow-ai/ChatInterface.tsx:42-44`
+- Modify: `src/components/chatrestore/CrisisQuickStart.tsx:76`
+- Modify: `src/components/chatrestore/ChatInterface.tsx:42-44`
 
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
@@ -1241,7 +1241,7 @@ git commit -m "Screen every chat turn through the guard, safety first"
 
 - [ ] **Step 1: Read both components**
 
-Run: `sed -n '1,120p' src/components/myvow-ai/CrisisQuickStart.tsx` and `sed -n '1,80p' src/components/myvow-ai/ChatInterface.tsx`
+Run: `sed -n '1,120p' src/components/chatrestore/CrisisQuickStart.tsx` and `sed -n '1,80p' src/components/chatrestore/ChatInterface.tsx`
 
 Identify how `CrisisQuickStart` navigates to the chat page after writing `covenant_initial_message`, and how `ChatInterface` reads it on mount.
 
@@ -1249,9 +1249,9 @@ Identify how `CrisisQuickStart` navigates to the chat page after writing `covena
 
 The user's opening crisis message must not be written to browser storage. It is the most sensitive sentence they will type, and `sessionStorage` is readable by any injected script and survives navigation.
 
-Pass it through the URL-free in-memory route instead. In `CrisisQuickStart.tsx`, remove the `sessionStorage.setItem('covenant_initial_message', message)` line and navigate with the message in router state rather than storage — if the existing navigation is `router.push('/myvow-ai/chat')`, hoist the pending message into a shared client context.
+Pass it through the URL-free in-memory route instead. In `CrisisQuickStart.tsx`, remove the `sessionStorage.setItem('covenant_initial_message', message)` line and navigate with the message in router state rather than storage — if the existing navigation is `router.push('/chatrestore/chat')`, hoist the pending message into a shared client context.
 
-Create `src/components/myvow-ai/PendingMessageContext.tsx`:
+Create `src/components/chatrestore/PendingMessageContext.tsx`:
 
 ```tsx
 'use client'
@@ -1300,7 +1300,7 @@ export function usePendingMessage() {
 }
 ```
 
-Wrap the MyVow AI route group's layout (`src/app/(main)/myvow-ai/layout.tsx`, creating it if absent) in `PendingMessageProvider`, so both components sit under one provider. Then `CrisisQuickStart` calls `set(message)` before navigating, and `ChatInterface` calls `take()` on mount in place of the `sessionStorage.getItem` / `removeItem` pair.
+Wrap the MyVow AI route group's layout (`src/app/(main)/chatrestore/layout.tsx`, creating it if absent) in `PendingMessageProvider`, so both components sit under one provider. Then `CrisisQuickStart` calls `set(message)` before navigating, and `ChatInterface` calls `take()` on mount in place of the `sessionStorage.getItem` / `removeItem` pair.
 
 - [ ] **Step 3: Cap the input**
 
@@ -1318,12 +1318,12 @@ Substitute the component's actual state variable name for `input` if it differs.
 
 - [ ] **Step 4: Verify in the browser**
 
-Load `/myvow-ai`, type a message into the crisis quick-start, and submit. Confirm the message carries through to the chat screen. Then in devtools, Application → Session Storage: confirm `covenant_initial_message` is absent. Type 1000 characters into the chat box and confirm the counter appears and the field stops accepting input.
+Load `/chatrestore`, type a message into the crisis quick-start, and submit. Confirm the message carries through to the chat screen. Then in devtools, Application → Session Storage: confirm `covenant_initial_message` is absent. Type 1000 characters into the chat box and confirm the counter appears and the field stops accepting input.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/components/myvow-ai/
+git add src/components/chatrestore/
 git commit -m "Keep the opening crisis message out of browser storage"
 ```
 
@@ -2445,7 +2445,7 @@ Run before opening a pull request:
 - [ ] `npx tsc --noEmit` — no type errors
 - [ ] `npm run lint` — clean
 - [ ] `curl -sI http://localhost:3000/` shows all six security headers, CSP carrying a nonce
-- [ ] Browser console shows zero CSP violations on: homepage, `/register`, a Cap CAPTCHA login page, `/myvow-ai/chat`
+- [ ] Browser console shows zero CSP violations on: homepage, `/register`, a Cap CAPTCHA login page, `/chatrestore/chat`
 - [ ] `sessionStorage` is empty of `covenant_initial_message` after a crisis quick-start
 - [ ] `firewall_events` contains rows and no message text
 - [ ] `UPDATE` and `DELETE` on `engagement_consents` both fail

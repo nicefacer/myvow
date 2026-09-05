@@ -53,7 +53,7 @@ button labelled "Crisis SOS". On a monitored device it announces to an abusive
 partner exactly what the user is doing.
 
 **F3 — the safety ledger has an un-attributable bucket.**
-`src/app/api/myvow-ai/chat/route.ts:176` files events under the literal string
+`src/app/api/chatrestore/chat/route.ts:176` files events under the literal string
 `'guest'` when unauthenticated, and `SafetyEvent.userId` carries no foreign key.
 Every unauthenticated crisis disclosure from every different person collapses
 into one row-set that cannot be attributed to a human.
@@ -96,7 +96,7 @@ be accepted by checking a box. The existing scroll-to-end gate stays; the
 checkbox is enabled only once the document has been read to the end. Both
 conditions, not either.
 
-`/api/myvow-ai/chat` refuses a subject with no active AI consent, returning a
+`/api/chatrestore/chat` refuses a subject with no active AI consent, returning a
 machine-readable code the client turns into the gate. The refusal lives beside
 the auth check, ahead of `guardChatRequest`, so an un-consented request never
 reaches the model or the safety pipeline.
@@ -167,7 +167,7 @@ waits on the network:
 2. Clear in-memory chat state, and the chat keys in `localStorage`,
    `sessionStorage` and IndexedDB.
 3. `history.replaceState` so the back button cannot restore the chat view.
-4. *Then* fire-and-forget `POST /api/myvow-ai/panic`.
+4. *Then* fire-and-forget `POST /api/chatrestore/panic`.
 
 The decoy is a real route rendering a plausible "Daily Readings & Community
 Calendar", not an overlay — an overlay is inspectable and restorable.

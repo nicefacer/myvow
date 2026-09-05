@@ -1,7 +1,7 @@
 /**
  * Investor-facing figures for ChatRestore.
  *
- * Rendered by the full prospectus at /myvow-ai-funding on the main site and by
+ * Rendered by the full prospectus at /chatrestore-funding on the main site and by
  * the overview at chatrestore.<host>/funding. Shared so the two cannot disagree
  * about the board, the risks, or the market numbers.
  */

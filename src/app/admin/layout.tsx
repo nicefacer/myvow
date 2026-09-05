@@ -18,12 +18,12 @@ import '../globals.css'
 
 const ADMIN_NAV = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/admin/myvow-ai-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
-  { href: '/admin/myvow-ai-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
-  { href: '/admin/myvow-ai-cases', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },
-  { href: '/admin/myvow-ai-moderation', icon: Users, label: 'ChatRestore: Moderation' },
-  { href: '/admin/myvow-ai-revenue', icon: Wallet, label: 'ChatRestore: Revenue' },
-  { href: '/admin/myvow-ai-milestones', icon: Milestone, label: 'ChatRestore: Milestones' },
+  { href: '/admin/chatrestore-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
+  { href: '/admin/chatrestore-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
+  { href: '/admin/chatrestore-cases', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },
+  { href: '/admin/chatrestore-moderation', icon: Users, label: 'ChatRestore: Moderation' },
+  { href: '/admin/chatrestore-revenue', icon: Wallet, label: 'ChatRestore: Revenue' },
+  { href: '/admin/chatrestore-milestones', icon: Milestone, label: 'ChatRestore: Milestones' },
   { href: '/admin/access-grants', icon: ShieldCheck, label: 'Access Grants' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },

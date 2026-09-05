@@ -54,13 +54,13 @@ export default function AiFundingPage() {
 
           <div className="mt-10 flex flex-wrap gap-3">
             <a
-              href={`${MAIN_SITE}/myvow-ai-funding`}
+              href={`${MAIN_SITE}/chatrestore-funding`}
               className="inline-flex items-center gap-2 rounded-xl bg-mv-rose px-6 py-3 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
             >
               Read the full prospectus <ArrowRight className="h-4 w-4" />
             </a>
             <a
-              href={`${MAIN_SITE}/myvow-ai-funding/deck`}
+              href={`${MAIN_SITE}/chatrestore-funding/deck`}
               className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
             >
               <FileText className="h-4 w-4" /> View the deck
@@ -209,7 +209,7 @@ export default function AiFundingPage() {
           The prospectus has the terms, the cap table and the supporter form.
         </p>
         <a
-          href={`${MAIN_SITE}/myvow-ai-funding`}
+          href={`${MAIN_SITE}/chatrestore-funding`}
           className="mt-8 inline-flex items-center gap-2 rounded-xl bg-mv-rose px-7 py-3.5 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
         >
           Read the full prospectus <ArrowRight className="h-4 w-4" />

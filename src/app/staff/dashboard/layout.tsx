@@ -17,7 +17,7 @@ import {
 
 const SIDEBAR_ITEMS = [
   { name: 'Overview', href: '/staff/dashboard', icon: LayoutDashboard },
-  { name: 'ChatRestore', href: '/staff/dashboard/myvow-ai', icon: Sparkles },
+  { name: 'ChatRestore', href: '/staff/dashboard/chatrestore', icon: Sparkles },
   { name: 'Journal', href: '/staff/dashboard/journal', icon: BookMarked },
   { name: 'Community', href: '/staff/dashboard/community', icon: MessagesSquare },
   { name: 'Beneficiaries', href: '/admin/beneficiaries', icon: Users },

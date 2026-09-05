@@ -16,14 +16,14 @@ function fakeStorage(entries: Record<string, string>): Storage {
 
 describe('purgeChatState', () => {
   it('removes chat keys', () => {
-    const s = fakeStorage({ 'myvow-ai:draft': 'he hit me', 'myvow-chat:last': 'x' })
+    const s = fakeStorage({ 'chatrestore:draft': 'he hit me', 'myvow-chat:last': 'x' })
     purgeChatState([s])
-    expect(s.getItem('myvow-ai:draft')).toBeNull()
+    expect(s.getItem('chatrestore:draft')).toBeNull()
     expect(s.getItem('myvow-chat:last')).toBeNull()
   })
 
   it('leaves unrelated keys alone', () => {
-    const s = fakeStorage({ theme: 'dark', 'myvow-ai:draft': 'x' })
+    const s = fakeStorage({ theme: 'dark', 'chatrestore:draft': 'x' })
     purgeChatState([s])
     expect(s.getItem('theme')).toBe('dark')
   })
@@ -45,13 +45,13 @@ describe('purgeChatState', () => {
         throw new Error('blocked')
       },
     } as unknown as Storage
-    const good = fakeStorage({ 'myvow-ai:draft': 'x' })
+    const good = fakeStorage({ 'chatrestore:draft': 'x' })
     purgeChatState([hostile, good])
     expect(good.length).toBe(0)
   })
 
   it('purges every storage it is given', () => {
-    const a = fakeStorage({ 'myvow-ai:draft': 'x' })
+    const a = fakeStorage({ 'chatrestore:draft': 'x' })
     const b = fakeStorage({ 'myvow-chat:y': 'x' })
     purgeChatState([a, b])
     expect(a.length).toBe(0)
@@ -62,10 +62,10 @@ describe('purgeChatState', () => {
   // shifts the indices and silently skips entries.
   it('removes every matching key, not every other one', () => {
     const s = fakeStorage({
-      'myvow-ai:a': '1',
-      'myvow-ai:b': '2',
-      'myvow-ai:c': '3',
-      'myvow-ai:d': '4',
+      'chatrestore:a': '1',
+      'chatrestore:b': '2',
+      'chatrestore:c': '3',
+      'chatrestore:d': '4',
     })
     purgeChatState([s])
     expect(s.length).toBe(0)

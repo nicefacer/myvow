@@ -20,7 +20,7 @@ import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
 
 const SIDEBAR_ITEMS = [
   { name: 'Overview', href: '/ambassador/dashboard', icon: LayoutDashboard },
-  { name: 'ChatRestore', href: '/ambassador/dashboard/myvow-ai', icon: Sparkles },
+  { name: 'ChatRestore', href: '/ambassador/dashboard/chatrestore', icon: Sparkles },
   { name: 'Journal', href: '/ambassador/dashboard/journal', icon: BookMarked },
   { name: 'Community', href: '/ambassador/dashboard/community', icon: MessagesSquare },
   { name: 'Shop / Merch', href: '/ambassador/dashboard/shop', icon: ShoppingBag },

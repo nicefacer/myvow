@@ -23,7 +23,7 @@ jest.mock('@/lib/escrow/stripe-gateway', () => ({
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
-const { POST } = require('@/app/api/myvow-ai/subscription/cancel/route')
+const { POST } = require('@/app/api/chatrestore/subscription/cancel/route')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
@@ -47,7 +47,7 @@ beforeAll(async () => {
 afterAll(async () => { await prisma.$disconnect() })
 beforeEach(() => { currentSession = null; cancelSubscriptionAtPeriodEnd.mockClear() })
 
-describe('POST /api/myvow-ai/subscription/cancel', () => {
+describe('POST /api/chatrestore/subscription/cancel', () => {
   it('401 when unauthenticated', async () => {
     const res = await POST()
     expect(res.status).toBe(401)

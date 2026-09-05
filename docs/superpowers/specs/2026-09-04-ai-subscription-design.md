@@ -99,7 +99,7 @@ a redelivered event or an unmatched id).
   `customer_email`, `client_reference_id: userId`,
   `metadata: { type: 'ai_subscription', userId, tier }`,
   `subscription_data: { metadata: { type: 'ai_subscription', userId, tier } }`,
-  success/cancel URLs on `/myvow-ai/chat`.
+  success/cancel URLs on `/chatrestore/chat`.
 - Return `{ url: session.url }`. `ChatInterface.tsx` already does
   `window.location.href = data.url`, so the UI is unchanged.
 
@@ -122,7 +122,7 @@ Putting `type` in both the session and the subscription metadata means both the
 - `customer.subscription.deleted`: `downgradeAiSubscriptionToFree` for the
   matching subscription. (Currently this branch only logs.)
 
-### 6. Cancel — `POST /api/myvow-ai/subscription/cancel`
+### 6. Cancel — `POST /api/chatrestore/subscription/cancel`
 
 Authenticated user; looks up their `CovenantSubscription.stripeSubId`; calls the
 gateway's existing `cancelSubscriptionAtPeriodEnd(stripeSubId)`

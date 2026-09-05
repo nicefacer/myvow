@@ -8,7 +8,7 @@
 
 Two gaps sit between MyVow and its first regulated users.
 
-**The perimeter is open.** `/api/myvow-ai/chat` takes `messages` from `req.json()` and passes them to the model with no length cap, no screening, and no rate limit. The application sends no security headers at all: no CSP, no HSTS, no framing protection. Every encryption control already built — `UserPhi`, sealed `AiChatMessage` rows, the pseudonymous `subjectId` — protects data at rest while leaving the path to it unguarded.
+**The perimeter is open.** `/api/chatrestore/chat` takes `messages` from `req.json()` and passes them to the model with no length cap, no screening, and no rate limit. The application sends no security headers at all: no CSP, no HSTS, no framing protection. Every encryption control already built — `UserPhi`, sealed `AiChatMessage` rows, the pseudonymous `subjectId` — protects data at rest while leaving the path to it unguarded.
 
 **Consent is unrecorded.** The schema already separates clinical therapists from pastoral coaches and freezes the legal regime per session in `CounselingSession.providerTypeAtMatch`. Nothing records that the *user was told* what that regime means. A user believes a pastoral conversation is privileged; the coach is a mandated reporter; a court subpoenas the transcript; the company has no evidence of what was disclosed. That is the liability this subsystem closes.
 
@@ -160,7 +160,7 @@ The nonce reaches the tree through an `x-nonce` request header set by middleware
 
 #### Client changes
 
-`src/components/myvow-ai/ChatInterface.tsx` and `CrisisQuickStart.tsx` currently hand off the user's opening crisis message through `sessionStorage`. That places marital-crisis text in browser storage where any XSS can read it, and it survives navigation. It moves to in-memory React state.
+`src/components/chatrestore/ChatInterface.tsx` and `CrisisQuickStart.tsx` currently hand off the user's opening crisis message through `sessionStorage`. That places marital-crisis text in browser storage where any XSS can read it, and it survives navigation. It moves to in-memory React state.
 
 The chat textarea gains `maxLength={1000}` and a live character counter that warns from 900. Server-side screening remains authoritative; the client cap exists so the limit is never hit by surprise.
 

@@ -10,7 +10,7 @@ export const metadata = {
 
 /**
  * The product-site About page. Content comes from lib/ai-about.ts, which the
- * light main-site page at /myvow-ai renders from as well.
+ * light main-site page at /chatrestore renders from as well.
  */
 export default function AiAboutPage() {
   return (

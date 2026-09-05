@@ -1120,13 +1120,13 @@ git commit -m "Record and check AI companion consent"
 Closes finding F3 by removing the `'guest'` path entirely.
 
 **Files:**
-- Modify: `src/app/api/myvow-ai/chat/route.ts:41-53` (auth), `:117-122` (delete the guest branch), `:176` (delete `fallbackUserId`)
-- Create: `src/app/api/myvow-ai/consent/route.ts`
+- Modify: `src/app/api/chatrestore/chat/route.ts:41-53` (auth), `:117-122` (delete the guest branch), `:176` (delete `fallbackUserId`)
+- Create: `src/app/api/chatrestore/consent/route.ts`
 - Test: `__tests__/ai-consent-gate.test.ts`
 
 **Interfaces:**
 - Consumes: `hasActivePlatformConsent`, `recordPlatformConsent` from Task 7.
-- Produces: HTTP contract — `401 { error, code: 'AUTH_REQUIRED' }` when signed out; `403 { error, code: 'CONSENT_REQUIRED' }` when consent is missing. `POST /api/myvow-ai/consent` records it and returns `{ ok: true }`.
+- Produces: HTTP contract — `401 { error, code: 'AUTH_REQUIRED' }` when signed out; `403 { error, code: 'CONSENT_REQUIRED' }` when consent is missing. `POST /api/chatrestore/consent` records it and returns `{ ok: true }`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1200,7 +1200,7 @@ Expected: PASS
 
 - [ ] **Step 5: Wire the gate into the chat route**
 
-In `src/app/api/myvow-ai/chat/route.ts`, immediately after `const userId: string | null = sessionUser?.id ?? null;` (line 53), insert:
+In `src/app/api/chatrestore/chat/route.ts`, immediately after `const userId: string | null = sessionUser?.id ?? null;` (line 53), insert:
 
 ```ts
     // Ahead of everything: an un-consented request must never reach the model
@@ -1264,7 +1264,7 @@ and change the `safetyUserId: fallbackUserId,` line to `safetyUserId: userId,`.
 
 - [ ] **Step 7: Create the consent endpoint**
 
-Create `src/app/api/myvow-ai/consent/route.ts`:
+Create `src/app/api/chatrestore/consent/route.ts`:
 
 ```ts
 import { NextResponse } from 'next/server'
@@ -1312,7 +1312,7 @@ Expected: no type errors, tests PASS.
 - [ ] **Step 9: Commit**
 
 ```bash
-git add src/lib/ai-gate.ts src/app/api/myvow-ai/consent/route.ts src/app/api/myvow-ai/chat/route.ts __tests__/ai-consent-gate.test.ts
+git add src/lib/ai-gate.ts src/app/api/chatrestore/consent/route.ts src/app/api/chatrestore/chat/route.ts __tests__/ai-consent-gate.test.ts
 git commit -m "Gate the AI companion behind auth and recorded consent"
 ```
 
@@ -1322,12 +1322,12 @@ git commit -m "Gate the AI companion behind auth and recorded consent"
 
 **Files:**
 - Modify: `src/components/counseling/DisclosureGate.tsx:29-96` (add the checkbox)
-- Create: `src/app/(main)/myvow-ai/consent/page.tsx`
-- Modify: `src/components/myvow-ai/PendingMessageContext.tsx` (widen the comment; behaviour is already correct)
+- Create: `src/app/(main)/chatrestore/consent/page.tsx`
+- Modify: `src/components/chatrestore/PendingMessageContext.tsx` (widen the comment; behaviour is already correct)
 - Test: `__tests__/disclosure-gate.test.tsx`
 
 **Interfaces:**
-- Consumes: `POST /api/myvow-ai/consent` from Task 8.
+- Consumes: `POST /api/chatrestore/consent` from Task 8.
 - Produces: `<DisclosureGate>` accepting an optional `mode: 'counselor' | 'platform'` prop, defaulting to `'counselor'` so existing call sites are untouched.
 
 - [ ] **Step 1: Write the failing test**
@@ -1428,7 +1428,7 @@ Change the accept button's `disabled` to `disabled={!readToEnd || !checked || su
     setSubmitting(true)
     setError(null)
     try {
-      const endpoint = mode === 'platform' ? '/api/myvow-ai/consent' : '/api/counseling/consent'
+      const endpoint = mode === 'platform' ? '/api/chatrestore/consent' : '/api/counseling/consent'
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1436,7 +1436,7 @@ Change the accept button's `disabled` to `disabled={!readToEnd || !checked || su
       })
       const payload = await res.json()
       if (!res.ok) throw new Error(payload.error ?? 'Could not record your acknowledgement')
-      router.push(mode === 'platform' ? '/myvow-ai' : `/counseling/${payload.sessionId}`)
+      router.push(mode === 'platform' ? '/chatrestore' : `/counseling/${payload.sessionId}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
       setSubmitting(false)
@@ -1446,7 +1446,7 @@ Change the accept button's `disabled` to `disabled={!readToEnd || !checked || su
 
 - [ ] **Step 4: Create the consent page**
 
-Create `src/app/(main)/myvow-ai/consent/page.tsx`:
+Create `src/app/(main)/chatrestore/consent/page.tsx`:
 
 ```tsx
 import { redirect } from 'next/navigation'
@@ -1464,7 +1464,7 @@ export default async function AiConsentPage() {
   const user = await prisma.user.findUnique({ where: { email }, select: { subjectId: true } })
   if (!user?.subjectId) redirect('/auth/c/login')
 
-  if (await hasActivePlatformConsent(user.subjectId)) redirect('/myvow-ai')
+  if (await hasActivePlatformConsent(user.subjectId)) redirect('/chatrestore')
 
   const doc = await activeDisclosureFor('AI_COMPANION')
 
@@ -1504,7 +1504,7 @@ Expected: PASS, no type errors.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/components/counseling/DisclosureGate.tsx src/app/\(main\)/myvow-ai/consent/page.tsx src/components/myvow-ai/PendingMessageContext.tsx __tests__/disclosure-gate.test.tsx
+git add src/components/counseling/DisclosureGate.tsx src/app/\(main\)/chatrestore/consent/page.tsx src/components/chatrestore/PendingMessageContext.tsx __tests__/disclosure-gate.test.tsx
 git commit -m "Add the AI companion consent screen with an explicit checkbox"
 ```
 
@@ -1517,11 +1517,11 @@ Retires finding F5 by giving `SUSPENDED_BY_USER` a real caller.
 **Files:**
 - Modify: `prisma/schema.prisma:1602-1636` (`AiConversation`)
 - Create: `prisma/migrations/20260912020000_ai_conversation_status/migration.sql`
-- Create: `src/app/api/myvow-ai/panic/route.ts`
+- Create: `src/app/api/chatrestore/panic/route.ts`
 - Test: `__tests__/panic-suspend.test.ts`
 
 **Interfaces:**
-- Produces: `AiConversationStatus` enum (`ACTIVE`, `SUSPENDED_BY_USER`), `AiConversation.status`, `AiConversation.suspendedAt`, and `POST /api/myvow-ai/panic` accepting `{ conversationId?: string }`.
+- Produces: `AiConversationStatus` enum (`ACTIVE`, `SUSPENDED_BY_USER`), `AiConversation.status`, `AiConversation.suspendedAt`, and `POST /api/chatrestore/panic` accepting `{ conversationId?: string }`.
 
 - [ ] **Step 1: Add the enum and fields to the schema**
 
@@ -1640,7 +1640,7 @@ export async function suspendConversations(
 }
 ```
 
-`src/app/api/myvow-ai/panic/route.ts`:
+`src/app/api/chatrestore/panic/route.ts`:
 
 ```ts
 import { NextResponse } from 'next/server'
@@ -1685,7 +1685,7 @@ Expected: PASS, no type errors.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add prisma/schema.prisma prisma/migrations/20260912020000_ai_conversation_status src/lib/panic.ts src/app/api/myvow-ai/panic/route.ts __tests__/panic-suspend.test.ts
+git add prisma/schema.prisma prisma/migrations/20260912020000_ai_conversation_status src/lib/panic.ts src/app/api/chatrestore/panic/route.ts __tests__/panic-suspend.test.ts
 git commit -m "Suspend conversations on panic instead of deleting them"
 ```
 
@@ -1697,14 +1697,14 @@ Fixes finding F2 by deleting the red pulsing button.
 
 **Files:**
 - Create: `src/lib/panic-client.ts`
-- Create: `src/components/myvow-ai/PanicAnchor.tsx`
+- Create: `src/components/chatrestore/PanicAnchor.tsx`
 - Create: `src/app/(main)/readings/page.tsx`
 - Delete: `src/components/coach/CrisisSOSButton.tsx`
 - Modify: every importer of `CrisisSOSButton` (find with the grep in Step 1)
 - Test: `__tests__/panic-client.test.ts`
 
 **Interfaces:**
-- Consumes: `POST /api/myvow-ai/panic` from Task 10.
+- Consumes: `POST /api/chatrestore/panic` from Task 10.
 - Produces: `function purgeChatState(storage: Storage[]): void`, `<PanicAnchor conversationId?: string />`
 
 - [ ] **Step 1: Find every CrisisSOSButton call site**
@@ -1738,14 +1738,14 @@ function fakeStorage(entries: Record<string, string>): Storage {
 
 describe('purgeChatState', () => {
   it('removes chat keys', () => {
-    const s = fakeStorage({ 'myvow-ai:draft': 'he hit me', 'myvow-chat:last': 'x' })
+    const s = fakeStorage({ 'chatrestore:draft': 'he hit me', 'myvow-chat:last': 'x' })
     purgeChatState([s])
-    expect(s.getItem('myvow-ai:draft')).toBeNull()
+    expect(s.getItem('chatrestore:draft')).toBeNull()
     expect(s.getItem('myvow-chat:last')).toBeNull()
   })
 
   it('leaves unrelated keys alone', () => {
-    const s = fakeStorage({ theme: 'dark', 'myvow-ai:draft': 'x' })
+    const s = fakeStorage({ theme: 'dark', 'chatrestore:draft': 'x' })
     purgeChatState([s])
     expect(s.getItem('theme')).toBe('dark')
   })
@@ -1760,7 +1760,7 @@ describe('purgeChatState', () => {
   })
 
   it('purges every storage it is given', () => {
-    const a = fakeStorage({ 'myvow-ai:draft': 'x' })
+    const a = fakeStorage({ 'chatrestore:draft': 'x' })
     const b = fakeStorage({ 'myvow-chat:y': 'x' })
     purgeChatState([a, b])
     expect(a.length).toBe(0)
@@ -1782,7 +1782,7 @@ Expected: FAIL — `Cannot find module '@/lib/panic-client'`
 
 ```ts
 /** Key prefixes holding anything conversational. */
-export const CHAT_STORAGE_PREFIXES = ['myvow-ai:', 'myvow-chat:', 'ai-conversation:']
+export const CHAT_STORAGE_PREFIXES = ['chatrestore:', 'myvow-chat:', 'ai-conversation:']
 
 /**
  * Clears chat keys from the given storages.
@@ -1807,14 +1807,14 @@ export function purgeChatState(storages: Storage[]): void {
 }
 ```
 
-- [ ] **Step 5: Create `src/components/myvow-ai/PanicAnchor.tsx`**
+- [ ] **Step 5: Create `src/components/chatrestore/PanicAnchor.tsx`**
 
 ```tsx
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { purgeChatState } from '@/lib/panic-client'
-import { DecoyReadings } from '@/components/myvow-ai/DecoyReadings'
+import { DecoyReadings } from '@/components/chatrestore/DecoyReadings'
 
 /**
  * The safe-room control.
@@ -1848,7 +1848,7 @@ export function PanicAnchor({ conversationId }: { conversationId?: string }) {
       /* not fatal */
     }
 
-    void fetch('/api/myvow-ai/panic', {
+    void fetch('/api/chatrestore/panic', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ conversationId }),
@@ -1887,10 +1887,10 @@ export function PanicAnchor({ conversationId }: { conversationId?: string }) {
 
 - [ ] **Step 6: Create the decoy**
 
-Create `src/components/myvow-ai/DecoyReadings.tsx` exporting `DecoyReadings`, and `src/app/(main)/readings/page.tsx` rendering the same component, so the URL the panic pushes is a real page rather than a dead route:
+Create `src/components/chatrestore/DecoyReadings.tsx` exporting `DecoyReadings`, and `src/app/(main)/readings/page.tsx` rendering the same component, so the URL the panic pushes is a real page rather than a dead route:
 
 ```tsx
-// src/components/myvow-ai/DecoyReadings.tsx
+// src/components/chatrestore/DecoyReadings.tsx
 export function DecoyReadings() {
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -1915,7 +1915,7 @@ export function DecoyReadings() {
 
 ```tsx
 // src/app/(main)/readings/page.tsx
-import { DecoyReadings } from '@/components/myvow-ai/DecoyReadings'
+import { DecoyReadings } from '@/components/chatrestore/DecoyReadings'
 
 export default function ReadingsPage() {
   return <DecoyReadings />
@@ -2014,7 +2014,7 @@ git commit -m "Set an explicit session lifetime and record the HIPAA assessment"
 
 **Files:**
 - Modify: `src/components/auth/PasskeyGate.tsx` (read first; reuse, do not fork)
-- Modify: `src/app/(main)/myvow-ai/page.tsx` (require a fresh passkey assertion when the conversation is suspended)
+- Modify: `src/app/(main)/chatrestore/page.tsx` (require a fresh passkey assertion when the conversation is suspended)
 - Test: `__tests__/reentry-gate.test.ts`
 
 **Interfaces:**
@@ -2096,7 +2096,7 @@ export function requiresReentry(
 
 - [ ] **Step 5: Wire it into the chat page**
 
-In `src/app/(main)/myvow-ai/page.tsx`, load the conversation's `status`, call `requiresReentry`, and render the existing `PasskeyGate` instead of the chat when it returns true. On success, set `status` back to `ACTIVE`, clear `suspendedAt`, and render the conversation from its existing messages — the user resumes where they stopped.
+In `src/app/(main)/chatrestore/page.tsx`, load the conversation's `status`, call `requiresReentry`, and render the existing `PasskeyGate` instead of the chat when it returns true. On success, set `status` back to `ACTIVE`, clear `suspendedAt`, and render the conversation from its existing messages — the user resumes where they stopped.
 
 - [ ] **Step 6: Run tests**
 
@@ -2109,7 +2109,7 @@ Expected: PASS, no type errors.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/lib/reentry.ts src/app/\(main\)/myvow-ai/page.tsx __tests__/reentry-gate.test.ts
+git add src/lib/reentry.ts src/app/\(main\)/chatrestore/page.tsx __tests__/reentry-gate.test.ts
 git commit -m "Require a passkey tap to reopen a suspended conversation"
 ```
 

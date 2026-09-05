@@ -6,7 +6,7 @@
  * everywhere — is what stops a third, invented set appearing again.
  *
  *   Matrimony+  the coach membership (coach landing page, homepage)
- *   ChatRestore    the AI companion subscription (/myvow-ai)
+ *   ChatRestore    the AI companion subscription (/chatrestore)
  *
  * Stripe price IDs live in the environment, never here. These figures are the
  * display prices; the amount actually charged comes from Stripe.
