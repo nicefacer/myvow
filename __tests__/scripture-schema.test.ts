@@ -50,17 +50,21 @@ describe('covenantResponseSchemaFor', () => {
   // {"type":"string","enum":[...]}, and the empty case as {"maxItems":0}.
   it('serialises the allowlist into the JSON Schema the model receives', () => {
     const populated = zodSchema(covenantResponseSchemaFor(['Ephesians 5:25']))
-    expect(populated.jsonSchema.properties.scripture_references).toEqual({
+      .jsonSchema.properties.scripture_references
+    expect(populated).toMatchObject({
       type: 'array',
       items: { type: 'string', enum: ['Ephesians 5:25'] },
     })
+    // The description reaches the model alongside the enum, so it carries the
+    // relevance instruction. Asserted, because dropping it to make a strict
+    // toEqual pass would quietly remove that instruction from the prompt.
+    expect(populated.description).toContain('Ephesians 5:25')
+    expect(populated.description).toContain('genuinely relevant')
 
-    const empty = zodSchema(covenantResponseSchemaFor([]))
-    expect(empty.jsonSchema.properties.scripture_references).toEqual({
-      type: 'array',
-      items: { type: 'string' },
-      maxItems: 0,
-    })
+    const empty = zodSchema(covenantResponseSchemaFor([])).jsonSchema.properties
+      .scripture_references
+    expect(empty).toMatchObject({ type: 'array', items: { type: 'string' }, maxItems: 0 })
+    expect(empty.description).toContain('none available this turn')
   })
 
   it('leaves every other field alone', () => {

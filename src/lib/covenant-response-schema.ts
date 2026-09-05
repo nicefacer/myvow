@@ -111,6 +111,9 @@ export function covenantResponseSchemaFor(allowlist: string[]) {
       : z.array(z.enum(allowlist as [string, ...string[]]))
 
   return covenantResponseSchema.extend({
-    scripture_references: references,
+    scripture_references: references.describe(
+      'Only these exact references may be cited, and only when genuinely relevant: ' +
+        (allowlist.length === 0 ? '(none available this turn)' : allowlist.join('; '))
+    ),
   })
 }
