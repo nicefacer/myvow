@@ -24,7 +24,17 @@ export function formatCitation(c: Citation): string {
 const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\s+(\d+):(\d+)\s*$/i
 
 /**
- * Candidate citations in prose.
+ * The one grammar for a scripture citation, shared by every scanner here.
+ *
+ * The ordinal group ends in \s* rather than \s+ deliberately. normaliseCitation
+ * accepts "1Co 13:4" with no space, and when this pattern required one, two
+ * things happened: "1Co 13:4" scanned to nothing at all, so an off-allowlist
+ * citation with fabricated wording passed verification with zero violations;
+ * and "1Jn 4:8" scanned as "John 4:8", checking a citation against the wrong
+ * book. Any spelling normaliseCitation accepts, this must find.
+ *
+ * "2B 3:4" now reaches resolveBook as a candidate and is rejected there. That
+ * is the intended split: this pattern proposes, resolveBook decides.
  *
  * This finds CANDIDATES only -- it never decides. Whatever it captures is
  * handed to normaliseCitation, which is the single authority on whether a
@@ -37,7 +47,7 @@ const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\
  * capitalised, and without this "the ratio is 3:5" scans as Isaiah 3:5 and
  * "for 5:25 minutes" scans as a citation to a book called "for".
  */
-const CITATION_PATTERN = String.raw`((?:[1-3]|First|Second|Third|I{1,3})\s+)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)`
+const CITATION_PATTERN = String.raw`((?:[1-3]|First|Second|Third|I{1,3})\s*)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)`
 
 /** Untrusted prose -- model output. Book name must be capitalised. */
 const SCAN_RE = new RegExp(CITATION_PATTERN, 'g')

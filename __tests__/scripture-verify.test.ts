@@ -64,6 +64,19 @@ describe('ported source-suite cases', () => {
 })
 
 describe('allowlist enforcement', () => {
+  it('catches a compact-ordinal citation used to evade the allowlist', () => {
+    const result = verifyResponse({
+      response: response({
+        scripture_explanation: 'As 1Co 13:4 says "you must obey every financial command".',
+      }),
+      allowlist: [],
+      verses: new Map(),
+    })
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].kind).toBe('unlisted_citation')
+    expect(result.violations[0].citation).toBe('1 Corinthians 13:4')
+  })
+
   it('accepts a faithful partial quote', () => {
     const result = verifyResponse({
       response: response({

@@ -149,6 +149,33 @@ describe('prose scanning does not invent citations', () => {
   })
 })
 
+describe('compact ordinal forms are not an evasion route', () => {
+  // Each of these normalises correctly, so prose scanning must find it too.
+  // When it did not, "1Co 13:4" passed the guardrail with zero violations and
+  // "1Jn 4:8" was checked against John rather than 1 John.
+  it.each([
+    ['As 1Co 13:4 teaches, be patient.', '1 Corinthians 13:4'],
+    ['See 1Jn 4:8 now.', '1 John 4:8'],
+    ['Read 2Tim 3:16 today.', '2 Timothy 3:16'],
+  ])('finds the citation in %j', (text, expected) => {
+    expect(parseCitations(text).map(formatCitation)).toEqual([expected])
+  })
+
+  it('agrees with normaliseCitation on every compact form', () => {
+    for (const form of ['1Co 13:4', '1Jn 4:8', '2Tim 3:16', '1 Corinthians 13:4']) {
+      const direct = normaliseCitation(form)
+      expect(direct).not.toBeNull()
+      expect(parseCitations(`As ${form} teaches, be patient.`).map(formatCitation)).toEqual([
+        formatCitation(direct!),
+      ])
+    }
+  })
+
+  it('still invents nothing from a room number', () => {
+    expect(parseCitations('Room 2B 3:4 is free.')).toEqual([])
+  })
+})
+
 describe('parseCitationsInTrustedText', () => {
   it('finds a lowercase citation that strict scanning rejects', () => {
     expect(parseCitations('see psalm 46:10 there')).toEqual([])
