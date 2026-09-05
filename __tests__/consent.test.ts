@@ -3,6 +3,7 @@ import {
   CLINICAL_DISCLOSURE_V1,
   PASTORAL_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V1,
+  AI_COMPANION_DISCLOSURE_V2,
 } from '@/lib/disclosure-text'
 
 describe('hashDisclosureBody', () => {
@@ -138,5 +139,42 @@ describe('AI companion disclosure', () => {
   it('states conversations are not used for training or advertising', () => {
     expect(body).toMatch(/not used to train/i)
     expect(body).toMatch(/advertising/i)
+  })
+})
+
+// The rename went into a NEW version. Editing a seeded body in place would
+// break the hash every recorded consent points at, which is the one thing this
+// subsystem exists to prevent.
+describe('AI companion disclosure v2 (ChatRestore)', () => {
+  const body = AI_COMPANION_DISCLOSURE_V2.body
+
+  it('names the assistant', () => {
+    expect(AI_COMPANION_DISCLOSURE_V2.title).toMatch(/ChatRestore/)
+    expect(body).toMatch(/ChatRestore/)
+  })
+
+  it('still states it is not an emergency service', () => {
+    expect(body).toMatch(/not an emergency service/i)
+  })
+
+  it('keeps every claim v1 made', () => {
+    expect(body).toMatch(/artificial intelligence/i)
+    expect(body).toMatch(/does not establish a patient-therapist\s+relationship/i)
+    expect(body).toMatch(/clergy-penitent/i)
+    expect(body).toMatch(/mandated\s+reporter/i)
+    expect(body).toMatch(/988/)
+    expect(body).toMatch(/1-800-799-7233/)
+    expect(body).toMatch(/freeze/i)
+  })
+
+  it('is a different document from v1, not an edit of it', () => {
+    expect(hashDisclosureBody(body)).not.toBe(hashDisclosureBody(AI_COMPANION_DISCLOSURE_V1.body))
+  })
+
+  // v1 must keep reconstructing, or consents recorded against it become
+  // unverifiable.
+  it('leaves v1 intact', () => {
+    expect(AI_COMPANION_DISCLOSURE_V1.body).toMatch(/MyVow is \*\*not an emergency service\*\*/)
+    expect(AI_COMPANION_DISCLOSURE_V1.title).toBe('Using the AI companion')
   })
 })

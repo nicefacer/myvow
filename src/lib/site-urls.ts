@@ -1,7 +1,7 @@
 /**
  * Absolute URLs for the main site.
  *
- * The product subdomains (coach.<host>, myvowai.<host>) cannot reach main-site
+ * The product subdomains (coach.<host>, chatrestore.<host>) cannot reach main-site
  * pages with a relative href — their middleware rewrites unknown paths into
  * their own tree — so those links have to be absolute.
  *

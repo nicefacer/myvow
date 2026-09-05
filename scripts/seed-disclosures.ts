@@ -15,25 +15,34 @@ import {
   CLINICAL_DISCLOSURE_V1,
   PASTORAL_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V1,
+  AI_COMPANION_DISCLOSURE_V2,
 } from '../src/lib/disclosure-text'
 
 const prisma = new PrismaClient()
 
-const SEEDS: { providerType: ProviderType; doc: { title: string; body: string } }[] = [
-  { providerType: 'CLINICAL_THERAPIST', doc: CLINICAL_DISCLOSURE_V1 },
-  { providerType: 'PASTORAL_COACH', doc: PASTORAL_DISCLOSURE_V1 },
-  { providerType: 'AI_COMPANION', doc: AI_COMPANION_DISCLOSURE_V1 },
+const SEEDS: {
+  providerType: ProviderType
+  version: number
+  doc: { title: string; body: string }
+}[] = [
+  { providerType: 'CLINICAL_THERAPIST', version: 1, doc: CLINICAL_DISCLOSURE_V1 },
+  { providerType: 'PASTORAL_COACH', version: 1, doc: PASTORAL_DISCLOSURE_V1 },
+  { providerType: 'AI_COMPANION', version: 1, doc: AI_COMPANION_DISCLOSURE_V1 },
+  // v2 names the assistant. activeDisclosureFor takes the highest version, so
+  // seeding this retires v1 from use without deleting it -- consents already
+  // recorded against v1 keep pointing at text that still reconstructs.
+  { providerType: 'AI_COMPANION', version: 2, doc: AI_COMPANION_DISCLOSURE_V2 },
 ]
 
 async function main() {
-  for (const { providerType, doc } of SEEDS) {
+  for (const { providerType, version, doc } of SEEDS) {
     const existing = await prisma.disclosureDocument.findUnique({
-      where: { providerType_version: { providerType, version: 1 } },
+      where: { providerType_version: { providerType, version } },
     })
     if (existing) {
       const drifted = hashDisclosureBody(existing.bodyMarkdown) !== existing.contentHash
       console.log(
-        `${providerType} v1 already seeded, leaving it alone` +
+        `${providerType} v${version} already seeded, leaving it alone` +
           (drifted ? '  *** WARNING: stored body no longer matches its hash ***' : '')
       )
       continue
@@ -42,14 +51,14 @@ async function main() {
     await prisma.disclosureDocument.create({
       data: {
         providerType,
-        version: 1,
+        version,
         title: doc.title,
         bodyMarkdown: doc.body,
         contentHash: hashDisclosureBody(doc.body),
         effectiveFrom: new Date(),
       },
     })
-    console.log(`seeded ${providerType} v1`)
+    console.log(`seeded ${providerType} v${version}`)
   }
 }
 

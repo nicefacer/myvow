@@ -5,7 +5,7 @@ import { PIPELINE, RESPONSE_SHAPE, AUDIENCES, COMMITMENTS } from '@/lib/ai-about
 export const metadata = {
   title: 'About',
   description:
-    'What MyVow AI is, the pipeline every message travels through, the response contract it must satisfy, and the commitments behind it.',
+    'What ChatRestore is, the pipeline every message travels through, the response contract it must satisfy, and the commitments behind it.',
 }
 
 /**
@@ -18,13 +18,13 @@ export default function AiAboutPage() {
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20 md:py-24">
           <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">
-            About MyVow AI
+            About ChatRestore
           </p>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-tight md:text-5xl">
             The model behind the marriage
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
-            MyVow AI is a purpose-built restoration model. It is not a general assistant with a
+            ChatRestore is a purpose-built restoration model. It is not a general assistant with a
             Christian prompt attached — it is a fine-tune of Llama 3.1, wrapped in a safety layer
             that runs first, a Scripture vault that enforces its own citations, and a response
             contract the model is not allowed to break.

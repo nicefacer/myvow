@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const BENEFITS = [
   { title: 'Your caseload', body: 'Beneficiaries, programs and case notes kept in one thread.' },
-  { title: 'Escalations that reach you', body: 'Cases MyVow AI hands off arrive with full context.' },
+  { title: 'Escalations that reach you', body: 'Cases ChatRestore hands off arrive with full context.' },
   { title: 'Events and scheduling', body: 'Run workshops without a second spreadsheet.' },
   { title: 'Payroll and records', body: 'Your own employment records, always accessible.' },
 ]

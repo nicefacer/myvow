@@ -22,6 +22,10 @@ import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
  *
  * The panic anchor stays reachable underneath: someone who is unsafe *and*
  * being watched needs both the hotlines and a way to hide the screen.
+ *
+ * Deliberately names neither product. This renders inside MyVow and inside
+ * ChatRestore, and a screen that names the wrong one in a crisis is a screen
+ * that reads as someone else's.
  */
 export function CrisisLock({
   reason,
@@ -80,8 +84,8 @@ export function CrisisLock({
         </div>
 
         <p className="mt-4 text-slate-700">
-          This conversation is paused. MyVow is not an emergency service and cannot
-          send help. If you are in danger, or thinking about harming yourself,
+          This conversation is paused. This app is not an emergency service and
+          cannot send help. If you are in danger, or thinking about harming yourself,
           please reach one of these now.
         </p>
 

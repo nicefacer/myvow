@@ -163,7 +163,7 @@ export default async function ProviderDashboardPage() {
             <div className="absolute top-0 right-0 p-4 opacity-20">
               <Star className="w-24 h-24" />
             </div>
-            <h3 className="font-bold text-lg mb-2 relative z-10">MyVow AI</h3>
+            <h3 className="font-bold text-lg mb-2 relative z-10">ChatRestore</h3>
             <p className="text-white/75 text-sm mb-4 max-w-[220px] relative z-10">
               Draft coaching materials, analyse session notes, and prepare exercises with the model.
             </p>
@@ -171,7 +171,7 @@ export default async function ProviderDashboardPage() {
               href="/coach/provider-dashboard/ai"
               className="inline-block bg-white text-plum-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-mv-mist transition-colors relative z-10"
             >
-              Open MyVow AI &rarr;
+              Open ChatRestore &rarr;
             </Link>
           </div>
 
@@ -210,7 +210,7 @@ export default async function ProviderDashboardPage() {
         <div className="p-5 border-b border-rose-100 flex justify-between items-center bg-rose-50/50">
           <h2 className="font-bold text-rose-900 flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-            MyVow AI Escalations
+            ChatRestore Escalations
           </h2>
           <span className="text-sm text-rose-600 font-medium">
             {escalations.length} case{escalations.length === 1 ? '' : 's'} require review

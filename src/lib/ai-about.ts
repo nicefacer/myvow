@@ -1,8 +1,8 @@
 /**
- * The content of the "About MyVow AI" page.
+ * The content of the "About ChatRestore" page.
  *
  * It is rendered twice, in two different skins: the light main-site page at
- * /myvow-ai, and the dark product-site page at myvowai.<host>/about. Keeping
+ * /myvow-ai, and the dark product-site page at chatrestore.<host>/about. Keeping
  * the copy here is what stops the two drifting apart.
  */
 import {
@@ -98,7 +98,7 @@ export const COMMITMENTS = [
   {
     icon: HeartHandshake,
     title: 'A human is always reachable',
-    body: 'MyVow AI is built to hand off, not to hold on. Escalation to a real counsellor is part of the design, not a fallback.',
+    body: 'ChatRestore is built to hand off, not to hold on. Escalation to a real counsellor is part of the design, not a fallback.',
   },
 ]
 

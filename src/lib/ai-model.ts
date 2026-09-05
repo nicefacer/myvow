@@ -1,5 +1,5 @@
 /**
- * The MyVow AI model card and evaluation results.
+ * The ChatRestore model card and evaluation results.
  *
  * ---------------------------------------------------------------------------
  * IMPORTANT — the figures in BENCHMARKS and SAFETY_EVALS are placeholders.
@@ -38,7 +38,7 @@ export interface TrainingStage {
   data: string
 }
 
-/** How the base model becomes MyVow AI. */
+/** How the base model becomes ChatRestore. */
 export const TRAINING_PIPELINE: TrainingStage[] = [
   {
     stage: '01',

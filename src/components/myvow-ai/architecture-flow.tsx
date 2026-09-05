@@ -21,7 +21,7 @@ const steps = [
   },
   {
     icon: Sparkles,
-    title: 'MyVow AI Core',
+    title: 'ChatRestore Core',
     tech: 'Custom-tuned LLM',
     body: 'Generates deeply empathetic, theologically anchored pastoral counsel.',
   },

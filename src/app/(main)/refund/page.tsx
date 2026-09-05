@@ -34,7 +34,7 @@ export default function RefundPolicyPage() {
       </p>
       <p>
         One important exception: digital services begin immediately, and by starting a conversation
-        with MyVow AI you ask us to begin supplying the service during the cooling-off period. If
+        with ChatRestore you ask us to begin supplying the service during the cooling-off period. If
         you then cancel within the 14 days, we refund the amount you paid <em>less</em> a
         proportionate deduction for the days you had access. If you have not used the service at
         all, the refund is full.
@@ -134,7 +134,7 @@ export default function RefundPolicyPage() {
           <Link href="/terms">Terms &amp; Conditions</Link>.
         </li>
         <li>
-          Dissatisfaction with the substance of MyVow AI&apos;s guidance, where the service worked as
+          Dissatisfaction with the substance of ChatRestore&apos;s guidance, where the service worked as
           described. It is a support tool, not a guaranteed outcome.
         </li>
         <li>Charges older than 12 months, except where the law requires otherwise.</li>

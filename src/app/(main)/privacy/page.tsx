@@ -6,7 +6,7 @@ import { LEGAL } from '@/lib/legal'
 export const metadata: Metadata = {
   title: 'Privacy Policy · MyVow',
   description:
-    'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with MyVow AI.',
+    'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore.',
 }
 
 export default function PrivacyPolicyPage() {
@@ -40,7 +40,7 @@ export default function PrivacyPolicyPage() {
         <strong>special category data</strong> — in particular information revealing religious
         belief and data concerning health. We process it only on the basis of your{' '}
         <strong>explicit consent</strong>, given when you create an account and choose to use
-        MyVow AI, the journal, or the community. You can withdraw that consent at any time by
+        ChatRestore, the journal, or the community. You can withdraw that consent at any time by
         deleting your account (section 8).
       </p>
 
@@ -58,7 +58,7 @@ export default function PrivacyPolicyPage() {
           is never transmitted to us.
         </li>
         <li>
-          <strong>Conversations with MyVow AI</strong> — the messages you send and the structured
+          <strong>Conversations with ChatRestore</strong> — the messages you send and the structured
           responses returned, including risk classifications and any escalation flags.
         </li>
         <li>
@@ -70,7 +70,7 @@ export default function PrivacyPolicyPage() {
           post in, and to our moderators.
         </li>
         <li>
-          <strong>Case and assessment information</strong> — the profile MyVow AI builds to
+          <strong>Case and assessment information</strong> — the profile ChatRestore builds to
           personalise your restoration pathway.
         </li>
         <li>
@@ -116,7 +116,7 @@ export default function PrivacyPolicyPage() {
           </tr>
           <tr>
             <td>Conversation</td>
-            <td>Messages to MyVow AI, structured responses, risk classifications</td>
+            <td>Messages to ChatRestore, structured responses, risk classifications</td>
             <td>Yes — health and religious belief</td>
           </tr>
           <tr>
@@ -157,7 +157,7 @@ export default function PrivacyPolicyPage() {
         <li><strong>Cloud hosting and database</strong> — runs the application and stores your data.</li>
         <li><strong>Email delivery</strong> — sends verification, reset and notification emails.</li>
         <li><strong>Payment processing</strong> — takes card payments and manages subscriptions. They receive your card details directly; we never see them.</li>
-        <li><strong>AI model inference</strong> — generates MyVow AI responses from the message and context we send.</li>
+        <li><strong>AI model inference</strong> — generates ChatRestore responses from the message and context we send.</li>
       </ul>
       <p>
         Our CAPTCHA is <strong>self-hosted</strong>: the proof-of-work challenge that protects
@@ -185,7 +185,7 @@ export default function PrivacyPolicyPage() {
             <td>Performance of a contract</td>
           </tr>
           <tr>
-            <td>Providing MyVow AI guidance, plans and journalling</td>
+            <td>Providing ChatRestore guidance, plans and journalling</td>
             <td>Performance of a contract; explicit consent for special category data</td>
           </tr>
           <tr>
@@ -211,7 +211,7 @@ export default function PrivacyPolicyPage() {
         </tbody>
       </table>
 
-      <h2 id="ai-and-training">5. MyVow AI, and how your conversations are used</h2>
+      <h2 id="ai-and-training">5. ChatRestore, and how your conversations are used</h2>
       <p>
         Your conversations are processed to generate a response for you. They are also visible to
         our safety and moderation team where a message triggers a crisis classification or an
@@ -219,7 +219,7 @@ export default function PrivacyPolicyPage() {
         not optional while you use the service.
       </p>
       <p>
-        Where MyVow AI relies on a third-party model provider, your message content is transmitted
+        Where ChatRestore relies on a third-party model provider, your message content is transmitted
         to that provider to produce a response, under contractual terms that prohibit them from
         using it to train their own general-purpose models.
       </p>
@@ -230,7 +230,7 @@ export default function PrivacyPolicyPage() {
         this consent does not affect your access to the service.
       </p>
       <p>
-        <strong>MyVow AI is not a therapist, doctor, or lawyer.</strong> It does not diagnose,
+        <strong>ChatRestore is not a therapist, doctor, or lawyer.</strong> It does not diagnose,
         prescribe, or provide legal advice, and it is not a substitute for emergency services. If
         you are in immediate danger, contact your local emergency number.
       </p>
@@ -351,7 +351,7 @@ export default function PrivacyPolicyPage() {
 
       <h2 id="automated-decisions">10a. Automated decision-making</h2>
       <p>
-        MyVow AI classifies the risk level of your messages and can flag a conversation for human
+        ChatRestore classifies the risk level of your messages and can flag a conversation for human
         review. This is automated processing, and it matters, so we want to be explicit about it:
       </p>
       <ul>

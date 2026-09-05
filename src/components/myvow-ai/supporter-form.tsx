@@ -92,7 +92,7 @@ export function SupporterForm() {
       </div>
       <div>
         <label htmlFor="message" className="block text-sm font-medium text-mv-plum mb-1.5">Message</label>
-        <textarea id="message" name="message" required maxLength={4000} rows={5} className={inputCls} placeholder="What drew you to MyVow AI? What would you like to know?" />
+        <textarea id="message" name="message" required maxLength={4000} rows={5} className={inputCls} placeholder="What drew you to ChatRestore? What would you like to know?" />
       </div>
 
       {status === 'error' && (

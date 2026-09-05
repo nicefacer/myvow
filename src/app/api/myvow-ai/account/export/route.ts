@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
-// GDPR-style data export: everything MyVow AI holds for a user, in one JSON download.
+// GDPR-style data export: everything ChatRestore holds for a user, in one JSON download.
 // Only the authenticated user can pull their own export.
 export async function GET() {
   try {

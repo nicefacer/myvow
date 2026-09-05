@@ -18,7 +18,7 @@ const ROLE_HIERARCHY: Record<string, number> = {
  */
 const PORTALS = [
   {
-    // The ChatGPT-style MyVow AI workspace, served at myvowai.<host>/app.
+    // The ChatGPT-style ChatRestore workspace, served at chatrestore.<host>/app.
     prefix: '/ai/app',
     login: '/auth/c/login',
     roles: ['MEMBER', 'VOLUNTEER', 'COACH', 'STAFF', 'ADMIN', 'SUPER_ADMIN'],
@@ -56,7 +56,7 @@ const ADMIN_API_PREFIX = '/api/admin'
 /**
  * Paths that mean the same thing on every host, so a subdomain must serve them
  * as-is instead of rewriting them into its own prefix. Without this, signing in
- * from myvowai.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
+ * from chatrestore.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
  */
 const SHARED_PATHS = [
   '/api',
@@ -83,7 +83,7 @@ function isAssetPath(pathname: string): boolean {
 
 /**
  * Portal trees only the main site serves. A product subdomain rewrites unknown
- * paths into its own prefix, so reaching one of these from myvowai.<host> would
+ * paths into its own prefix, so reaching one of these from chatrestore.<host> would
  * 404 rather than land anywhere useful. They are sent to the main site instead.
  */
 const MAIN_ONLY_PREFIXES = [
@@ -194,7 +194,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   // same app. `routePath` is where the request actually resolves, and it — not
   // `pathname` — is what the portal guards below must be matched against.
   const isCoachHost = hostname.startsWith('coach.')
-  const isAiHost = hostname.startsWith('myvowai.')
+  const isAiHost = hostname.startsWith('chatrestore.')
 
   let routePath = pathname
   let prefix: string | null = null

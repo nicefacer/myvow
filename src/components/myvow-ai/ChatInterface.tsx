@@ -200,7 +200,7 @@ export function ChatInterface({
       <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">
           <div>
-            <h2 className="text-xl font-semibold text-slate-800">MyVow AI</h2>
+            <h2 className="text-xl font-semibold text-slate-800">ChatRestore</h2>
             <div className="text-sm text-slate-500">24/7 Biblical Guidance</div>
           </div>
           <div className="flex items-center gap-2">

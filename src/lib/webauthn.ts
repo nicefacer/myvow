@@ -3,7 +3,7 @@
  *
  * These have to be resolved per request, not once at boot, because the app is
  * served on more than one host: the main site, coach.<host> and
- * myvowai.<host>. A browser rejects any ceremony whose RP ID is not the
+ * chatrestore.<host>. A browser rejects any ceremony whose RP ID is not the
  * effective domain of the page or a registrable domain suffix of it, so a
  * single hardcoded value cannot serve every host.
  *
@@ -29,7 +29,7 @@ function configuredHostname(): string {
   }
 }
 
-/** Strip the port and normalise. `myvowai.localhost:3000` → `myvowai.localhost` */
+/** Strip the port and normalise. `chatrestore.localhost:3000` → `chatrestore.localhost` */
 function hostnameOf(host: string | null | undefined): string | null {
   if (!host) return null
   const name = host.split(':')[0]?.trim().toLowerCase()
@@ -54,7 +54,7 @@ function isAllowedHost(hostname: string): boolean {
  * the coach subdomain and the AI subdomain.
  *
  * `localhost` is the exception: browsers do not accept `localhost` as the RP
- * ID for `myvowai.localhost`, which surfaces as "The RP ID \"localhost\" is
+ * ID for `chatrestore.localhost`, which surfaces as "The RP ID \"localhost\" is
  * invalid for this domain". There the RP ID has to be the full host, which
  * means passkeys enrolled in development are scoped per subdomain.
  */
@@ -75,7 +75,7 @@ export function getOrigin(host?: string | null, protocol?: string | null): strin
   const hostname = hostnameOf(host)
   if (!hostname || !isAllowedHost(hostname)) return configuredOrigin()
 
-  // Keep the port: the browser reports `http://myvowai.localhost:3000`.
+  // Keep the port: the browser reports `http://chatrestore.localhost:3000`.
   const scheme =
     protocol?.replace(':', '') ??
     (hostname === 'localhost' || hostname.endsWith('.localhost') ? 'http' : 'https')

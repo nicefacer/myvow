@@ -10,7 +10,7 @@ import {
 export const metadata = {
   title: 'Pricing',
   description:
-    'MyVow AI pricing: free and paid individual plans, per-seat enterprise plans for churches and practices, and per-token API rates for the Llama 3.1 fine-tunes.',
+    'ChatRestore pricing: free and paid individual plans, per-seat enterprise plans for churches and practices, and per-token API rates for the Llama 3.1 fine-tunes.',
 }
 
 const FAQ = [

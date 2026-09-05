@@ -6,7 +6,7 @@
  * everywhere — is what stops a third, invented set appearing again.
  *
  *   Matrimony+  the coach membership (coach landing page, homepage)
- *   MyVow AI    the AI companion subscription (/myvow-ai)
+ *   ChatRestore    the AI companion subscription (/myvow-ai)
  *
  * Stripe price IDs live in the environment, never here. These figures are the
  * display prices; the amount actually charged comes from Stripe.
@@ -49,7 +49,7 @@ export const MATRIMONY_TIERS: Tier[] = [
     features: [
       'Everything in Basic',
       'Full Access to The Learning Path',
-      'Unlimited MyVow AI Chat',
+      'Unlimited ChatRestore Chat',
       'Gamified Quizzes & Homework',
     ],
     highlight: true,
@@ -70,7 +70,7 @@ export const MATRIMONY_TIERS: Tier[] = [
   },
 ]
 
-/** MyVow AI subscription. */
+/** ChatRestore subscription. */
 export const MYVOW_AI_TIERS: Tier[] = [
   {
     id: 'FREE',
@@ -116,11 +116,11 @@ export const MYVOW_AI_TIERS: Tier[] = [
   },
 ]
 
-/** Tier ids that unlock paid MyVow AI features. */
+/** Tier ids that unlock paid ChatRestore features. */
 export const PAID_TIERS: TierId[] = ['STANDER', 'MIRACLE']
 
 /* ===========================================================================
-   MyVow AI — enterprise and API
+   ChatRestore — enterprise and API
    ---------------------------------------------------------------------------
    Individual tiers are MYVOW_AI_TIERS above. Organisations buy seats instead,
    and developers buy tokens. As with everything in this file these are display

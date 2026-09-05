@@ -16,7 +16,7 @@ export default async function CoachDashboard() {
   const session = await getServerSession(authOptions)
   const userId = (session?.user as any)?.id as string | undefined
 
-  // Real case profile written by the MyVow AI chat pipeline.
+  // Real case profile written by the ChatRestore chat pipeline.
   const profile = userId
     ? await prisma.covenantCaseProfile.findUnique({ where: { userId } })
     : null
@@ -81,7 +81,7 @@ export default async function CoachDashboard() {
         <div className="grid md:grid-cols-3 gap-8">
           {/* Left Column: Learning Path */}
           <div className="md:col-span-2 space-y-6">
-              {/* Case Profile (MyVow AI) */}
+              {/* Case Profile (ChatRestore) */}
               {profile && (
                 <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-100 mb-6">
                   <div className="flex items-center justify-between mb-4">
@@ -125,7 +125,7 @@ export default async function CoachDashboard() {
                   </p>
                   <Link href="/myvow-ai/chat">
                     <Button className="bg-mv-plum hover:bg-mv-plum-soft text-white">
-                      Talk to MyVow AI to build one
+                      Talk to ChatRestore to build one
                     </Button>
                   </Link>
                 </div>
@@ -190,10 +190,10 @@ export default async function CoachDashboard() {
               <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
               <h3 className="text-xl font-bold mb-2 flex items-center gap-2">
                 <MessageCircle className="w-5 h-5" />
-                MyVow AI Coach
+                ChatRestore Coach
               </h3>
               <p className="text-blue-100 text-sm mb-6 leading-relaxed">
-                Need immediate guidance or someone to pray with? MyVow AI is available 24/7 to listen.
+                Need immediate guidance or someone to pray with? ChatRestore is available 24/7 to listen.
               </p>
               <Link href="/myvow-ai/chat">
                 <Button variant="secondary" className="w-full font-bold text-blue-700 bg-white hover:bg-slate-50">

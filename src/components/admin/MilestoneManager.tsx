@@ -136,7 +136,7 @@ export function MilestoneManager({ milestones }: { milestones: AdminMilestone[] 
         <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center">
           <p className="text-sm text-slate-500">No milestones yet.</p>
           <p className="mt-1 text-xs text-slate-400">
-            Published milestones appear on the investor page at myvowai.&lt;host&gt;/milestones.
+            Published milestones appear on the investor page at chatrestore.&lt;host&gt;/milestones.
           </p>
         </div>
       ) : (

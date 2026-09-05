@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
 
 export const metadata = {
-  title: 'Pathways & Knowledge Base | MyVow AI',
+  title: 'Pathways & Knowledge Base | ChatRestore',
 }
 
 export const dynamic = 'force-dynamic'

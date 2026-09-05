@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import { openTriggerMessage } from '@/lib/safety'
 
 export const metadata = {
-  title: 'Community Moderation | MyVow AI',
+  title: 'Community Moderation | ChatRestore',
 }
 
 export const dynamic = 'force-dynamic'

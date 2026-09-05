@@ -56,7 +56,7 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
   {
     icon: Users,
     title: 'Referrals already in crisis, already committed',
-    body: 'Couples reach your profile after working through MyVow AI — assessed, oriented, and past the stage of wondering whether they need help. You meet them at the point of decision, not the point of doubt.',
+    body: 'Couples reach your profile after working through ChatRestore — assessed, oriented, and past the stage of wondering whether they need help. You meet them at the point of decision, not the point of doubt.',
   },
   {
     icon: BadgeCheck,
@@ -90,7 +90,7 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
   },
   {
     icon: Sparkles,
-    title: 'MyVow AI holds clients between sessions',
+    title: 'ChatRestore holds clients between sessions',
     body: 'Structured guidance and handoff-ready notes while you are with someone else, so a fortnightly cadence stops feeling like a fortnight of silence.',
   },
 ]

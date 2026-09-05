@@ -70,9 +70,9 @@ export default function CoachLandingPage() {
               <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose rounded-2xl flex items-center justify-center mb-6">
                 <MessageCircle className="w-7 h-7" />
               </div>
-              <h3 className="text-2xl font-serif font-bold text-mv-plum mb-3">MyVow AI Coach</h3>
+              <h3 className="text-2xl font-serif font-bold text-mv-plum mb-3">ChatRestore Coach</h3>
               <p className="text-mv-ink/75 leading-relaxed">
-                Meet <span className="font-semibold text-mv-plum">MyVow AI</span>, your 24/7 companion powered by our own scripture-trained model. Available for instant Q&A, crisis triage, de-escalation exercises, and personalized prayer plans.
+                Meet <span className="font-semibold text-mv-plum">ChatRestore</span>, your 24/7 companion powered by our own scripture-trained model. Available for instant Q&A, crisis triage, de-escalation exercises, and personalized prayer plans.
               </p>
             </div>
 

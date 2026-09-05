@@ -111,7 +111,7 @@ export async function sendWelcomeEmail({ to, name }: { to: string; name: string 
           <ul>
             <li>Access faith-based marriage resources</li>
             <li>Attend workshops and events</li>
-            <li>Talk with MyVow AI any time, day or night</li>
+            <li>Talk with ChatRestore any time, day or night</li>
             <li>Volunteer your time and talents</li>
           </ul>
           <a href="${process.env.NEXT_PUBLIC_SITE_URL}" style="display: inline-block; background: #d97706; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; margin-top: 15px;">Visit MyVow.org</a>

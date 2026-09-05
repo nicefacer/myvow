@@ -82,7 +82,7 @@ export async function orchestrateChat(
   const biblicalContext = await buildBiblicalPromptInjection(category)
 
   // Step 4: System Prompt Construction
-  const systemPrompt = `You are MyVow AI, a 24/7 AI-powered Christian marriage restoration guidance platform.
+  const systemPrompt = `You are ChatRestore, a 24/7 AI-powered Christian marriage restoration guidance platform.
 Your audience is a Christian wife experiencing marital distress.
 Provide compassionate, biblically grounded, and practically wise guidance.
 Do not speak for God, and do not guarantee restoration if the husband is unwilling.

@@ -25,11 +25,11 @@ import { CrisisQuickStart } from '@/components/myvow-ai/CrisisQuickStart'
 import { MARKET_STATS, BOARD_SEATS, RISKS } from '@/lib/ai-funding'
 
 export const metadata: Metadata = {
-  title: 'MyVow AI Funding — Where Machine Meets The WORD',
+  title: 'ChatRestore Funding — Where Machine Meets The WORD',
   description:
     'Back the scripture-trained AI restoration model behind MyVow. Founding-supporter seed round now open.',
   openGraph: {
-    title: 'MyVow AI Funding — Where Machine Meets The WORD',
+    title: 'ChatRestore Funding — Where Machine Meets The WORD',
     description:
       'Back the model behind MyVow. $300K seed round, 30% equity, launching October 1, 2026.',
     type: 'website',
@@ -177,7 +177,7 @@ export default function MyVowAIFundingPage() {
               Three audiences. One scriptural framework.
             </h2>
             <p className="text-mv-ink/70 text-base sm:text-lg mt-4">
-              MyVow AI is a single AI model, deployed differently for the woman in crisis, the counsellor who serves her,
+              ChatRestore is a single AI model, deployed differently for the woman in crisis, the counsellor who serves her,
               and the church that shepherds them both.
             </p>
           </div>
@@ -238,7 +238,7 @@ export default function MyVowAIFundingPage() {
                 A 24/7 companion trained on scripture, not sentiment.
               </h2>
               <p className="text-mv-mist/80 text-base sm:text-lg mt-4 leading-relaxed">
-                MyVow AI speaks with radical truth and deep scriptural empathy —
+                ChatRestore speaks with radical truth and deep scriptural empathy —
                 guiding users away from human scorekeeping and back to their Maker for restoration of mind, body, and spirit.
               </p>
               <ul className="mt-6 space-y-3">
@@ -260,7 +260,7 @@ export default function MyVowAIFundingPage() {
             <div className="rounded-3xl bg-mv-plum-soft/60 border border-mv-mist/10 p-4 sm:p-6 shadow-2xl">
               <div className="flex items-center gap-2 pb-3 border-b border-mv-mist/10 mb-4">
                 <div className="w-2 h-2 rounded-full bg-mv-rose" />
-                <span className="text-xs uppercase tracking-wider text-mv-mist/60">MyVow AI · secure session</span>
+                <span className="text-xs uppercase tracking-wider text-mv-mist/60">ChatRestore · secure session</span>
               </div>
               <div className="space-y-3 text-sm sm:text-base">
                 <div className="rounded-2xl rounded-tl-sm bg-mv-mist/10 px-4 py-3 max-w-[85%]">
@@ -373,7 +373,7 @@ export default function MyVowAIFundingPage() {
               </p>
               <p className="mt-4 text-mv-ink/80 text-base sm:text-lg leading-relaxed">
                 Yet <strong>no enterprise-grade AI exists</strong> specialized in marriage reconciliation anchored in a
-                &ldquo;God will fight for you&rdquo; framework. MyVow AI captures a blue ocean.
+                &ldquo;God will fight for you&rdquo; framework. ChatRestore captures a blue ocean.
               </p>
             </div>
 
@@ -382,7 +382,7 @@ export default function MyVowAIFundingPage() {
                 { name: 'Hallow', raise: '$50M', round: 'Series C', note: 'Top 3 App Store' },
                 { name: 'Glorify', raise: '$40M', round: 'Series A', note: 'SoftBank-backed' },
                 { name: 'YouVersion', raise: '600M+', round: 'Installs', note: 'Global reach' },
-                { name: 'MyVow AI', raise: '$300K', round: 'Seed', note: 'Blue ocean niche', us: true },
+                { name: 'ChatRestore', raise: '$300K', round: 'Seed', note: 'Blue ocean niche', us: true },
               ].map((c) => (
                 <div
                   key={c.name}
@@ -845,7 +845,7 @@ export default function MyVowAIFundingPage() {
       {/* ==================== FOOTER STRIP ==================== */}
       <section className="bg-mv-plum text-mv-mist/70 py-8">
         <div className="container px-4 text-center text-xs sm:text-sm">
-          MyVow AI is a MyVow initiative · &ldquo;Where Machine Meets The WORD&rdquo; · Launching October 1, 2026
+          ChatRestore is a MyVow initiative · &ldquo;Where Machine Meets The WORD&rdquo; · Launching October 1, 2026
         </div>
       </section>
     </div>

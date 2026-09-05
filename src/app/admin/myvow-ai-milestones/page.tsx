@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { prisma } from '@/lib/prisma'
 import { MilestoneManager } from '@/components/admin/MilestoneManager'
 
-export const metadata = { title: 'MyVow AI Milestones | MyVow' }
+export const metadata = { title: 'ChatRestore Milestones | MyVow' }
 
 export const dynamic = 'force-dynamic'
 
@@ -23,10 +23,10 @@ export default async function AdminAiMilestonesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <Milestone className="h-6 w-6" /> MyVow AI Milestones
+          <Milestone className="h-6 w-6" /> ChatRestore Milestones
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          The investor-facing roadmap. Published milestones appear on the MyVow AI subdomain at{' '}
+          The investor-facing roadmap. Published milestones appear on the ChatRestore subdomain at{' '}
           <code>/milestones</code>; drafts stay here until you publish them.
         </p>
       </div>

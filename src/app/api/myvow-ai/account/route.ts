@@ -5,7 +5,7 @@ import { deleteAccount } from '@/lib/account-deletion'
 import { logAudit } from '@/lib/audit'
 
 /**
- * Legacy MyVow AI account-deletion endpoint.
+ * Legacy ChatRestore account-deletion endpoint.
  *
  * Kept so older clients keep working; the behaviour now comes from the single
  * shared implementation in lib/account-deletion.

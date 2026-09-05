@@ -128,7 +128,7 @@ export default async function AdminDashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-plum-800" />
-              MyVow AI Revenue — last 12 months
+              ChatRestore Revenue — last 12 months
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -185,7 +185,7 @@ export default async function AdminDashboard() {
               { label: 'Process Payroll', href: '/admin/payroll', icon: DollarSign },
               { label: 'Schedule Event', href: '/admin/events', icon: Calendar },
               { label: 'Write Blog Post', href: '/admin/blog/new', icon: BookOpen },
-              { label: 'MyVow AI Revenue', href: '/admin/myvow-ai-revenue', icon: Sparkles },
+              { label: 'ChatRestore Revenue', href: '/admin/myvow-ai-revenue', icon: Sparkles },
               { label: 'Manage Beneficiaries', href: '/admin/beneficiaries', icon: Users },
             ].map((action) => (
               <Link

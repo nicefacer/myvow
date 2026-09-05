@@ -12,13 +12,13 @@ import {
 export const metadata = {
   title: 'Blog',
   description:
-    'Announcements, research notes and engineering write-ups from the team building MyVow AI.',
+    'Announcements, research notes and engineering write-ups from the team building ChatRestore.',
 }
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Published posts tagged for MyVow AI, newest first. Falls back to the sample
+ * Published posts tagged for ChatRestore, newest first. Falls back to the sample
  * announcements only when nothing has been published yet.
  */
 async function loadPosts(): Promise<{ posts: AiPost[]; usingSamples: boolean }> {
@@ -53,7 +53,7 @@ async function loadPosts(): Promise<{ posts: AiPost[]; usingSamples: boolean }> 
   }
 }
 
-/** The first category that is not the "MyVow AI" routing tag. */
+/** The first category that is not the "ChatRestore" routing tag. */
 function displayCategory(categories: string): string {
   const parts = categories
     .split(',')

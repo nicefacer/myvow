@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
 
 export const metadata = {
-  title: 'Human Case Reviews | MyVow AI',
+  title: 'Human Case Reviews | ChatRestore',
 }
 
 export default async function HumanCaseReviewPage() {

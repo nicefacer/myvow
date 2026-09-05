@@ -82,7 +82,7 @@ export default function AccountPage() {
 
           <TabsContent value="giving">
             <Card>
-              <CardHeader><CardTitle>MyVow AI Subscription</CardTitle></CardHeader>
+              <CardHeader><CardTitle>ChatRestore Subscription</CardTitle></CardHeader>
               <CardContent>
                 <p className="text-gray-500 text-center py-8">Your plan and billing history will appear here.</p>
                 <div className="text-center"><Link href="/myvow-ai"><Button variant="outline">View Plans</Button></Link></div>

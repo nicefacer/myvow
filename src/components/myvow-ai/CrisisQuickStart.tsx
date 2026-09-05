@@ -131,7 +131,7 @@ export function CrisisQuickStart() {
       </form>
       
       <p className="text-xs text-center text-slate-400 mt-4">
-        By continuing, you understand that MyVow AI provides Christian guidance, not emergency response or licensed therapy.
+        By continuing, you understand that ChatRestore provides Christian guidance, not emergency response or licensed therapy.
       </p>
     </div>
   )

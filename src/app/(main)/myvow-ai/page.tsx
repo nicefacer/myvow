@@ -16,11 +16,11 @@ import { MYVOW_AI_TIERS } from '@/lib/pricing'
 import { PIPELINE, RESPONSE_SHAPE, AUDIENCES, COMMITMENTS } from '@/lib/ai-about'
 
 export const metadata: Metadata = {
-  title: 'MyVow AI — The Model Behind The Marriage',
+  title: 'ChatRestore — The Model Behind The Marriage',
   description:
-    'MyVow AI is a purpose-built, scripture-anchored restoration model: a safety layer, a scripture vault, and structured guidance for every message — not a general-purpose chatbot.',
+    'ChatRestore is a purpose-built, scripture-anchored restoration model: a safety layer, a scripture vault, and structured guidance for every message — not a general-purpose chatbot.',
   openGraph: {
-    title: 'MyVow AI — The Model Behind The Marriage',
+    title: 'ChatRestore — The Model Behind The Marriage',
     description:
       'A purpose-built, scripture-anchored AI model for marriage restoration. Safety-first, scripture-grounded, human-escalated.',
     type: 'website',
@@ -44,7 +44,7 @@ export default function MyVowAIPage() {
             </span>
 
             <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-semibold leading-[1.05] mb-6">
-              This is <span className="text-mv-rose">MyVow AI</span>.
+              This is <span className="text-mv-rose">ChatRestore</span>.
             </h1>
 
             <p className="text-base sm:text-lg md:text-xl text-mv-mist/80 leading-relaxed mb-4 max-w-2xl mx-auto">
@@ -188,7 +188,7 @@ export default function MyVowAIPage() {
               What comes back, every time
             </h2>
             <p className="text-base sm:text-lg text-mv-ink/70 leading-relaxed mb-6">
-              MyVow AI does not return prose and hope for the best. It returns a structured record —
+              ChatRestore does not return prose and hope for the best. It returns a structured record —
               the same fields in the same order, whether the message arrives at noon or at 3am. That
               structure is what makes the conversation reviewable by a human counsellor later.
             </p>
@@ -205,7 +205,7 @@ export default function MyVowAIPage() {
             <div className="bg-mv-plum px-5 py-3 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-mv-rose" />
               <span className="text-xs uppercase tracking-wider text-mv-mist/70">
-                MyVow AI · structured response
+                ChatRestore · structured response
               </span>
             </div>
             <ul className="divide-y divide-mv-plum/10">
@@ -356,7 +356,7 @@ export default function MyVowAIPage() {
               The first message is the hardest.
             </h2>
             <p className="text-base sm:text-lg text-mv-mist/75 leading-relaxed mb-8">
-              You do not need the right words. Start wherever you are — MyVow AI will meet you there.
+              You do not need the right words. Start wherever you are — ChatRestore will meet you there.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
@@ -364,7 +364,7 @@ export default function MyVowAIPage() {
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
-                Talk to MyVow AI
+                Talk to ChatRestore
               </Link>
               <Link
                 href="/myvow-ai-funding"

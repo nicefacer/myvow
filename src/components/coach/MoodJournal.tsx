@@ -39,7 +39,7 @@ export function MoodJournal() {
         <CheckCircle2 className="w-12 h-12 text-mv-rose mb-3" />
         <h3 className="font-bold text-mv-plum text-lg">Mood Logged Successfully</h3>
         <p className="text-sm text-mv-ink/70 mt-1">
-          Thank you for checking in. MyVow AI is analyzing your mood trends to provide better support.
+          Thank you for checking in. ChatRestore is analyzing your mood trends to provide better support.
         </p>
       </div>
     )

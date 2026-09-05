@@ -2,12 +2,12 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { Workspace } from '@/components/ai/Workspace'
 
-export const metadata = { title: 'MyVow AI' }
+export const metadata = { title: 'ChatRestore' }
 
 export const dynamic = 'force-dynamic'
 
 /**
- * The MyVow AI workspace.
+ * The ChatRestore workspace.
  *
  * Middleware already guards /ai/app behind the member login and the passkey
  * step-up; requireUser is the second check that also hands us the record.
