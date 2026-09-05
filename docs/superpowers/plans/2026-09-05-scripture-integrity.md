@@ -1451,9 +1451,6 @@ export function sanitiseResponse(
 
   return cleaned
 }
-
-/** Re-exported so callers need only this module. */
-export { normaliseCitation, parseCitations }
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1937,8 +1934,7 @@ Create `__tests__/covenant-plan-scripture.integration.test.ts`:
 
 ```ts
 import { lookupVerses } from '@/lib/scripture/corpus'
-import { normaliseCitation } from '@/lib/scripture/citations'
-import { wordingOverlap } from '@/lib/scripture/citations'
+import { normaliseCitation, wordingOverlap } from '@/lib/scripture/citations'
 import { readFileSync } from 'fs'
 import path from 'path'
 import { prisma } from '@/lib/prisma'
