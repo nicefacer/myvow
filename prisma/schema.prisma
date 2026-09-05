@@ -3377,3 +3377,28 @@ model MarriageMilestone {
   @@index([subjectId, achievedAt])
   @@map("marriage_milestone_ledger")
 }
+
+/// The verified verse corpus the scripture guardrail checks model citations
+/// against. Seeded from prisma/data/scripture/web-protestant.txt.gz -- see
+/// prisma/data/scripture/SOURCE.md for origin, checksums and license.
+///
+/// Text is stored verbatim. Nothing in this system rewrites or normalises it:
+/// the whole guarantee is that a quoted verse matches this table exactly, and
+/// the WEB trademark permits any use of the public-domain text but not the
+/// name on altered text.
+model ScriptureVerse {
+  id          String @id @default(uuid()) @db.Uuid
+  translation String @db.VarChar(16)
+  book        String @db.VarChar(32)
+  chapter     Int
+  verse       Int
+  text        String
+
+  /// Attribution and license terms, carried per row so a licensed translation
+  /// can be seeded alongside a public-domain one without a migration.
+  licenseNote String @db.VarChar(255)
+
+  @@unique([translation, book, chapter, verse])
+  @@index([translation, book, chapter])
+  @@map("scripture_verses")
+}
