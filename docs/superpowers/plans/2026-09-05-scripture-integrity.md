@@ -200,14 +200,19 @@ const BOOKS: ReadonlyArray<{ code: string; name: string; aliases: string[] }> = 
   { code: 'PRO', name: 'Proverbs', aliases: ['pro', 'pr', 'prov', 'prv'] },
   { code: 'ECC', name: 'Ecclesiastes', aliases: ['ecc', 'ec', 'eccl'] },
   { code: 'SOL', name: 'Song of Solomon', aliases: ['sol', 'sng', 'song', 'sos', 'canticles'] },
-  { code: 'ISA', name: 'Isaiah', aliases: ['isa', 'is'] },
+  // 'is' and 'am' are omitted from Isaiah and Amos below: they are ordinary
+  // English words, and prose scanning would read "the ratio is 3:5" as a
+  // citation to Isaiah 3:5. An abbreviation that is also a common word belongs
+  // to no book, for the same reason 'hb' belongs to neither Habakkuk nor
+  // Hebrews.
+  { code: 'ISA', name: 'Isaiah', aliases: ['isa'] },
   { code: 'JER', name: 'Jeremiah', aliases: ['jer', 'je', 'jr'] },
   { code: 'LAM', name: 'Lamentations', aliases: ['lam', 'la'] },
   { code: 'EZE', name: 'Ezekiel', aliases: ['eze', 'ezk', 'ezek'] },
   { code: 'DAN', name: 'Daniel', aliases: ['dan', 'da', 'dn'] },
   { code: 'HOS', name: 'Hosea', aliases: ['hos', 'ho'] },
   { code: 'JOE', name: 'Joel', aliases: ['joe', 'jol', 'jl'] },
-  { code: 'AMO', name: 'Amos', aliases: ['amo', 'am'] },
+  { code: 'AMO', name: 'Amos', aliases: ['amo'] },
   { code: 'OBA', name: 'Obadiah', aliases: ['oba', 'ob', 'obad'] },
   { code: 'JON', name: 'Jonah', aliases: ['jon', 'jnh'] },
   { code: 'MIC', name: 'Micah', aliases: ['mic', 'mc'] },
@@ -516,8 +521,22 @@ export function formatCitation(c: Citation): string {
  */
 const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\s+(\d+):(\d+)\s*$/i
 
-/** The same shape, unanchored, for scanning prose. */
-const SCAN_RE = /((?:[1-3]|first|second|third)?\s*[A-Za-z][A-Za-z.]*(?:\s+of\s+[A-Za-z]+)?)\s+(\d+):(\d+)/g
+/**
+ * Candidate citations in prose.
+ *
+ * This finds CANDIDATES only -- it never decides. Whatever it captures is
+ * handed to normaliseCitation, which is the single authority on whether a
+ * string is a citation. Two regexes independently deciding the same grammar is
+ * how the first version of this file silently dropped "First Corinthians 13:4"
+ * and "II Timothy 3:16": the scanner's own book pattern rejected forms that
+ * normaliseCitation accepted, so those citations vanished with no trace.
+ *
+ * The book name must start with a capital. Real citations in prose are
+ * capitalised, and without this "the ratio is 3:5" scans as Isaiah 3:5 and
+ * "for 5:25 minutes" scans as a citation to a book called "for".
+ */
+const SCAN_RE =
+  /((?:[1-3]|First|Second|Third|I{1,3})\s+)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)/g
 
 export function normaliseCitation(raw: string): Citation | null {
   if (!raw) return null
@@ -539,7 +558,10 @@ export function parseCitations(text: string): Citation[] {
   const found: Citation[] = []
   const seen = new Set<string>()
   for (const m of text.matchAll(SCAN_RE)) {
-    const citation = normaliseCitation(`${m[1]} ${m[2]}:${m[3]}`)
+    // m[1] is the optional ordinal prefix ("1 ", "First ", "II "), m[2] the
+    // book, m[3]/m[4] chapter and verse. Reassembled verbatim so
+    // normaliseCitation sees exactly what the text said.
+    const citation = normaliseCitation(`${m[1] ?? ''}${m[2]} ${m[3]}:${m[4]}`)
     if (!citation) continue
     const k = formatCitation(citation)
     if (seen.has(k)) continue
@@ -555,6 +577,13 @@ export function parseCitations(text: string): Citation[] {
  * Curly quotes matter: the WEB corpus uses them throughout, and so does any
  * model trained on well-typeset English. A scanner that only understood the
  * straight forms would miss most real quotations.
+ *
+ * Written as \u escapes rather than literal characters, deliberately. The
+ * first version of this file used literals and they were silently
+ * transliterated to plain ASCII quotes somewhere in the authoring pipeline,
+ * which disarmed the scanner completely while every test still passed -- the
+ * "curly quotes" test had been transliterated too, so it was checking straight
+ * quotes twice. Escapes are pure ASCII and cannot be mangled that way.
  */
 const QUOTE_RE = /["“]([^"“”]+)["”]/g
 
