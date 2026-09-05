@@ -453,8 +453,8 @@ export async function POST(req: NextRequest) {
       client_reference_id: userId,
       metadata: { type: 'ai_subscription', userId, tier },
       subscription_data: { metadata: { type: 'ai_subscription', userId, tier } },
-      success_url: `${baseUrl}/myvow-ai/chat?upgraded=1`,
-      cancel_url: `${baseUrl}/myvow-ai/chat`,
+      success_url: `${baseUrl}/chatrestore/chat?upgraded=1`,
+      cancel_url: `${baseUrl}/chatrestore/chat`,
     })
     if (!checkout.url) throw new Error('Stripe returned a session with no URL')
     return NextResponse.json({ url: checkout.url })
@@ -585,16 +585,16 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 4: The cancel endpoint
 
 **Files:**
-- Create: `src/app/api/myvow-ai/subscription/cancel/route.ts`
+- Create: `src/app/api/chatrestore/subscription/cancel/route.ts`
 - Create: `__tests__/ai-cancel-route.integration.test.ts`
 
 **Interfaces:**
 - Consumes: `stripeGateway.cancelSubscriptionAtPeriodEnd(stripeSubscriptionId: string): Promise<{ cancelAt: Date | null }>` (existing, `@/lib/escrow/stripe-gateway`); the shared `prisma`.
-- Produces: `POST /api/myvow-ai/subscription/cancel` → cancels at period end.
+- Produces: `POST /api/chatrestore/subscription/cancel` → cancels at period end.
 
 - [ ] **Step 1: Write the route**
 
-Create `src/app/api/myvow-ai/subscription/cancel/route.ts`:
+Create `src/app/api/chatrestore/subscription/cancel/route.ts`:
 
 ```ts
 import { NextResponse } from 'next/server'
@@ -661,7 +661,7 @@ jest.mock('@/lib/escrow/stripe-gateway', () => ({
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
-const { POST } = require('@/app/api/myvow-ai/subscription/cancel/route')
+const { POST } = require('@/app/api/chatrestore/subscription/cancel/route')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
@@ -685,7 +685,7 @@ beforeAll(async () => {
 afterAll(async () => { await prisma.$disconnect() })
 beforeEach(() => { currentSession = null; cancelSubscriptionAtPeriodEnd.mockClear() })
 
-describe('POST /api/myvow-ai/subscription/cancel', () => {
+describe('POST /api/chatrestore/subscription/cancel', () => {
   it('401 when unauthenticated', async () => {
     const res = await POST()
     expect(res.status).toBe(401)
@@ -717,7 +717,7 @@ Expected: PASS, 3 tests; typecheck clean.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add src/app/api/myvow-ai/subscription/cancel/route.ts __tests__/ai-cancel-route.integration.test.ts
+git add src/app/api/chatrestore/subscription/cancel/route.ts __tests__/ai-cancel-route.integration.test.ts
 git commit -m "Add the AI subscription cancel-at-period-end endpoint
 
 Cancels the caller's own subscription via the gateway's

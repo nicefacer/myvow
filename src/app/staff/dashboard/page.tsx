@@ -22,7 +22,7 @@ export default async function StaffDashboardPage() {
   const stats = [
     { label: 'Beneficiaries', value: beneficiaries, icon: Users, href: '/admin/beneficiaries' },
     { label: 'Upcoming events', value: upcomingEvents, icon: CalendarDays, href: '/admin/events' },
-    { label: 'Cases awaiting review', value: openReviews, icon: ClipboardList, href: '/admin/myvow-ai-cases' },
+    { label: 'Cases awaiting review', value: openReviews, icon: ClipboardList, href: '/admin/chatrestore-cases' },
   ]
 
   return (
@@ -66,7 +66,7 @@ export default async function StaffDashboardPage() {
               risk level, and the reason for escalation — so you never start cold.
             </p>
             <Link
-              href="/admin/myvow-ai-cases"
+              href="/admin/chatrestore-cases"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-mv-plum hover:text-mv-rose transition mt-3"
             >
               Open the review queue

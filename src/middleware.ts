@@ -189,6 +189,18 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   const { pathname } = url
   const hostname = request.headers.get('host') || ''
 
+  // The assistant's old subdomain, forwarded rather than left to 404.
+  //
+  // next.config.js redirects every old /myvow-ai path; a host cannot be
+  // expressed there, so the equivalent for myvowai.<host> lives here. Anyone
+  // holding an old link or DNS entry lands on the same page under the new
+  // name, with the path and query intact.
+  if (hostname.startsWith('myvowai.')) {
+    const target = new URL(request.url)
+    target.host = hostname.replace(/^myvowai\./, 'chatrestore.')
+    return NextResponse.redirect(target, 308)
+  }
+
   // --- SUBDOMAIN ROUTING (Monolith) ---------------------------------------
   // Each product subdomain is served by rewriting into a path prefix on this
   // same app. `routePath` is where the request actually resolves, and it — not

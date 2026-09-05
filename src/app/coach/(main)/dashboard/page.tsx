@@ -123,7 +123,7 @@ export default async function CoachDashboard() {
                   <p className="text-slate-500 text-sm mb-4">
                     You do not have an active restoration plan yet.
                   </p>
-                  <Link href="/myvow-ai/chat">
+                  <Link href="/chatrestore/chat">
                     <Button className="bg-mv-plum hover:bg-mv-plum-soft text-white">
                       Talk to ChatRestore to build one
                     </Button>
@@ -168,7 +168,7 @@ export default async function CoachDashboard() {
                       </div>
                       
                       {mod.current && (
-                        <Link href="/myvow-ai/plan">
+                        <Link href="/chatrestore/plan">
                           <Button className="mt-4 w-full bg-blue-600 hover:bg-blue-700 shadow-sm">
                             Open today&apos;s day
                           </Button>
@@ -195,7 +195,7 @@ export default async function CoachDashboard() {
               <p className="text-blue-100 text-sm mb-6 leading-relaxed">
                 Need immediate guidance or someone to pray with? ChatRestore is available 24/7 to listen.
               </p>
-              <Link href="/myvow-ai/chat">
+              <Link href="/chatrestore/chat">
                 <Button variant="secondary" className="w-full font-bold text-blue-700 bg-white hover:bg-slate-50">
                   Open Chat
                 </Button>

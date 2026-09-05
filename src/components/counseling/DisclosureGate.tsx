@@ -52,7 +52,7 @@ export function DisclosureGate({
     setSubmitting(true)
     setError(null)
     try {
-      const endpoint = mode === 'platform' ? '/api/myvow-ai/consent' : '/api/counseling/consent'
+      const endpoint = mode === 'platform' ? '/api/chatrestore/consent' : '/api/counseling/consent'
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -60,7 +60,7 @@ export function DisclosureGate({
       })
       const payload = await res.json()
       if (!res.ok) throw new Error(payload.error ?? 'Could not record your acknowledgement')
-      router.push(mode === 'platform' ? '/myvow-ai' : `/counseling/${payload.sessionId}`)
+      router.push(mode === 'platform' ? '/chatrestore' : `/counseling/${payload.sessionId}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
       setSubmitting(false)

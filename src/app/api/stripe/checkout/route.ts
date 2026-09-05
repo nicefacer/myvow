@@ -50,8 +50,8 @@ export async function POST(req: NextRequest) {
       client_reference_id: userId,
       metadata: { type: 'ai_subscription', userId, tier },
       subscription_data: { metadata: { type: 'ai_subscription', userId, tier } },
-      success_url: `${baseUrl}/myvow-ai/chat?upgraded=1`,
-      cancel_url: `${baseUrl}/myvow-ai/chat`,
+      success_url: `${baseUrl}/chatrestore/chat?upgraded=1`,
+      cancel_url: `${baseUrl}/chatrestore/chat`,
     })
     if (!checkout.url) throw new Error('Stripe returned a session with no URL')
     return NextResponse.json({ url: checkout.url })

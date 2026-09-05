@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     const trigger = url.searchParams.get('trigger')
 
     // Paywall Check for ChatRestore
-    if (mode === 'myvow-ai') {
+    if (mode === 'chatrestore') {
       let hasAccess = false
       
       // Allow testing bypass similar to crisis route
@@ -65,7 +65,7 @@ The user is currently in a state of emotional crisis triggered by: ${trigger || 
 Your primary goal is immediate de-escalation, comfort, and providing a biblical anchor. 
 Do NOT overwhelm them with long paragraphs. Be extremely concise, highly empathetic, and direct them to prayer and safety.
 If they mention any form of physical danger, self-harm, or abuse, strongly and clearly instruct them to call emergency services (e.g., 911) immediately.`
-    } else if (mode === 'myvow-ai') {
+    } else if (mode === 'chatrestore') {
       systemPrompt = `You are ChatRestore, a structured Christian marriage restoration support system.
 You are helping a user in a marital crisis.
 You must provide your response in TWO parts:
@@ -96,7 +96,7 @@ Do not omit the JSON block. Do not put any text after the JSON block.`
         { ...messages[messages.length - 1], content: guard.text },
       ],
       onFinish: async ({ text }) => {
-        if (mode === 'myvow-ai' && userId !== 'dummy-user-id') {
+        if (mode === 'chatrestore' && userId !== 'dummy-user-id') {
           const jsonMatch = text.match(/```json\n([\s\S]*?)\n```/)
           if (jsonMatch) {
             try {

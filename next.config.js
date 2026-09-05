@@ -61,16 +61,38 @@ const nextConfig = {
 
   async redirects() {
     return [
-      // --- MyVow rebrand: ChatRestore became MyVow AI ---------------------
-      { source: '/chatrestore', destination: '/myvow-ai-funding', permanent: true },
-      { source: '/chatrestore/deck', destination: '/myvow-ai-funding/deck', permanent: true },
-      { source: '/chatrestore/chat', destination: '/myvow-ai/chat', permanent: true },
-      { source: '/chatrestore/plan', destination: '/myvow-ai/plan', permanent: true },
+      // --- Rebrand: the assistant is ChatRestore again ---------------------
+      //
+      // The reverse redirects that used to live here (/chatrestore ->
+      // /myvow-ai, from when the product was renamed the other way) had to go.
+      // Once the real routes moved to /chatrestore they would have hijacked
+      // the very pages they name and sent them to URLs that no longer exist.
+      //
+      // The wildcards cover every child route in one rule, so a page added
+      // under /chatrestore later keeps its old link working for free.
+      { source: '/myvow-ai', destination: '/chatrestore', permanent: true },
+      { source: '/myvow-ai/:path*', destination: '/chatrestore/:path*', permanent: true },
+      { source: '/myvow-ai-funding', destination: '/chatrestore-funding', permanent: true },
+      {
+        source: '/myvow-ai-funding/:path*',
+        destination: '/chatrestore-funding/:path*',
+        permanent: true,
+      },
+      // Admin back-office screens, renamed with the product.
+      { source: '/admin/myvow-ai-:section', destination: '/admin/chatrestore-:section', permanent: true },
+      // Portal dashboards.
+      { source: '/staff/dashboard/myvow-ai', destination: '/staff/dashboard/chatrestore', permanent: true },
+      { source: '/client/dashboard/myvow-ai', destination: '/client/dashboard/chatrestore', permanent: true },
+      {
+        source: '/ambassador/dashboard/myvow-ai',
+        destination: '/ambassador/dashboard/chatrestore',
+        permanent: true,
+      },
 
       // --- Retired fundraising surfaces -----------------------------------
       { source: '/campaigns', destination: '/programs', permanent: true },
-      { source: '/donate', destination: '/myvow-ai', permanent: true },
-      { source: '/donate/thank-you', destination: '/myvow-ai', permanent: true },
+      { source: '/donate', destination: '/chatrestore', permanent: true },
+      { source: '/donate/thank-you', destination: '/chatrestore', permanent: true },
       { source: '/donor', destination: '/account', permanent: true },
       { source: '/scholarship', destination: '/programs', permanent: true },
 

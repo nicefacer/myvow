@@ -256,7 +256,7 @@ export default function Home() {
                 <Link href="/contact">Get in Touch</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-2 border-white text-white hover:bg-white/10 text-lg px-8 py-6 rounded-xl">
-                <Link href="/myvow-ai">Meet ChatRestore</Link>
+                <Link href="/chatrestore">Meet ChatRestore</Link>
               </Button>
             </div>
           </div>

@@ -15,7 +15,7 @@ const NAV_LINKS = [
   { href: '/events', label: 'Events' },
   { href: '/blog', label: 'Blog' },
   { href: '/shop', label: 'Shop' },
-  { href: '/myvow-ai', label: 'ChatRestore' },
+  { href: '/chatrestore', label: 'ChatRestore' },
   { href: '/community', label: 'Community' },
   { href: process.env.NEXT_PUBLIC_COACH_URL || 'http://coach.localhost:3001', label: 'Coachings' },
 ]
@@ -61,7 +61,7 @@ export function Header() {
           </Link>
 
           <Button asChild size="sm" className="btn-gradient hidden sm:inline-flex">
-            <Link href="/myvow-ai">Try ChatRestore</Link>
+            <Link href="/chatrestore">Try ChatRestore</Link>
           </Button>
 
           <Link href="/shop/cart" className="p-2 hover:bg-rose-50 rounded-lg relative transition-colors">
@@ -129,7 +129,7 @@ export function Header() {
             ))}
             <div className="pt-4 border-t space-y-2">
               <Button asChild className="w-full bg-plum-800 hover:bg-plum-900">
-                <Link href="/myvow-ai">Try ChatRestore</Link>
+                <Link href="/chatrestore">Try ChatRestore</Link>
               </Button>
               {!session && (
                 <div className="grid grid-cols-2 gap-2">

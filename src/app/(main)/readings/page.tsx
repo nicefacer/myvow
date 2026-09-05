@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { DecoyReadings } from '@/components/myvow-ai/DecoyReadings'
+import { DecoyReadings } from '@/components/chatrestore/DecoyReadings'
 
 /**
  * The tab title matters here as much as the pixels.

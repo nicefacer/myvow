@@ -2,7 +2,7 @@
  * The content of the "About ChatRestore" page.
  *
  * It is rendered twice, in two different skins: the light main-site page at
- * /myvow-ai, and the dark product-site page at chatrestore.<host>/about. Keeping
+ * /chatrestore, and the dark product-site page at chatrestore.<host>/about. Keeping
  * the copy here is what stops the two drifting apart.
  */
 import {

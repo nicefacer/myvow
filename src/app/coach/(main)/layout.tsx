@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import '../../globals.css'
-import { PanicAnchor } from '@/components/myvow-ai/PanicAnchor'
+import { PanicAnchor } from '@/components/chatrestore/PanicAnchor'
 import { CoachNav } from '@/components/coach/CoachNav'
 import { mainSiteUrl } from '@/lib/site-urls'
 
