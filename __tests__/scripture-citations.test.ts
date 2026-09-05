@@ -2,6 +2,7 @@ import {
   formatCitation,
   normaliseCitation,
   parseCitations,
+  parseCitationsInTrustedText,
   extractQuotedSpans,
   verifiableQuotes,
   wordingOverlap,
@@ -145,6 +146,28 @@ describe('prose scanning does not invent citations', () => {
     'We met at 5:25 pm.',
   ])('finds nothing in %j', (text) => {
     expect(parseCitations(text)).toEqual([])
+  })
+})
+
+describe('parseCitationsInTrustedText', () => {
+  it('finds a lowercase citation that strict scanning rejects', () => {
+    expect(parseCitations('see psalm 46:10 there')).toEqual([])
+    expect(parseCitationsInTrustedText('see psalm 46:10 there').map(formatCitation)).toEqual([
+      'Psalms 46:10',
+    ])
+  })
+
+  it('finds a lowercase ordinal form', () => {
+    expect(
+      parseCitationsInTrustedText('first corinthians 13:4 says').map(formatCitation)
+    ).toEqual(['1 Corinthians 13:4'])
+  })
+
+  // Loose scanning is only safe because 'is' and 'am' are no longer book
+  // aliases -- the regex does match "is 3:5", and resolveBook is what rejects it.
+  it('still invents nothing from ordinary prose', () => {
+    expect(parseCitationsInTrustedText('The ratio is 3:5 in favor.')).toEqual([])
+    expect(parseCitationsInTrustedText('for 5:25 minutes')).toEqual([])
   })
 })
 

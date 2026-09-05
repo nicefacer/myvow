@@ -8,7 +8,11 @@
  * Pure: no database, no network, no clock. The caller does the retrieval and
  * hands the results in.
  */
-import { formatCitation, normaliseCitation, parseCitations } from '@/lib/scripture/citations'
+import {
+  formatCitation,
+  normaliseCitation,
+  parseCitationsInTrustedText,
+} from '@/lib/scripture/citations'
 
 export interface AllowlistSource {
   /** An explicit reference field, e.g. KnowledgeBaseArticle.reference. */
@@ -26,10 +30,10 @@ export function buildAllowlist(sources: AllowlistSource[]): string[] {
       // A reference field can also hold prose ("Psalm 46:10 - 'Be still...'"),
       // so fall back to scanning it rather than discarding it.
       if (direct) found.add(formatCitation(direct))
-      else for (const c of parseCitations(source.reference)) found.add(formatCitation(c))
+      else for (const c of parseCitationsInTrustedText(source.reference)) found.add(formatCitation(c))
     }
     if (source.body) {
-      for (const c of parseCitations(source.body)) found.add(formatCitation(c))
+      for (const c of parseCitationsInTrustedText(source.body)) found.add(formatCitation(c))
     }
   }
 

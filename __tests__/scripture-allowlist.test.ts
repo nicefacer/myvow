@@ -39,4 +39,14 @@ describe('buildAllowlist', () => {
   it('tolerates null and undefined fields', () => {
     expect(buildAllowlist([{ reference: null, body: null }, {}])).toEqual([])
   })
+
+  it('recovers a lowercase, prose-wrapped reference', () => {
+    expect(buildAllowlist([{ reference: "psalm 46:10 - 'be still, and know'" }])).toEqual([
+      'Psalms 46:10',
+    ])
+  })
+
+  it('still drops prose that names no real book', () => {
+    expect(buildAllowlist([{ body: 'The ratio is 3:5 and it ran for 5:25 minutes.' }])).toEqual([])
+  })
 })
