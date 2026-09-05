@@ -37,14 +37,19 @@ const BOOKS: ReadonlyArray<{ code: string; name: string; aliases: string[] }> = 
   { code: 'PRO', name: 'Proverbs', aliases: ['pro', 'pr', 'prov', 'prv'] },
   { code: 'ECC', name: 'Ecclesiastes', aliases: ['ecc', 'ec', 'eccl'] },
   { code: 'SOL', name: 'Song of Solomon', aliases: ['sol', 'sng', 'song', 'sos', 'canticles'] },
-  { code: 'ISA', name: 'Isaiah', aliases: ['isa', 'is'] },
+  // 'is' and 'am' are omitted from Isaiah and Amos below: they are ordinary
+  // English words, and prose scanning would read "the ratio is 3:5" as a
+  // citation to Isaiah 3:5. An abbreviation that is also a common word belongs
+  // to no book, for the same reason 'hb' belongs to neither Habakkuk nor
+  // Hebrews.
+  { code: 'ISA', name: 'Isaiah', aliases: ['isa'] },
   { code: 'JER', name: 'Jeremiah', aliases: ['jer', 'je', 'jr'] },
   { code: 'LAM', name: 'Lamentations', aliases: ['lam', 'la'] },
   { code: 'EZE', name: 'Ezekiel', aliases: ['eze', 'ezk', 'ezek'] },
   { code: 'DAN', name: 'Daniel', aliases: ['dan', 'da', 'dn'] },
   { code: 'HOS', name: 'Hosea', aliases: ['hos', 'ho'] },
   { code: 'JOE', name: 'Joel', aliases: ['joe', 'jol', 'jl'] },
-  { code: 'AMO', name: 'Amos', aliases: ['amo', 'am'] },
+  { code: 'AMO', name: 'Amos', aliases: ['amo'] },
   { code: 'OBA', name: 'Obadiah', aliases: ['oba', 'ob', 'obad'] },
   { code: 'JON', name: 'Jonah', aliases: ['jon', 'jnh'] },
   { code: 'MIC', name: 'Micah', aliases: ['mic', 'mc'] },

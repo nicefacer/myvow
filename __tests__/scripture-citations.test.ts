@@ -3,6 +3,7 @@ import {
   normaliseCitation,
   parseCitations,
   extractQuotedSpans,
+  verifiableQuotes,
   wordingOverlap,
 } from '@/lib/scripture/citations'
 
@@ -86,10 +87,11 @@ describe('extractQuotedSpans', () => {
     expect(extractQuotedSpans('He said "love your wives" clearly.')).toEqual(['love your wives'])
   })
 
-  // The WEB corpus uses curly quotes throughout; a scanner that only knows
-  // straight quotes would miss every quotation it is meant to check.
+  // Written with \u escapes: literal curly characters were silently
+  // transliterated here once already, which made this test a duplicate of the
+  // straight-quote test above and hid a completely disarmed scanner.
   it('extracts curly-quoted text', () => {
-    expect(extractQuotedSpans('He said "love your wives" clearly.')).toEqual([
+    expect(extractQuotedSpans('He said \u201Clove your wives\u201D clearly.')).toEqual([
       'love your wives',
     ])
   })
@@ -122,5 +124,38 @@ describe('wordingOverlap', () => {
 
   it('scores an empty quote at 0', () => {
     expect(wordingOverlap('', eph525)).toBe(0)
+  })
+})
+
+describe('prose scanning does not silently drop citations', () => {
+  it.each([
+    ['According to First Corinthians 13:4, love is patient.', '1 Corinthians 13:4'],
+    ['See II Timothy 3:16 for that.', '2 Timothy 3:16'],
+    ['Read 1 John 4:8 today.', '1 John 4:8'],
+    ['See Song of Solomon 2:1 there.', 'Song of Solomon 2:1'],
+  ])('finds the citation in %j', (text, expected) => {
+    expect(parseCitations(text).map(formatCitation)).toEqual([expected])
+  })
+})
+
+describe('prose scanning does not invent citations', () => {
+  it.each([
+    'The ratio is 3:5 in favor.',
+    'for 5:25 minutes',
+    'We met at 5:25 pm.',
+  ])('finds nothing in %j', (text) => {
+    expect(parseCitations(text)).toEqual([])
+  })
+})
+
+describe('verifiableQuotes', () => {
+  it('drops a span too short to support a verdict', () => {
+    expect(verifiableQuotes('It says "love" here.')).toEqual([])
+  })
+
+  it('keeps a span long enough to assert something', () => {
+    expect(verifiableQuotes('It says "husbands love your wives" here.')).toEqual([
+      'husbands love your wives',
+    ])
   })
 })

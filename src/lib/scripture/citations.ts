@@ -23,8 +23,22 @@ export function formatCitation(c: Citation): string {
  */
 const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\s+(\d+):(\d+)\s*$/i
 
-/** The same shape, unanchored, for scanning prose. */
-const SCAN_RE = /((?:[1-3]|first|second|third)?\s*[A-Za-z][A-Za-z.]*(?:\s+of\s+[A-Za-z]+)?)\s+(\d+):(\d+)/g
+/**
+ * Candidate citations in prose.
+ *
+ * This finds CANDIDATES only -- it never decides. Whatever it captures is
+ * handed to normaliseCitation, which is the single authority on whether a
+ * string is a citation. Two regexes independently deciding the same grammar is
+ * how the first version of this file silently dropped "First Corinthians 13:4"
+ * and "II Timothy 3:16": the scanner's own book pattern rejected forms that
+ * normaliseCitation accepted, so those citations vanished with no trace.
+ *
+ * The book name must start with a capital. Real citations in prose are
+ * capitalised, and without this "the ratio is 3:5" scans as Isaiah 3:5 and
+ * "for 5:25 minutes" scans as a citation to a book called "for".
+ */
+const SCAN_RE =
+  /((?:[1-3]|First|Second|Third|I{1,3})\s+)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)/g
 
 export function normaliseCitation(raw: string): Citation | null {
   if (!raw) return null
@@ -46,7 +60,10 @@ export function parseCitations(text: string): Citation[] {
   const found: Citation[] = []
   const seen = new Set<string>()
   for (const m of text.matchAll(SCAN_RE)) {
-    const citation = normaliseCitation(`${m[1]} ${m[2]}:${m[3]}`)
+    // m[1] is the optional ordinal prefix ("1 ", "First ", "II "), m[2] the
+    // book, m[3]/m[4] chapter and verse. Reassembled verbatim so
+    // normaliseCitation sees exactly what the text said.
+    const citation = normaliseCitation(`${m[1] ?? ''}${m[2]} ${m[3]}:${m[4]}`)
     if (!citation) continue
     const k = formatCitation(citation)
     if (seen.has(k)) continue
@@ -62,8 +79,14 @@ export function parseCitations(text: string): Citation[] {
  * Curly quotes matter: the WEB corpus uses them throughout, and so does any
  * model trained on well-typeset English. A scanner that only understood the
  * straight forms would miss most real quotations.
+ *
+ * Written as \u escapes rather than literal characters, deliberately. The
+ * first version of this file used literals and they were silently
+ * transliterated to plain ASCII quotes, which disarmed the scanner completely
+ * while every test still passed -- the "curly quotes" test had been
+ * transliterated too, so it checked straight quotes twice.
  */
-const QUOTE_RE = /[""]([^"""]+)[""]/g
+const QUOTE_RE = /["\u201C]([^"\u201C\u201D]+)["\u201D]/g
 
 export function extractQuotedSpans(text: string): string[] {
   if (!text) return []
@@ -74,7 +97,7 @@ export function extractQuotedSpans(text: string): string[] {
 function tokens(text: string): string[] {
   return text
     .toLowerCase()
-    .replace(/[''""]/g, '')
+    .replace(/[\u2018\u2019\u201C\u201D]/g, '')
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
@@ -106,4 +129,31 @@ export function wordingOverlap(quoted: string, verse: string): number {
     }
   }
   return hits / q.length
+}
+
+/**
+ * Shortest quoted span worth scoring.
+ *
+ * Because wordingOverlap divides by the quote's length, a one-word quote of a
+ * word that really is in the verse scores a perfect 1.0. That is not evidence
+ * of faithful quotation -- it is too little text to carry a claim either way,
+ * and treating it as a pass makes the check look stronger than it is.
+ *
+ * Four tokens is the point where a span starts to assert something. Below it
+ * we decline to judge rather than returning a verdict we cannot support.
+ */
+export const MIN_VERIFIABLE_QUOTE_TOKENS = 4
+
+/**
+ * Quoted spans long enough to be worth checking.
+ *
+ * Separate from extractQuotedSpans so extraction stays honest about what the
+ * text contains and this function carries the policy. A caller that wants to
+ * know "what did it quote" and one that wants to know "what can I verify" are
+ * asking different questions.
+ */
+export function verifiableQuotes(text: string): string[] {
+  return extractQuotedSpans(text).filter(
+    (span) => tokens(span).length >= MIN_VERIFIABLE_QUOTE_TOKENS
+  )
 }
