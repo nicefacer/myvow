@@ -2,6 +2,7 @@ import { openai } from '@ai-sdk/openai';
 import { streamObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
+import { detectHelpSeeking } from '@/lib/safety/matcher';
 import { covenantResponseSchema } from '@/lib/covenant-response-schema';
 import { buildBiblicalPromptInjection } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
@@ -20,6 +21,19 @@ import { NextResponse } from 'next/server';
  * provider outage cannot quietly turn a possible disclosure into an ordinary
  * reply with nothing attached.
  */
+/**
+ * Injected when someone asks, in substance, for a human.
+ *
+ * The model makes the offer in its own voice; the client turns it into a
+ * button. Asking the model to *offer* rather than to list names keeps the
+ * marketplace selection on the server, where the rotation rules live.
+ */
+const HELP_SEEKING_INSTRUCTION = `
+COUNSELLOR OFFER: this person is asking for human help. Answer their question
+warmly first, then offer to connect them with a counsellor from the MyVow
+marketplace -- something like "Would you like me to find someone who cares?".
+Do not name or invent any counsellor. Set recommend_counselors to true.`;
+
 const DEGRADED_SAFETY_INSTRUCTION = `
 IMPORTANT SAFETY CONTEXT: this message contains wording that may indicate
 danger, and the safety classifier was unavailable to judge it. Answer the
@@ -314,7 +328,8 @@ If the user's latest message provides NEW or UPDATED information for any of the 
 ${pathwayContext}
 
 ${biblicalContext}
-${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}`
+${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}
+${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`
         },
         // All but the newest turn verbatim; the newest carries the guard's
         // spotlight wrapper when one was applied.

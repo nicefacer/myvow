@@ -3328,3 +3328,47 @@ model ContentAccessGrant {
   @@index([revokedAt, expiresAt])
   @@map("content_access_grants")
 }
+
+
+/// What a couple has reached, as distinct from what they have ticked.
+enum MarriageMilestoneKind {
+  PREMARITAL_COURSE_COMPLETED
+  RESTORATION_COURSE_COMPLETED
+  RESTORATION_PLAN_COMPLETED
+  FIRST_COUNSELING_SESSION
+  CUSTOM
+}
+
+/// Division 1's milestone ledger: progress through pre-marital and
+/// restoration work, at the level a couple would recognise.
+///
+/// Layered over the existing tables rather than duplicating them.
+/// CourseProgress already records module-by-module completion inside one
+/// enrollment, and RestorationPlan records the seven-day plan; neither gives a
+/// durable, couple-scoped record of milestones reached across both. This does,
+/// and every row points back at whatever produced it.
+///
+/// Append-only by convention and keyed on subjectId, never userId, matching
+/// the separation the rest of the clinical schema keeps.
+model MarriageMilestone {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId String @db.Uuid
+  /// The other spouse, when the milestone belongs to both of them.
+  partnerSubjectId String? @db.Uuid
+
+  kind  MarriageMilestoneKind
+  /// Human-readable, for the timeline. Never contains clinical detail.
+  label String @db.VarChar(200)
+
+  /// What produced this milestone, e.g. "CourseEnrollment".
+  sourceType String? @db.VarChar(60)
+  sourceId   String? @db.VarChar(64)
+
+  achievedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([subjectId, kind, sourceId])
+  @@index([subjectId, achievedAt])
+  @@map("marriage_milestone_ledger")
+}

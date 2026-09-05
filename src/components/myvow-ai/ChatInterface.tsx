@@ -6,6 +6,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Mic, MicOff, Send, AlertTriangle, Book, HeartHandshake, CheckCircle } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { usePendingMessage } from '@/components/myvow-ai/PendingMessageContext'
+import { shouldLockForCrisis } from '@/lib/crisis-lock'
+import { CrisisLock } from '@/components/myvow-ai/CrisisLock'
+import { CounselorOffer } from '@/components/myvow-ai/CounselorOffer'
 
 /**
  * Mirrors MAX_INPUT_LENGTH in src/lib/prompt-firewall.ts. The server is
@@ -43,6 +46,9 @@ export function ChatInterface({
   const [mode, setMode] = useState<'NORMAL' | 'PREPARATION' | 'BOUNDARY' | 'DECISION'>('NORMAL')
   const [activePathway, setActivePathway] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
+  // Set when a response trips the safety lock; cleared only by the user's
+  // explicit acknowledgement, never by typing.
+  const [crisisReason, setCrisisReason] = useState<string | null>(null)
   const [pathwayDay, setPathwayDay] = useState<number>(1)
   const bottomRef = useRef<HTMLDivElement>(null)
   const pending = usePendingMessage()
@@ -168,6 +174,12 @@ export function ChatInterface({
           content: structured.acknowledgement || "I am here for you.",
           structured 
         }])
+
+        // The safety lock. Raised after the turn is recorded, so the
+        // conversation is intact underneath when the user returns to it.
+        if (shouldLockForCrisis(structured)) {
+          setCrisisReason(structured?.human_escalation?.reason ?? null)
+        }
       } catch (e) {
         setMessages(prev => [...prev, { role: 'assistant', content: "I'm sorry, I encountered an error processing your request." }])
       }
@@ -182,6 +194,9 @@ export function ChatInterface({
 
   return (
     <>
+      {crisisReason !== null && (
+        <CrisisLock reason={crisisReason} onAcknowledge={() => setCrisisReason(null)} />
+      )}
       <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">
           <div>
@@ -251,6 +266,8 @@ export function ChatInterface({
                       </div>
                     </div>
                   )}
+
+                  {msg.structured?.recommend_counselors && <CounselorOffer />}
 
                   <p className="text-lg text-slate-700 font-medium">
                     {msg.structured?.acknowledgement || msg.content}
