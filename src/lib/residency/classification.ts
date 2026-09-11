@@ -98,6 +98,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   TrainingSubscription: 'REGIONAL',
   DisclosureDocument: 'GLOBAL',
   KnowledgeBaseArticle: 'GLOBAL',
+  // Public-domain Bible text. No data subject anywhere in the table, and the
+  // rows are byte-identical in every region by design -- the guardrail's whole
+  // guarantee is that a quoted verse matches this corpus exactly, so a
+  // per-region copy would be a way for them to diverge.
+  ScriptureVerse: 'GLOBAL',
 
   // --- Church ------------------------------------------------------------
   // An organisation, not a person.
