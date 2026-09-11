@@ -171,7 +171,7 @@ model error; a visible correction notice would surface internal machinery
 mid-crisis. The violation is recorded for the safety metrics dashboard (queued
 slice 5).
 
-### Accepted limitation: the stream cannot be recalled
+### Accepted limitation: the stream cannot be recalled (SUPERSEDED 2026-09-11 -- see Remediation A)
 
 The route returns `result.toTextStreamResponse()`. Partial JSON reaches the
 browser as it is generated, so an `onFinish` check cannot un-send text the user
@@ -323,3 +323,161 @@ The Predictive Escalation Engine is assessed rather than assumed: the existing
 `detectHelpSeeking` + `classifyConcern` path already routes users to the
 marketplace deterministically. Any predictive layer must beat that on measured
 false-positive rate before it ships, and is not committed to here.
+
+
+## Remediation after final review (2026-09-11)
+
+Status: Approved by the user. Supersedes "Accepted limitation: the stream
+cannot be recalled" and the quoted-span rule in "Data flow".
+
+The final whole-branch review found, and the controller reproduced: a response
+schema invalid under strict JSON-schema decoding; two more scanner/normaliser
+divergences; wording bypasses (single quotes, reordering, negation, one
+faithful quote covering an invented one) and false positives (quoted sermon
+titles and scripts); unscanned rendered fields; a sanitiser that leaves
+non-canonical citations and invented quotes in stored text; fail-open
+verification on a database error; and a second, unguarded chat route with a
+sign-in bypass. It also showed the streaming trade-off rested on a false
+premise: both chat clients read the whole body before rendering.
+
+### A. Verify before sending
+
+- The route generates the complete object with `generateObject` against
+  `covenantResponseSchemaFor(allowlist)`, runs `verifyAndSanitiseTurn`,
+  persists the sanitised object, and returns that same object with
+  `NextResponse.json`. Both clients already read the full body and
+  `JSON.parse` it, so they are unchanged.
+- The generation schema is valid under strict decoding:
+  - `covenantResponseSchemaFor` makes `extracted_facts`, `upgrade_required`
+    and `recommend_counselors` required and nullable.
+  - The base `covenantResponseSchema` keeps them optional, so scripted crisis,
+    care-redirect and upgrade replies are unaffected.
+  - A test walks the serialised generation schema and asserts every object
+    lists all its properties in `required`.
+- The allowlist is intersected with the corpus before generation, so a typo
+  or nonexistent verse in a source can never become a citable value. If that
+  lookup fails, the allowlist is empty (fail closed).
+- Fail closed:
+  - Generation or schema failure: send a scripted fallback turn, and record a
+    `FirewallEvent` with `verdictKind: 'model_output'` and
+    `ruleId: 'schema_rejected'`.
+  - Verse lookup failure: use an empty verse map. The allowlist check still
+    runs; only the wording check declines.
+  - Verifier throws: strip every citation-bearing sentence rather than send
+    unverified text.
+- The logic lives in `src/lib/scripture/turn.ts` (`verifyAndSanitiseTurn`,
+  unit-tested). The route only wires it.
+
+### B. Citation scanning
+
+- One grammar, matched case-insensitively.
+  - Ordinals: `1/2/3`, `1st/2nd/3rd`, `first/second/third`, `I/II/III`.
+  - Optional prefixes: `the Gospel of`, `the Book of`, `the Epistle of`.
+  - Alias: `Song of Songs`.
+- Ranges (`5:22-33`) and comma lists (`5:25, 33`) expand to individual verses,
+  capped at 50 per citation.
+- Rejecting a candidate never hides a later citation.
+- `scanCitations` returns character positions so the sanitiser can cut
+  precisely.
+- In model output, citation-shaped text that does not resolve is a violation
+  (`unresolved_citation`).
+  - Citation-shaped means: a capitalised word of three or more letters, with
+    an optional ordinal, followed by `C:V`.
+  - "Genesys 1:1" is a violation. "the ratio is 3:5" and "at 5:25 pm" are not.
+- A generated conformance test runs every canonical name, code and alias in
+  lower, title and upper case, with every ordinal spelling and prefix. The
+  scanner must agree with `normaliseCitation` on all of them.
+
+### C. Quote check
+
+- Every string in the response is walked, except
+  `extracted_facts.*.sourceMessage`, which quotes the user.
+- Straight and curly quotes are recognised, both double and single. A single
+  quote must sit on a word boundary, so apostrophes do not open quotes.
+- A quote is judged only against the nearest citation in the same sentence. A
+  quote with no citation in its sentence (a sermon title, a suggested script)
+  is ignored.
+- A quote that appears verbatim in this turn's retrieved sermon text is the
+  pastor's attributed words. It is never judged and never removed.
+- A scripture quote passes only when all three hold:
+  - token longest-common-subsequence divided by quote tokens is at least 0.9.
+    Not 0.8: at 0.8 the NIV-style "love your wives, just as Christ loved the
+    church" passes as Ephesians 5:25. The user's rule is that quoted Bible
+    words match WEB;
+  - every negator in the quote (not, no, never, nor, neither, cannot, and the
+    n't forms) also appears in the verse;
+  - a quote of fewer than four tokens appears as a contiguous run in the verse.
+- Each quote is judged on its own.
+
+### D. Sanitiser
+
+- Removes the sentence containing each violation, by position, from string
+  fields.
+- Drops array items that contain a violation.
+- Filters `scripture_references` to allowlisted entries.
+- Never touches attributed sermon quotes.
+
+### E. Retire `/api/chat`
+
+- The route is deleted.
+- The coach chat page calls `/api/chatrestore/chat` with `fetch`, parses the
+  JSON reply, and redirects on `AUTH_REQUIRED` and `CONSENT_REQUIRED`.
+- The crisis-mode greeting stays client-side.
+
+### F. Sermon review: church text is never altered
+
+- New `SermonScriptureFlag` model:
+  - Fields: sermonId, churchId, chunkOrdinal, citation, kind, excerpt, status,
+    exemptionReason, resolvedByUserId, resolvedAt, createdAt.
+  - `ScriptureFlagKind`: NONEXISTENT_REFERENCE, WORDING_MISMATCH,
+    UNRESOLVED_CITATION.
+  - `ScriptureFlagStatus`: OPEN, EXEMPTED, SUPERSEDED.
+- A pure `scanSermonChunks` in `src/lib/scripture/sermon-scan.ts` runs inside
+  the EMBED job after chunking and before READY. It checks against WEB only:
+  - a reference must exist in the corpus;
+  - a quoted span beside a citation is judged by the rule in C;
+  - unresolved citation-shaped text is flagged;
+  - unquoted paraphrase is not flagged, because preachers paraphrase
+    constantly.
+  A re-scan marks the sermon's earlier OPEN flags SUPERSEDED.
+- `searchSermons` excludes any chunk with an OPEN flag. The rest of the
+  sermon stays searchable.
+- When a scan opens a flag, the attesting user
+  (`SermonAttestation.attestedByUserId`) gets an in-app `Notification` of type
+  `sermon_review`.
+- Any active admin of that church can resolve a flag. Tenancy is enforced.
+  - **Exempt:** `POST .../sermons/[sermonId]/flags/[flagId]/exempt` with a
+    required reason. The passage returns to search.
+  - **Correct:** `POST .../sermons/[sermonId]/transcript` with a corrected
+    transcript the admin supplies. It replaces the stored transcript, writes an
+    AuditLog entry, and re-queues EMBED, which re-chunks and re-scans.
+- A "Scripture review" panel on `/church/dashboard` lists OPEN flags.
+- A backfill script scans sermons that are already READY.
+- MyVow never edits sermon text itself.
+
+### G. Cleanups
+
+- Restore `next.config.js` `transpilePackages`, and move the test-only ESM
+  override into `jest.config.js`.
+- Delete the no-op collision test.
+- Replace the NIV line in the `chat-guard.ts` crisis payload with WEB Psalm
+  46:1, and extend the licensing test to that file.
+- Fence the pathway context block.
+- Widen `FirewallEvent.verdictKind` to `VarChar(40)`.
+- Remove the quote helpers the new engine replaces (`extractQuotedSpans`,
+  `verifiableQuotes`, `wordingOverlap`). The licensing test switches to
+  `quoteMatchesVerse`.
+- Correct the checklist entry to say `/api/chat` is retired.
+- Fix spec drift:
+  - 31,098 verses are seeded; 31,103 is the corpus line count.
+  - The corpus IS committed.
+  - The Components table predates `verify.ts`, `quotes.ts`, `turn.ts` and
+    `sermon-scan.ts`.
+
+### Out of scope: the next slice (Llama)
+
+- One OpenAI-compatible provider seam (Together AI for the MVP, self-hosted
+  later).
+- Open-weight models for transcription and embeddings. The vector dimension
+  changes, so this needs a migration and a full re-embed.
+- Correcting the public model card and blog post.
