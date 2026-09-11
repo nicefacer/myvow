@@ -101,6 +101,12 @@ users exist.
   and is dev-only).
 - [ ] Seed reference data as needed: `npm run disclosures:seed`,
   `npm run courses:seed`, and any `*:backfill` scripts relevant to your data.
+- [ ] **Seed the scripture corpus:** `npm run scripture:seed`. Expect
+  `Done. 31098 verses in WEB.` (31,103 lines minus five textual-critical
+  omissions). **Without it the citation guardrail cannot check quoted wording**
+  — the allowlist still blocks unretrieved citations, but every wording check
+  silently declines to judge. Verify with
+  `SELECT count(*) FROM scripture_verses;` → 31098.
 - [ ] **Run the envelope cutover** — re-seals existing PHI under the DEK:
   ```bash
   ENCRYPTION_KEY_OLD=<the previous static ENCRYPTION_KEY> npm run phi:cutover
@@ -189,6 +195,25 @@ passes.
   via `sealJson`; the write routes require ADMIN and GET omits the fields.
 - [x] ~~Duplicate PrismaClient~~ — done. All 39 per-file clients now use the
   shared singleton.
+- [x] ~~Unverified scripture citations~~ — done. ChatRestore's
+  `scripture_references` is constrained at generation time to the citations
+  retrieval actually supplied that turn, and free-text fields are scanned at
+  `onFinish` against a seeded public-domain corpus (WEB). Violations are logged
+  as `scripture_integrity` firewall events and stripped from the stored turn.
+  Accepted limitation: an inline citation in a free-text field can be displayed
+  once before `onFinish` runs, because the route streams. The firewall events
+  measure how often that happens.
+- [ ] **Licensed translations (NIV/ESV/NASB/NKJV)** — deferred to v2. Needs
+  agreements with Biblica, Crossway, the Lockman Foundation and Thomas Nelson.
+  `ScriptureVerse.licenseNote` is per row, so a licensed translation seeds
+  alongside WEB with no migration. Until then, never paste their wording into
+  templates — `covenant-plan-scripture.test.ts` fails if you do.
+- [ ] **Live DB drift on `User.subjectId`.** The dev database carries a
+  `gen_random_uuid()` default that migration `20260831150000_align_db_push_drift`
+  already dropped; something reintroduced it outside the migration history.
+  `npm run db:check` cannot see it (it replays history into a shadow DB and
+  never inspects the live one). Check production for the same drift before
+  launch. Pre-existing; found while authoring the scripture migration.
 
 ---
 
