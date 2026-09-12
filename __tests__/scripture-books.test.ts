@@ -90,3 +90,35 @@ describe('alias ambiguity', () => {
     expect(() => require('@/lib/scripture/books')).not.toThrow()
   })
 })
+
+describe('ordinal spellings', () => {
+  // The scanner is asked about all of these. Before this, "1st John 4:8"
+  // resolved to John -- the wrong book, stated confidently.
+  it.each([
+    ['1st John', '1 John'],
+    ['2nd Timothy', '2 Timothy'],
+    ['3rd John', '3 John'],
+    ['1ST JOHN', '1 John'],
+    ['First John', '1 John'],
+    ['FIRST JOHN', '1 John'],
+    ['first john', '1 John'],
+    ['I John', '1 John'],
+    ['ii Timothy', '2 Timothy'],
+    ['III John', '3 John'],
+  ])('resolves %j to %s', (input, expected) => {
+    expect(resolveBook(input)).toBe(expected)
+  })
+})
+
+describe('alternate names', () => {
+  it('accepts Song of Songs', () => {
+    expect(resolveBook('Song of Songs')).toBe('Song of Solomon')
+    expect(resolveBook('SONG OF SONGS')).toBe('Song of Solomon')
+    expect(resolveBook('song of songs')).toBe('Song of Solomon')
+  })
+
+  it('still accepts Song of Solomon in every case', () => {
+    expect(resolveBook('SONG OF SOLOMON')).toBe('Song of Solomon')
+    expect(resolveBook('song of solomon')).toBe('Song of Solomon')
+  })
+})

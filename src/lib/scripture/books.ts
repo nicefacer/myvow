@@ -36,7 +36,7 @@ const BOOKS: ReadonlyArray<{ code: string; name: string; aliases: string[] }> = 
   { code: 'PSA', name: 'Psalms', aliases: ['psa', 'ps', 'psalm', 'psm', 'pss'] },
   { code: 'PRO', name: 'Proverbs', aliases: ['pro', 'pr', 'prov', 'prv'] },
   { code: 'ECC', name: 'Ecclesiastes', aliases: ['ecc', 'ec', 'eccl'] },
-  { code: 'SOL', name: 'Song of Solomon', aliases: ['sol', 'sng', 'song', 'sos', 'canticles'] },
+  { code: 'SOL', name: 'Song of Solomon', aliases: ['sol', 'sng', 'song', 'sos', 'canticles', 'song of songs'] },
   // 'is' and 'am' are omitted from Isaiah and Amos below: they are ordinary
   // English words, and prose scanning would read "the ratio is 3:5" as a
   // citation to Isaiah 3:5. An abbreviation that is also a common word belongs
@@ -98,6 +98,9 @@ export const EBIBLE_CODES: readonly string[] = BOOKS.map((b) => b.code)
 function key(input: string): string {
   return input
     .toLowerCase()
+    .replace(/^1st\s+/, '1 ')
+    .replace(/^2nd\s+/, '2 ')
+    .replace(/^3rd\s+/, '3 ')
     .replace(/^first\s+/, '1 ')
     .replace(/^second\s+/, '2 ')
     .replace(/^third\s+/, '3 ')
