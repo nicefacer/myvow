@@ -51,6 +51,18 @@ const DOUBLE_RE = /["\u201C]([^"\u201C\u201D]+)["\u201D]/g
  */
 const SINGLE_RE = /(^|[\s([])['\u2018]([^'\u2018\u2019]+)['\u2019](?=$|[\s).,;:!?\]])/g
 
+/**
+ * Backtick pairs, guarded the same way SINGLE_RE is.
+ *
+ * A backtick has no apostrophe reading to protect against, but a model that
+ * fenced a fabricated verse in backticks beside a citation still needs its
+ * wording checked -- an unrecognised quote mark is an unchecked quote.
+ */
+const BACKTICK_RE = /(^|[\s([])[`]([^`]+)[`](?=$|[\s).,;:!?\]])/g
+
+/** Guillemets, written as escapes: \u00ab (left) and \u00bb (right). */
+const GUILLEMET_RE = /(^|[\s([])[\u00ab]([^\u00ab\u00bb]+)[\u00bb](?=$|[\s).,;:!?\]])/g
+
 export function extractQuotes(text: string): QuoteHit[] {
   if (!text) return []
   const hits: QuoteHit[] = []
@@ -60,11 +72,13 @@ export function extractQuotes(text: string): QuoteHit[] {
     if (body) hits.push({ text: body, start: m.index as number, end: (m.index as number) + m[0].length })
   }
 
-  for (const m of text.matchAll(SINGLE_RE)) {
-    const body = m[2].trim()
-    if (!body) continue
-    const start = (m.index as number) + m[1].length
-    hits.push({ text: body, start, end: (m.index as number) + m[0].length })
+  for (const re of [SINGLE_RE, BACKTICK_RE, GUILLEMET_RE]) {
+    for (const m of text.matchAll(re)) {
+      const body = m[2].trim()
+      if (!body) continue
+      const start = (m.index as number) + m[1].length
+      hits.push({ text: body, start, end: (m.index as number) + m[0].length })
+    }
   }
 
   return hits.sort((a, b) => a.start - b.start)

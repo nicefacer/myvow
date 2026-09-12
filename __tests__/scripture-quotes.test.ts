@@ -163,3 +163,19 @@ describe('a negation cannot be dropped from a quote', () => {
     ).toBe(false)
   })
 })
+
+describe('other quote marks are still quote marks', () => {
+  // An unrecognised quote mark is an unchecked quote: a model that fenced a
+  // fabricated verse in backticks got no wording check at all.
+  it('reads backticks', () => {
+    expect(extractQuotes('It says `love your wives` here.').map((q) => q.text)).toEqual([
+      'love your wives',
+    ])
+  })
+
+  it('reads guillemets', () => {
+    expect(
+      extractQuotes('It says \u00ablove your wives\u00bb here.').map((q) => q.text)
+    ).toEqual(['love your wives'])
+  })
+})

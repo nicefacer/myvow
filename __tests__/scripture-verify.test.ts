@@ -220,3 +220,16 @@ describe('sanitiseResponse', () => {
     expect(sanitiseResponse(response, [], ALLOW)).toEqual(response)
   })
 })
+
+describe('sanitising leaves no orphaned punctuation', () => {
+  // A sentence terminator sits INSIDE its closing quote mark, so cutting to
+  // the terminator stranded the quote: a flagged field sanitised down to a
+  // single lone double-quote character.
+  it('takes the closing quote with the sentence', () => {
+    const response = { biblical_principle: 'He said "Genesys 1:1 is the start."' }
+    const { violations } = judge(response)
+    const cleaned = sanitiseResponse(response, violations, ALLOW) as Record<string, string>
+    expect(cleaned.biblical_principle).not.toContain('Genesys')
+    expect(cleaned.biblical_principle.trim()).not.toBe('"')
+  })
+})

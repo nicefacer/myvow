@@ -43,8 +43,15 @@ export function formatCitation(c: Citation): string {
   return `${c.book} ${c.chapter}:${c.verse}`
 }
 
-/** chapter:verse, plus any ranges and comma lists hanging off it. */
-const ANCHOR_RE = /(\d{1,3}):(\d{1,3})((?:\s*[-\u2013]\s*\d{1,3}|\s*,\s*\d{1,3})*)/g
+/**
+ * chapter:verse, plus any ranges and comma lists hanging off it.
+ *
+ * The range/list alternatives refuse a trailing number that is itself
+ * followed by a colon -- otherwise "13:4-13:7" reads its tail as "through
+ * verse 13", because the second "13" (a chapter number) is consumed as a
+ * verse before the ":7" ever gets a look.
+ */
+const ANCHOR_RE = /(\d{1,3}):(\d{1,3})((?:\s*[-\u2013]\s*\d{1,3}(?!\s*:)|\s*,\s*\d{1,3}(?!\s*:))*)/g
 
 /**
  * A token that could belong to a book phrase: a word, or a numeric ordinal.
@@ -64,6 +71,25 @@ const MAX_VERSES_PER_CITATION = 50
 
 /** Prefixes people write before a book name, which resolveBook does not know. */
 const PREFIX_RE = /^(?:the\s+)?(?:gospel|book|epistle|letter)\s+of\s+/i
+
+/**
+ * Capitalised words that precede a number without naming a book.
+ *
+ * "Meet him Tuesday 7:30" is an appointment, not Tuesday chapter 7. These
+ * cost a real action step when treated as scripture, because next_steps and
+ * practical_assignment are exactly where a time and a weekday appear.
+ */
+const NEVER_A_BOOK = new Set([
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+  'september', 'october', 'november', 'december',
+  'hotline', 'room', 'suite', 'session', 'chapter', 'verse', 'page', 'line',
+])
+
+/** Psalms has the most chapters of any book, at 150. */
+const MAX_CHAPTER = 150
+/** Psalm 119 is the longest chapter, at 176 verses. */
+const MAX_VERSE = 176
 
 interface Token {
   text: string
@@ -128,14 +154,14 @@ function isBareOrdinal(token: string): boolean {
 function expand(book: string, chapterRaw: string, firstRaw: string, tail: string): Citation[] {
   const chapter = Number(chapterRaw)
   const first = Number(firstRaw)
-  if (!Number.isInteger(chapter) || chapter < 1) return []
-  if (!Number.isInteger(first) || first < 1) return []
+  if (!Number.isInteger(chapter) || chapter < 1 || chapter > MAX_CHAPTER) return []
+  if (!Number.isInteger(first) || first < 1 || first > MAX_VERSE) return []
 
   const verses = new Set<number>([first])
   let cursor = first
-  for (const part of (tail ?? '').matchAll(/([-\u2013,])\s*(\d{1,3})/g)) {
+  for (const part of (tail ?? '').matchAll(/([-\u2013,])\s*(\d{1,3})(?!\s*:)/g)) {
     const n = Number(part[2])
-    if (!Number.isInteger(n) || n < 1) continue
+    if (!Number.isInteger(n) || n < 1 || n > MAX_VERSE) continue
     if (part[1] === ',') {
       verses.add(n)
     } else {
@@ -152,12 +178,21 @@ function expand(book: string, chapterRaw: string, firstRaw: string, tail: string
 
 /**
  * Citation-shaped means a capitalised word of three or more letters sitting
- * immediately before a chapter:verse. That is narrow on purpose: it must catch
- * "Genesys 1:1" without catching "the ratio is 3:5" or "at 5:25 pm".
+ * immediately before a chapter:verse, where that word is not something that
+ * is never a book and the numbers are within what scripture can hold. That is
+ * narrow on purpose: it must catch "Genesys 1:1" without catching "the ratio
+ * is 3:5", "at 5:25 pm", "Meet him Tuesday 7:30" or "Call the Hotline 1:800".
  */
-function isCitationShaped(toks: Token[]): boolean {
+function isCitationShaped(toks: Token[], chapterRaw: string, verseRaw: string): boolean {
   if (toks.length === 0) return false
-  return /^[A-Z][A-Za-z.]{2,}$/.test(toks[toks.length - 1].text)
+  const last = toks[toks.length - 1]
+  if (!/^[A-Z][A-Za-z.]{2,}$/.test(last.text)) return false
+  if (NEVER_A_BOOK.has(last.text.toLowerCase())) return false
+  const chapter = Number(chapterRaw)
+  const verse = Number(verseRaw)
+  if (!Number.isInteger(chapter) || chapter < 1 || chapter > MAX_CHAPTER) return false
+  if (!Number.isInteger(verse) || verse < 1 || verse > MAX_VERSE) return false
+  return true
 }
 
 function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
@@ -212,7 +247,7 @@ function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
     }
   }
 
-  if (isCitationShaped(take)) {
+  if (isCitationShaped(take, m[1], m[2])) {
     return {
       citations: [],
       start: last.start,

@@ -145,10 +145,29 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
   return { ok: violations.length === 0, violations }
 }
 
+/**
+ * Closing quote and bracket characters that can trail a sentence terminator.
+ *
+ * The terminator sits inside the closing mark -- `He said "run."` ends its
+ * sentence at the period, one character before the `"`. Cutting only up to
+ * the terminator leaves that quote mark stranded in the sanitised text.
+ */
+const TRAILING_CLOSERS = new Set(['"', "'", '\u201D', '\u2019', ')', ']', '}', '`', '\u00BB'])
+
+/** `end`, advanced past any closing quote/bracket characters sitting right after it. */
+function extendPastClosers(text: string, end: number): number {
+  let out = end
+  while (out < text.length && TRAILING_CLOSERS.has(text[out])) out++
+  return out
+}
+
 /** Cuts the sentences containing each violation out of one string. */
 function cutSentences(text: string, vios: Violation[]): string {
   const ranges = vios
-    .map((v) => sentenceRange(text, v.start))
+    .map((v) => {
+      const r = sentenceRange(text, v.start)
+      return { start: r.start, end: extendPastClosers(text, r.end) }
+    })
     .sort((a, b) => a.start - b.start)
 
   let out = ''
