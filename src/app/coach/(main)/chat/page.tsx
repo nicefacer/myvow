@@ -46,7 +46,14 @@ function CovenantAssessmentCard({ data }: { data: any }) {
       {data.biblical_principle && (
         <div className="bg-blue-50 border border-blue-100 p-3 rounded-lg">
           <strong className="text-blue-800 uppercase text-xs block mb-1">Biblical Principle</strong>
-          <p className="text-blue-900 italic">"{data.biblical_principle}"</p>
+          {/*
+            Rendered without quotation marks, deliberately. This field is the
+            model's own paraphrase, and the design does not wording-check
+            unquoted paraphrase. Wrapping it in quotes here turned it into a
+            displayed quotation attributed to the references printed below it,
+            which is the one thing the guardrail exists to prevent.
+          */}
+          <p className="text-blue-900 italic">{data.biblical_principle}</p>
           {data.scripture_references && data.scripture_references.length > 0 && <p className="text-xs text-blue-700 mt-2 font-semibold">— {data.scripture_references.join(', ')}</p>}
         </div>
       )}

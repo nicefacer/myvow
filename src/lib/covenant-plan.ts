@@ -7,6 +7,7 @@
 
 import OpenAI from 'openai'
 import { prisma } from '@/lib/prisma'
+import { scanCitations } from '@/lib/scripture/citations'
 
 type PlanDayTemplate = {
   emotionalFocus: string
@@ -280,6 +281,24 @@ function getTemplate(pathway: string | null | undefined): PlanDayTemplate[] {
 
 // Personalize three fields (emotionalFocus, actionItem, reflectionPrompt) using the LLM.
 // Safe to skip: on any error / missing key, returns the template unchanged.
+/**
+ * Takes the model's rewrite only when it cites no scripture.
+ *
+ * These three fields are rendered in the same card as the day's verse, and the
+ * verse itself is template-authored WEB text that a test pins. The rewrite was
+ * governed by nothing but a line in the prompt asking the model not to
+ * contradict the reference -- a polite request to a language model, which is
+ * the exact arrangement the scripture guardrail exists to replace.
+ *
+ * The plan has no retrieval and therefore no allowlist, so there is nothing to
+ * check a citation against. Any citation at all here is unverifiable, and the
+ * pre-authored template line is a good answer, so we simply keep that instead.
+ */
+export function keepIfCitationFree(candidate: string | undefined, fallback: string): string {
+  const text = (candidate || fallback).slice(0, 240)
+  return scanCitations(text).length > 0 ? fallback : text
+}
+
 async function personalizeDays(
   days: PlanDayTemplate[],
   assessment: Record<string, unknown>,
@@ -338,9 +357,9 @@ async function personalizeDays(
       if (!match) return d
       return {
         ...d,
-        emotionalFocus: (match.emotionalFocus || d.emotionalFocus).slice(0, 240),
-        actionItem: (match.actionItem || d.actionItem).slice(0, 240),
-        reflectionPrompt: (match.reflectionPrompt || d.reflectionPrompt).slice(0, 240),
+        emotionalFocus: keepIfCitationFree(match.emotionalFocus, d.emotionalFocus),
+        actionItem: keepIfCitationFree(match.actionItem, d.actionItem),
+        reflectionPrompt: keepIfCitationFree(match.reflectionPrompt, d.reflectionPrompt),
       }
     })
   } catch (err) {
