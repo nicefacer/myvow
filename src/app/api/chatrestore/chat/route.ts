@@ -333,13 +333,16 @@ export async function POST(req: Request) {
       if (module) {
         allowlistSources.push({ reference: module.reference, body: module.content });
         pathwayContext = `
-PATHWAY PROGRESS:
-The user is currently on Day ${profile.pathwayDay} of the '${profile.activePathway}' pathway.
+[PATHWAY MODULE - BEGIN]
+The user is on Day ${profile.pathwayDay} of the '${profile.activePathway}' pathway.
 Today's module is: "${module.title}"
 Content: ${module.content}
 Reference: ${module.reference}
 
-INSTRUCTION: Ensure your response incorporates this specific biblical module, explains the scripture in their context, and encourages them in this specific step of their journey.`;
+Incorporate this module, explain its scripture in their situation, and
+encourage them in this step. Do not introduce scripture from outside the
+approved blocks.
+[PATHWAY MODULE - END]`;
       }
     }
 

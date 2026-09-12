@@ -15,15 +15,13 @@ const nextConfig = {
   // bundle esbuild's platform binaries into the server build.
   serverExternalPackages: ['capjs-core', 'esbuild'],
   // @auth/prisma-adapter ships ESM-only ("type": "module", no CJS build).
-  // ai and @ai-sdk are also ESM-only and needed for tests that use zodSchema.
-  // Their dependencies (@workflow/serde, etc.) are also ESM-only.
   // next/jest derives its Jest transformIgnorePatterns from this list, so
   // without it the first test to import a route handler (which pulls in
   // src/lib/auth.ts -> next-auth -> this adapter for real, even though
   // next-auth itself is jest.mock'd) fails to parse with "Unexpected token
   // 'export'". Harmless for the app itself: Next already transpiles
   // everything it bundles for the server build.
-  transpilePackages: ['@auth/prisma-adapter', 'ai', '@ai-sdk', '@workflow/serde'],
+  transpilePackages: ['@auth/prisma-adapter'],
   images: {
     remotePatterns: [
       {

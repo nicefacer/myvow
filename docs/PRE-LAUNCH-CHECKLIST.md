@@ -197,12 +197,12 @@ passes.
   shared singleton.
 - [x] ~~Unverified scripture citations~~ — done. ChatRestore's
   `scripture_references` is constrained at generation time to the citations
-  retrieval actually supplied that turn, and free-text fields are scanned at
-  `onFinish` against a seeded public-domain corpus (WEB). Violations are logged
-  as `scripture_integrity` firewall events and stripped from the stored turn.
-  Accepted limitation: an inline citation in a free-text field can be displayed
-  once before `onFinish` runs, because the route streams. The firewall events
-  measure how often that happens.
+  retrieval actually supplied that turn, and every string field is scanned and
+  verified against a seeded public-domain corpus (WEB) **before the response
+  is sent** — the route generates the full object, verifies and sanitises it,
+  and only then returns it, so nothing unverified reaches the user. Violations
+  are logged as firewall events and stripped from the stored turn. `/api/chat`
+  is retired; `/api/chatrestore/chat` is the only chat path.
 - [ ] **Licensed translations (NIV/ESV/NASB/NKJV)** — deferred to v2. Needs
   agreements with Biblica, Crossway, the Lockman Foundation and Thomas Nelson.
   `ScriptureVerse.licenseNote` is per row, so a licensed translation seeds

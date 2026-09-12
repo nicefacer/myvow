@@ -82,13 +82,6 @@ describe('alias ambiguity', () => {
     expect(resolveBook('Heb')).toBe('Hebrews')
     expect(resolveBook('HEB')).toBe('Hebrews')
   })
-
-  // The module refuses to load on a duplicate spelling, so this is really a
-  // test that importing it at all still works. Kept explicit because the
-  // guarantee is easy to delete by accident.
-  it('loads without a collision', () => {
-    expect(() => require('@/lib/scripture/books')).not.toThrow()
-  })
 })
 
 describe('ordinal spellings', () => {

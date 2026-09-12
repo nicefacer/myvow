@@ -35,4 +35,30 @@ const customJestConfig = {
 }
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-module.exports = createJestConfig(customJestConfig)
+/** ESM-only packages that only the test suite needs transpiled. */
+const TEST_ONLY_ESM = ['ai', '@ai-sdk', '@workflow']
+
+const asyncConfig = createJestConfig(customJestConfig)
+
+module.exports = async () => {
+  const config = await asyncConfig()
+  return {
+    ...config,
+    // `ai` and its ESM-only dependencies are imported by the tests --
+    // scripture-schema.test.ts pulls in zodSchema to assert the JSON Schema the
+    // model actually receives. They belong here rather than in next.config.js
+    // transpilePackages, because the production bundler has no reason to care
+    // what the tests import.
+    //
+    // next/jest GENERATES these patterns from transpilePackages, so this
+    // extends what it produced rather than replacing it. Replacing it silently
+    // dropped @auth/prisma-adapter and geist, and three integration suites
+    // stopped running while the run still reported every test passing -- the
+    // tests were simply never collected.
+    transformIgnorePatterns: (config.transformIgnorePatterns ?? []).map((pattern) =>
+      pattern.includes('/node_modules/')
+        ? pattern.replace('(?!(', `(?!(${TEST_ONLY_ESM.join('|')}|`)
+        : pattern
+    ),
+  }
+}

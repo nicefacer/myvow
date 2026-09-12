@@ -143,7 +143,7 @@ function crisisPayload(riskLevel: 'HIGH' | 'URGENT', triggerReason?: string) {
     avoid_actions: ['Do not remain in a dangerous situation'],
     biblical_principle: 'God values your safety and life.',
     scripture_references: ['Psalm 46:1'],
-    scripture_explanation: 'God is our refuge and strength, an ever-present help in trouble.',
+    scripture_explanation: 'God is our refuge and strength, a very present help in trouble.',
     practical_assignment: 'Reach out to a trusted local resource.',
     personalised_prayer:
       'Lord, please provide immediate protection, safety, and a clear path out of danger.',

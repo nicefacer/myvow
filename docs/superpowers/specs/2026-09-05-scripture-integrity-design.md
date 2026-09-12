@@ -82,9 +82,12 @@ already read. Layer ③ is a net, not the wall.
 | Path | Responsibility | Purity |
 | --- | --- | --- |
 | `src/lib/scripture/books.ts` | Canonical book names, eBible code map, accepted abbreviations | Pure |
-| `src/lib/scripture/citations.ts` | `parseCitations`, `normaliseCitation`, `verifyCitations` | Pure |
+| `src/lib/scripture/citations.ts` | `scanCitations`, `parseCitations`, `normaliseCitation`, `formatCitation` | Pure |
+| `src/lib/scripture/quotes.ts` | `extractQuotes`, `quoteMatchesVerse`, `sentenceRange` -- order-aware wording match (LCS, negation, contiguous-run floor) | Pure |
 | `src/lib/scripture/allowlist.ts` | Assemble permitted citations from this turn's retrieval | Pure |
-| `src/lib/scripture/corpus.ts` | Resolve citation to canonical verse text; wording comparison | DB |
+| `src/lib/scripture/verify.ts` | `verifyResponse`, `sanitiseResponse`, `citationsIn` -- walk every string field, judge citations and quotes, cut violations out by position | Pure |
+| `src/lib/scripture/turn.ts` | `verifyAndSanitiseTurn` -- the whole per-turn decision: looks up verses, calls the verifier, fails closed on every error path | Pure (DB via injected `lookupVerses`) |
+| `src/lib/scripture/corpus.ts` | `lookupVerses`, `filterToCorpus` -- resolve citations to canonical verse text; intersect a candidate allowlist with what the corpus actually has | DB |
 | `scripts/seed-scripture.ts` | Ingest a WEB corpus file into `ScriptureVerse` | Script |
 | `prisma/schema.prisma` | `ScriptureVerse` model + migration | Schema |
 
@@ -218,7 +221,8 @@ retrieved from its canonical publisher:
 | Archive SHA-256 | `2dee3ce71cd1e459bbad81c0195f0121690f5364c4b391c64282018106d60f53` |
 | Format | Verse-per-line, `BOOKCODE C:V text` |
 | Full archive | 38,058 verses (includes Apocrypha) |
-| Seeded subset | 31,103 verses, 66-book Protestant canon |
+| Filtered corpus (committed file) | 31,103 verses, 66-book Protestant canon |
+| Seeded | 31,098 verses (five lines are textual-critical omissions) |
 
 WEB is explicitly public domain: "The World English Bible is in the Public
 Domain. That means that it is not copyrighted." `World English Bible` is a
@@ -260,10 +264,6 @@ MVP: it needs no disclaimer and no altered text, and the marriage-counselling
 corpus draws mostly on Ephesians, Colossians, 1 Corinthians, Proverbs and the
 Gospels, where the question does not arise. Revisited at v2 alongside the
 NIV/ESV licensing conversation.
-
-The corpus file is not committed. It is roughly 5MB, would live in git history
-forever, and is reproducible from a documented source. Tests use a small
-committed fixture instead, which also keeps them deterministic and fast.
 
 `licenseNote` is populated per row at seed time, so attribution travels with
 the text rather than living in a comment someone can forget to update.
