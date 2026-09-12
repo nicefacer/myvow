@@ -12,7 +12,7 @@
  * Pure: no database, no network, no clock. The caller looks verses up and
  * passes them in.
  */
-import { scanCitations, formatCitation, type ScanHit } from '@/lib/scripture/citations'
+import { scanCitations, formatCitation, type ScanHit, type Citation } from '@/lib/scripture/citations'
 import { extractQuotes, sentenceRange, quoteMatchesVerse } from '@/lib/scripture/quotes'
 
 export type ViolationKind = 'unlisted_citation' | 'wording_mismatch' | 'unresolved_citation'
@@ -221,4 +221,44 @@ export function sanitiseResponse(
     byField.set(v.field, list)
   }
   return rebuild(response, [], byField, new Set(allowlist))
+}
+
+/** Every resolved citation anywhere in the response. */
+export function citationsIn(response: unknown): Citation[] {
+  const out: Citation[] = []
+  const seen = new Set<string>()
+  for (const { value } of walkStrings(response)) {
+    for (const hit of scanCitations(value)) {
+      for (const c of hit.citations) {
+        const key = formatCitation(c)
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(c)
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Removes every sentence containing anything citation-shaped.
+ *
+ * The last resort, for when the verifier itself throws. We cannot say which
+ * citations were sound, so none of them survive -- blunt on purpose, because
+ * the alternative is sending scripture nothing checked.
+ */
+export function stripAllCitationSentences(response: unknown): unknown {
+  const byField = new Map<string, Violation[]>()
+  for (const { path, value } of walkStrings(response)) {
+    const vios: Violation[] = scanCitations(value).map((hit) => ({
+      kind: 'unresolved_citation' as const,
+      citation: hit.raw,
+      field: path,
+      start: hit.start,
+      end: hit.end,
+    }))
+    if (vios.length > 0) byField.set(path, vios)
+  }
+  if (byField.size === 0) return response
+  return rebuild(response, [], byField, new Set<string>())
 }
