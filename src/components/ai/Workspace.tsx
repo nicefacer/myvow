@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react'
 import { API_PRICING } from '@/lib/pricing'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
+import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 
 /* ===========================================================================
@@ -105,6 +107,7 @@ export function Workspace({
   user: WorkspaceUser
   initialConversations: ConversationSummary[]
 }) {
+  const router = useRouter()
   const [conversations, setConversations] = useState(initialConversations)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -237,7 +240,26 @@ export function Workspace({
           mode,
         }),
       })
-      if (!res.ok || !res.body) throw new Error('chat')
+      // The route refuses a caller it cannot serve with a machine-readable
+      // code. Throwing on all of them alike sent a member with no disclosure
+      // on file, and a member whose session had expired, to the same dead
+      // sentence -- when each has somewhere useful to be.
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => ({}))) as {
+          code?: string
+          error?: string
+        }
+        const destination = gateRedirect(payload)
+        if (destination) {
+          router.push(destination)
+          return
+        }
+        // Rate limits, length refusals and care redirects carry wording
+        // written for the person reading it. Show that, not our generic line.
+        if (payload?.error) throw new ChatGateError(payload.error)
+        throw new Error(`chat: ${res.status}`)
+      }
+      if (!res.body) throw new Error('chat: empty body')
 
       // streamObject sends partial JSON; the complete object is the accumulated text.
       const reader = res.body.getReader()
@@ -274,8 +296,18 @@ export function Workspace({
             : c
         )
       )
-    } catch {
-      setError('That message did not go through. Please try again.')
+    } catch (err) {
+      // The server's own wording where there is one, because it is written for
+      // the member: how long to wait, that the message was too long, or the
+      // care redirect. Anything else -- a dropped connection, a body that would
+      // not parse -- carries a developer's wording, so it stays in the console
+      // and the member gets the generic line.
+      if (!(err instanceof ChatGateError)) console.error(err)
+      setError(
+        err instanceof ChatGateError
+          ? err.message
+          : 'That message did not go through. Please try again.'
+      )
       setMessages((prev) => prev.filter((m) => m.id !== outgoing.id))
       setInput(trimmed)
     } finally {
