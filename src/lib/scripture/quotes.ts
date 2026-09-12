@@ -113,22 +113,37 @@ const NEGATORS = new Set([
   'wont', 'cant', 'couldnt', 'shouldnt', 'wouldnt', 'hasnt', 'havent', 'hadnt',
 ])
 
-/** Length of the longest common subsequence: overlap that respects order. */
-function lcsLength(a: string[], b: string[]): number {
-  const rows = a.length + 1
-  const cols = b.length + 1
-  let prev = new Array<number>(cols).fill(0)
-  let curr = new Array<number>(cols).fill(0)
-  for (let i = 1; i < rows; i++) {
-    for (let j = 1; j < cols; j++) {
-      curr[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], curr[j - 1])
+/**
+ * Longest common subsequence, returned as matched (quote, verse) index pairs.
+ *
+ * The pairs matter as much as the count: they say which stretch of the verse
+ * the quote actually covers, which is what lets a negation check apply to that
+ * stretch alone rather than to the whole verse.
+ */
+function lcsPairs(a: string[], b: string[]): Array<[number, number]> {
+  const n = a.length
+  const m = b.length
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1])
     }
-    const swap = prev
-    prev = curr
-    curr = swap
-    curr.fill(0)
   }
-  return prev[cols - 1]
+  const pairs: Array<[number, number]> = []
+  let i = n
+  let j = m
+  while (i > 0 && j > 0) {
+    if (a[i - 1] === b[j - 1]) {
+      pairs.push([i - 1, j - 1])
+      i--
+      j--
+    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+      i--
+    } else {
+      j--
+    }
+  }
+  return pairs.reverse()
 }
 
 /** True when `needle` appears as a contiguous run inside `haystack`. */
@@ -148,13 +163,30 @@ export function quoteMatchesVerse(quote: string, verse: string): boolean {
   const v = tokens(verse)
   if (q.length === 0 || v.length === 0) return false
 
-  // A negation the verse does not contain flips its meaning. Checked first,
-  // because no amount of overlap should excuse it.
+  // An inserted negation flips the meaning while sharing almost every word.
   for (const token of q) {
     if (NEGATORS.has(token) && !v.includes(token)) return false
   }
 
   if (q.length < MIN_CONTIGUOUS_TOKENS) return containsRun(v, q)
 
-  return lcsLength(q, v) / q.length >= MATCH_THRESHOLD
+  const pairs = lcsPairs(q, v)
+  if (pairs.length / q.length < MATCH_THRESHOLD) return false
+
+  // A DELETED negation flips it just as surely, and leaves a perfect score:
+  // the quote is still a subsequence of the verse, just missing the word that
+  // reverses it. "is not provoked, takes no account of evil" quoted as "is
+  // provoked, takes account of evil" scored 1.0 and passed.
+  //
+  // Only the stretch of verse the quote actually spans is checked, so a
+  // faithful partial quote is never blamed for a negation in a clause it did
+  // not claim to quote.
+  const firstVerseIndex = pairs[0][1]
+  const lastVerseIndex = pairs[pairs.length - 1][1]
+  const quoted = new Set(q)
+  for (let k = firstVerseIndex; k <= lastVerseIndex; k++) {
+    if (NEGATORS.has(v[k]) && !quoted.has(v[k])) return false
+  }
+
+  return true
 }

@@ -46,8 +46,15 @@ export function formatCitation(c: Citation): string {
 /** chapter:verse, plus any ranges and comma lists hanging off it. */
 const ANCHOR_RE = /(\d{1,3}):(\d{1,3})((?:\s*[-\u2013]\s*\d{1,3}|\s*,\s*\d{1,3})*)/g
 
-/** A token that could belong to a book phrase: a word, or a numeric ordinal. */
-const TOKEN_RE = /\d{1,3}(?:st|nd|rd)?|[A-Za-z][A-Za-z.]*/g
+/**
+ * A token that could belong to a book phrase: a word, or a numeric ordinal.
+ *
+ * The `i` flag is load-bearing, not cosmetic: without it, the st/nd/rd suffix
+ * only matches lowercase, so "1ST John 4:8" tokenises as "1" + "ST" instead of
+ * "1ST", the anchor-first scan falls through to the shorter phrase, and the
+ * citation resolves to John instead of 1 John.
+ */
+const TOKEN_RE = /\d{1,3}(?:st|nd|rd)?|[A-Za-z][A-Za-z.]*/gi
 
 /** "the Gospel of John" is four tokens. Nothing legitimate is longer. */
 const MAX_BOOK_TOKENS = 4

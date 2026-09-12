@@ -175,3 +175,16 @@ describe('positions', () => {
     expect(text.slice(hit.start, hit.end)).toBe('the Gospel of John 3:16')
   })
 })
+
+describe('ordinal case does not change the book', () => {
+  it.each([
+    ['As 1st John 4:8 says', '1 John 4:8'],
+    ['As 1St John 4:8 says', '1 John 4:8'],
+    ['As 1ST John 4:8 says', '1 John 4:8'],
+    ['Read 2nd Timothy 3:16', '2 Timothy 3:16'],
+    ['Read 2ND Timothy 3:16', '2 Timothy 3:16'],
+    ['See 3Rd John 1:2', '3 John 1:2'],
+  ])('reads %j as %s', (text, expected) => {
+    expect(found(text)).toEqual([expected])
+  })
+})

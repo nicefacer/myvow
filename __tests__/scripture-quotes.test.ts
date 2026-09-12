@@ -125,3 +125,41 @@ describe('quoteMatchesVerse', () => {
     expect(MIN_CONTIGUOUS_TOKENS).toBe(4)
   })
 })
+
+describe('a negation cannot be dropped from a quote', () => {
+  const COR_13_5 =
+    "doesn't behave itself inappropriately, doesn't seek its own way, is not provoked, takes no account of evil;"
+
+  it('rejects a quote with the negations removed', () => {
+    expect(
+      quoteMatchesVerse(
+        "doesn't behave itself inappropriately, doesn't seek its own way, is provoked, takes account of evil",
+        COR_13_5
+      )
+    ).toBe(false)
+  })
+
+  it('accepts the verse quoted faithfully', () => {
+    expect(quoteMatchesVerse(COR_13_5, COR_13_5)).toBe(true)
+  })
+
+  // The region rule: a faithful partial quote must not be blamed for a
+  // negation in a clause it never claimed to quote.
+  it('accepts a faithful partial from a verse whose later clause negates', () => {
+    expect(
+      quoteMatchesVerse(
+        'Love is patient and is kind',
+        "Love is patient and is kind. Love doesn't envy. Love doesn't brag"
+      )
+    ).toBe(true)
+  })
+
+  it('still rejects an inserted negation', () => {
+    expect(
+      quoteMatchesVerse(
+        'Love is not patient and is kind',
+        "Love is patient and is kind. Love doesn't envy."
+      )
+    ).toBe(false)
+  })
+})

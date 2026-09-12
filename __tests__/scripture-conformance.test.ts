@@ -58,14 +58,24 @@ describe('scanner and normaliser agree on every accepted spelling', () => {
     ]
     const stems = ['John', 'Corinthians', 'Timothy', 'Peter', 'Samuel', 'Kings', 'Chronicles', 'Thessalonians']
 
+    // Case-varied by construction: a spelling that only fails uppercase (or
+    // title-cased) must still be caught, not just its literal lowercase form.
+    const ordinalCases = (written: string): string[] => [
+      written,
+      written.toUpperCase(),
+      written.charAt(0).toUpperCase() + written.slice(1),
+    ]
+
     const mismatches: string[] = []
     for (const [written, digit] of ordinals) {
       for (const stem of stems) {
         const expected = normaliseCitation(`${digit} ${stem} 2:3`)
         if (!expected) continue
-        const scanned = parseCitations(sentence(`${written} ${stem} 2:3`)).map(formatCitation)
-        if (scanned.length !== 1 || scanned[0] !== formatCitation(expected)) {
-          mismatches.push(`${written} ${stem}: expected ${formatCitation(expected)}, scanned ${JSON.stringify(scanned)}`)
+        for (const form of ordinalCases(written)) {
+          const scanned = parseCitations(sentence(`${form} ${stem} 2:3`)).map(formatCitation)
+          if (scanned.length !== 1 || scanned[0] !== formatCitation(expected)) {
+            mismatches.push(`${form} ${stem}: expected ${formatCitation(expected)}, scanned ${JSON.stringify(scanned)}`)
+          }
         }
       }
     }
