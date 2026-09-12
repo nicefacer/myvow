@@ -29,7 +29,7 @@ function testDatabaseUrl(): string {
 process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
-const { lookupVerses } = require('@/lib/scripture/corpus')
+const { lookupVerses, filterToCorpus } = require('@/lib/scripture/corpus')
 const { normaliseCitation } = require('@/lib/scripture/citations')
 const { prisma } = require('@/lib/prisma')
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -118,6 +118,29 @@ describe('lookupVerses', () => {
     expect(found.size).toBe(0)
     expect(spy).not.toHaveBeenCalled()
     spy.mockRestore()
+  })
+})
+
+describe('filterToCorpus', () => {
+  it('keeps citations that exist', async () => {
+    expect(await filterToCorpus(['Ephesians 5:25', 'Colossians 3:13'])).toEqual([
+      'Ephesians 5:25',
+      'Colossians 3:13',
+    ])
+  })
+
+  // The hole this closes: a typo in a curated source would otherwise become a
+  // citation the model is permitted to make.
+  it('drops a citation that does not exist', async () => {
+    expect(await filterToCorpus(['Ephesians 5:25', 'Ephesians 7:1'])).toEqual(['Ephesians 5:25'])
+  })
+
+  it('drops an unparseable entry', async () => {
+    expect(await filterToCorpus(['not a citation'])).toEqual([])
+  })
+
+  it('returns empty for empty input without querying', async () => {
+    expect(await filterToCorpus([])).toEqual([])
   })
 })
 
