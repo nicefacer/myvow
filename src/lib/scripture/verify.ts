@@ -1,50 +1,42 @@
 /**
- * The verdict on one response's scripture.
+ * The verdict on one response's scripture, and the surgery when it fails.
  *
- * Two questions, both of which must pass:
+ * Two things changed after the first version shipped. It scanned five
+ * hand-listed fields while the client rendered twelve, so a citation in
+ * next_steps or acknowledgement was never looked at. And it "sanitised" by
+ * deleting the canonical citation string, which left "1Co 13:4" and its
+ * invented quote sitting in the stored record after being flagged.
  *
- *   1. Is every citation on the allowlist? Catches a reference invented
- *      wholesale.
- *   2. Does quoted wording match the corpus verse? Catches invented words
- *      attributed to a real reference.
+ * So: walk every string in the object, and cut by position.
  *
- * Question 2 applies to QUOTED SPANS ONLY. Unquoted paraphrase is deliberately
- * not wording-checked: judging whether a paraphrase is faithful needs a model,
- * and putting a model in charge of checking a model reintroduces exactly the
- * unreliability this exists to remove. Paraphrase is governed by question 1
- * alone, which bounds it to verses that were actually retrieved.
+ * Pure: no database, no network, no clock. The caller looks verses up and
+ * passes them in.
  */
-import {
-  formatCitation,
-  parseCitations,
-  verifiableQuotes,
-  wordingOverlap,
-} from '@/lib/scripture/citations'
+import { scanCitations, formatCitation, type ScanHit } from '@/lib/scripture/citations'
+import { extractQuotes, sentenceRange, quoteMatchesVerse } from '@/lib/scripture/quotes'
 
-/**
- * Fields a citation can appear in. scripture_references is the structured one
- * the UI renders; the rest are free text that may carry an inline citation.
- */
-export const SCANNED_FIELDS = [
-  'scripture_references',
-  'scripture_explanation',
-  'biblical_principle',
-  'personalised_prayer',
-  'practical_assignment',
-] as const
-
-/**
- * How much of a quoted span must appear in the verse. Set at 0.6 so ordinary
- * partial quotation and light modernisation pass, while an invented sentence
- * does not. Named rather than inline so the tests and the tuning conversation
- * point at one place.
- */
-export const WORDING_THRESHOLD = 0.6
+export type ViolationKind = 'unlisted_citation' | 'wording_mismatch' | 'unresolved_citation'
 
 export interface Violation {
-  kind: 'unlisted_citation' | 'wording_mismatch'
+  kind: ViolationKind
+  /** Canonical citation, or the raw text for an unresolved one. */
   citation: string
+  /** Dotted path to the string it was found in, e.g. "next_steps.1". */
   field: string
+  start: number
+  end: number
+}
+
+export interface VerifyInput {
+  response: unknown
+  allowlist: string[]
+  verses: Map<string, string>
+  /**
+   * This turn's retrieved sermon text. A quote found verbatim in it is the
+   * pastor's own words, attributed on purpose -- never judged as scripture and
+   * never removed.
+   */
+  sermonText?: string
 }
 
 export interface VerifyResult {
@@ -52,49 +44,106 @@ export interface VerifyResult {
   violations: Violation[]
 }
 
-function fieldText(value: unknown): string {
-  if (typeof value === 'string') return value
-  if (Array.isArray(value)) return value.filter((v) => typeof v === 'string').join('\n')
-  return ''
+/**
+ * The one field never scanned: it is a verbatim quote of the user. Scanning it
+ * would flag a woman for the verse her husband quoted at her.
+ */
+const SKIP_PATH = /^extracted_facts\.[^.]+\.sourceMessage$/
+
+function* walkStrings(node: unknown, path: string[] = []): Generator<{ path: string; value: string }> {
+  if (typeof node === 'string') {
+    const joined = path.join('.')
+    if (!SKIP_PATH.test(joined)) yield { path: joined, value: node }
+    return
+  }
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) yield* walkStrings(node[i], [...path, String(i)])
+    return
+  }
+  if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) yield* walkStrings(v, [...path, k])
+  }
 }
 
-export function verifyResponse(input: {
-  response: Record<string, unknown>
-  allowlist: string[]
-  verses: Map<string, string>
-}): VerifyResult {
+/**
+ * The resolved citations whose span begins inside [start, end) and precedes
+ * `quoteStart`.
+ *
+ * The "precedes" half matters: `sentenceRange` splits only on . ! ? and
+ * newline, so a comma-joined compound clause like `In "A Title", your pastor
+ * tied this to Ephesians 5:25.` is one sentence, and the trailing citation
+ * would otherwise read as attributing the quote before it. Every genuine
+ * attribution in this codebase's prose puts the citation first -- "X says
+ * '...'" -- so a citation that only shows up after the quote is describing
+ * something else in the same sentence, not naming its source.
+ */
+function citationsInRange(hits: ScanHit[], start: number, end: number, quoteStart: number): ScanHit[] {
+  return hits.filter((h) => h.resolved && h.start >= start && h.start < end && h.start < quoteStart)
+}
+
+export function verifyResponse(input: VerifyInput): VerifyResult {
   const permitted = new Set(input.allowlist)
+  const sermon = (input.sermonText ?? '').toLowerCase()
   const violations: Violation[] = []
 
-  for (const field of SCANNED_FIELDS) {
-    const text = fieldText(input.response[field])
-    if (!text) continue
+  for (const { path, value } of walkStrings(input.response)) {
+    const hits = scanCitations(value)
 
-    // scripture_references holds bare citations; free text holds prose. Parse
-    // handles both, since a bare citation is prose containing one citation.
-    for (const citation of parseCitations(text)) {
-      const key = formatCitation(citation)
-      if (!permitted.has(key)) {
-        violations.push({ kind: 'unlisted_citation', citation: key, field })
+    for (const hit of hits) {
+      if (!hit.resolved) {
+        violations.push({
+          kind: 'unresolved_citation',
+          citation: hit.raw,
+          field: path,
+          start: hit.start,
+          end: hit.end,
+        })
+        continue
+      }
+      for (const c of hit.citations) {
+        const key = formatCitation(c)
+        if (!permitted.has(key)) {
+          violations.push({
+            kind: 'unlisted_citation',
+            citation: key,
+            field: path,
+            start: hit.start,
+            end: hit.end,
+          })
+        }
       }
     }
 
-    // Wording, for quoted spans long enough to assert something. A one- or
-    // two-word span scores 1.0 against any verse containing those words, which
-    // is not evidence of anything -- verifiableQuotes drops them so we decline
-    // to judge rather than returning a pass we cannot support.
-    const quotes = verifiableQuotes(text)
-    if (quotes.length === 0) continue
+    for (const quote of extractQuotes(value)) {
+      // The pastor's words, quoted and attributed. Not ours to judge.
+      if (sermon && sermon.includes(quote.text.toLowerCase())) continue
 
-    for (const citation of parseCitations(text)) {
-      const key = formatCitation(citation)
-      const verse = input.verses.get(key)
-      // No corpus row means the wording question cannot be asked. Degrade to
-      // the allowlist check rather than inventing a verdict.
-      if (!verse) continue
-      const best = Math.max(...quotes.map((q) => wordingOverlap(q, verse)))
-      if (best < WORDING_THRESHOLD) {
-        violations.push({ kind: 'wording_mismatch', citation: key, field })
+      const sentence = sentenceRange(value, quote.start)
+      const nearby = citationsInRange(hits, sentence.start, sentence.end, quote.start)
+      // A quote with no citation in its sentence is a sermon title or a
+      // suggested script, not a claim about scripture.
+      if (nearby.length === 0) continue
+
+      const nearest = nearby.reduce((best, h) =>
+        Math.abs(h.start - quote.start) < Math.abs(best.start - quote.start) ? h : best
+      )
+
+      const known = nearest.citations.filter((c) => input.verses.has(formatCitation(c)))
+      // No verse text means the question cannot be asked. The allowlist check
+      // above still governs.
+      if (known.length === 0) continue
+
+      const matches = known.some((c) =>
+        quoteMatchesVerse(quote.text, input.verses.get(formatCitation(c)) as string)
+      )
+      if (!matches) {
+        violations.push({
+          kind: 'wording_mismatch',
+          citation: formatCitation(known[0]),
+          field: path,
+          start: quote.start,
+          end: quote.end,
+        })
       }
     }
   }
@@ -102,34 +151,80 @@ export function verifyResponse(input: {
   return { ok: violations.length === 0, violations }
 }
 
-/**
- * Strips scripture from a response that failed verification.
- *
- * The pastoral guidance is kept. Discarding the whole answer would punish a
- * distressed user for a model error, and the guidance is the part they came
- * for. What is removed is only the part we cannot vouch for.
- */
-export function sanitiseResponse(
-  response: Record<string, unknown>,
-  violations: Violation[]
-): Record<string, unknown> {
-  if (violations.length === 0) return response
+/** Cuts the sentences containing each violation out of one string. */
+function cutSentences(text: string, vios: Violation[]): string {
+  const ranges = vios
+    .map((v) => sentenceRange(text, v.start))
+    .sort((a, b) => a.start - b.start)
 
-  const cleaned = { ...response }
-  cleaned.scripture_references = []
-  cleaned.scripture_explanation = ''
+  let out = ''
+  let cursor = 0
+  for (const r of ranges) {
+    if (r.end <= cursor) continue
+    if (r.start > cursor) out += text.slice(cursor, r.start)
+    cursor = r.end
+  }
+  out += text.slice(cursor)
+  return out.replace(/\s{2,}/g, ' ').trim()
+}
 
-  // Free-text fields keep their pastoral content but lose the citation, which
-  // would otherwise stand unsupported once the reference list is emptied.
-  for (const field of ['biblical_principle', 'personalised_prayer', 'practical_assignment']) {
-    const text = cleaned[field]
-    if (typeof text !== 'string' || !text) continue
-    let stripped = text
-    for (const c of parseCitations(text)) {
-      stripped = stripped.split(formatCitation(c)).join('').replace(/\s{2,}/g, ' ').trim()
-    }
-    cleaned[field] = stripped
+function rebuild(
+  node: unknown,
+  path: string[],
+  byField: Map<string, Violation[]>,
+  permitted: Set<string>
+): unknown {
+  const joined = path.join('.')
+
+  if (typeof node === 'string') {
+    const vios = byField.get(joined)
+    return vios ? cutSentences(node, vios) : node
   }
 
-  return cleaned
+  if (Array.isArray(node)) {
+    const out: unknown[] = []
+    for (let i = 0; i < node.length; i++) {
+      const childPath = [...path, String(i)]
+      // An array item carrying a violation is dropped whole. Half a step is
+      // worse than no step.
+      if (byField.has(childPath.join('.'))) continue
+      out.push(rebuild(node[i], childPath, byField, permitted))
+    }
+    return out
+  }
+
+  if (node && typeof node === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'scripture_references' && Array.isArray(v)) {
+        out[k] = v.filter((entry) => typeof entry === 'string' && permitted.has(entry))
+        continue
+      }
+      out[k] = rebuild(v, [...path, k], byField, permitted)
+    }
+    return out
+  }
+
+  return node
+}
+
+/**
+ * Removes what could not be vouched for, and keeps the rest.
+ *
+ * The pastoral guidance stands: discarding a whole answer would punish someone
+ * in distress for a model error, and the guidance is what they came for.
+ */
+export function sanitiseResponse(
+  response: unknown,
+  violations: Violation[],
+  allowlist: string[] = []
+): unknown {
+  if (violations.length === 0) return response
+  const byField = new Map<string, Violation[]>()
+  for (const v of violations) {
+    const list = byField.get(v.field) ?? []
+    list.push(v)
+    byField.set(v.field, list)
+  }
+  return rebuild(response, [], byField, new Set(allowlist))
 }

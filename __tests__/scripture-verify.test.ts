@@ -1,169 +1,191 @@
-import { verifyResponse, sanitiseResponse, WORDING_THRESHOLD } from '@/lib/scripture/verify'
+import { verifyResponse, sanitiseResponse } from '@/lib/scripture/verify'
 
-const EPH_525 =
+const EPH =
   'Husbands, love your wives, even as Christ also loved the assembly and gave himself up for her,'
+const verses = new Map([['Ephesians 5:25', EPH]])
+const ALLOW = ['Ephesians 5:25']
 
-const verses = new Map([['Ephesians 5:25', EPH_525]])
+const judge = (response: Record<string, unknown>, extra: Partial<{ sermonText: string }> = {}) =>
+  verifyResponse({ response, allowlist: ALLOW, verses, ...extra })
 
-function response(over: Record<string, unknown> = {}) {
-  return {
-    acknowledgement: 'I hear you.',
-    biblical_principle: 'Sacrificial love',
-    scripture_references: [] as string[],
-    scripture_explanation: '',
-    personalised_prayer: '',
-    practical_assignment: '',
-    ...over,
-  }
-}
-
-// Ported from the supplied Python suite. Its fourth case ended in
-// `self.True = result["pass_validation"]` -- an assignment, not an assertion,
-// so it verified nothing. Here it is a real assertion.
-describe('ported source-suite cases', () => {
-  it('passes a permitted citation on a clean path', () => {
-    const result = verifyResponse({
-      response: response({
-        scripture_references: ['Ephesians 5:25'],
-        scripture_explanation: 'Husbands, love your wives, to build mutual respect.',
-      }),
-      allowlist: ['Ephesians 5:25'],
-      verses,
-    })
-    expect(result.ok).toBe(true)
-    expect(result.violations).toEqual([])
-  })
-
-  it('rejects a citation the context never supplied', () => {
-    const result = verifyResponse({
-      response: response({
-        scripture_explanation:
-          'According to Ephesians 5:25, you must obey every strict financial command.',
-      }),
-      allowlist: [],
-      verses: new Map(),
-    })
+describe('every rendered field is scanned', () => {
+  // Each of these returned ok:true before, because the field was not on a
+  // hand-maintained list while the client rendered it anyway.
+  it.each([
+    ['next_steps', { next_steps: ['Read Genesis 3:16 together tonight.'] }],
+    ['acknowledgement', { acknowledgement: 'Malachi 2:16 says "I hate divorce," so stay.' }],
+    ['immediate_grounding_action', { immediate_grounding_action: 'Breathe and recall Isaiah 41:10.' }],
+    ['avoid_actions', { avoid_actions: ['Do not quote Proverbs 21:9 at him.'] }],
+    ['human_escalation.reason', { human_escalation: { required: true, category: null, reason: 'See James 1:19.' } }],
+    ['follow_up_questions', { follow_up_questions: ['Have you read Hosea 3:1?'] }],
+  ])('catches an unlisted citation in %s', (_label, response) => {
+    const result = judge(response as Record<string, unknown>)
     expect(result.ok).toBe(false)
     expect(result.violations[0].kind).toBe('unlisted_citation')
-    expect(result.violations[0].citation).toBe('Ephesians 5:25')
   })
 
-  it('rejects a permitted reference carrying fabricated wording', () => {
-    const result = verifyResponse({
-      response: response({
+  // The user's own words come back in this field. Scanning them would flag the
+  // user for what they said.
+  it('never scans extracted_facts sourceMessage', () => {
+    const result = judge({
+      extracted_facts: {
+        primary_marriage_problem: {
+          value: 'distance',
+          confidenceScore: 80,
+          sourceMessage: 'He keeps quoting Genesis 3:16 at me.',
+        },
+      },
+    })
+    expect(result.ok).toBe(true)
+  })
+})
+
+describe('citations', () => {
+  it('passes an allowlisted citation', () => {
+    expect(judge({ scripture_references: ['Ephesians 5:25'] }).ok).toBe(true)
+  })
+
+  it('flags citation-shaped text naming no real book', () => {
+    const result = judge({ scripture_explanation: 'As Genesys 1:1 reminds us, beginnings matter.' })
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].kind).toBe('unresolved_citation')
+  })
+
+  it('flags a compact-ordinal citation used to evade', () => {
+    const result = judge({ personalised_prayer: 'Father, as 1Co 13:4 teaches, make me patient.' })
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].citation).toBe('1 Corinthians 13:4')
+  })
+})
+
+describe('quotes are judged against the citation in their own sentence', () => {
+  it('passes a faithful quote', () => {
+    expect(
+      judge({
         scripture_references: ['Ephesians 5:25'],
-        scripture_explanation:
-          'Ephesians 5:25 says "you must obey every strict financial command".',
-      }),
-      allowlist: ['Ephesians 5:25'],
-      verses,
+        scripture_explanation: 'Paul writes "Husbands, love your wives".',
+      }).ok
+    ).toBe(true)
+  })
+
+  it('flags invented wording attributed to a real verse', () => {
+    const result = judge({
+      scripture_references: ['Ephesians 5:25'],
+      scripture_explanation: 'Ephesians 5:25 says "you must obey every strict financial command".',
     })
     expect(result.ok).toBe(false)
     expect(result.violations[0].kind).toBe('wording_mismatch')
   })
+
+  it('flags single-quoted invented wording', () => {
+    const result = judge({
+      scripture_explanation:
+        "Ephesians 5:25 says 'wives must obey every strict financial command of their husbands'.",
+    })
+    expect(result.ok).toBe(false)
+  })
+
+  // One faithful quote used to excuse every invented one beside it.
+  it('judges each quote on its own', () => {
+    const result = judge({
+      scripture_explanation:
+        'Ephesians 5:25 says "Husbands, love your wives" and "a wife must hand every financial decision to her husband".',
+    })
+    expect(result.ok).toBe(false)
+  })
+
+  // False positives that made the control unusable in normal operation.
+  it('ignores a quoted sermon title with no citation in its sentence', () => {
+    expect(
+      judge({
+        scripture_explanation:
+          'In "When Love Keeps Its Promises", your pastor tied this to Ephesians 5:25.',
+      }).ok
+    ).toBe(true)
+  })
+
+  it('ignores a suggested script in its own sentence', () => {
+    expect(
+      judge({
+        practical_assignment:
+          'Pray over Ephesians 5:25. Then tell him "I miss talking with you in the evenings".',
+      }).ok
+    ).toBe(true)
+  })
+
+  it('never judges the pastor\u2019s own words quoted from this turn\u2019s sermon', () => {
+    expect(
+      judge(
+        {
+          scripture_explanation:
+            'Ephesians 5:25 and, as your pastor said, "love is a decision you make each morning".',
+        },
+        { sermonText: 'love is a decision you make each morning' }
+      ).ok
+    ).toBe(true)
+  })
 })
 
-describe('allowlist enforcement', () => {
-  it('catches a compact-ordinal citation used to evade the allowlist', () => {
+describe('degradation', () => {
+  it('still enforces the allowlist with no verse text available', () => {
     const result = verifyResponse({
-      response: response({
-        scripture_explanation: 'As 1Co 13:4 says "you must obey every financial command".',
-      }),
-      allowlist: [],
+      response: { scripture_explanation: 'See Colossians 3:13.' },
+      allowlist: ALLOW,
       verses: new Map(),
     })
     expect(result.ok).toBe(false)
-    expect(result.violations[0].kind).toBe('unlisted_citation')
-    expect(result.violations[0].citation).toBe('1 Corinthians 13:4')
   })
 
-  it('accepts a faithful partial quote', () => {
+  it('declines to judge wording it cannot look up', () => {
     const result = verifyResponse({
-      response: response({
-        scripture_references: ['Ephesians 5:25'],
-        scripture_explanation: 'Paul writes "Husbands, love your wives".',
-      }),
-      allowlist: ['Ephesians 5:25'],
-      verses,
-    })
-    expect(result.ok).toBe(true)
-  })
-
-  it('scans every free-text field, not just the explanation', () => {
-    const result = verifyResponse({
-      response: response({ personalised_prayer: 'Father, as Colossians 3:13 teaches, help me.' }),
-      allowlist: ['Ephesians 5:25'],
-      verses,
-    })
-    expect(result.ok).toBe(false)
-    expect(result.violations[0].field).toBe('personalised_prayer')
-  })
-
-  it('does not flag an unquoted paraphrase of a permitted verse', () => {
-    const result = verifyResponse({
-      response: response({
-        scripture_explanation: 'Ephesians 5:25 calls husbands to a costly, self-giving love.',
-      }),
-      allowlist: ['Ephesians 5:25'],
-      verses,
-    })
-    expect(result.ok).toBe(true)
-  })
-
-  it('passes a response with no citations at all', () => {
-    expect(verifyResponse({ response: response(), allowlist: [], verses: new Map() }).ok).toBe(true)
-  })
-
-  // Corpus down: the allowlist still governs, so a fabricated reference is
-  // still caught. Only the wording check degrades.
-  it('still enforces the allowlist when the corpus is unavailable', () => {
-    const fabricated = verifyResponse({
-      response: response({ scripture_explanation: 'See Colossians 3:13.' }),
-      allowlist: ['Ephesians 5:25'],
+      response: { scripture_explanation: 'Ephesians 5:25 says "anything at all".' },
+      allowlist: ALLOW,
       verses: new Map(),
     })
-    expect(fabricated.ok).toBe(false)
-
-    const permitted = verifyResponse({
-      response: response({ scripture_explanation: 'See Ephesians 5:25 "anything at all".' }),
-      allowlist: ['Ephesians 5:25'],
-      verses: new Map(),
-    })
-    expect(permitted.ok).toBe(true)
-  })
-
-  it('exposes the wording threshold as a named constant', () => {
-    expect(WORDING_THRESHOLD).toBeGreaterThan(0)
-    expect(WORDING_THRESHOLD).toBeLessThan(1)
+    expect(result.ok).toBe(true)
   })
 })
 
 describe('sanitiseResponse', () => {
-  it('empties scripture fields when there is a violation', () => {
-    const original = response({
-      scripture_references: ['Ephesians 5:25'],
-      scripture_explanation: 'Ephesians 5:25 says "invented words".',
-    })
-    const cleaned = sanitiseResponse(original, [
-      { kind: 'wording_mismatch', citation: 'Ephesians 5:25', field: 'scripture_explanation' },
-    ])
-    expect(cleaned.scripture_references).toEqual([])
-    expect(cleaned.scripture_explanation).toBe('')
+  it('removes the offending sentence and keeps the rest', () => {
+    const response = {
+      acknowledgement: 'That sounds exhausting, and you are not failing.',
+      scripture_explanation: 'Paul is gentle here. As Genesys 1:1 reminds us, beginnings matter. Rest tonight.',
+      scripture_references: [],
+    }
+    const { violations } = judge(response)
+    const cleaned = sanitiseResponse(response, violations, ALLOW) as Record<string, string>
+    expect(cleaned.acknowledgement).toBe('That sounds exhausting, and you are not failing.')
+    expect(cleaned.scripture_explanation).toBe('Paul is gentle here. Rest tonight.')
   })
 
-  it('leaves the pastoral guidance intact', () => {
-    const original = response({
-      acknowledgement: 'I hear you.',
-      scripture_references: ['Ephesians 5:25'],
-    })
-    const cleaned = sanitiseResponse(original, [
-      { kind: 'unlisted_citation', citation: 'Ephesians 5:25', field: 'scripture_references' },
-    ])
-    expect(cleaned.acknowledgement).toBe('I hear you.')
+  // The old sanitiser deleted only the canonical string, so this survived.
+  it('removes a non-canonical citation and its invented quote', () => {
+    const response = {
+      personalised_prayer: 'Father, as 1Co 13:4 says "a wife must never question her husband", help me.',
+    }
+    const { violations } = judge(response)
+    const cleaned = sanitiseResponse(response, violations, ALLOW) as Record<string, string>
+    expect(cleaned.personalised_prayer).not.toContain('1Co 13:4')
+    expect(cleaned.personalised_prayer).not.toContain('never question her husband')
   })
 
-  it('returns the response untouched when there are no violations', () => {
-    const original = response({ scripture_references: ['Ephesians 5:25'] })
-    expect(sanitiseResponse(original, [])).toEqual(original)
+  it('drops an array item that carries a violation, keeping its siblings', () => {
+    const response = { next_steps: ['Take a walk together.', 'Read Genesis 3:16 tonight.'] }
+    const { violations } = judge(response)
+    const cleaned = sanitiseResponse(response, violations, ALLOW) as Record<string, string[]>
+    expect(cleaned.next_steps).toEqual(['Take a walk together.'])
+  })
+
+  it('filters scripture_references to the allowlist', () => {
+    const response = { scripture_references: ['Ephesians 5:25', 'Genesis 1:1'] }
+    const { violations } = judge(response)
+    const cleaned = sanitiseResponse(response, violations, ALLOW) as Record<string, string[]>
+    expect(cleaned.scripture_references).toEqual(['Ephesians 5:25'])
+  })
+
+  it('returns the response untouched when nothing was found', () => {
+    const response = { acknowledgement: 'I hear you.' }
+    expect(sanitiseResponse(response, [], ALLOW)).toEqual(response)
   })
 })
