@@ -96,7 +96,7 @@ function messageContentForStore(messages: { content?: string }[]): string {
 function deriveTitle(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return 'New chat';
-  return clean.length > 60 ? `${clean.slice(0, 57)}...` : clean;
+  return clean.length > 60 ? `${clean.slice(0, 57)}\u2026` : clean;
 }
 
 export const maxDuration = 60; // Allow up to 60 seconds for AI processing
