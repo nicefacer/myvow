@@ -10,9 +10,10 @@ export interface GuardInput {
   /** Route identifier for the audit row, e.g. "chatrestore/chat". */
   route: string
   /**
-   * How this route talks to its client. /api/chatrestore/chat streams a
-   * structured object; /api/chat streams prose. Returning the wrong one shows
-   * the user raw JSON.
+   * How this route talks to its client. /api/chatrestore/chat returns a
+   * structured object; the 'text' prose variant served /api/chat, which is
+   * retired -- the structured variant is the only one now. Returning the
+   * wrong one shows the user raw JSON.
    */
   responseFormat: 'structured' | 'text'
   /** Pseudonymous subject token, when the caller is signed in. */
