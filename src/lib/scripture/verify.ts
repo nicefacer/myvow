@@ -66,19 +66,10 @@ function* walkStrings(node: unknown, path: string[] = []): Generator<{ path: str
 }
 
 /**
- * The resolved citations whose span begins inside [start, end) and precedes
- * `quoteStart`.
- *
- * The "precedes" half matters: `sentenceRange` splits only on . ! ? and
- * newline, so a comma-joined compound clause like `In "A Title", your pastor
- * tied this to Ephesians 5:25.` is one sentence, and the trailing citation
- * would otherwise read as attributing the quote before it. Every genuine
- * attribution in this codebase's prose puts the citation first -- "X says
- * '...'" -- so a citation that only shows up after the quote is describing
- * something else in the same sentence, not naming its source.
+ * The resolved citations whose span begins inside [start, end).
  */
-function citationsInRange(hits: ScanHit[], start: number, end: number, quoteStart: number): ScanHit[] {
-  return hits.filter((h) => h.resolved && h.start >= start && h.start < end && h.start < quoteStart)
+function citationsInRange(hits: ScanHit[], start: number, end: number): ScanHit[] {
+  return hits.filter((h) => h.resolved && h.start >= start && h.start < end)
 }
 
 export function verifyResponse(input: VerifyInput): VerifyResult {
@@ -119,9 +110,12 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
       if (sermon && sermon.includes(quote.text.toLowerCase())) continue
 
       const sentence = sentenceRange(value, quote.start)
-      const nearby = citationsInRange(hits, sentence.start, sentence.end, quote.start)
-      // A quote with no citation in its sentence is a sermon title or a
-      // suggested script, not a claim about scripture.
+      const nearby = citationsInRange(hits, sentence.start, sentence.end)
+      // A quote with no citation anywhere in its sentence is a suggested
+      // script or an aside, not a claim about scripture. A quoted sermon
+      // title beside a citation is handled by the sermonText exemption
+      // above, not by position: requiring the citation to come first would
+      // mean reversing the word order defeated the whole check.
       if (nearby.length === 0) continue
 
       const nearest = nearby.reduce((best, h) =>

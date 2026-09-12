@@ -95,13 +95,44 @@ describe('quotes are judged against the citation in their own sentence', () => {
   })
 
   // False positives that made the control unusable in normal operation.
-  it('ignores a quoted sermon title with no citation in its sentence', () => {
+  // A quoted sermon title sits in the same sentence as a citation, so position
+  // cannot tell it apart from a fabricated quote. What distinguishes it is
+  // that the title really appears in this turn's sermon grounding, which is
+  // exactly what buildSermonGrounding supplies.
+  it('ignores a quoted sermon title that came from this turn\u2019s sermon grounding', () => {
+    expect(
+      judge(
+        {
+          scripture_explanation:
+            'In "When Love Keeps Its Promises", your pastor tied this to Ephesians 5:25.',
+        },
+        { sermonText: 'From "When Love Keeps Its Promises" by Pastor Dale: love is a decision.' }
+      ).ok
+    ).toBe(true)
+  })
+
+  // Without that grounding we cannot tell a title from a fabrication, so we
+  // over-strip. That is the safe direction: removing an unverifiable claim
+  // costs a sentence, letting one through costs the reader's trust.
+  it('flags an unattributable quote beside a citation', () => {
     expect(
       judge({
         scripture_explanation:
           'In "When Love Keeps Its Promises", your pastor tied this to Ephesians 5:25.',
       }).ok
-    ).toBe(true)
+    ).toBe(false)
+  })
+
+  // The bypass: reversing the order must not defeat the check.
+  it.each([
+    ['"you must obey every strict financial command", says Ephesians 5:25.', false],
+    ['Ephesians 5:25 says "you must obey every strict financial command".', false],
+    ['"Husbands, love your wives", says Ephesians 5:25.', true],
+    ['Ephesians 5:25 says "Husbands, love your wives".', true],
+  ])('judges %j the same either way', (text, expected) => {
+    expect(judge({ scripture_references: ['Ephesians 5:25'], scripture_explanation: text }).ok).toBe(
+      expected
+    )
   })
 
   it('ignores a suggested script in its own sentence', () => {
