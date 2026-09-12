@@ -233,3 +233,29 @@ describe('sanitising leaves no orphaned punctuation', () => {
     expect(cleaned.biblical_principle.trim()).not.toBe('"')
   })
 })
+
+describe('the sermon exemption needs a real attribution', () => {
+  // The exemption exists so a quoted sermon title or passage is not judged as
+  // scripture. But a one- or two-word span appears in almost any sermon text
+  // by chance, and exempting those let a fabricated fragment skip the check.
+  it('does not exempt a short span that merely occurs in the sermon', () => {
+    expect(
+      judge(
+        { scripture_explanation: 'Ephesians 5:25 says "love your husband".' },
+        { sermonText: 'Pastor Dale spoke about how we love your husband and honour him.' }
+      ).ok
+    ).toBe(false)
+  })
+
+  it('still exempts a substantial attributed passage', () => {
+    expect(
+      judge(
+        {
+          scripture_explanation:
+            'Ephesians 5:25 and, as your pastor said, "love is a decision you make each morning".',
+        },
+        { sermonText: 'love is a decision you make each morning' }
+      ).ok
+    ).toBe(true)
+  })
+})

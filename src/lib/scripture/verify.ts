@@ -13,7 +13,12 @@
  * passes them in.
  */
 import { scanCitations, formatCitation, type ScanHit, type Citation } from '@/lib/scripture/citations'
-import { extractQuotes, sentenceRange, quoteMatchesVerse } from '@/lib/scripture/quotes'
+import {
+  extractQuotes,
+  sentenceRange,
+  quoteMatchesVerse,
+  MIN_CONTIGUOUS_TOKENS,
+} from '@/lib/scripture/quotes'
 
 export type ViolationKind = 'unlisted_citation' | 'wording_mismatch' | 'unresolved_citation'
 
@@ -49,6 +54,11 @@ export interface VerifyResult {
  * would flag a woman for the verse her husband quoted at her.
  */
 const SKIP_PATH = /^extracted_facts\.[^.]+\.sourceMessage$/
+
+/** Words in a span, for deciding whether a sermon match is real or chance. */
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length
+}
 
 function* walkStrings(node: unknown, path: string[] = []): Generator<{ path: string; value: string }> {
   if (typeof node === 'string') {
@@ -106,8 +116,19 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
     }
 
     for (const quote of extractQuotes(value)) {
-      // The pastor's words, quoted and attributed. Not ours to judge.
-      if (sermon && sermon.includes(quote.text.toLowerCase())) continue
+      // The pastor's words, quoted and attributed. Not ours to judge -- but
+      // only when the span is long enough to be a real attribution rather than
+      // a coincidence. A one- or two-word span turns up in almost any sermon
+      // text by chance, and exempting those let a fabricated fragment skip the
+      // wording check purely because its words appear somewhere in this turn's
+      // grounding.
+      if (
+        sermon &&
+        wordCount(quote.text) >= MIN_CONTIGUOUS_TOKENS &&
+        sermon.includes(quote.text.toLowerCase())
+      ) {
+        continue
+      }
 
       const sentence = sentenceRange(value, quote.start)
       const nearby = citationsInRange(hits, sentence.start, sentence.end)
