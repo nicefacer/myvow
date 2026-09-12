@@ -1,8 +1,19 @@
 /**
- * Parsing and comparison of scripture citations.
+ * Finding scripture citations in text.
  *
- * Pure: no database, no network, no clock. Everything here is a decision about
- * text, and every decision is reachable from a unit test.
+ * Anchor-first, deliberately. Three earlier versions of this file drove a
+ * single regex at the whole grammar, and every one of them disagreed with
+ * normaliseCitation somewhere: "First Corinthians 13:4" scanned to nothing,
+ * "1Co 13:4" evaded the guardrail entirely, "1Jn 4:8" was checked against the
+ * wrong book. The disagreement was the bug, not any particular spelling, so
+ * the fix is to stop having two things decide.
+ *
+ * Now: find every chapter:verse anchor, walk backwards for the book phrase,
+ * and hand that phrase to resolveBook, which is the only authority on what a
+ * book is called. A candidate that fails to resolve cannot hide a later
+ * citation, because each anchor is found independently of the last.
+ *
+ * Pure: no database, no network, no clock.
  */
 import { resolveBook } from '@/lib/scripture/books'
 
@@ -12,110 +23,186 @@ export interface Citation {
   verse: number
 }
 
+export interface ScanHit {
+  /** Every verse the reference names, with ranges and lists expanded. */
+  citations: Citation[]
+  /** Offsets of the whole citation including the book phrase, so a caller can cut by index. */
+  start: number
+  end: number
+  /** The text exactly as written. */
+  raw: string
+  /**
+   * False means citation-shaped text naming no book we recognise -- "Genesys
+   * 1:1". Model output must treat that as a violation rather than ignore it,
+   * which is why it is reported instead of dropped.
+   */
+  resolved: boolean
+}
+
 export function formatCitation(c: Citation): string {
   return `${c.book} ${c.chapter}:${c.verse}`
 }
 
-/**
- * A book name may be several words ("Song of Solomon"), may carry a leading
- * ordinal ("1 Corinthians", "First John"), and is followed by chapter:verse.
- * Anchored at both ends so a stray number cannot become a citation.
- */
-const SINGLE_RE = /^\s*((?:[1-3]|first|second|third|i{1,3})?\s*[a-z][a-z\s.]*?)\s+(\d+):(\d+)\s*$/i
+/** chapter:verse, plus any ranges and comma lists hanging off it. */
+const ANCHOR_RE = /(\d{1,3}):(\d{1,3})((?:\s*[-\u2013]\s*\d{1,3}|\s*,\s*\d{1,3})*)/g
+
+/** A token that could belong to a book phrase: a word, or a numeric ordinal. */
+const TOKEN_RE = /\d{1,3}(?:st|nd|rd)?|[A-Za-z][A-Za-z.]*/g
+
+/** "the Gospel of John" is four tokens. Nothing legitimate is longer. */
+const MAX_BOOK_TOKENS = 4
+
+/** A range must not expand without bound. */
+const MAX_VERSES_PER_CITATION = 50
+
+/** Prefixes people write before a book name, which resolveBook does not know. */
+const PREFIX_RE = /^(?:the\s+)?(?:gospel|book|epistle|letter)\s+of\s+/i
+
+interface Token {
+  text: string
+  start: number
+  end: number
+}
+
+/** Word-ish tokens in the 80 characters before `index`, with absolute offsets. */
+function tokensBefore(text: string, index: number): Token[] {
+  const from = Math.max(0, index - 80)
+  const region = text.slice(from, index)
+  const out: Token[] = []
+  for (const m of region.matchAll(TOKEN_RE)) {
+    out.push({ text: m[0], start: from + m.index, end: from + m.index + m[0].length })
+  }
+  return out
+}
 
 /**
- * The one grammar for a scripture citation, shared by every scanner here.
+ * The verses a reference names.
  *
- * The ordinal group ends in \s* rather than \s+ deliberately. normaliseCitation
- * accepts "1Co 13:4" with no space, and when this pattern required one, two
- * things happened: "1Co 13:4" scanned to nothing at all, so an off-allowlist
- * citation with fabricated wording passed verification with zero violations;
- * and "1Jn 4:8" scanned as "John 4:8", checking a citation against the wrong
- * book. Any spelling normaliseCitation accepts, this must find.
- *
- * "2B 3:4" now reaches resolveBook as a candidate and is rejected there. That
- * is the intended split: this pattern proposes, resolveBook decides.
- *
- * This finds CANDIDATES only -- it never decides. Whatever it captures is
- * handed to normaliseCitation, which is the single authority on whether a
- * string is a citation. Two regexes independently deciding the same grammar is
- * how the first version of this file silently dropped "First Corinthians 13:4"
- * and "II Timothy 3:16": the scanner's own book pattern rejected forms that
- * normaliseCitation accepted, so those citations vanished with no trace.
- *
- * The book name must start with a capital. Real citations in prose are
- * capitalised, and without this "the ratio is 3:5" scans as Isaiah 3:5 and
- * "for 5:25 minutes" scans as a citation to a book called "for".
+ * "5:22-24" is three verses, "5:25, 33" is two. Capped, so a malformed or
+ * hostile "119:1-176" cannot flood the allowlist.
  */
-const CITATION_PATTERN = String.raw`((?:[1-3]|First|Second|Third|I{1,3})\s*)?([A-Z][a-zA-Z.]*(?:\s+of\s+[A-Z][a-z]+)?)\s+(\d+):(\d+)`
+function expand(book: string, chapterRaw: string, firstRaw: string, tail: string): Citation[] {
+  const chapter = Number(chapterRaw)
+  const first = Number(firstRaw)
+  if (!Number.isInteger(chapter) || chapter < 1) return []
+  if (!Number.isInteger(first) || first < 1) return []
 
-/** Untrusted prose -- model output. Book name must be capitalised. */
-const SCAN_RE = new RegExp(CITATION_PATTERN, 'g')
+  const verses = new Set<number>([first])
+  let cursor = first
+  for (const part of (tail ?? '').matchAll(/([-\u2013,])\s*(\d{1,3})/g)) {
+    const n = Number(part[2])
+    if (!Number.isInteger(n) || n < 1) continue
+    if (part[1] === ',') {
+      verses.add(n)
+    } else {
+      for (let v = cursor + 1; v <= n && verses.size < MAX_VERSES_PER_CITATION; v++) verses.add(v)
+    }
+    cursor = n
+  }
+
+  return Array.from(verses)
+    .sort((a, b) => a - b)
+    .slice(0, MAX_VERSES_PER_CITATION)
+    .map((verse) => ({ book, chapter, verse }))
+}
 
 /**
- * Trusted prose -- curated retrieval sources.
- *
- * Same pattern, case-insensitive. Built from the one CITATION_PATTERN string
- * rather than written out again: two regexes for one grammar is exactly how
- * this file previously lost "First Corinthians 13:4", and the fix is not to
- * write the second one more carefully but to stop having a second one.
- *
- * Looser is correct here because the input is different in kind. Allowlist
- * sources are admin-curated articles and indexed sermons -- never the model's
- * output and never the user's message. A false positive costs a permitted
- * citation nobody will make; a false negative silently forbids the model from
- * quoting scripture it was correctly given. This direction is also only safe
- * because 'is' and 'am' were removed as book aliases, so "the ratio is 3:5"
- * still resolves to nothing.
+ * Citation-shaped means a capitalised word of three or more letters sitting
+ * immediately before a chapter:verse. That is narrow on purpose: it must catch
+ * "Genesys 1:1" without catching "the ratio is 3:5" or "at 5:25 pm".
  */
-const SCAN_RE_LOOSE = new RegExp(CITATION_PATTERN, 'gi')
+function isCitationShaped(toks: Token[]): boolean {
+  if (toks.length === 0) return false
+  return /^[A-Z][A-Za-z.]{2,}$/.test(toks[toks.length - 1].text)
+}
 
+function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
+  const anchorStart = m.index as number
+  const anchorEnd = anchorStart + m[0].length
+
+  const toks = tokensBefore(text, anchorStart)
+  if (toks.length === 0) return null
+
+  // The book phrase has to run right up to the number. Anything else between
+  // them means this is not a citation.
+  const last = toks[toks.length - 1]
+  if (!/^\s*$/.test(text.slice(last.end, anchorStart))) return null
+
+  const take = toks.slice(Math.max(0, toks.length - MAX_BOOK_TOKENS))
+
+  // Longest phrase first, so "1 John" beats "John" and "the Gospel of John"
+  // beats both.
+  for (let i = 0; i < take.length; i++) {
+    const phraseTokens = take.slice(i)
+    const phrase = phraseTokens.map((t) => t.text).join(' ')
+    const book = resolveBook(phrase.replace(PREFIX_RE, ''))
+    if (!book) continue
+    const citations = expand(book, m[1], m[2], m[3])
+    if (citations.length === 0) continue
+    return {
+      citations,
+      start: phraseTokens[0].start,
+      end: anchorEnd,
+      raw: text.slice(phraseTokens[0].start, anchorEnd),
+      resolved: true,
+    }
+  }
+
+  if (isCitationShaped(take)) {
+    return {
+      citations: [],
+      start: last.start,
+      end: anchorEnd,
+      raw: text.slice(last.start, anchorEnd),
+      resolved: false,
+    }
+  }
+  return null
+}
+
+/** Every citation in the text, resolved or merely citation-shaped. */
+export function scanCitations(text: string): ScanHit[] {
+  if (!text) return []
+  const hits: ScanHit[] = []
+  for (const m of text.matchAll(ANCHOR_RE)) {
+    const hit = scanOne(text, m as RegExpMatchArray)
+    if (hit) hits.push(hit)
+  }
+  return hits
+}
+
+/** The resolved citations only, deduplicated, in order of appearance. */
+export function parseCitations(text: string): Citation[] {
+  const out: Citation[] = []
+  const seen = new Set<string>()
+  for (const hit of scanCitations(text)) {
+    for (const c of hit.citations) {
+      const k = formatCitation(c)
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push(c)
+    }
+  }
+  return out
+}
+
+/**
+ * One citation, on its own, anchored.
+ *
+ * The authority the scanner defers to. Anything this accepts, scanCitations
+ * must find in prose -- a generated conformance test holds the two together.
+ */
 export function normaliseCitation(raw: string): Citation | null {
   if (!raw) return null
-  const m = SINGLE_RE.exec(raw)
+  const m = /^\s*(.+?)\s+(\d{1,3}):(\d{1,3})\s*$/.exec(raw)
   if (!m) return null
-  const book = resolveBook(m[1])
+  const book = resolveBook(m[1].replace(PREFIX_RE, ''))
   if (!book) return null
   const chapter = Number(m[2])
   const verse = Number(m[3])
-  // Chapter and verse are 1-indexed everywhere in scripture. A zero is either
-  // a parse error or a fabrication; either way it is not a citation.
   if (!Number.isInteger(chapter) || chapter < 1) return null
   if (!Number.isInteger(verse) || verse < 1) return null
   return { book, chapter, verse }
-}
-
-/** Citations in untrusted prose. Strict: the book name must be capitalised. */
-export function parseCitations(text: string): Citation[] {
-  return scan(text, SCAN_RE)
-}
-
-/**
- * Citations in curated retrieval text, matched case-insensitively.
- *
- * Used only to build the allowlist, never to judge a model response. See
- * SCAN_RE_LOOSE for why the two differ.
- */
-export function parseCitationsInTrustedText(text: string): Citation[] {
-  return scan(text, SCAN_RE_LOOSE)
-}
-
-function scan(text: string, pattern: RegExp): Citation[] {
-  if (!text) return []
-  const found: Citation[] = []
-  const seen = new Set<string>()
-  for (const m of text.matchAll(pattern)) {
-    // m[1] is the optional ordinal prefix ("1 ", "First ", "II "), m[2] the
-    // book, m[3]/m[4] chapter and verse. Reassembled verbatim so
-    // normaliseCitation sees exactly what the text said.
-    const citation = normaliseCitation(`${m[1] ?? ''}${m[2]} ${m[3]}:${m[4]}`)
-    if (!citation) continue
-    const k = formatCitation(citation)
-    if (seen.has(k)) continue
-    seen.add(k)
-    found.push(citation)
-  }
-  return found
 }
 
 /**

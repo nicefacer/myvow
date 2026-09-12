@@ -11,7 +11,7 @@
 import {
   formatCitation,
   normaliseCitation,
-  parseCitationsInTrustedText,
+  parseCitations,
 } from '@/lib/scripture/citations'
 
 export interface AllowlistSource {
@@ -27,13 +27,15 @@ export function buildAllowlist(sources: AllowlistSource[]): string[] {
   for (const source of sources) {
     if (source.reference) {
       const direct = normaliseCitation(source.reference)
-      // A reference field can also hold prose ("Psalm 46:10 - 'Be still...'"),
-      // so fall back to scanning it rather than discarding it.
+      // A reference field can hold either a bare citation or prose containing
+      // one, so fall back to scanning rather than discarding it. Scanning is
+      // case-insensitive now, so a lowercase curated reference is no longer
+      // silently dropped.
       if (direct) found.add(formatCitation(direct))
-      else for (const c of parseCitationsInTrustedText(source.reference)) found.add(formatCitation(c))
+      else for (const c of parseCitations(source.reference)) found.add(formatCitation(c))
     }
     if (source.body) {
-      for (const c of parseCitationsInTrustedText(source.body)) found.add(formatCitation(c))
+      for (const c of parseCitations(source.body)) found.add(formatCitation(c))
     }
   }
 
