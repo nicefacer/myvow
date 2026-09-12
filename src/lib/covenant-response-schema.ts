@@ -115,5 +115,24 @@ export function covenantResponseSchemaFor(allowlist: string[]) {
       'Only these exact references may be cited, and only when genuinely relevant: ' +
         (allowlist.length === 0 ? '(none available this turn)' : allowlist.join('; '))
     ),
+    // Required and nullable rather than optional. OpenAI's strict decoding
+    // requires every property in `required`, and @ai-sdk/openai defaults
+    // strictJsonSchema to true. An invalid schema fails every turn -- and the
+    // tempting fix, turning strict off, would quietly remove the enum's power
+    // to stop a fabricated citation being generated in the first place.
+    //
+    // The base schema above keeps them optional, because scripted crisis,
+    // care-redirect and upgrade replies are authored by us and never generated.
+    extracted_facts: extractedFactsSchema
+      .nullable()
+      .describe('Updated assessment fields, or null if nothing new emerged this turn.'),
+    upgrade_required: z
+      .boolean()
+      .nullable()
+      .describe('Always null here; the server decides tier limits.'),
+    recommend_counselors: z
+      .boolean()
+      .nullable()
+      .describe('True when the member is asking for human help, otherwise false or null.'),
   })
 }

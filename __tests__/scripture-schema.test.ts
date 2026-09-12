@@ -1,6 +1,34 @@
 import { zodSchema } from 'ai'
 import { covenantResponseSchema, covenantResponseSchemaFor } from '@/lib/covenant-response-schema'
 
+// A valid value for every assessmentFieldSchema entry in extractedFactsSchema.
+const defaultAssessmentField = { value: null, confidenceScore: 0, sourceMessage: null }
+
+// A complete, valid extracted_facts object -- real data rather than null, so
+// this default satisfies both the base schema (where the field is merely
+// optional) and covenantResponseSchemaFor's schema (where it is required and
+// nullable): a present, well-typed value passes either way.
+const defaultExtractedFacts = {
+  primary_marriage_problem: defaultAssessmentField,
+  infidelity_status: defaultAssessmentField,
+  third_party_contact_status: defaultAssessmentField,
+  date_of_recent_major_event: defaultAssessmentField,
+  emotional_withdrawal_level: defaultAssessmentField,
+  communication_quality: defaultAssessmentField,
+  conflict_level: defaultAssessmentField,
+  living_arrangement: defaultAssessmentField,
+  separation_status: defaultAssessmentField,
+  divorce_threat_status: defaultAssessmentField,
+  children_involved: defaultAssessmentField,
+  financial_vulnerability: defaultAssessmentField,
+  safety_concerns: defaultAssessmentField,
+  users_emotional_stability: defaultAssessmentField,
+  husbands_accountability_indicators: defaultAssessmentField,
+  users_immediate_decision: defaultAssessmentField,
+  users_desired_outcome: defaultAssessmentField,
+  existing_professional_support: defaultAssessmentField,
+}
+
 function base(over: Record<string, unknown> = {}) {
   return {
     acknowledgement: 'a',
@@ -20,6 +48,9 @@ function base(over: Record<string, unknown> = {}) {
     recommended_pathway: '',
     follow_up_questions: [],
     human_escalation: { required: false, category: null, reason: null },
+    extracted_facts: defaultExtractedFacts,
+    upgrade_required: false,
+    recommend_counselors: false,
     ...over,
   }
 }
@@ -77,5 +108,48 @@ describe('covenantResponseSchemaFor', () => {
     expect(
       covenantResponseSchema.safeParse(base({ scripture_references: ['Anything 1:1'] })).success
     ).toBe(true)
+  })
+})
+
+describe('valid under strict JSON-schema decoding', () => {
+  // OpenAI's strict mode requires every property to be listed in `required`.
+  // @ai-sdk/openai defaults strictJsonSchema to true, so a schema that misses
+  // one is rejected at generation time -- and the fallback, turning strict
+  // off, silently removes the enum's power to constrain the model.
+  function offenders(node: unknown, path = 'root', found: string[] = []): string[] {
+    if (!node || typeof node !== 'object') return found
+    const n = node as Record<string, unknown>
+    if (n.type === 'object' && n.properties && typeof n.properties === 'object') {
+      const props = Object.keys(n.properties as Record<string, unknown>)
+      const required = new Set((n.required as string[]) ?? [])
+      for (const p of props) if (!required.has(p)) found.push(`${path}.${p}`)
+    }
+    for (const [k, v] of Object.entries(n)) offenders(v, `${path}.${k}`, found)
+    return found
+  }
+
+  it('lists every property of every object as required', () => {
+    const schema = zodSchema(covenantResponseSchemaFor(['Ephesians 5:25'])).jsonSchema
+    expect(offenders(schema)).toEqual([])
+  })
+
+  it('is still valid with an empty allowlist', () => {
+    const schema = zodSchema(covenantResponseSchemaFor([])).jsonSchema
+    expect(offenders(schema)).toEqual([])
+  })
+
+  it('accepts null for the three formerly-optional fields', () => {
+    const schema = covenantResponseSchemaFor(['Ephesians 5:25'])
+    expect(
+      schema.safeParse(
+        base({ extracted_facts: null, upgrade_required: null, recommend_counselors: null })
+      ).success
+    ).toBe(true)
+  })
+
+  it('leaves the scripted-reply schema optional', () => {
+    // Crisis and firewall replies are authored by us, not generated, and must
+    // not be forced to carry these fields.
+    expect(covenantResponseSchema.safeParse(base()).success).toBe(true)
   })
 })
