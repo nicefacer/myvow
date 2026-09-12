@@ -1963,7 +1963,10 @@ model FirewallEvent {
 
   /// Null for the unauthenticated marketing chat.
   subjectId   String? @db.Uuid
-  verdictKind String  @db.VarChar(20)
+  /// 40 rather than 20: 'scripture_integrity' is already 19, and
+  /// recordFirewallEvent swallows write errors, so one longer name would stop
+  /// recording violations without anyone noticing.
+  verdictKind String  @db.VarChar(40)
   /// Which rule fired, e.g. "hard_block.surveillance".
   ruleId      String  @db.VarChar(60)
   route       String  @db.VarChar(80)
