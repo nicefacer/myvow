@@ -76,6 +76,43 @@ function tokensBefore(text: string, index: number): Token[] {
 }
 
 /**
+ * True when these tokens are separated by nothing but whitespace.
+ *
+ * Tokens are collected by regex and rejoined with single spaces, which would
+ * otherwise erase whatever sat between them -- letting "1, Corinthians 13:4"
+ * become a citation that the text does not contain and that normaliseCitation
+ * rejects. The scanner must never accept what the authority refuses.
+ *
+ * Zero characters counts as "nothing but whitespace" too: TOKEN_RE splits a
+ * glued abbreviation like "1Jn" into adjacent tokens "1" and "Jn" with no gap
+ * at all, and that split must keep resolving -- only an actual non-whitespace
+ * character (a comma, for instance) between tokens is disqualifying.
+ */
+function contiguous(text: string, toks: Token[]): boolean {
+  for (let i = 1; i < toks.length; i++) {
+    if (!/^\s*$/.test(text.slice(toks[i - 1].end, toks[i].start))) return false
+  }
+  return true
+}
+
+/**
+ * Words that number a list item rather than a book.
+ *
+ * "chapter 2 John 1:1" numbers a chapter; the verse is John 1:1, not 2 John
+ * 1:1. But the digit may still belong to the book -- "Point 1 Timothy 4:12"
+ * is 1 Timothy, because there is no book called plain "Timothy". So this list
+ * only breaks the tie when dropping the digit still names a real book.
+ */
+const ENUMERATORS = new Set([
+  'chapter', 'verse', 'point', 'question', 'step', 'number', 'part',
+  'section', 'item', 'lesson', 'day', 'week', 'note', 'rule', 'tip',
+])
+
+function isBareOrdinal(token: string): boolean {
+  return /^[1-3](?:st|nd|rd)?$/i.test(token)
+}
+
+/**
  * The verses a reference names.
  *
  * "5:22-24" is three verses, "5:25, 33" is two. Capped, so a malformed or
@@ -131,12 +168,32 @@ function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
   const take = toks.slice(Math.max(0, toks.length - MAX_BOOK_TOKENS))
 
   // Longest phrase first, so "1 John" beats "John" and "the Gospel of John"
-  // beats both.
-  for (let i = 0; i < take.length; i++) {
-    const phraseTokens = take.slice(i)
+  // beats both. Iterate the full token list (not just `take`) so that when a
+  // candidate's leading token is a bare ordinal, the token immediately before
+  // the phrase is still reachable -- that is what tells "chapter 2 John"
+  // apart from "Point 1 Timothy".
+  const start = Math.max(0, toks.length - MAX_BOOK_TOKENS)
+  for (let i = start; i < toks.length; i++) {
+    const phraseTokens = toks.slice(i)
+    if (!contiguous(text, phraseTokens)) continue
     const phrase = phraseTokens.map((t) => t.text).join(' ')
     const book = resolveBook(phrase.replace(PREFIX_RE, ''))
     if (!book) continue
+
+    // A leading ordinal after an enumerator word ("chapter 2 John") numbers a
+    // list item, not the book -- unless dropping the ordinal leaves no real
+    // book behind ("Point 1 Timothy"), in which case the digit was the book's
+    // after all. Skip this candidate only when the shorter reading resolves,
+    // so the loop falls through to it.
+    if (phraseTokens.length > 1 && isBareOrdinal(phraseTokens[0].text)) {
+      const before = i > 0 ? toks[i - 1] : undefined
+      if (before && ENUMERATORS.has(before.text.toLowerCase())) {
+        const shorterTokens = phraseTokens.slice(1)
+        const shorterPhrase = shorterTokens.map((t) => t.text).join(' ')
+        if (resolveBook(shorterPhrase.replace(PREFIX_RE, ''))) continue
+      }
+    }
+
     const citations = expand(book, m[1], m[2], m[3])
     if (citations.length === 0) continue
     return {

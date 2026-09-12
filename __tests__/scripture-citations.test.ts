@@ -121,6 +121,46 @@ describe('citation-shaped text that resolves to no book', () => {
   })
 })
 
+describe('the scanner never accepts what normaliseCitation rejects', () => {
+  it.each([
+    ['As 1, Corinthians 13:4 says', '1, Corinthians 13:4'],
+    ['As Song, of Solomon 2:1 says', 'Song, of Solomon 2:1'],
+    ['As 1st, John 4:8 says', '1st, John 4:8'],
+  ])('agrees on %j', (prose, direct) => {
+    expect(normaliseCitation(direct)).toBeNull()
+    expect(parseCitations(prose).map(formatCitation)).not.toContain(
+      '1 Corinthians 13:4'
+    )
+  })
+
+  it('still reads a normal multi-word book name', () => {
+    expect(found('As Song of Solomon 2:1 says')).toEqual(['Song of Solomon 2:1'])
+  })
+})
+
+describe('a number belonging to the prose is not a book ordinal', () => {
+  it.each([
+    ['See chapter 2 John 1:1 here', 'John 1:1'],
+    ['Day 1 John 3:16 today', 'John 3:16'],
+    ['In verse 2 John 1:1 he writes', 'John 1:1'],
+  ])('reads %j as %s', (text, expected) => {
+    expect(found(text)).toEqual([expected])
+  })
+
+  // The digit still belongs to the book when dropping it names nothing.
+  it.each([
+    ['Point 1 Timothy 4:12 stands', '1 Timothy 4:12'],
+    ['Step 2 Corinthians 5:17 next', '2 Corinthians 5:17'],
+  ])('keeps the ordinal in %j', (text, expected) => {
+    expect(found(text)).toEqual([expected])
+  })
+
+  // An ordinary verb before the number is not an enumerator.
+  it('still reads Read 1 John 4:8 as 1 John', () => {
+    expect(found('Read 1 John 4:8 today')).toEqual(['1 John 4:8'])
+  })
+})
+
 describe('positions', () => {
   // The sanitiser cuts by index, so the offsets have to be exact.
   it('reports offsets that slice back to the citation', () => {
