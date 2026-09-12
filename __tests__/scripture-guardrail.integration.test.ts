@@ -6,9 +6,10 @@
  * The guardrail end to end.
  *
  * Every other suite tests one module. This one composes them the way
- * `src/app/api/chatrestore/chat/route.ts` does -- retrieval sources in, schema
- * narrowed, response judged, response sanitised -- because the modules being
- * individually correct is not the same claim as the guardrail working.
+ * `src/app/api/chatrestore/chat/route.ts` does -- retrieval sources in,
+ * checked against the corpus, schema narrowed, response generated, response
+ * verified and sanitised -- because the modules being individually correct is
+ * not the same claim as the guardrail working.
  *
  * DATABASE_URL is repointed at myvow_test before the module under test is
  * required, matching the sibling integration suites. A static import would
@@ -28,9 +29,8 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 const { prisma } = require('@/lib/prisma')
 const { buildAllowlist } = require('@/lib/scripture/allowlist')
-const { lookupVerses } = require('@/lib/scripture/corpus')
-const { verifyResponse, sanitiseResponse } = require('@/lib/scripture/verify')
-const { parseCitations } = require('@/lib/scripture/citations')
+const { filterToCorpus, lookupVerses } = require('@/lib/scripture/corpus')
+const { verifyAndSanitiseTurn } = require('@/lib/scripture/turn')
 const { covenantResponseSchemaFor } = require('@/lib/covenant-response-schema')
 
 const EPH_525 =
@@ -42,24 +42,6 @@ const RETRIEVAL_SOURCES = [
   { reference: 'Ephesians 5:25', body: 'Husbands are called to sacrificial love.' },
   { body: 'Our pastor preached on Colossians 3:13 last spring.' },
 ]
-
-/** Mirrors the fields the route hands the verifier. */
-function citedText(response: Record<string, unknown>): string {
-  return [
-    response.scripture_explanation,
-    response.biblical_principle,
-    response.personalised_prayer,
-    response.practical_assignment,
-    ...((response.scripture_references as string[]) ?? []),
-  ]
-    .filter((v) => typeof v === 'string')
-    .join('\n')
-}
-
-async function judge(response: Record<string, unknown>, allowlist: string[]) {
-  const verses = await lookupVerses(parseCitations(citedText(response)))
-  return verifyResponse({ response, allowlist, verses })
-}
 
 beforeAll(async () => {
   await prisma.scriptureVerse.deleteMany({ where: { translation: 'WEB' } })
@@ -80,6 +62,11 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
+/** The allowlist as the route would build it: retrieval, then the corpus. */
+async function retrievedAllowlist(): Promise<string[]> {
+  return filterToCorpus(buildAllowlist(RETRIEVAL_SOURCES))
+}
+
 describe('the allowlist is exactly what retrieval supplied', () => {
   it('collects citations from the article and the sermon', () => {
     expect(buildAllowlist(RETRIEVAL_SOURCES)).toEqual(['Colossians 3:13', 'Ephesians 5:25'])
@@ -87,6 +74,10 @@ describe('the allowlist is exactly what retrieval supplied', () => {
 
   it('is empty when retrieval found nothing', () => {
     expect(buildAllowlist([{ body: 'General advice about active listening.' }])).toEqual([])
+  })
+
+  it('keeps only what the corpus actually has', async () => {
+    expect(await retrievedAllowlist()).toEqual(['Colossians 3:13', 'Ephesians 5:25'])
   })
 })
 
@@ -98,17 +89,20 @@ describe('generation-time constraint', () => {
     scripture_explanation: '', practical_assignment: '', personalised_prayer: '',
     recommended_pathway: '', follow_up_questions: [],
     human_escalation: { required: false, category: null, reason: null },
+    // Required-and-nullable under strict decoding, not optional: see
+    // covenantResponseSchemaFor.
+    extracted_facts: null, upgrade_required: null, recommend_counselors: null,
   }
 
-  it('accepts a retrieved citation', () => {
-    const schema = covenantResponseSchemaFor(buildAllowlist(RETRIEVAL_SOURCES))
+  it('accepts a retrieved citation', async () => {
+    const schema = covenantResponseSchemaFor(await retrievedAllowlist())
     expect(schema.safeParse({ ...base, scripture_references: ['Ephesians 5:25'] }).success).toBe(true)
   })
 
   // The load-bearing guarantee: a citation retrieval never supplied cannot be
   // represented at all, so the model cannot emit one.
-  it('makes an unretrieved citation unrepresentable', () => {
-    const schema = covenantResponseSchemaFor(buildAllowlist(RETRIEVAL_SOURCES))
+  it('makes an unretrieved citation unrepresentable', async () => {
+    const schema = covenantResponseSchemaFor(await retrievedAllowlist())
     expect(schema.safeParse({ ...base, scripture_references: ['Genesis 1:1'] }).success).toBe(false)
   })
 
@@ -120,43 +114,46 @@ describe('generation-time constraint', () => {
 })
 
 describe('free-text net, against the real corpus', () => {
-  const allowlist = buildAllowlist(RETRIEVAL_SOURCES)
-
   it('passes a faithful quotation of a retrieved verse', async () => {
-    const verdict = await judge(
-      { scripture_references: ['Ephesians 5:25'],
-        scripture_explanation: 'Paul writes "Husbands, love your wives, even as Christ also loved the assembly".' },
-      allowlist
-    )
-    expect(verdict.ok).toBe(true)
+    const result = await verifyAndSanitiseTurn({
+      object: {
+        scripture_references: ['Ephesians 5:25'],
+        scripture_explanation: 'Paul writes "Husbands, love your wives, even as Christ also loved the assembly".',
+      },
+      allowlist: await retrievedAllowlist(),
+      lookupVerses,
+    })
+    expect(result.violations).toEqual([])
   })
 
   it('catches a citation retrieval never supplied, hidden in prose', async () => {
-    const verdict = await judge(
-      { scripture_references: [], scripture_explanation: 'As Genesis 1:1 reminds us, beginnings matter.' },
-      allowlist
-    )
-    expect(verdict.ok).toBe(false)
-    expect(verdict.violations[0].kind).toBe('unlisted_citation')
+    const result = await verifyAndSanitiseTurn({
+      object: { scripture_references: [], scripture_explanation: 'As Genesis 1:1 reminds us, beginnings matter.' },
+      allowlist: await retrievedAllowlist(),
+      lookupVerses,
+    })
+    expect(result.violations[0].kind).toBe('unlisted_citation')
   })
 
   it('catches invented words attributed to a retrieved verse', async () => {
-    const verdict = await judge(
-      { scripture_references: ['Ephesians 5:25'],
-        scripture_explanation: 'Ephesians 5:25 says "you must obey every strict financial command".' },
-      allowlist
-    )
-    expect(verdict.ok).toBe(false)
-    expect(verdict.violations[0].kind).toBe('wording_mismatch')
+    const result = await verifyAndSanitiseTurn({
+      object: {
+        scripture_references: ['Ephesians 5:25'],
+        scripture_explanation: 'Ephesians 5:25 says "you must obey every strict financial command".',
+      },
+      allowlist: await retrievedAllowlist(),
+      lookupVerses,
+    })
+    expect(result.violations[0].kind).toBe('wording_mismatch')
   })
 
   it('catches a compact-ordinal citation used to evade', async () => {
-    const verdict = await judge(
-      { scripture_references: [], personalised_prayer: 'Father, as 1Co 13:4 teaches, make me patient.' },
-      allowlist
-    )
-    expect(verdict.ok).toBe(false)
-    expect(verdict.violations[0].citation).toBe('1 Corinthians 13:4')
+    const result = await verifyAndSanitiseTurn({
+      object: { scripture_references: [], personalised_prayer: 'Father, as 1Co 13:4 teaches, make me patient.' },
+      allowlist: await retrievedAllowlist(),
+      lookupVerses,
+    })
+    expect(result.violations[0].citation).toBe('1 Corinthians 13:4')
   })
 })
 
@@ -169,8 +166,12 @@ describe('what the user is left with', () => {
       scripture_references: [],
       scripture_explanation: 'As Genesis 1:1 reminds us, beginnings matter.',
     }
-    const verdict = await judge(response, buildAllowlist(RETRIEVAL_SOURCES))
-    const cleaned = sanitiseResponse(response, verdict.violations) as Record<string, unknown>
+    const result = await verifyAndSanitiseTurn({
+      object: response,
+      allowlist: await retrievedAllowlist(),
+      lookupVerses,
+    })
+    const cleaned = result.persisted as Record<string, unknown>
 
     expect(cleaned.acknowledgement).toBe('That sounds exhausting, and you are not failing.')
     expect(cleaned.situation_summary).toBe('Months of silence at home.')
@@ -183,25 +184,45 @@ describe('what the user is left with', () => {
 describe('degradation', () => {
   // A corpus outage must weaken the wording check without disabling the
   // allowlist check. Losing both would turn an outage into an open door.
-  it('still refuses an unretrieved citation when no verse text is available', () => {
-    const verdict = verifyResponse({
-      response: { scripture_references: [], scripture_explanation: 'See Genesis 1:1.' },
+  it('still refuses an unretrieved citation when no verse text is available', async () => {
+    const result = await verifyAndSanitiseTurn({
+      object: { scripture_references: [], scripture_explanation: 'See Genesis 1:1.' },
       allowlist: ['Ephesians 5:25'],
-      verses: new Map(),
+      lookupVerses: async () => {
+        throw new Error('corpus unavailable')
+      },
     })
-    expect(verdict.ok).toBe(false)
+    expect(result.violations.map((v: { kind: string }) => v.kind)).toEqual(['unlisted_citation'])
   })
 
-  it('declines to judge wording it cannot look up', () => {
-    const verdict = verifyResponse({
-      response: {
+  it('declines to judge wording it cannot look up', async () => {
+    const result = await verifyAndSanitiseTurn({
+      object: {
         scripture_references: ['Ephesians 5:25'],
         scripture_explanation: 'Ephesians 5:25 says "anything at all it likes".',
       },
       allowlist: ['Ephesians 5:25'],
-      verses: new Map(),
+      lookupVerses: async () => {
+        throw new Error('corpus unavailable')
+      },
     })
-    expect(verdict.ok).toBe(true)
+    expect(result.violations).toEqual([])
+  })
+})
+
+describe('what the model failed to produce', () => {
+  it('refuses to send a turn the model could not produce', async () => {
+    const result = await verifyAndSanitiseTurn({
+      object: undefined,
+      allowlist: await filterToCorpus(['Ephesians 5:25']),
+      lookupVerses,
+    })
+    expect(result.persisted).toBeNull()
+    expect(result.events[0].ruleId).toBe('schema_rejected')
+  })
+
+  it('drops a nonexistent verse from the allowlist before it can be cited', async () => {
+    expect(await filterToCorpus(['Ephesians 5:25', 'Ephesians 7:1'])).toEqual(['Ephesians 5:25'])
   })
 })
 

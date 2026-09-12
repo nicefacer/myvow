@@ -1,5 +1,5 @@
 import { openai } from '@ai-sdk/openai';
-import { streamObject } from 'ai';
+import { generateObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
 import { detectHelpSeeking } from '@/lib/safety/matcher';
@@ -10,9 +10,8 @@ import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { openAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
-import { lookupVerses } from '@/lib/scripture/corpus';
-import { verifyResponse, sanitiseResponse } from '@/lib/scripture/verify';
-import { parseCitations } from '@/lib/scripture/citations';
+import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
+import { verifyAndSanitiseTurn } from '@/lib/scripture/turn';
 import { covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
 import { recordFirewallEvent } from '@/lib/firewall-events';
 import { prisma } from '@/lib/prisma';
@@ -47,6 +46,37 @@ user's question normally and warmly, and then gently include support options:
 988 (Suicide & Crisis Lifeline) and 1-800-799-7233 (National Domestic Violence
 Hotline). Set human_escalation.required to true with category "unverified
 safety signal". Do not alarm the user or refuse to answer.`;
+
+/**
+ * What we send when the model gives us nothing we can check.
+ *
+ * Deliberately not an error page. Someone mid-crisis gets a real answer and a
+ * route to a person, rather than a spinner that ends in nothing.
+ */
+const UNVERIFIABLE_TURN = {
+  acknowledgement: 'I am here with you.',
+  situation_summary: 'I could not put together a reliable answer just now.',
+  confirmed_facts: [],
+  important_unknowns: [],
+  emotional_state: 'unknown',
+  risk_level: 'low' as const,
+  immediate_grounding_action:
+    'Take one slow breath. Nothing has to be decided in the next few minutes.',
+  next_steps: ['Tell me again in your own words, and I will try once more.'],
+  avoid_actions: [],
+  biblical_principle: '',
+  scripture_references: [],
+  scripture_explanation: '',
+  practical_assignment: '',
+  personalised_prayer: '',
+  recommended_pathway: '',
+  follow_up_questions: [],
+  human_escalation: {
+    required: true,
+    category: 'technical',
+    reason: 'I could not verify my own answer, so I would rather hand you to a person.',
+  },
+};
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { maybeAutoGeneratePlan } from '@/lib/covenant-plan';
@@ -66,7 +96,7 @@ function messageContentForStore(messages: { content?: string }[]): string {
 function deriveTitle(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return 'New chat';
-  return clean.length > 60 ? `${clean.slice(0, 57)}…` : clean;
+  return clean.length > 60 ? `${clean.slice(0, 57)}...` : clean;
 }
 
 export const maxDuration = 60; // Allow up to 60 seconds for AI processing
@@ -112,7 +142,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Please sign in to use the companion.', code: 'AUTH_REQUIRED' }, { status: 401 });
     }
 
-    // Threads are optional — the unauthenticated marketing chat has none — but
+    // Threads are optional -- the unauthenticated marketing chat has none -- but
     // when one is supplied it has to belong to the caller.
     //
     // The thread also decides what this exchange *is*. Members, coaches, staff,
@@ -162,10 +192,10 @@ export async function POST(req: Request) {
     // Read the case profile only in a personal-support exchange, and never
     // create one implicitly. A clinical record now starts from an explicit,
     // consented action (see /api/chatrestore/profile), because a health record
-    // that opens itself the first time someone types is one nobody agreed to —
+    // that opens itself the first time someone types is one nobody agreed to --
     // and for a coach or staff member it would be built out of a third party's
     // facts attributed to them.
-    let profile = null;
+    let profile: Awaited<ReturnType<typeof prisma.covenantCaseProfile.findUnique>> = null;
     if (userId && clinical) {
       profile = await prisma.covenantCaseProfile.findUnique({
         where: { userId },
@@ -184,7 +214,7 @@ export async function POST(req: Request) {
       const MESSAGES_PER_EXCHANGE = 2;
       const sub = await prisma.covenantSubscription.findUnique({ where: { userId } });
       if (!sub) {
-        // Create free tier — first exchange counts as 2 messages
+        // Create free tier -- first exchange counts as 2 messages
         await prisma.covenantSubscription.create({
           data: { userId, tier: 'FREE', messageCount: MESSAGES_PER_EXCHANGE }
         });
@@ -224,7 +254,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // Step 1: Pre-flight — rate limit, length, safety, then the firewall.
+    // Step 1: Pre-flight -- rate limit, length, safety, then the firewall.
     // Safety runs inside the guard, before firewall screening, so a crisis
     // message can never be swallowed by a legal redirect.
     //
@@ -275,6 +305,7 @@ export async function POST(req: Request) {
     // member in distress must still get an answer if embedding fails, the
     // corpus is empty, or they belong to no church.
     let sermonGrounding: string | null = null;
+    let sermonTextForTurn = '';
     try {
       if (sessionUser?.subjectId) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
@@ -283,6 +314,7 @@ export async function POST(req: Request) {
           const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
+          sermonTextForTurn = hits.map((h) => h.content).join('\n');
         }
       }
     } catch (err) {
@@ -320,20 +352,12 @@ INSTRUCTION: Ensure your response incorporates this specific biblical module, ex
       modeInstruction = "YOU ARE IN DECISION-SUPPORT MODE. The user is facing a major decision. Outline the biblical framework for this decision, list the practical pros and cons, and guide them to seek wise counsel.";
     }
 
-    // The scripture guardrail. Narrowing the schema is what actually prevents
-    // a fabricated citation: the route streams partial JSON to the browser, so
-    // a check that only ran at onFinish would be detecting text the user has
-    // already read.
-    const scriptureAllowlist = buildAllowlist(allowlistSources);
+    // Checked against the corpus before it can constrain anything: a typo in a
+    // curated source must never become a verse the model may cite. Fails
+    // closed -- if the corpus cannot be read, nothing is citable.
+    const scriptureAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
 
-    // Step 4: Stream the validated object
-    const result = await streamObject({
-      model: openai('gpt-4o'),
-      schema: covenantResponseSchemaFor(scriptureAllowlist),
-      messages: [
-        {
-          role: 'system',
-          content: `You are ChatRestore, a 24/7 AI-powered Christian marriage restoration guidance platform.
+    const systemPrompt = `You are ChatRestore, a 24/7 AI-powered Christian marriage restoration guidance platform.
 Your audience is a Christian wife experiencing marital distress.
 Provide compassionate, biblically grounded, and practically wise guidance.
 Do not speak for God, and do not guarantee restoration if the husband is unwilling.
@@ -353,144 +377,139 @@ ${pathwayContext}
 
 ${biblicalContext}
 ${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}
-${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`
-        },
-        // All but the newest turn verbatim; the newest carries the guard's
-        // spotlight wrapper when one was applied.
+${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`;
+
+    // Persist the assistant turn against the thread, the case profile, and
+    // gamification -- exactly what the old onFinish did, now run only after
+    // the turn has been verified. Every try/catch below is unchanged: a
+    // persistence failure must never fail the user's turn.
+    async function persistAssistantTurn(object: Record<string, unknown>) {
+      // Persist the assistant turn against the thread, if there is one.
+      if (threadId) {
+        try {
+          await prisma.aiChatMessage.create({
+            data: {
+              conversationId: threadId,
+              role: 'assistant',
+              ...sealMessage(
+                (object as { acknowledgement?: string }).acknowledgement ?? '',
+                object as object
+              ),
+            },
+          });
+          await prisma.aiConversation.update({
+            where: { id: threadId },
+            data: { updatedAt: new Date() },
+          });
+        } catch (e) {
+          console.error('[chat] failed to persist assistant message', e);
+        }
+      }
+      // Save the resulting facts and analysis back to the CovenantCaseProfile.
+      // Gated on `clinical` and on the profile already existing: a provider
+      // workbench or business thread must never mine assessment facts into
+      // anyone's health record, and a personal thread must not open one that
+      // was never consented to.
+      if (userId && clinical && profile && object?.extracted_facts) {
+        const facts = object.extracted_facts as any;
+        // Merge old and new facts
+        const mergedData: Record<string, any> = { ...(existingAssessmentData as Record<string, any>) };
+        for (const key in facts) {
+          if (facts[key] && facts[key].value !== null) {
+            mergedData[key] = {
+              ...facts[key],
+              dateRecorded: new Date().toISOString(),
+              userConfirmation: false,
+              lastUpdated: new Date().toISOString()
+            };
+          }
+        }
+
+        try {
+          const updated = await prisma.covenantCaseProfile.update({
+            where: { userId },
+            data: {
+              assessmentData: mergedData,
+            }
+          });
+          console.log("Updated case profile memory for user:", userId);
+
+          // Auto-generate the 7-day restoration plan once the case is ready:
+          // pathway is set AND at least 6 of the 18 assessment fields have a value.
+          // Fire-and-forget -- the chat response has already streamed to the user.
+          const filledFields = Object.values(mergedData as Record<string, { value?: unknown }>)
+            .filter((f) => f && f.value !== undefined && f.value !== null).length;
+          if (updated.activePathway && filledFields >= 6) {
+            maybeAutoGeneratePlan(updated.id).catch((err) =>
+              console.error('[chat->plan] auto-generate failed', err)
+            );
+          }
+
+        } catch (e) {
+          console.error("Failed to update case profile", e);
+        }
+      }
+
+      // Gamification: XP + streak + first-message badge. Fire-and-forget.
+      //
+      // Lifted out of the case-profile write above, which used to be the only
+      // path to it. Now that a profile is no longer created implicitly, a
+      // member without one would otherwise stop earning XP. Restricted to
+      // personal support: streak rewards belong to someone working on their
+      // own marriage, not to a coach doing case work or staff drafting copy.
+      if (userId && clinical) {
+        recordChatExchange(userId).catch((err) =>
+          console.error('[chat->gamification] failed', err)
+        );
+      }
+    }
+
+    // Generated in full, then checked, then sent. The clients already read the
+    // entire body before rendering, so streaming bought no perceived speed --
+    // it only cost us the chance to catch a fabricated verse before a woman in
+    // crisis read it as Scripture.
+    const generated = await generateObject({
+      model: openai('gpt-4o'),
+      schema: covenantResponseSchemaFor(scriptureAllowlist),
+      // Pinned, not left to the provider default. Without strict decoding the
+      // allowlist enum stops constraining generation at all.
+      providerOptions: { openai: { strictJsonSchema: true } },
+      messages: [
+        { role: 'system', content: systemPrompt },
         ...messages.slice(0, -1),
         { ...messages[messages.length - 1], content: guard.text },
       ],
       temperature: 0.7,
-      onFinish: async ({ object }) => {
-        // Scripture integrity. The narrowed schema has already prevented an
-        // off-allowlist value in scripture_references; this catches an inline
-        // citation in a free-text field, which the enum cannot see.
-        //
-        // The stream is already gone, so this cannot un-show anything. What it
-        // does is keep the fabrication out of the stored record, so history,
-        // exports and any later human review never carry it -- and file an
-        // event, so how often this happens is a measured number rather than a
-        // guess.
-        let persisted = object as Record<string, unknown> | undefined;
-        if (object) {
-          try {
-            const cited = parseCitations(
-              [
-                (object as Record<string, unknown>).scripture_explanation,
-                (object as Record<string, unknown>).biblical_principle,
-                (object as Record<string, unknown>).personalised_prayer,
-                (object as Record<string, unknown>).practical_assignment,
-                ...(((object as Record<string, unknown>).scripture_references as string[]) ?? []),
-              ]
-                .filter((v) => typeof v === 'string')
-                .join('\n')
-            );
-            const verses = await lookupVerses(cited);
-            const verdict = verifyResponse({
-              response: object as Record<string, unknown>,
-              allowlist: scriptureAllowlist,
-              verses,
-            });
-            if (!verdict.ok) {
-              for (const v of verdict.violations) {
-                recordFirewallEvent({
-                  subjectId: sessionUser?.subjectId ?? null,
-                  verdictKind: 'scripture_integrity',
-                  ruleId: `scripture.${v.kind}`,
-                  route: 'chatrestore/chat',
-                });
-              }
-              persisted = sanitiseResponse(object as Record<string, unknown>, verdict.violations);
-            }
-          } catch (err) {
-            // Never let verification break the turn. A failure here means we
-            // could not check, not that the content is bad.
-            console.error('[chat] scripture verification unavailable', err);
-          }
-        }
-
-        // Persist the assistant turn against the thread, if there is one.
-        if (threadId && persisted) {
-          try {
-            await prisma.aiChatMessage.create({
-              data: {
-                conversationId: threadId,
-                role: 'assistant',
-                ...sealMessage(
-                  (persisted as { acknowledgement?: string }).acknowledgement ?? '',
-                  persisted as object
-                ),
-              },
-            });
-            await prisma.aiConversation.update({
-              where: { id: threadId },
-              data: { updatedAt: new Date() },
-            });
-          } catch (e) {
-            console.error('[chat] failed to persist assistant message', e);
-          }
-        }
-        // Save the resulting facts and analysis back to the CovenantCaseProfile.
-        // Gated on `clinical` and on the profile already existing: a provider
-        // workbench or business thread must never mine assessment facts into
-        // anyone's health record, and a personal thread must not open one that
-        // was never consented to.
-        if (userId && clinical && profile && object?.extracted_facts) {
-          const facts = object.extracted_facts as any;
-          // Merge old and new facts
-          const mergedData: Record<string, any> = { ...(existingAssessmentData as Record<string, any>) };
-          for (const key in facts) {
-            if (facts[key] && facts[key].value !== null) {
-              mergedData[key] = {
-                ...facts[key],
-                dateRecorded: new Date().toISOString(),
-                userConfirmation: false,
-                lastUpdated: new Date().toISOString()
-              };
-            }
-          }
-
-          try {
-            const updated = await prisma.covenantCaseProfile.update({
-              where: { userId },
-              data: {
-                assessmentData: mergedData,
-              }
-            });
-            console.log("Updated case profile memory for user:", userId);
-
-            // Auto-generate the 7-day restoration plan once the case is ready:
-            // pathway is set AND at least 6 of the 18 assessment fields have a value.
-            // Fire-and-forget — the chat response has already streamed to the user.
-            const filledFields = Object.values(mergedData as Record<string, { value?: unknown }>)
-              .filter((f) => f && f.value !== undefined && f.value !== null).length;
-            if (updated.activePathway && filledFields >= 6) {
-              maybeAutoGeneratePlan(updated.id).catch((err) =>
-                console.error('[chat->plan] auto-generate failed', err)
-              );
-            }
-
-          } catch (e) {
-            console.error("Failed to update case profile", e);
-          }
-        }
-
-        // Gamification: XP + streak + first-message badge. Fire-and-forget.
-        //
-        // Lifted out of the case-profile write above, which used to be the only
-        // path to it. Now that a profile is no longer created implicitly, a
-        // member without one would otherwise stop earning XP. Restricted to
-        // personal support: streak rewards belong to someone working on their
-        // own marriage, not to a coach doing case work or staff drafting copy.
-        if (userId && clinical) {
-          recordChatExchange(userId).catch((err) =>
-            console.error('[chat->gamification] failed', err)
-          );
-        }
-      }
+    }).catch((err) => {
+      console.error('[chat] generation failed', err);
+      return null;
     });
 
-    return result.toTextStreamResponse();
+    const outcome = await verifyAndSanitiseTurn({
+      object: generated?.object,
+      allowlist: scriptureAllowlist,
+      lookupVerses,
+      sermonText: sermonTextForTurn,
+    });
+
+    for (const event of outcome.events) {
+      recordFirewallEvent({
+        subjectId: sessionUser?.subjectId ?? null,
+        verdictKind: event.verdictKind,
+        ruleId: event.ruleId,
+        route: 'chatrestore/chat',
+      });
+    }
+
+    if (outcome.persisted === null) {
+      return NextResponse.json(UNVERIFIABLE_TURN);
+    }
+
+    const object = outcome.persisted as Record<string, unknown>;
+
+    await persistAssistantTurn(object);
+
+    return NextResponse.json(object);
 
   } catch (error) {
     console.error("Chat API error:", error);
