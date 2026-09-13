@@ -18,6 +18,14 @@ export function hashDisclosureBody(body: string): string {
  * Throws when none is active. There is no safe fallback: connecting someone to
  * a counselor without telling them what protections apply is the exact failure
  * this subsystem exists to prevent, so refusing to connect is correct.
+ *
+ * kind defaults to 'ENGAGEMENT', the per-session disclosure every counseling
+ * engagement has always required. The other kinds are one-time HIPAA
+ * paperwork (the Notice of Privacy Practices, the Business Associate
+ * Agreement) that a member acknowledges once, not per engagement. Callers
+ * that fetch a document without pinning the kind would silently accept
+ * whichever kind happens to have the highest version for that provider type,
+ * which is exactly the ambiguity a discriminator column exists to remove.
  */
 export async function activeDisclosureFor(
   providerType: ProviderType,
@@ -200,13 +208,23 @@ export async function recordPlatformConsent(
  */
 export async function hasActivePlatformConsent(subjectId: string): Promise<boolean> {
   const doc = await prisma.disclosureDocument.findFirst({
-    where: { providerType: 'AI_COMPANION', retiredAt: null, effectiveFrom: { lte: new Date() } },
+    where: {
+      providerType: 'AI_COMPANION',
+      kind: 'ENGAGEMENT',
+      retiredAt: null,
+      effectiveFrom: { lte: new Date() },
+    },
     orderBy: { version: 'desc' },
   })
   if (!doc) return false
 
   const consent = await prisma.engagementConsent.findFirst({
-    where: { subjectId, disclosureDocumentId: doc.id, providerTypeAtConsent: 'AI_COMPANION' },
+    where: {
+      subjectId,
+      disclosureDocumentId: doc.id,
+      providerTypeAtConsent: 'AI_COMPANION',
+      disclosureKind: 'ENGAGEMENT',
+    },
     select: { id: true },
   })
   return consent !== null
