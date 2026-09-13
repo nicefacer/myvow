@@ -229,3 +229,71 @@ export async function hasActivePlatformConsent(subjectId: string): Promise<boole
   })
   return consent !== null
 }
+
+/**
+ * Records that a member was given the clinical Notice of Privacy Practices.
+ *
+ * 45 CFR 164.520(c)(2)(ii) asks a covered entity to make a good faith effort
+ * to obtain a written acknowledgement of receipt and to retain it. This is
+ * that record: the notice's own hash, the timestamp, and the ip and agent that
+ * together establish a particular person in a particular place saw particular
+ * text.
+ *
+ * Keyed on subjectId, never userId, for the same reason every other row in
+ * this table is -- recording that someone read a notice must not re-link
+ * identity to clinical engagement.
+ */
+export async function recordNppAcknowledgement(
+  input: PlatformConsentInput
+): Promise<EngagementConsent> {
+  const doc = await activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')
+
+  const actual = hashDisclosureBody(doc.bodyMarkdown)
+  if (actual !== doc.contentHash) {
+    throw new Error(
+      `Notice ${doc.id} has been altered since it was sealed (expected ${doc.contentHash}, got ${actual}). Refusing to record acknowledgement.`
+    )
+  }
+
+  return prisma.engagementConsent.create({
+    data: {
+      subjectId: input.subjectId,
+      counselorId: null,
+      disclosureDocumentId: doc.id,
+      disclosureContentHash: doc.contentHash,
+      providerTypeAtConsent: 'CLINICAL_THERAPIST',
+      disclosureKind: doc.kind,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+    },
+  })
+}
+
+/**
+ * Whether this subject has acknowledged the notice that is active now.
+ *
+ * Keyed on the current document id, so publishing a v2 asks everyone again --
+ * which is what "we will notify you of changes" has to mean in practice.
+ */
+export async function hasActiveNppAcknowledgement(subjectId: string): Promise<boolean> {
+  const doc = await prisma.disclosureDocument.findFirst({
+    where: {
+      providerType: 'CLINICAL_THERAPIST',
+      kind: 'NOTICE_OF_PRIVACY_PRACTICES',
+      retiredAt: null,
+      effectiveFrom: { lte: new Date() },
+    },
+    orderBy: { version: 'desc' },
+  })
+  if (!doc) return false
+
+  const consent = await prisma.engagementConsent.findFirst({
+    where: {
+      subjectId,
+      disclosureDocumentId: doc.id,
+      disclosureKind: 'NOTICE_OF_PRIVACY_PRACTICES',
+    },
+    select: { id: true },
+  })
+  return consent !== null
+}
