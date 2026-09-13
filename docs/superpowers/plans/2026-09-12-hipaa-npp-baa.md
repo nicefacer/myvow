@@ -12,7 +12,8 @@
 
 - **The NPP is scoped to the clinical lane only.** Its text must say, in terms a reader cannot miss, that it covers licensed-therapist sessions and nothing else -- ChatRestore (the AI companion), pastoral coaching, courses, community and the marketplace are outside it and governed by the general privacy policy. Widening the NPP to the whole platform would pull every non-clinical surface into HIPAA. This is the entire point of the slice.
 - **Never edit a sealed document body.** Revising means a new version constant plus a new seed row. A consent points at the hash of what the person actually read.
-- **Migrations:** generate with `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --script`. Never `--from-schema-datasource` (it sweeps in live drift). Strip the `DROP INDEX "sermon_chunks_embedding_idx"` line every diff emits before saving.
+- **Migrations: follow `docs/schema-changes.md`, section "When `migrate dev` will not run".** `prisma migrate dev` refuses to run non-interactively, so create the scratch shadow database first; there is no `SHADOW_DATABASE_URL` in any env file and you must build the two URLs yourself. `$ADMIN_URL` is `DATABASE_URL` with the database name replaced by `postgres`; `$SHADOW_URL` is the same with `myvow_shadow`. Always `--from-migrations`, never `--from-schema-datasource` (it sweeps in live drift, including `User.subjectId`). Strip the `DROP INDEX "sermon_chunks_embedding_idx"` line every diff emits before saving -- it is a pgvector index invisible to `schema.prisma`.
+- **`npx prisma generate` fails with `EPERM` on Windows while a dev server is running** -- it holds `query_engine-windows.dll.node`. The user has one on port 3001. If generate fails that way, say so in your report rather than killing their server.
 - **Every new model must be classified** in `src/lib/residency/classification.ts` or `__tests__/residency-classification.test.ts` fails.
 - **Postgres is on port 5433**, not 5432. Docker Desktop lives at `%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`; start it with PowerShell `Start-Process` if `docker ps` fails.
 - **Integration suites** need `@jest-environment node`, repoint-then-require of the test database, and a trailing `export {}`.
@@ -759,9 +760,15 @@ Add the back-relation `businessAssociateAgreements BusinessAssociateAgreement[]`
 - [ ] **Step 2: Generate the migration, then hand-add the constraints**
 
 ```bash
+ADMIN_URL=$(node -e "const u=new URL(process.env.DATABASE_URL);u.pathname='/postgres';console.log(u.toString())")
+SHADOW_URL=$(node -e "const u=new URL(process.env.DATABASE_URL);u.pathname='/myvow_shadow';console.log(u.toString())")
+npx prisma db execute --url "$ADMIN_URL" --stdin <<< 'DROP DATABASE IF EXISTS myvow_shadow;'
+npx prisma db execute --url "$ADMIN_URL" --stdin <<< 'CREATE DATABASE myvow_shadow;'
 mkdir -p prisma/migrations/20260913010000_business_associate_ledger
-npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --script > prisma/migrations/20260913010000_business_associate_ledger/migration.sql
+npx prisma migrate diff   --from-migrations prisma/migrations   --to-schema-datamodel prisma/schema.prisma   --shadow-database-url "$SHADOW_URL"   --script > prisma/migrations/20260913010000_business_associate_ledger/migration.sql
 ```
+
+Load `DATABASE_URL` from `.env` first if it is not already exported (`set -a; . ./.env; set +a`).
 
 Delete the `DROP INDEX "sermon_chunks_embedding_idx";` line the diff emits. Then append:
 
