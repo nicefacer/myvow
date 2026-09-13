@@ -17,6 +17,7 @@ import {
   AI_COMPANION_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V2,
 } from '../src/lib/disclosure-text'
+import { CLINICAL_NPP_V1 } from '../src/lib/npp-text'
 
 const prisma = new PrismaClient()
 
@@ -33,6 +34,17 @@ const SEEDS: {
   // seeding this retires v1 from use without deleting it -- consents already
   // recorded against v1 keep pointing at text that still reconstructs.
   { providerType: 'AI_COMPANION', kind: 'ENGAGEMENT', version: 2, doc: AI_COMPANION_DISCLOSURE_V2 },
+  // The NPP is scoped to the clinical lane only. It is a separate kind from the
+  // engagement disclosure above, not a replacement for it: a member reads the
+  // engagement disclosure before connecting and acknowledges the NPP before a
+  // session. Widening its text to the whole platform would pull ChatRestore,
+  // coaching, courses and community into HIPAA.
+  {
+    providerType: 'CLINICAL_THERAPIST',
+    kind: 'NOTICE_OF_PRIVACY_PRACTICES',
+    version: 1,
+    doc: CLINICAL_NPP_V1,
+  },
 ]
 
 async function main() {
