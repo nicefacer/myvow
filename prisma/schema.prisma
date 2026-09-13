@@ -1978,13 +1978,26 @@ model FirewallEvent {
   @@map("firewall_events")
 }
 
+/// What a sealed document *is*. One ledger holds three sorts: the engagement
+/// disclosure a member reads before meeting a provider, the Notice of Privacy
+/// Practices the clinical lane owes under 45 CFR 164.520, and the business
+/// associate agreement a provider signs. Without this, seeding an NPP for
+/// CLINICAL_THERAPIST collides with the engagement disclosure on version and
+/// activeDisclosureFor returns whichever sorts higher.
+enum DisclosureKind {
+  ENGAGEMENT
+  NOTICE_OF_PRIVACY_PRACTICES
+  BUSINESS_ASSOCIATE_AGREEMENT
+}
+
 /// A versioned legal-protection disclosure, one active document per provider
 /// type. Never edited in place: revising means inserting a new version and
 /// retiring the old one, so any past consent still points at the exact text
 /// the user actually saw.
 model DisclosureDocument {
-  id           String       @id @default(uuid()) @db.Uuid
+  id           String         @id @default(uuid()) @db.Uuid
   providerType ProviderType
+  kind         DisclosureKind @default(ENGAGEMENT)
   version      Int
 
   title        String @db.VarChar(200)
@@ -2002,8 +2015,8 @@ model DisclosureDocument {
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  @@unique([providerType, version])
-  @@index([providerType, retiredAt])
+  @@unique([providerType, kind, version])
+  @@index([providerType, kind, retiredAt])
   @@map("disclosure_documents")
 }
 
@@ -2037,6 +2050,11 @@ model EngagementConsent {
   /// evidentiary chain must not depend on another row staying unchanged.
   disclosureContentHash String       @db.VarChar(64)
   providerTypeAtConsent ProviderType
+
+  /// Snapshot of what sort of document this acknowledged. Denormalised for the
+  /// same reason as the hash: the evidentiary chain must not depend on another
+  /// row staying unchanged.
+  disclosureKind DisclosureKind @default(ENGAGEMENT)
 
   acknowledgedAt DateTime @default(now()) @db.Timestamptz(6)
   /// Retained deliberately. With the timestamp, these establish that a

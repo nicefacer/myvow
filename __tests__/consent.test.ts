@@ -6,6 +6,15 @@ import {
   AI_COMPANION_DISCLOSURE_V2,
 } from '@/lib/disclosure-text'
 
+jest.mock('@/lib/prisma', () => ({
+  prisma: {
+    disclosureDocument: { findFirst: jest.fn() },
+  },
+}))
+
+import { prisma } from '@/lib/prisma'
+import { activeDisclosureFor } from '@/lib/consent'
+
 describe('hashDisclosureBody', () => {
   it('is stable for the same input', () => {
     expect(hashDisclosureBody('hello')).toBe(hashDisclosureBody('hello'))
@@ -176,5 +185,30 @@ describe('AI companion disclosure v2 (ChatRestore)', () => {
   it('leaves v1 intact', () => {
     expect(AI_COMPANION_DISCLOSURE_V1.body).toMatch(/MyVow is \*\*not an emergency service\*\*/)
     expect(AI_COMPANION_DISCLOSURE_V1.title).toBe('Using the AI companion')
+  })
+})
+
+describe('activeDisclosureFor kinds', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('defaults to the engagement disclosure', async () => {
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue({ id: 'd1' })
+    await activeDisclosureFor('CLINICAL_THERAPIST')
+    const where = (prisma.disclosureDocument.findFirst as jest.Mock).mock.calls[0][0].where
+    expect(where.kind).toBe('ENGAGEMENT')
+  })
+
+  it('asks for the kind it was given', async () => {
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue({ id: 'd2' })
+    await activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')
+    const where = (prisma.disclosureDocument.findFirst as jest.Mock).mock.calls[0][0].where
+    expect(where.kind).toBe('NOTICE_OF_PRIVACY_PRACTICES')
+  })
+
+  it('names the kind when nothing is seeded, so the operator knows what to seed', async () => {
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue(null)
+    await expect(
+      activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')
+    ).rejects.toThrow(/NOTICE_OF_PRIVACY_PRACTICES/)
   })
 })

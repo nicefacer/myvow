@@ -1,15 +1,15 @@
 /**
  * Seeds version 1 disclosures.
  *
- * Idempotent: an existing (providerType, version) is left alone rather than
- * updated. Editing a document users have already acknowledged would break the
+ * Idempotent: an existing (providerType, kind, version) is left alone rather
+ * than updated. Editing a document users have already acknowledged would break the
  * evidentiary chain -- their consent points at the hash of what they read.
  * Revising means adding a v2 constant and seeding a new row.
  *
  *   npm run disclosures:seed
  */
 import './load-env'
-import { PrismaClient, type ProviderType } from '@prisma/client'
+import { PrismaClient, type ProviderType, type DisclosureKind } from '@prisma/client'
 import { hashDisclosureBody } from '../src/lib/consent'
 import {
   CLINICAL_DISCLOSURE_V1,
@@ -22,27 +22,28 @@ const prisma = new PrismaClient()
 
 const SEEDS: {
   providerType: ProviderType
+  kind: DisclosureKind
   version: number
   doc: { title: string; body: string }
 }[] = [
-  { providerType: 'CLINICAL_THERAPIST', version: 1, doc: CLINICAL_DISCLOSURE_V1 },
-  { providerType: 'PASTORAL_COACH', version: 1, doc: PASTORAL_DISCLOSURE_V1 },
-  { providerType: 'AI_COMPANION', version: 1, doc: AI_COMPANION_DISCLOSURE_V1 },
+  { providerType: 'CLINICAL_THERAPIST', kind: 'ENGAGEMENT', version: 1, doc: CLINICAL_DISCLOSURE_V1 },
+  { providerType: 'PASTORAL_COACH', kind: 'ENGAGEMENT', version: 1, doc: PASTORAL_DISCLOSURE_V1 },
+  { providerType: 'AI_COMPANION', kind: 'ENGAGEMENT', version: 1, doc: AI_COMPANION_DISCLOSURE_V1 },
   // v2 names the assistant. activeDisclosureFor takes the highest version, so
   // seeding this retires v1 from use without deleting it -- consents already
   // recorded against v1 keep pointing at text that still reconstructs.
-  { providerType: 'AI_COMPANION', version: 2, doc: AI_COMPANION_DISCLOSURE_V2 },
+  { providerType: 'AI_COMPANION', kind: 'ENGAGEMENT', version: 2, doc: AI_COMPANION_DISCLOSURE_V2 },
 ]
 
 async function main() {
-  for (const { providerType, version, doc } of SEEDS) {
+  for (const { providerType, kind, version, doc } of SEEDS) {
     const existing = await prisma.disclosureDocument.findUnique({
-      where: { providerType_version: { providerType, version } },
+      where: { providerType_kind_version: { providerType, kind, version } },
     })
     if (existing) {
       const drifted = hashDisclosureBody(existing.bodyMarkdown) !== existing.contentHash
       console.log(
-        `${providerType} v${version} already seeded, leaving it alone` +
+        `${providerType} ${kind} v${version} already seeded, leaving it alone` +
           (drifted ? '  *** WARNING: stored body no longer matches its hash ***' : '')
       )
       continue
@@ -51,6 +52,7 @@ async function main() {
     await prisma.disclosureDocument.create({
       data: {
         providerType,
+        kind,
         version,
         title: doc.title,
         bodyMarkdown: doc.body,
@@ -58,7 +60,7 @@ async function main() {
         effectiveFrom: new Date(),
       },
     })
-    console.log(`seeded ${providerType} v${version}`)
+    console.log(`seeded ${providerType} ${kind} v${version}`)
   }
 }
 

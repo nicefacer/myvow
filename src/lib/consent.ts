@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import {
   type DisclosureDocument,
+  type DisclosureKind,
   type EngagementConsent,
   type ProviderType,
 } from '@prisma/client'
@@ -19,11 +20,13 @@ export function hashDisclosureBody(body: string): string {
  * this subsystem exists to prevent, so refusing to connect is correct.
  */
 export async function activeDisclosureFor(
-  providerType: ProviderType
+  providerType: ProviderType,
+  kind: DisclosureKind = 'ENGAGEMENT'
 ): Promise<DisclosureDocument> {
   const doc = await prisma.disclosureDocument.findFirst({
     where: {
       providerType,
+      kind,
       retiredAt: null,
       effectiveFrom: { lte: new Date() },
     },
@@ -32,7 +35,7 @@ export async function activeDisclosureFor(
 
   if (!doc) {
     throw new Error(
-      `No active disclosure document for ${providerType}. Refusing to open an engagement. Run: npm run disclosures:seed`
+      `No active ${kind} document for ${providerType}. Refusing to open an engagement. Run: npm run disclosures:seed`
     )
   }
   return doc
@@ -83,6 +86,7 @@ export async function recordConsent(input: RecordConsentInput): Promise<Engageme
       disclosureDocumentId: doc.id,
       disclosureContentHash: doc.contentHash,
       providerTypeAtConsent: counselor.providerType,
+      disclosureKind: doc.kind,
       ipAddress: input.ipAddress ?? null,
       userAgent: input.userAgent ?? null,
     },
@@ -122,6 +126,7 @@ export async function openSessionWithConsent(
         disclosureDocumentId: doc.id,
         disclosureContentHash: doc.contentHash,
         providerTypeAtConsent: counselor.providerType,
+        disclosureKind: doc.kind,
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,
       },
@@ -176,6 +181,7 @@ export async function recordPlatformConsent(
       disclosureDocumentId: doc.id,
       disclosureContentHash: doc.contentHash,
       providerTypeAtConsent: 'AI_COMPANION',
+      disclosureKind: doc.kind,
       ipAddress: input.ipAddress ?? null,
       userAgent: input.userAgent ?? null,
     },
