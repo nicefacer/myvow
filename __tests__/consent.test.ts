@@ -291,6 +291,34 @@ describe('openSessionWithConsent and the privacy notice', () => {
       openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-clinical' })
     ).rejects.toMatchObject({ name: 'NppRequiredError' })
     expect(prisma.$transaction).not.toHaveBeenCalled()
+    // $transaction not running is necessary but not sufficient: pin the write
+    // itself so a future restructuring that moves the create() outside the
+    // transaction cannot re-open this lane without failing here too.
+    expect(prisma.engagementConsent.create).not.toHaveBeenCalled()
+  })
+
+  // Mirror of the refusal test above: the gate must not only fire when there
+  // is nothing to find, it must also get out of the way once an
+  // acknowledgement exists. Without this, deleting the gate entirely (or
+  // breaking hasActiveNppAcknowledgement so it always returns false) leaves
+  // every test in this file green while clinical sessions are refused
+  // forever in production.
+  it('opens a clinical session once the notice has been acknowledged', async () => {
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockImplementation(
+      async ({ where }: { where: { disclosureKind?: string } }) =>
+        where.disclosureKind === 'NOTICE_OF_PRIVACY_PRACTICES' ? { id: 'npp-ack-1' } : null
+    )
+
+    await expect(
+      openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-clinical' })
+    ).resolves.toMatchObject({
+      sessionId: 'sess-1',
+      consent: expect.objectContaining({
+        subjectId: 'subj-1',
+        counselorId: 'coun-clinical',
+        providerTypeAtConsent: 'CLINICAL_THERAPIST',
+      }),
+    })
   })
 
   // Pastoral coaching is not a covered-entity relationship. Gating it on a
@@ -299,6 +327,13 @@ describe('openSessionWithConsent and the privacy notice', () => {
   it('does not ask a pastoral engagement for the notice', async () => {
     await expect(
       openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-pastoral' })
-    ).resolves.toBeDefined()
+    ).resolves.toMatchObject({
+      sessionId: 'sess-1',
+      consent: expect.objectContaining({
+        subjectId: 'subj-1',
+        counselorId: 'coun-pastoral',
+        providerTypeAtConsent: 'PASTORAL_COACH',
+      }),
+    })
   })
 })
