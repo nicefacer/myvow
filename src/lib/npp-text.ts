@@ -1,5 +1,6 @@
 /**
- * Version 1 of the Notice of Privacy Practices for the clinical lane.
+ * The Notice of Privacy Practices for the clinical lane, and the registry of
+ * its versions.
  *
  * Scope is the point of this document. MyVow is only a covered entity for
  * sessions with a licensed clinical therapist booked through the marketplace.
@@ -11,16 +12,27 @@
  *
  * A good-faith draft, NOT counsel-approved copy. Legal review is a launch
  * blocker tracked outside this module. Revising means adding a v2 constant and
- * seeding a new row -- never editing this string, because a recorded
- * acknowledgement points at the SHA-256 of what the member actually read. The
- * test suite pins that hash as a literal, so an in-place edit fails the build
- * rather than silently orphaning acknowledgements.
+ * seeding a new row -- never editing a sealed string, because a recorded
+ * acknowledgement points at the SHA-256 of what the member actually read. Two
+ * things enforce that: the test suite pins each version's hash as a literal, so
+ * an in-place edit fails the build, and the seed script compares the constant
+ * against the sealed row, so an edit that also updated the pin is caught the
+ * next time anyone seeds.
  *
  * Plain ASCII only. Non-ASCII characters are silently transliterated in this
  * repository, which would change the hash of a sealed body.
  */
 
-export const CLINICAL_NPP_V1 = {
+export interface ClinicalNpp {
+  /** Matches the `version` column of the seeded row and the "Version N." line the body prints. */
+  version: number
+  title: string
+  effectiveFrom: Date
+  body: string
+}
+
+export const CLINICAL_NPP_V1: ClinicalNpp = {
+  version: 1,
   title: 'MyVow Notice of Privacy Practices (Clinical Services)',
   /**
    * Carried on the constant rather than defaulted at seed time, because the
@@ -33,9 +45,12 @@ export const CLINICAL_NPP_V1 = {
   body: `
 # Notice of Privacy Practices
 
-**This notice tells you how health information from your clinical care on MyVow
-may be used and shared, and how you can get access to it. It covers that care
-and nothing else. Please read it carefully.**
+**THIS NOTICE DESCRIBES HOW MEDICAL INFORMATION ABOUT YOU MAY BE USED AND
+DISCLOSED AND HOW YOU CAN GET ACCESS TO THIS INFORMATION. PLEASE REVIEW IT
+CAREFULLY.**
+
+**It covers your care with a licensed clinical therapist on MyVow, and nothing
+else.**
 
 ## 1. What this notice covers
 
@@ -57,11 +72,16 @@ cover**:
 - anything you write anywhere on MyVow outside a clinical session
 
 Those parts of MyVow are not health care, and what you write there is **not
-protected health information** under this notice. They are governed by the
-general MyVow **Privacy Policy**, not by this one. We still encrypt what you
-write there, and we do not sell it, share it for advertising, or use it to
-train artificial intelligence -- but that is our own policy, not the protection
-federal health privacy law gives you in the clinical lane.
+protected health information** under this notice. What we do with it is set out
+in the general MyVow **Privacy Policy**. That is the document to read for those
+parts of MyVow, and it is where our promises about them live. This notice
+neither repeats those promises nor changes them.
+
+We would rather be plain about the difference than leave you to guess at it.
+The rights in section 6 -- seeing your record, correcting it, asking for a list
+of who we shared it with -- come from federal health privacy law, and that law
+reaches your clinical care only. It does not reach what you type into
+ChatRestore, what you say to a pastoral coach, or what you post in community.
 
 If you are ever unsure which one you are in: you are in the clinical lane when
 you are working with a therapist who holds a state clinical licence, and only
@@ -164,7 +184,10 @@ These are yours. Ask, and we will help you use them.
 - **Ask us to restrict what we share.** You can ask us to limit how your PHI is
   used or shared. We do not have to agree to every request. We **must** agree to
   one: if you pay for a session in full yourself, you can tell us not to share
-  it with your health plan.
+  it with your health plan. On MyVow you always pay in full yourself and we
+  never bill a plan, as section 3 says, so there is nothing we would be sending
+  one -- but the right is yours under federal law, and you should know you hold
+  it.
 - **Ask us to contact you privately.** You can ask us to reach you at a
   particular address or phone number, or not to leave voicemail. You do not have
   to explain why. If your safety at home is the reason, please tell your
@@ -221,3 +244,19 @@ confidential, 24 hours a day. The 988 Suicide & Crisis Lifeline is reachable by
 calling or texting **988**.
 `.trim(),
 }
+
+/**
+ * Every version of the notice, oldest first.
+ *
+ * The seed script derives its NPP rows from this array and the test suite
+ * iterates it, so a version added here is both seeded and subjected to every
+ * scope, exclusion-list, heading, ASCII and seal assertion without anyone
+ * remembering to wire it up in two more places.
+ *
+ * Naming a constant directly in those places is what would let a widened v2
+ * ship green: while v1 is sealed its hash pin fires first, every scope
+ * assertion below it is inert, and a v2 that quietly dropped `pastoral
+ * coaching` from section 1 would be seeded and acknowledged without a single
+ * test describing it.
+ */
+export const CLINICAL_NPP_VERSIONS: readonly ClinicalNpp[] = [CLINICAL_NPP_V1]

@@ -1,5 +1,5 @@
 /**
- * Seeds version 1 disclosures.
+ * Seeds the disclosure documents.
  *
  * Idempotent: an existing (providerType, kind, version) is left alone rather
  * than updated. Editing a document users have already acknowledged would break the
@@ -17,7 +17,7 @@ import {
   AI_COMPANION_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V2,
 } from '../src/lib/disclosure-text'
-import { CLINICAL_NPP_V1 } from '../src/lib/npp-text'
+import { CLINICAL_NPP_VERSIONS } from '../src/lib/npp-text'
 
 const prisma = new PrismaClient()
 
@@ -39,25 +39,57 @@ const SEEDS: {
   // engagement disclosure before connecting and acknowledges the NPP before a
   // session. Widening its text to the whole platform would pull ChatRestore,
   // coaching, courses and community into HIPAA.
-  {
-    providerType: 'CLINICAL_THERAPIST',
-    kind: 'NOTICE_OF_PRIVACY_PRACTICES',
-    version: 1,
-    doc: CLINICAL_NPP_V1,
-  },
+  //
+  // Derived from the registry rather than naming a version constant, so that a
+  // new version cannot be seeded without also being picked up by the test suite
+  // that iterates the same registry. Naming CLINICAL_NPP_V1 here was the gap: a
+  // widened v2 could be added to this list and shipped while every assertion in
+  // the suite still described v1.
+  ...CLINICAL_NPP_VERSIONS.map((doc) => ({
+    providerType: 'CLINICAL_THERAPIST' as ProviderType,
+    kind: 'NOTICE_OF_PRIVACY_PRACTICES' as DisclosureKind,
+    version: doc.version,
+    doc,
+  })),
 ]
 
 async function main() {
+  let drift = false
+
   for (const { providerType, kind, version, doc } of SEEDS) {
     const existing = await prisma.disclosureDocument.findUnique({
       where: { providerType_kind_version: { providerType, kind, version } },
     })
     if (existing) {
-      const drifted = hashDisclosureBody(existing.bodyMarkdown) !== existing.contentHash
-      console.log(
-        `${providerType} ${kind} v${version} already seeded, leaving it alone` +
-          (drifted ? '  *** WARNING: stored body no longer matches its hash ***' : '')
-      )
+      const storedHash = hashDisclosureBody(existing.bodyMarkdown)
+      const sourceHash = hashDisclosureBody(doc.body)
+      console.log(`${providerType} ${kind} v${version} already seeded, leaving it alone`)
+
+      // Two different failures, and only the first was ever checked.
+      //
+      // Stored-body drift means the row was edited straight in the database and
+      // no longer reconstructs to its own hash; recordConsent refuses to bind
+      // anyone to it.
+      //
+      // Source drift means the constant was edited in place instead of a v2
+      // being added -- one line, and nothing else in the repo objects, because
+      // the only other guard is a hash literal in the test suite that the same
+      // developer would update to make the build green again. This script is the
+      // one place holding both the constant and the sealed row, so it is the
+      // only place that can catch it, and it stayed silent while the database
+      // served text no constant reproduced.
+      if (storedHash !== existing.contentHash) {
+        drift = true
+        console.error(
+          `  *** DRIFT: stored body no longer matches its own hash (row says ${existing.contentHash}, body hashes to ${storedHash}). The row was edited in the database. ***`
+        )
+      }
+      if (sourceHash !== existing.contentHash) {
+        drift = true
+        console.error(
+          `  *** DRIFT: the source constant no longer matches the sealed row (row says ${existing.contentHash}, constant hashes to ${sourceHash}). A sealed body was edited in place; the fix is a new version, never an edit. ***`
+        )
+      }
       continue
     }
 
@@ -77,6 +109,13 @@ async function main() {
       },
     })
     console.log(`seeded ${providerType} ${kind} v${version}`)
+  }
+
+  // Exit non-zero so drift fails a pipeline that runs the seed, rather than
+  // scrolling past in a log nobody reads.
+  if (drift) {
+    console.error('\nDrift detected. Members may be acknowledging text that no constant reproduces.')
+    process.exitCode = 1
   }
 }
 
