@@ -12,7 +12,9 @@
  * A good-faith draft, NOT counsel-approved copy. Legal review is a launch
  * blocker tracked outside this module. Revising means adding a v2 constant and
  * seeding a new row -- never editing this string, because a recorded
- * acknowledgement points at the SHA-256 of what the member actually read.
+ * acknowledgement points at the SHA-256 of what the member actually read. The
+ * test suite pins that hash as a literal, so an in-place edit fails the build
+ * rather than silently orphaning acknowledgements.
  *
  * Plain ASCII only. Non-ASCII characters are silently transliterated in this
  * repository, which would change the hash of a sealed body.
@@ -20,11 +22,20 @@
 
 export const CLINICAL_NPP_V1 = {
   title: 'MyVow Notice of Privacy Practices (Clinical Services)',
+  /**
+   * Carried on the constant rather than defaulted at seed time, because the
+   * body prints this same date. Seeding on any later day would otherwise put a
+   * date in the text that disagrees with the `effectiveFrom` column gating
+   * whether the document is servable -- drift inside an artifact whose whole
+   * value is being tamper-evident. A test asserts the two agree.
+   */
+  effectiveFrom: new Date('2026-09-13T00:00:00Z'),
   body: `
 # Notice of Privacy Practices
 
-**This notice tells you how health information about you may be used and shared,
-and how you can get access to it. Please read it carefully.**
+**This notice tells you how health information from your clinical care on MyVow
+may be used and shared, and how you can get access to it. It covers that care
+and nothing else. Please read it carefully.**
 
 ## 1. What this notice covers
 
@@ -80,9 +91,10 @@ What our billing systems see is kept to the minimum needed to take payment:
 who was seen, when, for how long, at what rate. **What you talked about is not
 part of a billing record.**
 
-If you ask us to bill an insurer or an employer benefit on your behalf, we will
-share what that payer requires. You can ask us not to, and pay for a session
-yourself instead -- see Your Rights, below.
+**MyVow does not bill insurance.** We do not file claims with a health plan or
+an employer benefit, so we send nothing about you to a payer. You pay for your
+own sessions. If you want to claim the cost back from a plan yourself, ask us
+for a receipt -- what you do with it after that is yours to decide.
 
 ## 4. Health Care Operations
 
@@ -135,6 +147,15 @@ These are yours. Ask, and we will help you use them.
 
 - **See and get a copy of your record.** You can ask for your clinical record
   and get it, usually within 30 days. There may be a reasonable fee for copying.
+  Two limits, so you are not surprised later. **Psychotherapy notes are not part
+  of this right.** Those are your therapist's own notes about a session, kept
+  separate from the rest of your record, and the law does not give you a right
+  to a copy. You can still ask, and your therapist may say yes. The law also
+  lets us withhold a record in a few narrow situations -- for example, when a
+  professional judges that releasing it would put you or someone else in
+  danger. If we ever withhold anything, we will tell you why in writing, and in
+  most of those situations you can have that decision reviewed by another
+  professional.
 - **Ask us to correct it.** If something in your record is wrong or incomplete,
   ask us to amend it. If we decline, we will tell you why in writing, and you
   may file a statement of disagreement that stays with the record.
@@ -170,7 +191,12 @@ complain to us first.
 will not drop your care, and we will not treat you differently for raising a
 concern. That is your legal right, and it is also how we want to behave.
 
-## 8. Changes to this notice
+## 8. Our duties, and changes to this notice
+
+We are **required by law** to protect the privacy of your protected health
+information, to give you this notice of our legal duties and our privacy
+practices for that information, to tell you if your unsecured PHI is breached,
+and to follow the terms of the notice that is in force at the time.
 
 We may change this notice. If we do, we will publish the new version and ask you
 to acknowledge it before your next clinical session. The new terms will apply to
@@ -183,8 +209,9 @@ copy you acknowledged is kept exactly as you read it.
 
 **Effective September 13, 2026.** Version 1.
 
-This notice applies to MyVow and to the licensed clinical therapists providing
-care through it. Questions go to **privacy@myvow.app**.
+This notice applies to MyVow in its role as provider of clinical services, and
+to the licensed clinical therapists providing that care. It does not apply to
+the rest of what MyVow does. Questions go to **privacy@myvow.app**.
 
 ---
 

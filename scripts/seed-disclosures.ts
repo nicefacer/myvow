@@ -25,7 +25,7 @@ const SEEDS: {
   providerType: ProviderType
   kind: DisclosureKind
   version: number
-  doc: { title: string; body: string }
+  doc: { title: string; body: string; effectiveFrom?: Date }
 }[] = [
   { providerType: 'CLINICAL_THERAPIST', kind: 'ENGAGEMENT', version: 1, doc: CLINICAL_DISCLOSURE_V1 },
   { providerType: 'PASTORAL_COACH', kind: 'ENGAGEMENT', version: 1, doc: PASTORAL_DISCLOSURE_V1 },
@@ -69,7 +69,11 @@ async function main() {
         title: doc.title,
         bodyMarkdown: doc.body,
         contentHash: hashDisclosureBody(doc.body),
-        effectiveFrom: new Date(),
+        // A document that prints its own effective date has to carry it, or
+        // seeding it on a later day puts the text and the column -- which
+        // activeDisclosureFor filters on -- out of step. Documents that print
+        // no date keep the old seed-time default.
+        effectiveFrom: doc.effectiveFrom ?? new Date(),
       },
     })
     console.log(`seeded ${providerType} ${kind} v${version}`)
