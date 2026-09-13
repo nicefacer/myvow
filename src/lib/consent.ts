@@ -102,15 +102,47 @@ export async function recordConsent(input: RecordConsentInput): Promise<Engageme
 }
 
 /**
+ * A clinical engagement was opened before the member had the notice.
+ *
+ * Its own type because the caller must tell this apart from a genuine failure:
+ * the member is not doing anything wrong, they simply have a page to read
+ * first, and rendering this as an error would be both wrong and alarming.
+ */
+export class NppRequiredError extends Error {
+  constructor() {
+    super('The clinical privacy notice has not been acknowledged for this member.')
+    this.name = 'NppRequiredError'
+  }
+}
+
+/**
  * The only way a counseling session is created.
  *
  * Consent and session are written in one transaction. An orphaned consent is
  * harmless; a session without one is the liability, so if session creation
  * fails the acknowledgement rolls back with it.
+ *
+ * A clinical engagement additionally requires the Notice of Privacy Practices:
+ * the covered-entity relationship starts here, and 45 CFR 164.520(c)(2)(i)
+ * wants the notice in the member's hands no later than the first service
+ * delivery. Pastoral coaching is deliberately exempt -- it is not a covered
+ * entity, and demanding a HIPAA notice for it would misstate the law to the
+ * member while blocking a lane HIPAA never reaches.
  */
 export async function openSessionWithConsent(
   input: RecordConsentInput
 ): Promise<{ consent: EngagementConsent; sessionId: string }> {
+  const counselorForGate = await prisma.counselor.findUnique({
+    where: { id: input.counselorId },
+    select: { providerType: true },
+  })
+  // Checked before the transaction rather than inside it: this is a refusal,
+  // not a rollback, and a member who has not read the notice should never have
+  // reached a write at all.
+  if (counselorForGate?.providerType === 'CLINICAL_THERAPIST') {
+    if (!(await hasActiveNppAcknowledgement(input.subjectId))) throw new NppRequiredError()
+  }
+
   return prisma.$transaction(async (tx) => {
     const counselor = await tx.counselor.findUnique({
       where: { id: input.counselorId },

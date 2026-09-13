@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
-import { openSessionWithConsent } from '@/lib/consent'
+import { NppRequiredError, openSessionWithConsent } from '@/lib/consent'
 
 const bodySchema = z.object({ counselorId: z.string().uuid() })
 
@@ -45,6 +45,19 @@ export async function POST(req: Request) {
     })
     return NextResponse.json({ sessionId }, { status: 201 })
   } catch (err) {
+    // Not a failure: the member has a page to read first. It carries its own
+    // code so the client can send them there instead of showing them the
+    // generic "something went wrong", which would be both untrue and alarming.
+    if (err instanceof NppRequiredError) {
+      return NextResponse.json(
+        {
+          code: 'NPP_REQUIRED',
+          error:
+            'Before your first session with a licensed therapist, please read how your health information is handled.',
+        },
+        { status: 403 }
+      )
+    }
     // The message can name an unapproved counselor or an altered disclosure,
     // so it is logged rather than returned.
     console.error('[consent] failed to open session', err)

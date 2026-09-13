@@ -5,15 +5,20 @@ import {
   AI_COMPANION_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V2,
 } from '@/lib/disclosure-text'
+import { CLINICAL_NPP_V1 } from '@/lib/npp-text'
 
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     disclosureDocument: { findFirst: jest.fn() },
+    engagementConsent: { findFirst: jest.fn(), create: jest.fn() },
+    counselor: { findUnique: jest.fn() },
+    counselingSession: { create: jest.fn() },
+    $transaction: jest.fn(),
   },
 }))
 
 import { prisma } from '@/lib/prisma'
-import { activeDisclosureFor } from '@/lib/consent'
+import { activeDisclosureFor, openSessionWithConsent } from '@/lib/consent'
 
 describe('hashDisclosureBody', () => {
   it('is stable for the same input', () => {
@@ -210,5 +215,90 @@ describe('activeDisclosureFor kinds', () => {
     await expect(
       activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')
     ).rejects.toThrow(/NOTICE_OF_PRIVACY_PRACTICES/)
+  })
+})
+
+describe('openSessionWithConsent and the privacy notice', () => {
+  const COUNSELORS: Record<string, { id: string; providerType: string; isApproved: boolean }> = {
+    'coun-clinical': {
+      id: 'coun-clinical',
+      providerType: 'CLINICAL_THERAPIST',
+      isApproved: true,
+    },
+    'coun-pastoral': { id: 'coun-pastoral', providerType: 'PASTORAL_COACH', isApproved: true },
+  }
+
+  const ENGAGEMENT_BODY: Record<string, string> = {
+    CLINICAL_THERAPIST: CLINICAL_DISCLOSURE_V1.body,
+    PASTORAL_COACH: PASTORAL_DISCLOSURE_V1.body,
+  }
+
+  const NPP_DOC = {
+    id: 'npp-1',
+    providerType: 'CLINICAL_THERAPIST',
+    kind: 'NOTICE_OF_PRIVACY_PRACTICES',
+    version: 1,
+    title: CLINICAL_NPP_V1.title,
+    bodyMarkdown: CLINICAL_NPP_V1.body,
+    contentHash: hashDisclosureBody(CLINICAL_NPP_V1.body),
+  }
+
+  function engagementDoc(providerType: string) {
+    const body = ENGAGEMENT_BODY[providerType]
+    return {
+      id: `eng-${providerType}`,
+      providerType,
+      kind: 'ENGAGEMENT',
+      version: 1,
+      title: 'Engagement disclosure',
+      bodyMarkdown: body,
+      contentHash: hashDisclosureBody(body),
+    }
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+
+    // Both the pre-transaction gate and the transaction body read the
+    // counselor, so one implementation serves both.
+    const findCounselor = async ({ where }: { where: { id: string } }) =>
+      COUNSELORS[where.id] ?? null
+    ;(prisma.counselor.findUnique as jest.Mock).mockImplementation(findCounselor)
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockImplementation(
+      async ({ where }: { where: { providerType: string; kind: string } }) =>
+        where.kind === 'NOTICE_OF_PRIVACY_PRACTICES' ? NPP_DOC : engagementDoc(where.providerType)
+    )
+    // No acknowledgement on file for anyone. This is what makes the pastoral
+    // case a real test: if the gate ran unconditionally it would find nothing
+    // here and refuse a lane HIPAA does not reach.
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockResolvedValue(null)
+    ;(prisma.engagementConsent.create as jest.Mock).mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({ id: 'consent-1', ...data })
+    )
+    ;(prisma.counselingSession.create as jest.Mock).mockResolvedValue({ id: 'sess-1' })
+    ;(prisma.$transaction as jest.Mock).mockImplementation(
+      async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          counselor: { findUnique: jest.fn(findCounselor) },
+          engagementConsent: prisma.engagementConsent,
+          counselingSession: prisma.counselingSession,
+        })
+    )
+  })
+
+  it('refuses a clinical engagement when the notice was never acknowledged', async () => {
+    await expect(
+      openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-clinical' })
+    ).rejects.toMatchObject({ name: 'NppRequiredError' })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  // Pastoral coaching is not a covered-entity relationship. Gating it on a
+  // HIPAA notice would misstate the law to the member and stop a lane that
+  // has no business being stopped.
+  it('does not ask a pastoral engagement for the notice', async () => {
+    await expect(
+      openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-pastoral' })
+    ).resolves.toBeDefined()
   })
 })
