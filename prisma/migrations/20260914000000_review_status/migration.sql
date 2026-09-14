@@ -31,6 +31,14 @@ ALTER TABLE "human_reviews" ADD COLUMN "status_next" "ReviewStatus" NOT NULL DEF
 -- removing an unanswered request from the queue is the one outcome nobody
 -- would notice.
 --
+-- 'CLAIMED' that names nobody lands as PENDING for the same reason, and it is
+-- the stronger case: a claimed row is by definition still unanswered, so it is
+-- further from resolution than the PENDING row above, not closer. The claim
+-- itself is lost, but a claim with no reviewer cannot be attributed to anyone
+-- and is therefore nothing to lose. Cancelling it instead would drop a waiting
+-- member out of every queue view -- the staff and admin dashboards both count
+-- only PENDING, and nothing in the UI shows cancelled rows -- with nobody told.
+--
 -- Anything else is a value nobody can account for, and guessing it into a live
 -- state means guessing what a person meant by it. It becomes CANCELLED, which
 -- asserts only that it is out of the queue and not that it was answered.
@@ -39,6 +47,7 @@ UPDATE "human_reviews" SET "status_next" =
     WHEN upper(trim("status")) = 'PENDING' AND "reviewerId" IS NULL     THEN 'PENDING'::"ReviewStatus"
     WHEN upper(trim("status")) = 'PENDING' AND "reviewerId" IS NOT NULL THEN 'CLAIMED'::"ReviewStatus"
     WHEN upper(trim("status")) = 'CLAIMED' AND "reviewerId" IS NOT NULL THEN 'CLAIMED'::"ReviewStatus"
+    WHEN upper(trim("status")) = 'CLAIMED' AND "reviewerId" IS NULL     THEN 'PENDING'::"ReviewStatus"
     WHEN upper(trim("status")) IN ('REVIEWED', 'COMPLETED') AND "reviewerId" IS NOT NULL
       THEN 'COMPLETED'::"ReviewStatus"
     ELSE 'CANCELLED'::"ReviewStatus"
@@ -57,11 +66,18 @@ ALTER TABLE "human_reviews" ADD COLUMN "cancelledAt" TIMESTAMPTZ(6);
 -- "status" and "reviewerId" in a single update, so under it the moment a case
 -- was claimed genuinely was the moment it was completed. "createdAt" would be
 -- the wrong source -- it is when the member asked, not when a reviewer acted.
-UPDATE "human_reviews" SET "claimedAt" = "updatedAt"
+--
+-- AT TIME ZONE 'UTC' is not decoration. "updatedAt" is timestamp WITHOUT time
+-- zone and these three columns are WITH, so a bare assignment would read the
+-- naive value in whatever the session "TimeZone" happens to be -- exact on a
+-- UTC server, silently hours off anywhere else. Prisma writes UTC into that
+-- column, so naming UTC is what the stored value actually means, and these
+-- columns are the record of when a member's case was closed.
+UPDATE "human_reviews" SET "claimedAt" = "updatedAt" AT TIME ZONE 'UTC'
   WHERE "status" IN ('CLAIMED', 'COMPLETED') AND "claimedAt" IS NULL;
-UPDATE "human_reviews" SET "completedAt" = "updatedAt"
+UPDATE "human_reviews" SET "completedAt" = "updatedAt" AT TIME ZONE 'UTC'
   WHERE "status" = 'COMPLETED' AND "completedAt" IS NULL;
-UPDATE "human_reviews" SET "cancelledAt" = "updatedAt"
+UPDATE "human_reviews" SET "cancelledAt" = "updatedAt" AT TIME ZONE 'UTC'
   WHERE "status" = 'CANCELLED' AND "cancelledAt" IS NULL;
 
 -- A claimed row must name its reviewer, and a finished row must say when it
@@ -74,13 +90,27 @@ UPDATE "human_reviews" SET "cancelledAt" = "updatedAt"
 -- pass unremarked -- which is the failure the constraint exists to catch. The
 -- backfill above resolves the old rows instead, so this is enforced against
 -- live data rather than fitted around it.
+--
+-- The two terminal branches each rule the other's timestamp out, so a row
+-- cannot claim to be both answered and withdrawn. Without that, the obvious
+-- cancel -- UPDATE ... SET "status" = 'CANCELLED', "cancelledAt" = now() --
+-- applied to an already COMPLETED case is admitted with "completedAt" still
+-- set, and count(*) WHERE "status" = 'COMPLETED' stops agreeing with count(*)
+-- WHERE "completedAt" IS NOT NULL. Leaving the old column behind is the default
+-- behaviour of an UPDATE, not a bug anyone would write on purpose, which is
+-- exactly why the database has to be the one to refuse it.
+--
+-- CANCELLED still permits "reviewerId" and "claimedAt", because CLAIMED ->
+-- CANCELLED is a legal transition and a reviewer who withdrew a case they had
+-- opened should stay named on it. The only thing a cancelled row may not claim
+-- is that it was ever completed.
 ALTER TABLE "human_reviews"
   ADD CONSTRAINT "human_reviews_status_fields_agree"
   CHECK (
     ("status" = 'PENDING'   AND "reviewerId" IS NULL     AND "claimedAt" IS NULL     AND "completedAt" IS NULL AND "cancelledAt" IS NULL)
     OR ("status" = 'CLAIMED'   AND "reviewerId" IS NOT NULL AND "claimedAt" IS NOT NULL AND "completedAt" IS NULL AND "cancelledAt" IS NULL)
-    OR ("status" = 'COMPLETED' AND "reviewerId" IS NOT NULL AND "claimedAt" IS NOT NULL AND "completedAt" IS NOT NULL)
-    OR ("status" = 'CANCELLED' AND "cancelledAt" IS NOT NULL)
+    OR ("status" = 'COMPLETED' AND "reviewerId" IS NOT NULL AND "claimedAt" IS NOT NULL AND "completedAt" IS NOT NULL AND "cancelledAt" IS NULL)
+    OR ("status" = 'CANCELLED' AND "cancelledAt" IS NOT NULL AND "completedAt" IS NULL)
   );
 
 -- The queue view reads by state and age: the oldest thing still waiting is the

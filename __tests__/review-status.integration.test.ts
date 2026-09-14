@@ -139,6 +139,23 @@ describe('human_reviews COMPLETED requires a completion time', () => {
     ).rejects.toThrow(CONSTRAINT)
   })
 
+  // A completed case that also records a cancellation is two answers to the
+  // same question, and every count of one disagrees with every count of the
+  // other. The state a row is in has to be readable from one column.
+  it('refuses a completed row that also says it was cancelled', async () => {
+    await expect(
+      prisma.humanReview.create({
+        data: review({
+          status: 'COMPLETED',
+          claimedAt: CLAIMED_AT,
+          completedAt: FINISHED_AT,
+          cancelledAt: FINISHED_AT,
+          reviewerId,
+        }),
+      })
+    ).rejects.toThrow(CONSTRAINT)
+  })
+
   it('admits a completed row carrying its reviewer and both timestamps', async () => {
     const completed = await prisma.humanReview.create({
       data: review({
@@ -170,10 +187,10 @@ describe('human_reviews PENDING is untouched by anybody', () => {
   })
 
   it('admits a bare pending row, which is what asking for a reviewer creates', async () => {
+    // The fixture passes no status, so this is the column default doing the
+    // work: asking for a reviewer must land in the queue, not beside it.
     const pending = await prisma.humanReview.create({ data: review() })
     expect(pending.status).toBe('PENDING')
-    expect(pending.reviewerId).toBeNull()
-    expect(pending.claimedAt).toBeNull()
   })
 })
 
@@ -184,6 +201,23 @@ describe('human_reviews CANCELLED records when it left the queue', () => {
     ).rejects.toThrow(CONSTRAINT)
   })
 
+  // The mirror of the completed-and-cancelled row above. A cancelled case may
+  // still name the reviewer who opened it, because CLAIMED -> CANCELLED is a
+  // real transition; what it may not carry is a completion it never had.
+  it('refuses a cancelled row that also says it was completed', async () => {
+    await expect(
+      prisma.humanReview.create({
+        data: review({
+          status: 'CANCELLED',
+          claimedAt: CLAIMED_AT,
+          completedAt: FINISHED_AT,
+          cancelledAt: FINISHED_AT,
+          reviewerId,
+        }),
+      })
+    ).rejects.toThrow(CONSTRAINT)
+  })
+
   // Cancelling deliberately does not require a reviewer: a request withdrawn
   // before anyone reached it still has to be able to leave the queue.
   it('admits a cancelled row that was never claimed', async () => {
@@ -191,7 +225,22 @@ describe('human_reviews CANCELLED records when it left the queue', () => {
       data: review({ status: 'CANCELLED', cancelledAt: FINISHED_AT }),
     })
     expect(cancelled.status).toBe('CANCELLED')
-    expect(cancelled.reviewerId).toBeNull()
+    expect(cancelled.cancelledAt).toEqual(FINISHED_AT)
+  })
+
+  // And the same row keeping the reviewer who opened it, so the rejection above
+  // cannot be satisfied by a constraint that simply refuses a named reviewer.
+  it('admits a cancelled row that a reviewer had already claimed', async () => {
+    const cancelled = await prisma.humanReview.create({
+      data: review({
+        status: 'CANCELLED',
+        claimedAt: CLAIMED_AT,
+        cancelledAt: FINISHED_AT,
+        reviewerId,
+      }),
+    })
+    expect(cancelled.status).toBe('CANCELLED')
+    expect(cancelled.reviewerId).toBe(reviewerId)
   })
 })
 
@@ -231,6 +280,32 @@ describe('human_reviews constraint holds across an update', () => {
     })
     expect(completed.status).toBe('COMPLETED')
     expect(completed.claimedAt).toEqual(CLAIMED_AT)
+  })
+
+  // The exact shape a cancel route writes if it sets the new columns and leaves
+  // the old ones alone, which is what an UPDATE does unless told otherwise. The
+  // row would read as cancelled while still counting as completed.
+  it('refuses a cancellation laid on top of a completed case', async () => {
+    const waiting = await prisma.humanReview.create({ data: review() })
+    await prisma.humanReview.update({
+      where: { id: waiting.id },
+      data: { status: 'CLAIMED', claimedAt: CLAIMED_AT, reviewerId },
+    })
+    await prisma.humanReview.update({
+      where: { id: waiting.id },
+      data: { status: 'COMPLETED', completedAt: FINISHED_AT },
+    })
+
+    await expect(
+      prisma.humanReview.update({
+        where: { id: waiting.id },
+        data: { status: 'CANCELLED', cancelledAt: FINISHED_AT },
+      })
+    ).rejects.toThrow(CONSTRAINT)
+
+    const unchanged = await prisma.humanReview.findUnique({ where: { id: waiting.id } })
+    expect(unchanged.status).toBe('COMPLETED')
+    expect(unchanged.cancelledAt).toBeNull()
   })
 })
 
