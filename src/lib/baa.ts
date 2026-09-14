@@ -8,7 +8,10 @@
  */
 import { type BusinessAssociateAgreement } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { activeDisclosureFor, hashDisclosureBody } from '@/lib/consent'
+// From the shared leaf module rather than from consent.ts: consent.ts imports
+// hasLiveBaa from here for its clinical gate, and importing back would make a
+// cycle whose exports are undefined on whichever side evaluates second.
+import { activeDisclosureFor, hashDisclosureBody } from '@/lib/disclosure-registry'
 
 export interface SignBaaInput {
   counselorId?: string

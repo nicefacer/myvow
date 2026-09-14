@@ -6,6 +6,7 @@ import {
   AI_COMPANION_DISCLOSURE_V2,
 } from '@/lib/disclosure-text'
 import { CLINICAL_NPP_V1 } from '@/lib/npp-text'
+import { MYVOW_BAA_V1 } from '@/lib/baa-text'
 
 jest.mock('@/lib/prisma', () => ({
   prisma: {
@@ -13,6 +14,10 @@ jest.mock('@/lib/prisma', () => ({
     engagementConsent: { findFirst: jest.fn(), create: jest.fn() },
     counselor: { findUnique: jest.fn() },
     counselingSession: { create: jest.fn() },
+    // Read by hasLiveBaa, which the clinical branch of openSessionWithConsent
+    // now consults. Mocked here rather than in the gate's own describe so the
+    // whole file shares one prisma double.
+    businessAssociateAgreement: { findFirst: jest.fn() },
     $transaction: jest.fn(),
   },
 }))
@@ -226,7 +231,14 @@ describe('openSessionWithConsent and the privacy notice', () => {
       isApproved: true,
     },
     'coun-pastoral': { id: 'coun-pastoral', providerType: 'PASTORAL_COACH', isApproved: true },
+    // Approved, credentialed, and has never signed the business associate
+    // agreement. Approval and a signed BAA are separate facts, and this
+    // counselor exists to keep them separate in the tests too.
+    'coun-unsigned': { id: 'coun-unsigned', providerType: 'CLINICAL_THERAPIST', isApproved: true },
   }
+
+  /** Which counselors hold a live signature against the agreement in force. */
+  const SIGNED_COUNSELORS = new Set(['coun-clinical'])
 
   const ENGAGEMENT_BODY: Record<string, string> = {
     CLINICAL_THERAPIST: CLINICAL_DISCLOSURE_V1.body,
@@ -241,6 +253,16 @@ describe('openSessionWithConsent and the privacy notice', () => {
     title: CLINICAL_NPP_V1.title,
     bodyMarkdown: CLINICAL_NPP_V1.body,
     contentHash: hashDisclosureBody(CLINICAL_NPP_V1.body),
+  }
+
+  const BAA_DOC = {
+    id: 'baa-doc-1',
+    providerType: 'CLINICAL_THERAPIST',
+    kind: 'BUSINESS_ASSOCIATE_AGREEMENT',
+    version: 1,
+    title: MYVOW_BAA_V1.title,
+    bodyMarkdown: MYVOW_BAA_V1.body,
+    contentHash: hashDisclosureBody(MYVOW_BAA_V1.body),
   }
 
   function engagementDoc(providerType: string) {
@@ -265,8 +287,19 @@ describe('openSessionWithConsent and the privacy notice', () => {
       COUNSELORS[where.id] ?? null
     ;(prisma.counselor.findUnique as jest.Mock).mockImplementation(findCounselor)
     ;(prisma.disclosureDocument.findFirst as jest.Mock).mockImplementation(
-      async ({ where }: { where: { providerType: string; kind: string } }) =>
-        where.kind === 'NOTICE_OF_PRIVACY_PRACTICES' ? NPP_DOC : engagementDoc(where.providerType)
+      async ({ where }: { where: { providerType: string; kind: string } }) => {
+        if (where.kind === 'NOTICE_OF_PRIVACY_PRACTICES') return NPP_DOC
+        if (where.kind === 'BUSINESS_ASSOCIATE_AGREEMENT') return BAA_DOC
+        return engagementDoc(where.providerType)
+      }
+    )
+    // A signature exists only for the counselors who actually signed. The
+    // lookup reads the counterparty out of the where clause rather than
+    // answering true for everyone, because answering true for everyone is the
+    // exact bug hasLiveBaa's sole-counterparty guard was added to prevent.
+    ;(prisma.businessAssociateAgreement.findFirst as jest.Mock).mockImplementation(
+      async ({ where }: { where: { counselorId?: string } }) =>
+        where.counselorId && SIGNED_COUNSELORS.has(where.counselorId) ? { id: 'baa-1' } : null
     )
     // No acknowledgement on file for anyone. This is what makes the pastoral
     // case a real test: if the gate ran unconditionally it would find nothing
@@ -335,5 +368,65 @@ describe('openSessionWithConsent and the privacy notice', () => {
         providerTypeAtConsent: 'PASTORAL_COACH',
       }),
     })
+  })
+
+  // A therapist with no agreement on file is not lawfully able to receive PHI
+  // through us. Matching them anyway is the moment the exposure is created, so
+  // the refusal belongs here rather than in a nightly report.
+  //
+  // The acknowledgement is put on file first so this test can only fail for
+  // the reason it names: with nothing acknowledged the notice gate fires
+  // first, and a green assertion would say nothing about the BAA at all.
+  it('refuses to open a clinical session with an unsigned counselor', async () => {
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockImplementation(
+      async ({ where }: { where: { disclosureKind?: string } }) =>
+        where.disclosureKind === 'NOTICE_OF_PRIVACY_PRACTICES' ? { id: 'npp-ack-1' } : null
+    )
+
+    await expect(
+      openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-unsigned' })
+    ).rejects.toMatchObject({ name: 'BaaRequiredError' })
+
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.engagementConsent.create).not.toHaveBeenCalled()
+    expect(prisma.counselingSession.create).not.toHaveBeenCalled()
+  })
+
+  // The member's own missing step is the one to report when both are missing.
+  // Telling someone their therapist has paperwork outstanding, when what they
+  // actually have to do is read a notice, sends them to a page they cannot act
+  // on.
+  it('reports the notice first when neither the notice nor the agreement is on file', async () => {
+    await expect(
+      openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-unsigned' })
+    ).rejects.toMatchObject({ name: 'NppRequiredError' })
+  })
+
+  // Asking the gate about nobody matches the first live agreement in the table
+  // and answers true for a party that never signed -- Prisma drops an
+  // undefined key from a where clause rather than matching nothing. hasLiveBaa
+  // throws on that, so the only thing keeping this lane safe is the gate
+  // naming exactly one counterparty.
+  it('asks about the counselor being matched, and only that counselor', async () => {
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockImplementation(
+      async ({ where }: { where: { disclosureKind?: string } }) =>
+        where.disclosureKind === 'NOTICE_OF_PRIVACY_PRACTICES' ? { id: 'npp-ack-1' } : null
+    )
+
+    await openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-clinical' })
+
+    const where = (prisma.businessAssociateAgreement.findFirst as jest.Mock).mock.calls[0][0].where
+    expect(where.counselorId).toBe('coun-clinical')
+    expect(where.churchId).toBeUndefined()
+    expect(where.revokedAt).toBeNull()
+    expect(where.disclosureDocumentId).toBe(BAA_DOC.id)
+  })
+
+  // Pastoral coaching is not a covered-entity relationship, so there is no PHI
+  // to put under an agreement and nothing to gate. Asking at all would block a
+  // lane HIPAA never reaches.
+  it('does not ask a pastoral engagement for an agreement', async () => {
+    await openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-pastoral' })
+    expect(prisma.businessAssociateAgreement.findFirst).not.toHaveBeenCalled()
   })
 })

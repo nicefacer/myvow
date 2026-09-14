@@ -1,53 +1,15 @@
-import crypto from 'crypto'
-import {
-  type DisclosureDocument,
-  type DisclosureKind,
-  type EngagementConsent,
-  type ProviderType,
-} from '@prisma/client'
+import { type EngagementConsent } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-
-/** SHA-256 of a disclosure body, as stored in `contentHash`. */
-export function hashDisclosureBody(body: string): string {
-  return crypto.createHash('sha256').update(body, 'utf8').digest('hex')
-}
+import { hasLiveBaa } from '@/lib/baa'
+import { activeDisclosureFor, hashDisclosureBody } from '@/lib/disclosure-registry'
 
 /**
- * The disclosure a user must acknowledge for this provider type right now.
- *
- * Throws when none is active. There is no safe fallback: connecting someone to
- * a counselor without telling them what protections apply is the exact failure
- * this subsystem exists to prevent, so refusing to connect is correct.
- *
- * kind defaults to 'ENGAGEMENT', the per-session disclosure every counseling
- * engagement has always required. The other kinds are one-time HIPAA
- * paperwork (the Notice of Privacy Practices, the Business Associate
- * Agreement) that a member acknowledges once, not per engagement. Callers
- * that fetch a document without pinning the kind would silently accept
- * whichever kind happens to have the highest version for that provider type,
- * which is exactly the ambiguity a discriminator column exists to remove.
+ * Both now live in disclosure-registry.ts, so that this module and baa.ts can
+ * share them without importing each other. Re-exported here because every
+ * existing caller imports them from '@/lib/consent' and there is no reason to
+ * make them move.
  */
-export async function activeDisclosureFor(
-  providerType: ProviderType,
-  kind: DisclosureKind = 'ENGAGEMENT'
-): Promise<DisclosureDocument> {
-  const doc = await prisma.disclosureDocument.findFirst({
-    where: {
-      providerType,
-      kind,
-      retiredAt: null,
-      effectiveFrom: { lte: new Date() },
-    },
-    orderBy: { version: 'desc' },
-  })
-
-  if (!doc) {
-    throw new Error(
-      `No active ${kind} document for ${providerType}. Refusing to open an engagement. Run: npm run disclosures:seed`
-    )
-  }
-  return doc
-}
+export { activeDisclosureFor, hashDisclosureBody }
 
 export interface RecordConsentInput {
   subjectId: string
@@ -116,6 +78,29 @@ export class NppRequiredError extends Error {
 }
 
 /**
+ * A clinical counselor with no live BAA was about to receive PHI.
+ *
+ * Distinct from NppRequiredError because the party at fault is different: the
+ * member has done nothing and must not be shown a document to sign. This one
+ * is ours and the counselor's to fix.
+ *
+ * Carries the id so a route can act on it -- alert an operator, link an admin
+ * to that counselor's paperwork -- without re-parsing the message. The id is
+ * for us, not for the member: naming a therapist in a refusal shown to
+ * somebody who was trying to book them tells them who is out of compliance,
+ * which is neither theirs to know nor anything they can act on.
+ */
+export class BaaRequiredError extends Error {
+  readonly counselorId: string
+
+  constructor(counselorId: string) {
+    super(`Counselor ${counselorId} has no business associate agreement on file.`)
+    this.name = 'BaaRequiredError'
+    this.counselorId = counselorId
+  }
+}
+
+/**
  * The only way a counseling session is created.
  *
  * Consent and session are written in one transaction. An orphaned consent is
@@ -140,7 +125,18 @@ export async function openSessionWithConsent(
   // not a rollback, and a member who has not read the notice should never have
   // reached a write at all.
   if (counselorForGate?.providerType === 'CLINICAL_THERAPIST') {
+    // The member's own outstanding step is checked first. If both are missing,
+    // the notice is the one they can actually do something about, and sending
+    // them a refusal about their therapist's paperwork instead would be a dead
+    // end.
     if (!(await hasActiveNppAcknowledgement(input.subjectId))) throw new NppRequiredError()
+    // Exactly one counterparty, never a spread of the whole input: hasLiveBaa
+    // refuses to answer about none or both, because Prisma drops an undefined
+    // key from a where clause and the question would otherwise become "is
+    // anyone at all signed", which is true as soon as one therapist is.
+    if (!(await hasLiveBaa({ counselorId: input.counselorId }))) {
+      throw new BaaRequiredError(input.counselorId)
+    }
   }
 
   return prisma.$transaction(async (tx) => {
