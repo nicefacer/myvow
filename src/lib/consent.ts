@@ -1,4 +1,4 @@
-import { type EngagementConsent } from '@prisma/client'
+import { type EngagementConsent, type ProviderType } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { hasLiveBaa } from '@/lib/baa'
 import { activeDisclosureFor, hashDisclosureBody } from '@/lib/disclosure-registry'
@@ -101,6 +101,63 @@ export class BaaRequiredError extends Error {
 }
 
 /**
+ * The two clinical gates, in the order the member can act on them.
+ *
+ * Every path that puts a member into a durable relationship with a clinical
+ * therapist goes through here, not just the one that writes a
+ * CounselingSession row. Booking a session, buying a package, accepting a
+ * quote and starting a retainer each take payment, hand the payment gateway
+ * the member's email and give the therapist a paying clinical client -- which
+ * is first service delivery by any honest reading of 45 CFR 164.520(c)(2)(i),
+ * the point by which the notice is owed. Those four routes reached a therapist
+ * with neither gate until this existed.
+ *
+ * One function rather than five copies, because five copies is how one of them
+ * quietly stops checking.
+ *
+ * Pastoral coaching is deliberately ungated. It is not a covered-entity
+ * relationship, so demanding a HIPAA notice for it would misstate the law to
+ * the member while blocking a lane HIPAA never reaches.
+ *
+ * `providerType` is for a caller that already holds the counselor row -- it
+ * skips a SELECT this function would otherwise repeat. Only ever pass one read
+ * from the row `counselorId` names: a provider type from some other counselor
+ * would gate the wrong lane.
+ */
+export async function requireClinicalGates(input: {
+  counselorId: string
+  subjectId: string
+  providerType?: ProviderType
+}): Promise<void> {
+  let providerType = input.providerType
+  if (providerType === undefined) {
+    const counselor = await prisma.counselor.findUnique({
+      where: { id: input.counselorId },
+      select: { providerType: true },
+    })
+    // Deliberately not an optional chain. A counselor id that resolves to
+    // nothing must not fall through as "not clinical" -- that is a gate that
+    // opens when the lookup fails, and the id came from a request body.
+    if (!counselor) throw new Error(`Unknown counselor ${input.counselorId}`)
+    providerType = counselor.providerType
+  }
+  if (providerType !== 'CLINICAL_THERAPIST') return
+
+  // The member's own outstanding step is checked first. If both are missing,
+  // the notice is the one they can actually do something about, and sending
+  // them a refusal about their therapist's paperwork instead would be a dead
+  // end.
+  if (!(await hasActiveNppAcknowledgement(input.subjectId))) throw new NppRequiredError()
+  // Exactly one counterparty, never a spread of the whole input: hasLiveBaa
+  // refuses to answer about none or both, because Prisma drops an undefined
+  // key from a where clause and the question would otherwise become "is anyone
+  // at all signed", which is true as soon as one therapist is.
+  if (!(await hasLiveBaa({ counselorId: input.counselorId }))) {
+    throw new BaaRequiredError(input.counselorId)
+  }
+}
+
+/**
  * The only way a counseling session is created.
  *
  * Consent and session are written in one transaction. An orphaned consent is
@@ -117,27 +174,9 @@ export class BaaRequiredError extends Error {
 export async function openSessionWithConsent(
   input: RecordConsentInput
 ): Promise<{ consent: EngagementConsent; sessionId: string }> {
-  const counselorForGate = await prisma.counselor.findUnique({
-    where: { id: input.counselorId },
-    select: { providerType: true },
-  })
-  // Checked before the transaction rather than inside it: this is a refusal,
-  // not a rollback, and a member who has not read the notice should never have
-  // reached a write at all.
-  if (counselorForGate?.providerType === 'CLINICAL_THERAPIST') {
-    // The member's own outstanding step is checked first. If both are missing,
-    // the notice is the one they can actually do something about, and sending
-    // them a refusal about their therapist's paperwork instead would be a dead
-    // end.
-    if (!(await hasActiveNppAcknowledgement(input.subjectId))) throw new NppRequiredError()
-    // Exactly one counterparty, never a spread of the whole input: hasLiveBaa
-    // refuses to answer about none or both, because Prisma drops an undefined
-    // key from a where clause and the question would otherwise become "is
-    // anyone at all signed", which is true as soon as one therapist is.
-    if (!(await hasLiveBaa({ counselorId: input.counselorId }))) {
-      throw new BaaRequiredError(input.counselorId)
-    }
-  }
+  // The same gate the payment routes call, so this path and those four can
+  // never drift into disagreeing about who may reach a clinical therapist.
+  await requireClinicalGates({ counselorId: input.counselorId, subjectId: input.subjectId })
 
   return prisma.$transaction(async (tx) => {
     const counselor = await tx.counselor.findUnique({
