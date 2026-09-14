@@ -81,7 +81,7 @@ async function main() {
       const sourceHash = hashDisclosureBody(doc.body)
       console.log(`${providerType} ${kind} v${version} already seeded, leaving it alone`)
 
-      // Two different failures, and only the first was ever checked.
+      // Three different failures, and only the first was ever checked.
       //
       // Stored-body drift means the row was edited straight in the database and
       // no longer reconstructs to its own hash; recordConsent refuses to bind
@@ -104,6 +104,17 @@ async function main() {
         drift = true
         console.error(
           `  *** DRIFT: the source constant no longer matches the sealed row (row says ${existing.contentHash}, constant hashes to ${sourceHash}). A sealed body was edited in place; the fix is a new version, never an edit. ***`
+        )
+      }
+      // Title drift is invisible to both checks above, because contentHash
+      // covers the body only. A retitled sealed document passed silently:
+      // "Notice of Privacy Practices" quietly becoming something else is a
+      // different document to the member reading it and to anyone later asked
+      // what they were shown, even with every word of the body identical.
+      if (doc.title !== existing.title) {
+        drift = true
+        console.error(
+          `  *** DRIFT: the source title no longer matches the sealed row (row says "${existing.title}", constant says "${doc.title}"). A sealed title was edited in place; the fix is a new version, never an edit. ***`
         )
       }
       continue
