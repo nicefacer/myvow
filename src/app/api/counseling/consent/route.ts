@@ -11,7 +11,19 @@ const bodySchema = z.object({ counselorId: z.string().uuid() })
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.email) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    // Wording a member can act on. DisclosureGate renders whatever `error`
+    // says, in red, so the literal word "Unauthorized" was what a signed-out
+    // member saw for having been signed out.
+    //
+    // Deliberately still no `code`. gateRedirect's AUTH_REQUIRED case sends
+    // the caller to ChatRestore's chat page, which is the wrong place for
+    // somebody who was booking a therapist -- see the comment there. Adding
+    // the code here is the breaking change, and it waits until the
+    // destination is threaded through.
+    return NextResponse.json(
+      { error: 'Please sign in to continue.' },
+      { status: 401 }
+    )
   }
 
   let parsed

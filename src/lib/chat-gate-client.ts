@@ -27,6 +27,21 @@ export function gateRedirect(
   from?: string | null
 ): string | null {
   if (payload?.code === 'CONSENT_REQUIRED') return '/chatrestore/consent'
+  // Both destinations here are ChatRestore's, hardcoded from when ChatRestore
+  // was the only caller. They are still correct for it and wrong for anyone
+  // else, and DisclosureGate now routes counseling refusals through this
+  // function.
+  //
+  // That is inert today only because /api/counseling/consent's 401 carries no
+  // `code` at all -- it is a bare `{ error }`, so it falls through to null and
+  // the member sees the server's own wording. The moment someone tidies that
+  // 401 into the `{ code, error }` shape every other route uses, a signed-out
+  // member who was booking a therapist signs in and lands in the AI chat, on a
+  // page they never asked for, with the booking abandoned.
+  //
+  // The fix when that day comes is to thread the caller's own destination
+  // through, the way NPP_REQUIRED below already does with `from`. Adding the
+  // code to that 401 without doing so is the breaking change.
   if (payload?.code === 'AUTH_REQUIRED') return '/auth/c/login?callbackUrl=/chatrestore/chat'
   // The clinical notice gate. Without this the refusal fell through to null
   // and the only caller rendered it as an error: a member was told to read a
