@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
-import { NppRequiredError, openSessionWithConsent } from '@/lib/consent'
+import { BaaRequiredError, NppRequiredError, openSessionWithConsent } from '@/lib/consent'
 
 const bodySchema = z.object({ counselorId: z.string().uuid() })
 
@@ -56,6 +56,29 @@ export async function POST(req: Request) {
             'Before your first session with a licensed therapist, please read how your health information is handled.',
         },
         { status: 403 }
+      )
+    }
+    // Also not a failure, and pointedly not the member's. Its own code because
+    // the client must tell it apart from NPP_REQUIRED: that one sends the
+    // member to a page to read, and this one must send them nowhere at all.
+    // Showing someone a document to sign because their therapist has paperwork
+    // outstanding would tell them they are the problem.
+    //
+    // The counselor's id rides on the error for us -- logged below, so an
+    // operator can chase the signature -- and never crosses the wire. Who is
+    // out of compliance is neither the member's to know nor anything they can
+    // act on.
+    if (err instanceof BaaRequiredError) {
+      console.error('[consent] refused a clinical match: no live BAA', {
+        counselorId: err.counselorId,
+      })
+      return NextResponse.json(
+        {
+          code: 'BAA_REQUIRED',
+          error:
+            'This therapist is not able to take new sessions just yet, and it is nothing to do with you. Please choose another therapist, or contact support and we will sort it out.',
+        },
+        { status: 409 }
       )
     }
     // The message can name an unapproved counselor or an altered disclosure,

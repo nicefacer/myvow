@@ -26,6 +26,44 @@ describe('gateRedirect', () => {
     expect(gateRedirect(null)).toBeNull()
     expect(gateRedirect(undefined)).toBeNull()
   })
+
+  // Before this, NPP_REQUIRED fell through to null and the clinical gate's
+  // only caller rendered the refusal as red text under role="alert" with no
+  // link anywhere. The member was told to read a notice and given no way to
+  // reach it, and pressing the button again repeated the sentence.
+  it('sends a member who has not read the notice to the notice', () => {
+    expect(gateRedirect({ code: 'NPP_REQUIRED' })).toBe('/privacy-notice?callbackUrl=%2Fcounseling')
+  })
+
+  it('carries where the member was going, so they are returned to it', () => {
+    expect(gateRedirect({ code: 'NPP_REQUIRED' }, '/counseling/consent/abc-123')).toBe(
+      '/privacy-notice?callbackUrl=%2Fcounseling%2Fconsent%2Fabc-123'
+    )
+  })
+
+  // The callback is put into a URL here and read back out of one on the notice
+  // page, so it is validated on the way in as well as on the way out. A
+  // redirect built from an attacker-supplied value would be an open redirect
+  // wearing our own domain.
+  it('refuses to build a callback that leaves this origin', () => {
+    expect(gateRedirect({ code: 'NPP_REQUIRED' }, '//evil.com')).toBe(
+      '/privacy-notice?callbackUrl=%2Fcounseling'
+    )
+    expect(gateRedirect({ code: 'NPP_REQUIRED' }, 'https://evil.com')).toBe(
+      '/privacy-notice?callbackUrl=%2Fcounseling'
+    )
+    expect(gateRedirect({ code: 'NPP_REQUIRED' }, '/\\evil.com')).toBe(
+      '/privacy-notice?callbackUrl=%2Fcounseling'
+    )
+  })
+
+  // A missing business associate agreement is not the member's to fix, and
+  // there is no page they could be sent to that would help. Sending them to
+  // one -- worse, to a document to sign -- would tell them they are the
+  // problem. They read the server's wording instead.
+  it('does not send a member anywhere when the counselor has no agreement', () => {
+    expect(gateRedirect({ code: 'BAA_REQUIRED' })).toBeNull()
+  })
 })
 
 /**

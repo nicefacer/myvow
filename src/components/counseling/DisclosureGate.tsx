@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useRouter } from 'next/navigation'
+import { gateRedirect } from '@/lib/chat-gate-client'
 
 /**
  * A blocking disclosure screen, not a checkbox.
@@ -59,7 +60,25 @@ export function DisclosureGate({
         body: JSON.stringify(mode === 'platform' ? {} : { counselorId }),
       })
       const payload = await res.json()
-      if (!res.ok) throw new Error(payload.error ?? 'Could not record your acknowledgement')
+      if (!res.ok) {
+        // Some refusals are a destination rather than a failure. NPP_REQUIRED
+        // means the member has a notice to read first: they have done nothing
+        // wrong, and showing them a sentence in red with no link to the notice
+        // -- which is what this did before -- leaves them pressing the same
+        // button and getting the same sentence.
+        //
+        // Where they are now is carried along so the notice can return them
+        // here afterwards, and gateRedirect validates it rather than trusting
+        // it.
+        const destination = gateRedirect(payload, window.location.pathname)
+        if (destination) {
+          // submitting stays true on purpose: the button is disabled while the
+          // navigation happens rather than inviting a second submit.
+          router.push(destination)
+          return
+        }
+        throw new Error(payload.error ?? 'Could not record your acknowledgement')
+      }
       router.push(mode === 'platform' ? '/chatrestore' : `/counseling/${payload.sessionId}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')

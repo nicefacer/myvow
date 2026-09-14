@@ -1,7 +1,8 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { DisclosureGate } from '@/components/counseling/DisclosureGate'
 
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
+const mockRouterPush = jest.fn()
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockRouterPush }) }))
 
 // react-markdown v10 is ESM-only and Jest's default transformIgnorePatterns
 // skips node_modules, so importing it for real wedges the runner. What is
@@ -102,5 +103,88 @@ describe('lede by provider type', () => {
       />
     )
     expect(screen.getByText(/not a licensed therapist/i)).toBeInTheDocument()
+  })
+})
+
+/**
+ * What the gate does with a refusal it cannot fix by retrying.
+ *
+ * The clinical notice gate refuses with NPP_REQUIRED, and before this the only
+ * caller of /api/counseling/consent did `if (!res.ok) throw` and rendered the
+ * message as red text under role="alert". A member was told to read a notice,
+ * given no link to one, and shown the same sentence again every time they
+ * pressed the button. The refusal is not an error; it is a destination.
+ */
+describe('what the gate does with a refusal', () => {
+  const clinicalProps = {
+    ...props,
+    mode: 'counselor' as const,
+    providerType: 'CLINICAL_THERAPIST' as const,
+    counselorId: 'coun-1',
+    counselorName: 'Dr Reed',
+  }
+
+  function refuseWith(status: number, payload: unknown) {
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      status,
+      json: async () => payload,
+    })) as unknown as typeof fetch
+  }
+
+  /** Drives the gate all the way to a submitted acknowledgement. */
+  async function acknowledge() {
+    scrollToEnd()
+    fireEvent.click(screen.getByRole('checkbox'))
+    await act(async () => {
+      fireEvent.click(acceptButton())
+    })
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('sends a member who has not read the privacy notice to it', async () => {
+    refuseWith(403, {
+      code: 'NPP_REQUIRED',
+      error: 'Before your first session with a licensed therapist, please read how your health information is handled.',
+    })
+    render(<DisclosureGate {...clinicalProps} />)
+
+    await acknowledge()
+
+    expect(mockRouterPush).toHaveBeenCalledWith(
+      expect.stringContaining('/privacy-notice?callbackUrl=')
+    )
+    // Not an error. Rendering a reading step in red under role="alert" tells
+    // the member they did something wrong.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // The counselor's missing agreement is not the member's to fix and there is
+  // no page that would help them, so they stay where they are and read what
+  // the server said.
+  it('shows the server wording, and does not navigate, when the counselor has no agreement', async () => {
+    refuseWith(409, {
+      code: 'BAA_REQUIRED',
+      error: 'This therapist is not able to take new sessions just yet.',
+    })
+    render(<DisclosureGate {...clinicalProps} />)
+
+    await acknowledge()
+
+    expect(mockRouterPush).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/not able to take new sessions/i)
+  })
+
+  it('still reports an ordinary failure as an error', async () => {
+    refuseWith(500, { error: 'We could not start this engagement.' })
+    render(<DisclosureGate {...clinicalProps} />)
+
+    await acknowledge()
+
+    expect(mockRouterPush).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not start this engagement/i)
   })
 })

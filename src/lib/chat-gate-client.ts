@@ -1,3 +1,5 @@
+import { callbackQuery } from '@/lib/callback-url'
+
 /**
  * Where a blocked chat caller should be sent, if anywhere.
  *
@@ -14,12 +16,29 @@
  * limit, a length refusal and a care redirect each carry a message written for
  * the person reading it, and sending them to another page would throw that
  * away.
+ *
+ * `from` is where the member was when they were stopped. It is only used by
+ * the codes that send them somewhere they must come back from, and it is
+ * validated rather than trusted: a redirect assembled out of an
+ * attacker-supplied value is an open redirect wearing our own domain.
  */
 export function gateRedirect(
-  payload: { code?: string } | null | undefined
+  payload: { code?: string } | null | undefined,
+  from?: string | null
 ): string | null {
   if (payload?.code === 'CONSENT_REQUIRED') return '/chatrestore/consent'
   if (payload?.code === 'AUTH_REQUIRED') return '/auth/c/login?callbackUrl=/chatrestore/chat'
+  // The clinical notice gate. Without this the refusal fell through to null
+  // and the only caller rendered it as an error: a member was told to read a
+  // notice, given no link to it, and shown the same sentence again every time
+  // they pressed the button.
+  if (payload?.code === 'NPP_REQUIRED') {
+    return `/privacy-notice?callbackUrl=${callbackQuery(from, '/counseling')}`
+  }
+  // BAA_REQUIRED is deliberately absent. A counselor with no business
+  // associate agreement is ours and theirs to fix; the member has done nothing
+  // and there is no page that would help them. Sending them to a document to
+  // sign would tell them they are the problem.
   return null
 }
 
