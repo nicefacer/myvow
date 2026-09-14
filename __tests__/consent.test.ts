@@ -23,7 +23,7 @@ jest.mock('@/lib/prisma', () => ({
 }))
 
 import { prisma } from '@/lib/prisma'
-import { activeDisclosureFor, openSessionWithConsent } from '@/lib/consent'
+import { activeDisclosureFor, openSessionWithConsent, requireClinicalGates } from '@/lib/consent'
 
 describe('hashDisclosureBody', () => {
   it('is stable for the same input', () => {
@@ -281,8 +281,8 @@ describe('openSessionWithConsent and the privacy notice', () => {
   beforeEach(() => {
     jest.clearAllMocks()
 
-    // Both the pre-transaction gate and the transaction body read the
-    // counselor, so one implementation serves both.
+    // The transaction body reads the counselor, and so does the gate whenever
+    // a caller has no row to hand it, so one implementation serves both.
     const findCounselor = async ({ where }: { where: { id: string } }) =>
       COUNSELORS[where.id] ?? null
     ;(prisma.counselor.findUnique as jest.Mock).mockImplementation(findCounselor)
@@ -323,11 +323,12 @@ describe('openSessionWithConsent and the privacy notice', () => {
     await expect(
       openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-clinical' })
     ).rejects.toMatchObject({ name: 'NppRequiredError' })
-    expect(prisma.$transaction).not.toHaveBeenCalled()
-    // $transaction not running is necessary but not sufficient: pin the write
-    // itself so a future restructuring that moves the create() outside the
-    // transaction cannot re-open this lane without failing here too.
+    // The gate runs inside the transaction now, on the counselor row the
+    // transaction already fetched, so $transaction having been entered proves
+    // nothing. What has to hold is that it wrote nothing before aborting --
+    // and that stays true however the function is restructured.
     expect(prisma.engagementConsent.create).not.toHaveBeenCalled()
+    expect(prisma.counselingSession.create).not.toHaveBeenCalled()
   })
 
   // Mirror of the refusal test above: the gate must not only fire when there
@@ -387,7 +388,8 @@ describe('openSessionWithConsent and the privacy notice', () => {
       openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-unsigned' })
     ).rejects.toMatchObject({ name: 'BaaRequiredError' })
 
-    expect(prisma.$transaction).not.toHaveBeenCalled()
+    // Same as the notice refusal above: the transaction is entered, and it
+    // must abort having written nothing.
     expect(prisma.engagementConsent.create).not.toHaveBeenCalled()
     expect(prisma.counselingSession.create).not.toHaveBeenCalled()
   })
@@ -428,5 +430,44 @@ describe('openSessionWithConsent and the privacy notice', () => {
   it('does not ask a pastoral engagement for an agreement', async () => {
     await openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-pastoral' })
     expect(prisma.businessAssociateAgreement.findFirst).not.toHaveBeenCalled()
+  })
+
+  // The gate used to SELECT the counselor itself, immediately before the
+  // transaction SELECTed the same row with a strict superset of columns. It
+  // now reads the row the transaction already has: the tx double has its own
+  // findUnique, so the module-level client seeing no call at all is what says
+  // the second query is gone.
+  it('does not re-query the counselor for the gate', async () => {
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockImplementation(
+      async ({ where }: { where: { disclosureKind?: string } }) =>
+        where.disclosureKind === 'NOTICE_OF_PRIVACY_PRACTICES' ? { id: 'npp-ack-1' } : null
+    )
+
+    await openSessionWithConsent({ subjectId: 'subj-1', counselorId: 'coun-clinical' })
+
+    expect(prisma.counselor.findUnique).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * The gate on its own, for the callers that have no counselor row to hand it.
+ *
+ * The four payment routes reach it this way, and an id from a request body can
+ * name a counselor that does not exist.
+ */
+describe('requireClinicalGates without a counselor row', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    ;(prisma.counselor.findUnique as jest.Mock).mockResolvedValue(null)
+  })
+
+  // It used to read providerType off an optional chain, so an id matching
+  // nothing was silently "not clinical" and skipped both gates. In
+  // openSessionWithConsent the transaction's own !counselor throw hid that; a
+  // route calling the gate directly has no such backstop.
+  it('refuses an id that resolves to no counselor rather than skipping itself', async () => {
+    await expect(
+      requireClinicalGates({ counselorId: 'coun-ghost', subjectId: 'subj-1' })
+    ).rejects.toThrow(/Unknown counselor/)
   })
 })

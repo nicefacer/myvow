@@ -158,26 +158,32 @@ export async function requireClinicalGates(input: {
 }
 
 /**
- * The only way a counseling session is created.
+ * The only way a CounselingSession row is created.
  *
  * Consent and session are written in one transaction. An orphaned consent is
  * harmless; a session without one is the liability, so if session creation
  * fails the acknowledgement rolls back with it.
  *
- * A clinical engagement additionally requires the Notice of Privacy Practices:
- * the covered-entity relationship starts here, and 45 CFR 164.520(c)(2)(i)
- * wants the notice in the member's hands no later than the first service
- * delivery. Pastoral coaching is deliberately exempt -- it is not a covered
- * entity, and demanding a HIPAA notice for it would misstate the law to the
- * member while blocking a lane HIPAA never reaches.
+ * A clinical engagement must clear both gates first, and they are one policy
+ * rather than two: before a member and a licensed therapist are joined, the
+ * member must hold the Notice of Privacy Practices and the therapist must hold
+ * a live business associate agreement. The covered-entity relationship starts
+ * at that join, 45 CFR 164.520(c)(2)(i) wants the notice in the member's hands
+ * no later than the first service delivery, and a therapist with no agreement
+ * on file may not lawfully receive the member's information at all.
+ *
+ * Pastoral coaching is deliberately exempt from both. It is not a
+ * covered-entity relationship, so there is no notice owed and no PHI to put
+ * under an agreement, and gating it would misstate the law to the member while
+ * blocking a lane HIPAA never reaches.
+ *
+ * This is not the only path those gates guard -- the payment routes create the
+ * same clinical relationship without ever writing a CounselingSession row, and
+ * they call requireClinicalGates too.
  */
 export async function openSessionWithConsent(
   input: RecordConsentInput
 ): Promise<{ consent: EngagementConsent; sessionId: string }> {
-  // The same gate the payment routes call, so this path and those four can
-  // never drift into disagreeing about who may reach a clinical therapist.
-  await requireClinicalGates({ counselorId: input.counselorId, subjectId: input.subjectId })
-
   return prisma.$transaction(async (tx) => {
     const counselor = await tx.counselor.findUnique({
       where: { id: input.counselorId },
@@ -185,6 +191,18 @@ export async function openSessionWithConsent(
     })
     if (!counselor) throw new Error(`Unknown counselor ${input.counselorId}`)
     if (!counselor.isApproved) throw new Error(`Counselor ${input.counselorId} is not approved`)
+
+    // Inside the transaction, on the row already fetched above, rather than on
+    // a second SELECT before it. Nothing has been written at this point, so
+    // throwing here still aborts with an empty transaction -- and reusing this
+    // row means a counselor id that resolves to nothing has already been
+    // refused two lines up, instead of reaching a gate that reads providerType
+    // off a null and skips itself.
+    await requireClinicalGates({
+      counselorId: counselor.id,
+      subjectId: input.subjectId,
+      providerType: counselor.providerType,
+    })
 
     const doc = await activeDisclosureFor(counselor.providerType)
     const actual = hashDisclosureBody(doc.bodyMarkdown)
