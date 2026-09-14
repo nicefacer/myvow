@@ -18,6 +18,7 @@ import {
   AI_COMPANION_DISCLOSURE_V2,
 } from '../src/lib/disclosure-text'
 import { CLINICAL_NPP_VERSIONS } from '../src/lib/npp-text'
+import { MYVOW_BAA_VERSIONS } from '../src/lib/baa-text'
 
 const prisma = new PrismaClient()
 
@@ -48,6 +49,21 @@ const SEEDS: {
   ...CLINICAL_NPP_VERSIONS.map((doc) => ({
     providerType: 'CLINICAL_THERAPIST' as ProviderType,
     kind: 'NOTICE_OF_PRIVACY_PRACTICES' as DisclosureKind,
+    version: doc.version,
+    doc,
+  })),
+  // The BAA faces the other way from everything above it. The other documents
+  // are shown to a member before they receive a service; this one is signed by
+  // the provider before they deliver one, and signBaa refuses to record a
+  // signature when it is missing. Nothing here is member-facing, which is why
+  // it is a separate kind rather than another clinical engagement version.
+  //
+  // Derived from the registry for the same reason the NPP is: a version that
+  // could be seeded by name would be a version the suite iterating that
+  // registry never sees.
+  ...MYVOW_BAA_VERSIONS.map((doc) => ({
+    providerType: 'CLINICAL_THERAPIST' as ProviderType,
+    kind: 'BUSINESS_ASSOCIATE_AGREEMENT' as DisclosureKind,
     version: doc.version,
     doc,
   })),
