@@ -1795,6 +1795,8 @@ model Counselor {
   trainingRecords       CounselorTrainingRecord[]
   trainingSubscriptions TrainingSubscription[]
 
+  businessAssociateAgreements BusinessAssociateAgreement[]
+
   /// Stripe Connect (Express). Stripe holds the counselor's banking details
   /// and KYC and files their 1099s; MyVow never sees any of it, because
   /// counselor banking data is a liability we have no reason to hold.
@@ -2013,6 +2015,8 @@ model DisclosureDocument {
 
   consents EngagementConsent[]
 
+  businessAssociateAgreements BusinessAssociateAgreement[]
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   @@unique([providerType, kind, version])
@@ -2068,6 +2072,53 @@ model EngagementConsent {
   @@index([subjectId, acknowledgedAt])
   @@index([counselorId])
   @@map("engagement_consents")
+}
+
+/// Evidence that a named person, on behalf of a named business associate,
+/// agreed to specific BAA text on a specific date.
+///
+/// Deliberately NOT folded into EngagementConsent. That table is keyed on a
+/// pseudonymous subjectId because re-linking identity to clinical engagement is
+/// the harm it exists to prevent. A BAA is the opposite: the signer must be
+/// identified, by name and title, or the agreement binds nobody.
+///
+/// Append-only, enforced by a database trigger. Ending an agreement means
+/// setting revokedAt -- the one column the trigger admits a change to -- not
+/// editing or deleting the row.
+model BusinessAssociateAgreement {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Exactly one of these is set. A clinical therapist signs as an individual
+  /// associate; a church signs for its congregation's staff.
+  counselorId String?    @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+  churchId    String?    @db.Uuid
+  church      Church?    @relation(fields: [churchId], references: [id], onDelete: Restrict)
+
+  disclosureDocumentId String             @db.Uuid
+  disclosureDocument   DisclosureDocument @relation(fields: [disclosureDocumentId], references: [id], onDelete: Restrict)
+
+  /// Snapshot of the hash at signature, for the same reason the consent ledger
+  /// denormalises it: the chain must not depend on another row staying put.
+  agreementContentHash String @db.VarChar(64)
+
+  /// Who signed, in their own words. An agreement attributed only to an
+  /// account id is an agreement no counterparty is bound by.
+  signerName  String @db.VarChar(150)
+  signerTitle String @db.VarChar(150)
+  signerEmail String @db.VarChar(200)
+
+  signedAt  DateTime  @default(now()) @db.Timestamptz(6)
+  ipAddress String?   @db.VarChar(45)
+  userAgent String?   @db.VarChar(300)
+  /// Set when the relationship ends. The row itself never goes away: HHS
+  /// expects six years of retention from the date the agreement was last in
+  /// effect.
+  revokedAt DateTime? @db.Timestamptz(6)
+
+  @@index([counselorId, signedAt])
+  @@index([churchId, signedAt])
+  @@map("business_associate_agreements")
 }
 
 // ===========================================================================
@@ -3000,6 +3051,8 @@ model Church {
   discountCodes      DiscountCode[]
   pastoralExtensions PastoralExtension[]
   sermons            Sermon[]
+
+  businessAssociateAgreements BusinessAssociateAgreement[]
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count

@@ -97,6 +97,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CounselorTrainingRecord: 'REGIONAL',
   TrainingSubscription: 'REGIONAL',
   DisclosureDocument: 'GLOBAL',
+  // Names a signer, but as the counterparty's authorised representative rather
+  // than as a data subject the platform serves: a business contact, with no
+  // member data anywhere in the row. It does not need to sit in any member's
+  // region.
+  BusinessAssociateAgreement: 'GLOBAL',
   KnowledgeBaseArticle: 'GLOBAL',
   // Public-domain Bible text. No data subject anywhere in the table, and the
   // rows are byte-identical in every region by design -- the guardrail's whole
