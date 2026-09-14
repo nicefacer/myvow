@@ -16,6 +16,12 @@
  * the one permitted change -- a revocation that the append-only trigger has to
  * let through or the relationship could never be ended at all.
  *
+ * One test here is about signBaa rather than the schema, and belongs in this
+ * file for the same reason: it asserts that a signature written inside signBaa's
+ * transaction is gone after the ClinicalExtension mirror refuses. A row in an
+ * append-only table disappearing is something only a real transaction can do,
+ * so a mock cannot prove it.
+ *
  * Every rejection is matched against the constraint or trigger message that
  * should have produced it, so a test cannot go on passing because a fixture
  * broke and the statement failed for some other reason entirely.
@@ -30,7 +36,9 @@
  * that is the guarantee under test -- and they hold Restrict foreign keys on
  * the counselor, church and document fixtures, so removing those would fail
  * too. Each run uses fresh fixtures keyed on Date.now(), so reruns accumulate
- * rows instead of colliding with the live-agreement unique indexes.
+ * rows instead of colliding with the live-agreement unique indexes. The one
+ * exception is SIGNING_DOCUMENT, which is upserted at a fixed version on
+ * purpose -- see the comment on it.
  * `npm run test:db:reset` is what actually clears any of this.
  *
  * DATABASE_URL is repointed at myvow_test before the module under test is
@@ -51,6 +59,12 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
+// Required, not imported, and only after the repoint above: @/lib/baa pulls in
+// the @/lib/prisma singleton, which constructs PrismaClient at import time and
+// reads DATABASE_URL once. A top-of-file `import` would be hoisted above the
+// assignment and point the module under test at the development database.
+const { signBaa, ClinicalCredentialsRequiredError } = require('@/lib/baa')
+const { hashDisclosureBody } = require('@/lib/consent')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
@@ -75,6 +89,34 @@ const AGREEMENT_DOCUMENT = {
   title: 'Fixture: business associate agreement',
   bodyMarkdown: 'fixture body, not a real agreement',
   contentHash: '0'.repeat(64),
+  effectiveFrom: new Date('2020-01-01T00:00:00Z'),
+}
+
+/**
+ * The document signBaa is made to sign, as opposed to the one the raw-insert
+ * tests above point their rows at.
+ *
+ * Two things separate it from AGREEMENT_DOCUMENT. Its contentHash is the real
+ * SHA-256 of its body, computed with the same function signBaa recomputes with,
+ * because signBaa refuses to sign a document whose seal has moved -- a fixture
+ * with a placeholder hash would be rejected as tampered-with before it ever
+ * reached the transaction under test. And its version is fixed rather than
+ * keyed on the run, because activeDisclosureFor serves the highest version:
+ * with a per-run version, a document left behind by a run up to 11.6 days ago
+ * could outrank this one (the RUN modulo wraps), and signBaa would sign that
+ * instead. Fixed means upserted, which is why it is the only fixture here that
+ * survives a rerun by design.
+ *
+ * 2000000000 sits above the whole 900000000-1899999999 fixture range above and
+ * below the int4 ceiling, so nothing this file generates can ever outrank it.
+ */
+const SIGNING_DOCUMENT = {
+  providerType: 'CLINICAL_THERAPIST' as const,
+  kind: 'BUSINESS_ASSOCIATE_AGREEMENT' as const,
+  version: 2000000000,
+  title: 'Fixture: signable business associate agreement',
+  bodyMarkdown: 'fixture body for signBaa, not a real agreement',
+  contentHash: hashDisclosureBody('fixture body for signBaa, not a real agreement'),
   effectiveFrom: new Date('2020-01-01T00:00:00Z'),
 }
 
@@ -110,12 +152,49 @@ async function disposableChurch(): Promise<string> {
   return church.id
 }
 
+// Same reasoning as disposableChurch, plus one of its own: the counselor below
+// is the subject of a rollback test, and reusing the beforeAll counselor -- who
+// already holds a live agreement from the append-only tests -- would make the
+// insert collide with the live-agreement index instead of reaching the mirror
+// check that is supposed to roll it back.
+let counselorSequence = 0
+async function disposableCounselor(): Promise<string> {
+  counselorSequence += 1
+  const counselor = await prisma.counselor.create({
+    data: {
+      providerType: 'CLINICAL_THERAPIST',
+      firstName: 'Fixture',
+      lastName: 'Counselor',
+      emailAddress: `baa-ledger-fixture-${RUN}-${counselorSequence}@test.invalid`,
+      hourlyRateCents: 10_000,
+      isApproved: true,
+      approvedAt: new Date(),
+    },
+    select: { id: true },
+  })
+  return counselor.id
+}
+
 beforeAll(async () => {
   const document = await prisma.disclosureDocument.create({
     data: AGREEMENT_DOCUMENT,
     select: { id: true },
   })
   documentId = document.id
+
+  // Upserted rather than created: this one has a fixed version, so a rerun
+  // finds the row a previous run left behind. See SIGNING_DOCUMENT.
+  await prisma.disclosureDocument.upsert({
+    where: {
+      providerType_kind_version: {
+        providerType: SIGNING_DOCUMENT.providerType,
+        kind: SIGNING_DOCUMENT.kind,
+        version: SIGNING_DOCUMENT.version,
+      },
+    },
+    create: SIGNING_DOCUMENT,
+    update: SIGNING_DOCUMENT,
+  })
 
   const counselor = await prisma.counselor.create({
     data: {
@@ -234,45 +313,81 @@ describe('business_associate_agreements append-only trigger', () => {
     ).rejects.toThrow(/append-only \(attempted DELETE\)/)
   })
 
+  /**
+   * Both timestamps are pinned, and both come from this process.
+   *
+   * signedAt defaults to CURRENT_TIMESTAMP -- the Postgres container's clock --
+   * while a `new Date()` here is the host's. The two disagree by a few
+   * milliseconds routinely under Docker Desktop, and when the container runs
+   * ahead the revoked_after_signed CHECK correctly refuses a revocation that
+   * appears to predate its own signature. That made this test fail about two
+   * runs in five. A tolerance would be the wrong fix twice over: the skew has
+   * no bound to size a tolerance against, and a row revoked at now+60s
+   * describes an agreement revoked in the future. The subject here is the
+   * trigger admitting a revocation at all, not the signedAt default, so taking
+   * the database clock out of the comparison costs the test nothing.
+   */
   it('admits a revocation', async () => {
     const agreement = await prisma.businessAssociateAgreement.create({
-      data: signature({ churchId, signerEmail: 'revoke@test.invalid' }),
+      data: signature({
+        churchId,
+        signerEmail: 'revoke@test.invalid',
+        signedAt: new Date('2026-05-05T00:00:00Z'),
+      }),
     })
 
     const revoked = await prisma.businessAssociateAgreement.update({
       where: { id: agreement.id },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: new Date('2026-06-06T00:00:00Z') },
     })
-    expect(revoked.revokedAt).toBeInstanceOf(Date)
+    expect(revoked.revokedAt).toEqual(new Date('2026-06-06T00:00:00Z'))
     expect(revoked.signerName).toBe('Dana Reyes')
   })
 
+  // signedAt is pinned here too. The trigger is a BEFORE trigger and so speaks
+  // ahead of the CHECK, which is why this one never flaked -- but that ordering
+  // is not this test's subject, and a revocation dated unambiguously after its
+  // signature means the rejection below can only be the trigger's.
   it('refuses an edit that rides along with a revocation', async () => {
     const agreement = await prisma.businessAssociateAgreement.create({
       data: signature({
         churchId: await disposableChurch(),
         signerEmail: 'ride-along@test.invalid',
+        signedAt: new Date('2026-05-05T00:00:00Z'),
       }),
     })
 
     await expect(
       prisma.businessAssociateAgreement.update({
         where: { id: agreement.id },
-        data: { revokedAt: new Date(), signerTitle: 'Someone Else Entirely' },
+        data: {
+          revokedAt: new Date('2026-06-06T00:00:00Z'),
+          signerTitle: 'Someone Else Entirely',
+        },
       })
     ).rejects.toThrow(/only admits revocation/)
   })
 
   it('refuses un-revoking and re-revoking an already revoked agreement', async () => {
     const agreement = await prisma.businessAssociateAgreement.create({
-      data: signature({ churchId: await disposableChurch(), signerEmail: 'twice@test.invalid' }),
+      data: signature({
+        churchId: await disposableChurch(),
+        signerEmail: 'twice@test.invalid',
+        // Pinned rather than left to the CURRENT_TIMESTAMP default, so that
+        // every date below comes from one clock. The previous form compared
+        // host time against the container's and bought its margin with
+        // Date.now() + 60_000 -- a row asserting an agreement revoked in the
+        // future, to dodge a skew that has no upper bound to size a margin
+        // against.
+        signedAt: new Date('2026-05-05T00:00:00Z'),
+      }),
     })
-    // Both revocation dates are after signedAt, which defaults to now(), so the
-    // only guard that can be speaking below is the trigger rather than the
+    // Both revocation dates are unambiguously after signedAt, so the only guard
+    // that can be speaking below is the trigger rather than the
     // revoked-after-signed CHECK.
     await prisma.businessAssociateAgreement.update({
       where: { id: agreement.id },
-      data: { revokedAt: new Date(Date.now() + 60_000) },
+      data: { revokedAt: new Date('2026-06-06T00:00:00Z') },
     })
 
     await expect(
@@ -285,9 +400,95 @@ describe('business_associate_agreements append-only trigger', () => {
     await expect(
       prisma.businessAssociateAgreement.update({
         where: { id: agreement.id },
-        data: { revokedAt: new Date(Date.now() + 120_000) },
+        data: { revokedAt: new Date('2026-07-07T00:00:00Z') },
       })
     ).rejects.toThrow(/only admits revocation/)
+  })
+})
+
+/**
+ * The rollback the unit tests cannot reach.
+ *
+ * signBaa writes the signature and the ClinicalExtension mirror in one
+ * transaction, and refuses -- from inside it -- when the counselor has no
+ * clinical extension to mirror onto. Mocked, that is only an ordering
+ * assertion. What has to be true is stronger and stranger: a row in an
+ * append-only table, which no DELETE can remove and which the trigger above
+ * refuses every mutation to, has to be gone afterwards. Only the real database
+ * can say so, because it is the transaction, not the application, that undoes
+ * it.
+ *
+ * A signature recorded for a counselor carrying no licence, NPI or malpractice
+ * cover is the failure this prevents, and it would be un-deletable evidence of
+ * a relationship that was never credentialed.
+ */
+describe('signBaa transaction rollback', () => {
+  it('leaves no agreement behind when the counselor has no clinical extension', async () => {
+    // No clinical extension is created for this counselor -- that absence is
+    // the condition under test.
+    const uncredentialed = await disposableCounselor()
+
+    await expect(
+      signBaa({
+        counselorId: uncredentialed,
+        signerName: 'Dana Reyes',
+        signerTitle: 'Privacy Officer',
+        signerEmail: 'rollback@test.invalid',
+      })
+    ).rejects.toBeInstanceOf(ClinicalCredentialsRequiredError)
+
+    // The whole point: the ledger row that was written inside the transaction
+    // is not there. Counted across every document rather than the signing one,
+    // so a row written against some other agreement could not hide.
+    const surviving = await prisma.businessAssociateAgreement.count({
+      where: { counselorId: uncredentialed },
+    })
+    expect(surviving).toBe(0)
+  })
+
+  /**
+   * The precondition the test above depends on, asserted rather than assumed.
+   *
+   * If signBaa refused before opening the transaction -- an unseeded document,
+   * a seal that did not verify -- there would have been no row to roll back,
+   * and "no agreement survives" would pass while proving nothing. A counselor
+   * who does have a clinical extension takes the same path to the same
+   * transaction and comes out the other side with a row, which is what shows
+   * the write above was genuinely reached and genuinely undone.
+   */
+  it('writes the agreement and the mirror when the counselor is credentialed', async () => {
+    const credentialed = await disposableCounselor()
+    await prisma.clinicalExtension.create({
+      data: {
+        counselorId: credentialed,
+        providerType: 'CLINICAL_THERAPIST',
+        // Ten digits, because that is what an NPI is, and unique per run on the
+        // same RUN-modulo convention the fixture version above uses.
+        npiNumber: String(1_000_000_000 + (RUN % 1_000_000_000)),
+        stateLicensureType: 'LMFT',
+        licenseRegistrationNumber: `fixture-${RUN}`,
+        malpracticePolicyNumber: `fixture-${RUN}`,
+        insuranceCarrierName: 'Fixture Mutual',
+        lastVerificationDate: new Date('2026-01-01T00:00:00Z'),
+      },
+    })
+
+    const signed = await signBaa({
+      counselorId: credentialed,
+      signerName: 'Dana Reyes',
+      signerTitle: 'Privacy Officer',
+      signerEmail: 'credentialed@test.invalid',
+    })
+
+    expect(signed.counselorId).toBe(credentialed)
+    expect(signed.churchId).toBeNull()
+    expect(signed.agreementContentHash).toBe(SIGNING_DOCUMENT.contentHash)
+
+    const extension = await prisma.clinicalExtension.findUnique({
+      where: { counselorId: credentialed },
+      select: { baaSignedAt: true },
+    })
+    expect(extension.baaSignedAt).toEqual(signed.signedAt)
   })
 })
 

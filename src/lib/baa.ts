@@ -26,6 +26,69 @@ export interface BaaParty {
 }
 
 /**
+ * The three refusals below are typed for the same reason consent.ts types
+ * NppRequiredError: a caller has to tell them apart, and the only other way to
+ * do that is a regex on the message, which breaks silently the day someone
+ * rewords a sentence. They are separated by what the caller must do about
+ * them -- fix the call, complete credentialing, or stop the deploy -- because
+ * that is the distinction a route turns into a status code.
+ *
+ * Branch on `name`, not `instanceof`: a route and this module can end up with
+ * separate copies of the class through a bundler boundary, and `name` survives
+ * that.
+ */
+
+/**
+ * The call itself is malformed: no counterparty, two of them, or a signature
+ * attributed to nobody.
+ *
+ * No signer can reach this state through a form that works, so it is a bug in
+ * the caller rather than anything the person at the keyboard can act on.
+ */
+export class BaaInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BaaInputError'
+  }
+}
+
+/**
+ * The sealed agreement no longer hashes to the value it was sealed with.
+ *
+ * Nothing a user did, and nothing a user can fix: someone edited a body
+ * straight in the database, and every signature recorded against it from now
+ * on would point at text the repository cannot reproduce. It is an operational
+ * alarm, not a validation failure.
+ */
+export class BaaDocumentAlteredError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BaaDocumentAlteredError'
+  }
+}
+
+/**
+ * The counselor has no ClinicalExtension to record the signature against.
+ *
+ * The NppRequiredError case exactly: the counselor is not doing anything
+ * wrong, they have a step to finish first -- credentialing, with a licence, an
+ * NPI and malpractice cover -- and rendering this as a failure would be both
+ * wrong and alarming. Carries the id so a route can link to that counselor's
+ * credentialing without re-parsing the message.
+ */
+export class ClinicalCredentialsRequiredError extends Error {
+  readonly counselorId: string
+
+  constructor(counselorId: string, matchedRows: number) {
+    super(
+      `Counselor ${counselorId} has no clinical extension to record a signature against (matched ${matchedRows} rows). Refusing to record a business associate agreement for a counselor with no clinical credentials.`
+    )
+    this.name = 'ClinicalCredentialsRequiredError'
+    this.counselorId = counselorId
+  }
+}
+
+/**
  * Exactly one counterparty, checked before any query runs.
  *
  * A CHECK constraint already refuses a row naming two counterparties or none,
@@ -37,7 +100,7 @@ export interface BaaParty {
  */
 function soleCounterparty(party: BaaParty): { counselorId: string } | { churchId: string } {
   if (Number(Boolean(party.counselorId)) + Number(Boolean(party.churchId)) !== 1) {
-    throw new Error('A business associate agreement names exactly one counterparty.')
+    throw new BaaInputError('A business associate agreement names exactly one counterparty.')
   }
   return party.counselorId ? { counselorId: party.counselorId } : { churchId: party.churchId! }
 }
@@ -61,7 +124,7 @@ export async function signBaa(input: SignBaaInput): Promise<BusinessAssociateAgr
     ['signer title', input.signerTitle],
     ['signer email', input.signerEmail],
   ] as const) {
-    if (!value?.trim()) throw new Error(`A ${field} is required to sign.`)
+    if (!value?.trim()) throw new BaaInputError(`A ${field} is required to sign.`)
   }
 
   const doc = await activeDisclosureFor('CLINICAL_THERAPIST', 'BUSINESS_ASSOCIATE_AGREEMENT')
@@ -72,7 +135,7 @@ export async function signBaa(input: SignBaaInput): Promise<BusinessAssociateAgr
   // reproduce. Same check recordConsent performs, for the same reason.
   const actual = hashDisclosureBody(doc.bodyMarkdown)
   if (actual !== doc.contentHash) {
-    throw new Error(
+    throw new BaaDocumentAlteredError(
       `Agreement ${doc.id} has been altered since it was sealed (expected ${doc.contentHash}, got ${actual}). Refusing to record a signature.`
     )
   }
@@ -80,8 +143,16 @@ export async function signBaa(input: SignBaaInput): Promise<BusinessAssociateAgr
   return prisma.$transaction(async (tx) => {
     const signed = await tx.businessAssociateAgreement.create({
       data: {
-        counselorId: input.counselorId ?? null,
-        churchId: input.churchId ?? null,
+        // The validated counterparty is what gets written, not the raw input,
+        // so the row and the ClinicalExtension branch below can never describe
+        // different parties. Spreading over two explicit nulls also normalises
+        // a blank id: an empty-string counselorId is falsy to soleCounterparty,
+        // so it validates as a church signature, and writing input.counselorId
+        // here would have put '' in a uuid column that num_nonnulls() then
+        // counts as a second counterparty.
+        counselorId: null,
+        churchId: null,
+        ...counterparty,
         disclosureDocumentId: doc.id,
         agreementContentHash: doc.contentHash,
         signerName: input.signerName.trim(),
@@ -119,9 +190,7 @@ export async function signBaa(input: SignBaaInput): Promise<BusinessAssociateAgr
       // or malpractice cover to be one. Throwing inside the transaction rolls
       // the signature back with it.
       if (mirrored.count !== 1) {
-        throw new Error(
-          `Counselor ${counterparty.counselorId} has no clinical extension to record a signature against (matched ${mirrored.count} rows). Refusing to record a business associate agreement for a counselor with no clinical credentials.`
-        )
+        throw new ClinicalCredentialsRequiredError(counterparty.counselorId, mirrored.count)
       }
     }
 

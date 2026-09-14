@@ -75,10 +75,16 @@ describe.each(MYVOW_BAA_VERSIONS.map((doc) => [doc.version, doc] as [number, MyV
     /**
      * Matched as headings in document order, not as substrings. 'Safeguards'
      * as a bare substring passes on incidental prose, which is no evidence the
-     * clause exists. 45 CFR 164.504(e)(2) is a list of required contents, and
-     * a missing one is a contract that does not satisfy the rule.
+     * clause exists.
+     *
+     * This is a structural check and nothing more: it says the nine sections
+     * are present and in order, not that their contents satisfy 45 CFR
+     * 164.504(e)(2). It passes with a required term missing from inside a
+     * section it has confirmed the heading of. The per-section tests below are
+     * what assert contents, and they are not exhaustive of the regulation
+     * either -- the full clause-by-clause comparison is counsel's.
      */
-    it('carries every clause 45 CFR 164.504(e) requires, as sections in order', () => {
+    it('carries all nine numbered sections, as headings in document order', () => {
       const headings = [
         /^## 1\. Definitions$/m,
         /^## 2\. Permitted uses and disclosures, and minimum necessary$/m,

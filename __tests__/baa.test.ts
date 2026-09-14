@@ -4,14 +4,20 @@ import { MYVOW_BAA_V1 } from '@/lib/baa-text'
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     disclosureDocument: { findFirst: jest.fn() },
-    businessAssociateAgreement: { create: jest.fn(), findFirst: jest.fn() },
+    businessAssociateAgreement: { create: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
     clinicalExtension: { updateMany: jest.fn() },
     $transaction: jest.fn(),
   },
 }))
 
 import { prisma } from '@/lib/prisma'
-import { signBaa, hasLiveBaa } from '@/lib/baa'
+import {
+  signBaa,
+  hasLiveBaa,
+  BaaInputError,
+  BaaDocumentAlteredError,
+  ClinicalCredentialsRequiredError,
+} from '@/lib/baa'
 
 const body = MYVOW_BAA_V1.body
 
@@ -27,6 +33,13 @@ const doc = {
 
 /** The timestamp the database would stamp on the row signBaa is writing now. */
 const SIGNED_AT = new Date('2026-09-13T12:00:00Z')
+
+/**
+ * The timestamp on a signature this counselor already holds. Deliberately a
+ * year earlier than SIGNED_AT, so "newest" and "earliest" are far enough apart
+ * that no clock question can blur them.
+ */
+const EARLIER_SIGNED_AT = new Date('2025-09-13T12:00:00Z')
 
 const signer = {
   signerName: 'Dana Reyes',
@@ -53,6 +66,10 @@ beforeEach(() => {
     })
   )
   ;(prisma.clinicalExtension.updateMany as jest.Mock).mockResolvedValue({ count: 1 })
+  // An empty ledger by default. Tests that need an existing signature to be
+  // visible put one here; leaving it unset would make a lookup return undefined
+  // and hide the difference between "found nothing" and "never asked".
+  ;(prisma.businessAssociateAgreement.findMany as jest.Mock).mockResolvedValue([])
   ;(prisma.$transaction as jest.Mock).mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       businessAssociateAgreement: prisma.businessAssociateAgreement,
@@ -132,6 +149,28 @@ describe('signBaa', () => {
   })
 
   /**
+   * An empty-string id is falsy, so the validator reads it exactly as a missing
+   * one: alone it names no counterparty, and alongside a church it is not a
+   * second one. What must not happen is the '' reaching the row. It is not
+   * null, so num_nonnulls() would count two counterparties and the uuid cast
+   * would fail -- loudly, but for a reason nobody reading the insert would
+   * expect. Writing the validated counterparty instead of the raw input is what
+   * closes that gap.
+   */
+  it('treats an empty-string counterparty id the same as a missing one', async () => {
+    await expect(signBaa({ counselorId: '', ...signer })).rejects.toThrow(/exactly one/i)
+    expect(prisma.businessAssociateAgreement.create).not.toHaveBeenCalled()
+
+    await signBaa({ counselorId: '', churchId: 'church-1', ...signer })
+
+    const arg = (prisma.businessAssociateAgreement.create as jest.Mock).mock.calls[0][0]
+    expect(arg.data.counselorId).toBeNull()
+    expect(arg.data.churchId).toBe('church-1')
+    // A blank counselor id is not a counselor: nothing is mirrored for one.
+    expect(prisma.clinicalExtension.updateMany).not.toHaveBeenCalled()
+  })
+
+  /**
    * The database does not tie agreementContentHash to the document it points
    * at -- nothing in the schema compares the two. So the only thing standing
    * between a body edited straight in the database and a signature recorded
@@ -175,13 +214,38 @@ describe('signBaa', () => {
    * read as coverage that does not exist -- and because signedAt defaults to
    * now(), taking the new row also makes the column monotonic.
    */
-  it('advances baaSignedAt to the signature just written', async () => {
+  it('advances baaSignedAt to the signature just written, not to an older live one', async () => {
+    // The fixture that makes the two readings distinguishable. Without an
+    // older live row in the world, "newest" and "earliest" pick the same
+    // signature and the assertion below reduces to created === created.
+    const olderLiveSignature = {
+      id: 'baa-v1',
+      counselorId: 'coun-1',
+      churchId: null,
+      disclosureDocumentId: 'baa-doc-0',
+      signedAt: EARLIER_SIGNED_AT,
+      revokedAt: null,
+    }
+    // Both lookup shapes, because either is how an implementation that reached
+    // for an existing signature would find one -- and either would then mirror
+    // EARLIER_SIGNED_AT and fail here.
+    ;(prisma.businessAssociateAgreement.findFirst as jest.Mock).mockResolvedValue(
+      olderLiveSignature
+    )
+    ;(prisma.businessAssociateAgreement.findMany as jest.Mock).mockResolvedValue([
+      olderLiveSignature,
+    ])
+
     await signBaa({ counselorId: 'coun-1', ...signer })
 
     const created = await (prisma.businessAssociateAgreement.create as jest.Mock).mock.results[0]
       .value
     const mirrored = (prisma.clinicalExtension.updateMany as jest.Mock).mock.calls[0][0]
     expect(mirrored.data.baaSignedAt).toEqual(created.signedAt)
+    expect(mirrored.data.baaSignedAt).not.toEqual(EARLIER_SIGNED_AT)
+    // Guards the fixture rather than the code: if the two dates ever stopped
+    // being ordered, the assertion above would pass while proving nothing.
+    expect(created.signedAt.getTime()).toBeGreaterThan(EARLIER_SIGNED_AT.getTime())
   })
 
   it('does not touch ClinicalExtension when a church signs', async () => {
@@ -204,12 +268,84 @@ describe('signBaa', () => {
    *
    * The throw happens inside the transaction callback, so Postgres rolls the
    * signature back with it.
+   *
+   * These mocks have no rollback semantics, so what is provable here is
+   * placement: the ledger row is written first and the refusal comes after it,
+   * which is what makes the refusal a rollback rather than a precondition. That
+   * the row actually disappears is proved against a real database, and a real
+   * append-only trigger, in baa-ledger.integration.test.ts.
    */
-  it('refuses when the counselor has no clinical extension to mirror onto', async () => {
+  it('writes the signature and then refuses when the counselor has no clinical extension', async () => {
     ;(prisma.clinicalExtension.updateMany as jest.Mock).mockResolvedValue({ count: 0 })
 
-    await expect(signBaa({ counselorId: 'coun-1', ...signer })).rejects.toThrow(/clinical/i)
+    const error = await signBaa({ counselorId: 'coun-1', ...signer }).then(
+      () => null,
+      (thrown: unknown) => thrown
+    )
+
+    expect(error).toBeInstanceOf(ClinicalCredentialsRequiredError)
+    expect((error as ClinicalCredentialsRequiredError).name).toBe(
+      'ClinicalCredentialsRequiredError'
+    )
+    expect((error as ClinicalCredentialsRequiredError).counselorId).toBe('coun-1')
+
     expect(prisma.$transaction).toHaveBeenCalled()
+    expect(prisma.businessAssociateAgreement.create).toHaveBeenCalledTimes(1)
+
+    // Ordering, not merely both-were-called: a refusal that ran before the
+    // create would leave nothing to roll back, and the test would go on passing
+    // while describing a guarantee that no longer existed.
+    const created = (prisma.businessAssociateAgreement.create as jest.Mock).mock
+      .invocationCallOrder[0]
+    const refusedAfter = (prisma.clinicalExtension.updateMany as jest.Mock).mock
+      .invocationCallOrder[0]
+    expect(created).toBeLessThan(refusedAfter)
+  })
+})
+
+/**
+ * A caller has to tell these three apart, and the only alternative to a type is
+ * a regex on the message -- which goes on matching nothing the day someone
+ * rewords a sentence, with no test failing to say so. The signing route branches
+ * on `name`: a malformed call is a bug to fix, a counselor without a clinical
+ * extension has credentialing to finish, and an altered agreement stops
+ * everything.
+ *
+ * Asserted on `name` rather than only on instanceof, because that is what a
+ * caller on the far side of a bundler boundary can actually rely on.
+ */
+describe('typed refusals', () => {
+  it('names a malformed call BaaInputError', async () => {
+    for (const badInput of [
+      { ...signer },
+      { counselorId: 'c1', churchId: 'ch1', ...signer },
+      { counselorId: 'c1', ...signer, signerName: '  ' },
+    ]) {
+      const error = await signBaa(badInput).then(
+        () => null,
+        (thrown: unknown) => thrown
+      )
+      expect(error).toBeInstanceOf(BaaInputError)
+      expect((error as BaaInputError).name).toBe('BaaInputError')
+    }
+  })
+
+  it('names an altered agreement BaaDocumentAlteredError', async () => {
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue({
+      ...doc,
+      bodyMarkdown: body + ' tampered',
+    })
+
+    const error = await signBaa({ counselorId: 'coun-1', ...signer }).then(
+      () => null,
+      (thrown: unknown) => thrown
+    )
+    expect(error).toBeInstanceOf(BaaDocumentAlteredError)
+    expect((error as BaaDocumentAlteredError).name).toBe('BaaDocumentAlteredError')
+    // Not the input type: a tampered seal is an operational alarm, and a caller
+    // that folded it into a 400 would answer a break-glass event with a form
+    // validation message.
+    expect(error).not.toBeInstanceOf(BaaInputError)
   })
 })
 
