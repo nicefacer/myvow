@@ -54,8 +54,17 @@ export async function POST(req: Request) {
   try {
     await recordNppAcknowledgement({
       subjectId: user.subjectId,
-      ipAddress: req.headers.get('x-forwarded-for'),
-      userAgent: req.headers.get('user-agent'),
+      // Trimmed to what the columns can hold, in the same shape
+      // /api/counseling/consent uses. x-forwarded-for is a list -- two IPv6
+      // hops is 79 characters against a VarChar(45) -- and a user agent has no
+      // length limit at all. Untrimmed, Postgres raises 22001, Prisma raises
+      // P2000, the duplicate check below does not match it, and the member
+      // gets a 500. That member can then never record an acknowledgement, so
+      // every clinical session they try to open is refused NPP_REQUIRED
+      // forever, one member at a time, with no firewall row to show for it
+      // because a 500 is not a refusal.
+      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+      userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
     })
   } catch (err) {
     // A double-submit is the member acknowledging twice, and acknowledged is

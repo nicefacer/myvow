@@ -29,13 +29,14 @@ function freshSubject(): string {
   return `subj-npp-${Date.now()}-${seq}`
 }
 
-function post(body?: unknown): Request {
+function post(body?: unknown, headers: Record<string, string> = {}): Request {
   return new Request('http://localhost/api/privacy/notice', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-forwarded-for': '203.0.113.7',
       'user-agent': 'jest-agent',
+      ...headers,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
@@ -101,6 +102,44 @@ describe('POST /api/privacy/notice', () => {
     expect(recordNppAcknowledgement).toHaveBeenCalledWith(
       expect.objectContaining({ subjectId })
     )
+  })
+
+  /**
+   * The proxy headers reach VarChar(45) and VarChar(300) columns, and there is
+   * no Prisma middleware trimming them.
+   *
+   * x-forwarded-for is a list: two IPv6 hops is 79 characters. Untrimmed,
+   * Postgres raises 22001, Prisma raises P2000, the duplicate branch below
+   * does not match it, and the member gets a 500 -- which means they can never
+   * record an acknowledgement, so every clinical session they open is refused
+   * NPP_REQUIRED forever, silently, with no firewall row to show for it.
+   */
+  describe('proxy headers', () => {
+    const TWO_IPV6_HOPS =
+      '2001:0db8:85a3:0000:0000:8a2e:0370:7334, 2001:0db8:85a3:0000:0000:8a2e:0370:7335'
+
+    it('keeps the first hop of an over-long x-forwarded-for', async () => {
+      signedInAs(freshSubject())
+      // The premise of the test, pinned so a shorter fixture cannot make it
+      // pass by never overflowing in the first place.
+      expect(TWO_IPV6_HOPS.length).toBeGreaterThan(45)
+
+      await POST(post(undefined, { 'x-forwarded-for': TWO_IPV6_HOPS }))
+
+      const ipAddress: string = recordNppAcknowledgement.mock.calls[0][0].ipAddress
+      expect(ipAddress).toBe('2001:0db8:85a3:0000:0000:8a2e:0370:7334')
+      expect(ipAddress.length).toBeLessThanOrEqual(45)
+    })
+
+    it('truncates an over-long user agent', async () => {
+      signedInAs(freshSubject())
+
+      await POST(post(undefined, { 'user-agent': `Mozilla/5.0 ${'x'.repeat(600)}` }))
+
+      const userAgent: string = recordNppAcknowledgement.mock.calls[0][0].userAgent
+      expect(userAgent).toHaveLength(300)
+      expect(userAgent.startsWith('Mozilla/5.0 ')).toBe(true)
+    })
   })
 
   // A double-submit means the member acknowledged, which is the outcome. The

@@ -103,8 +103,17 @@ export async function POST(req: Request) {
       signerName: parsed.data.signerName,
       signerTitle: parsed.data.signerTitle,
       signerEmail: parsed.data.signerEmail,
-      ipAddress: req.headers.get('x-forwarded-for'),
-      userAgent: req.headers.get('user-agent'),
+      // Trimmed to what the columns can hold, in the same shape
+      // /api/counseling/consent uses. x-forwarded-for is a list -- two IPv6
+      // hops is 79 characters against a VarChar(45) -- and a user agent has no
+      // length limit at all. Untrimmed, Postgres raises 22001 and Prisma
+      // raises P2000, which the duplicate check below does not match, so the
+      // counselor gets a 500 and can never sign. Every clinical match with
+      // them is then refused BAA_REQUIRED forever, and the member is told
+      // their therapist is unavailable rather than anyone being told a column
+      // overflowed.
+      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+      userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
     })
     return NextResponse.json({ signedAt: signed.signedAt })
   } catch (err) {
