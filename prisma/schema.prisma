@@ -884,18 +884,36 @@ model KnowledgeBaseArticle {
   @@map("knowledge_base_articles")
 }
 
+/// Where a request for a human reviewer has got to.
+///
+/// Was a free-text String. A queue worked by hand acquires several spellings of
+/// "done" the moment it has more than one operator, and every count of what is
+/// outstanding then disagrees with every other. CANCELLED exists so a request
+/// withdrawn or superseded leaves the queue without pretending it was answered.
+enum ReviewStatus {
+  PENDING
+  CLAIMED
+  COMPLETED
+  CANCELLED
+}
+
 model HumanReview {
   id               String              @id @default(cuid())
   caseProfileId    String
   caseProfile      CovenantCaseProfile @relation(fields: [caseProfileId], references: [id])
   reviewerId       String?
   reviewer         User?               @relation(fields: [reviewerId], references: [id])
-  status           String              @default("PENDING") // PENDING, REVIEWED
+  status           ReviewStatus        @default(PENDING)
+  /// When a reviewer took it. Null while it waits.
+  claimedAt        DateTime?           @db.Timestamptz(6)
+  completedAt      DateTime?           @db.Timestamptz(6)
+  cancelledAt      DateTime?           @db.Timestamptz(6)
   submittedSummary String
   reviewerFeedback String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
+  @@index([status, createdAt])
   @@map("human_reviews")
 }
 

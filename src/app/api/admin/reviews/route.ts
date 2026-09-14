@@ -44,10 +44,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
+    // This route answers a case in a single action: the staff member reads it
+    // and writes their feedback in one request, so the moment it was claimed
+    // and the moment it was completed are genuinely the same moment. Both
+    // timestamps are written because the status enum's CHECK requires a
+    // completed row to name its reviewer and say when it finished -- a row that
+    // set the status alone would be rejected by the database rather than
+    // quietly becoming a case answerable by nobody.
+    const answeredAt = new Date()
+
     const updatedReview = await prisma.humanReview.update({
       where: { id: reviewId },
       data: {
-        status: 'REVIEWED',
+        status: 'COMPLETED',
+        claimedAt: answeredAt,
+        completedAt: answeredAt,
         reviewerFeedback,
         reviewerId: (session.user as any).id
       }
