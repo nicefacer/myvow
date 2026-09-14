@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import { priorityFor, dueAtFor } from '@/lib/reviews/priority'
 
 const prisma = new PrismaClient()
 
@@ -58,11 +59,20 @@ async function run() {
     }
   })
 
+  // Priority and deadline come from the same helper the routes use, so a
+  // seeded queue looks like a real one instead of quietly demonstrating an
+  // ordering the application never produces.
+  const seededPriority = priorityFor(profile2)
+  const seededAskedAt = new Date()
+
   await prisma.humanReview.create({
     data: {
       caseProfileId: profile2.id,
       submittedSummary: 'I am struggling with the boundary step and need a coach to read my AI conversation and give me personal advice.',
-      status: 'PENDING'
+      status: 'PENDING',
+      priority: seededPriority,
+      createdAt: seededAskedAt,
+      dueAt: dueAtFor(seededPriority, seededAskedAt)
     }
   })
 

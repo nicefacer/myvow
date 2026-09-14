@@ -897,6 +897,14 @@ enum ReviewStatus {
   CANCELLED
 }
 
+/// How long a request can wait. Read from the assistant's own assessment of the
+/// case at the moment a human was asked for.
+enum ReviewPriority {
+  URGENT
+  HIGH
+  NORMAL
+}
+
 model HumanReview {
   id               String              @id @default(cuid())
   caseProfileId    String
@@ -904,6 +912,13 @@ model HumanReview {
   reviewerId       String?
   reviewer         User?               @relation(fields: [reviewerId], references: [id])
   status           ReviewStatus        @default(PENDING)
+  /// Derived from the case's own assessment when the request is made, then
+  /// frozen. Recomputing it later would let a case quietly change places in the
+  /// queue after a reviewer had already sized their day around it.
+  priority         ReviewPriority      @default(NORMAL)
+  /// When this should have been answered by. Stored rather than computed so a
+  /// later change to the SLA does not silently restate how late the queue was.
+  dueAt            DateTime            @db.Timestamptz(6)
   /// When a reviewer took it. Null while it waits.
   claimedAt        DateTime?           @db.Timestamptz(6)
   completedAt      DateTime?           @db.Timestamptz(6)
@@ -914,6 +929,7 @@ model HumanReview {
   updatedAt        DateTime            @updatedAt
 
   @@index([status, createdAt])
+  @@index([status, priority, dueAt])
   @@map("human_reviews")
 }
 

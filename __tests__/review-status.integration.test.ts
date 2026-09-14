@@ -57,6 +57,12 @@ const CONSTRAINT = /human_reviews_status_fields_agree/
 const CLAIMED_AT = new Date('2026-05-05T00:00:00Z')
 const FINISHED_AT = new Date('2026-05-06T00:00:00Z')
 
+// "dueAt" is NOT NULL with no default, so every fixture row has to carry one.
+// A fixed value rather than a computed deadline: nothing in this file is about
+// the SLA, and a fixture that quietly depended on SLA_MINUTES would start
+// failing here the day someone shortened a window.
+const DUE_AT = new Date('2026-05-06T00:00:00Z')
+
 let caseProfileId: string
 let reviewerId: string
 const userIds: string[] = []
@@ -78,6 +84,7 @@ function review(overrides: Record<string, unknown> = {}) {
   return {
     caseProfileId,
     submittedSummary: 'fixture summary, not a real request for review',
+    dueAt: DUE_AT,
     ...overrides,
   }
 }

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
+import { priorityFor, dueAtFor } from '@/lib/reviews/priority'
 
 /**
  * A member asking for a person to look at their case.
@@ -50,9 +51,12 @@ export async function POST(req: Request) {
       { status: 400 }
     )
 
+  // The assessment comes back with the profile because the queue position is
+  // decided here and nowhere else. Reading it later, off a joined row at render
+  // time, would let a case change places after a reviewer had planned around it.
   const caseProfile = await prisma.covenantCaseProfile.findUnique({
     where: { userId: user.id },
-    select: { id: true },
+    select: { id: true, riskLevel: true, crisisClassification: true },
   })
   // 409 rather than 404: the member is asking about themselves, so this is a
   // state they can act on -- talk to the assistant first -- not a missing page.
@@ -75,10 +79,21 @@ export async function POST(req: Request) {
   if (pending)
     return NextResponse.json({ alreadyPending: true, id: pending.id }, { status: 200 })
 
+  const priority = priorityFor(caseProfile)
+
+  // One clock for both columns. "createdAt" would otherwise be set by the
+  // database a few milliseconds after "dueAt" was computed from this value,
+  // and "how long did this tier actually allow" would stop being answerable by
+  // subtracting one from the other.
+  const askedAt = new Date()
+
   const review = await prisma.humanReview.create({
     data: {
       caseProfileId: caseProfile.id,
       status: 'PENDING',
+      priority,
+      createdAt: askedAt,
+      dueAt: dueAtFor(priority, askedAt),
       submittedSummary: parsed.data.summary,
     },
     select: { id: true },
