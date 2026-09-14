@@ -8,6 +8,7 @@ import { buildRetainerTerms } from '@/lib/pricing/rosca'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { requireClinicalGates } from '@/lib/consent'
 import { clinicalGateRefusal } from '@/lib/clinical-gate-response'
+import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
 const bodySchema = z.object({
   counselorId: z.string().uuid(),
@@ -101,8 +102,8 @@ export async function POST(req: Request) {
       clientEmail: session.user.email,
       termsText,
       acknowledged: parsed.data.acknowledgedAutoRenewal,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
-      userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
+      ipAddress: clientIpFrom(req.headers),
+      userAgent: userAgentFrom(req.headers),
       successUrl: `${baseUrl}/counseling/retainer/success`,
       cancelUrl: `${baseUrl}/coach`,
       gateway: stripeGateway,

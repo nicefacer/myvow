@@ -9,6 +9,7 @@ import {
 } from '@/lib/training/subscription'
 import { buildTrainingTerms } from '@/lib/pricing/rosca'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
+import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
 const bodySchema = z.object({
   /**
@@ -65,8 +66,8 @@ export async function POST(req: Request) {
       counselorId: counselor.id,
       clientEmail: session.user.email,
       acknowledged: parsed.data.acknowledgedAutoRenewal,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
-      userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
+      ipAddress: clientIpFrom(req.headers),
+      userAgent: userAgentFrom(req.headers),
       successUrl: `${baseUrl}/coach/provider-dashboard/training?subscribed=1`,
       cancelUrl: `${baseUrl}/coach/provider-dashboard/training`,
       gateway: stripeGateway,

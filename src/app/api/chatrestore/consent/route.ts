@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { recordPlatformConsent } from '@/lib/consent'
 import { rateLimit } from '@/lib/rate-limit'
+import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
 /**
  * Records acknowledgement of the AI companion disclosure.
@@ -31,8 +32,8 @@ export async function POST(req: Request) {
   try {
     await recordPlatformConsent({
       subjectId: user.subjectId,
-      ipAddress: req.headers.get('x-forwarded-for'),
-      userAgent: req.headers.get('user-agent'),
+      ipAddress: clientIpFrom(req.headers),
+      userAgent: userAgentFrom(req.headers),
     })
   } catch (err) {
     // The partial unique index makes a double-submit a no-op rather than a

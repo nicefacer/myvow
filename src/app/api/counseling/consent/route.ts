@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { openSessionWithConsent } from '@/lib/consent'
 import { clinicalGateRefusal } from '@/lib/clinical-gate-response'
+import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
 const bodySchema = z.object({ counselorId: z.string().uuid() })
 
@@ -53,8 +54,8 @@ export async function POST(req: Request) {
     const { sessionId } = await openSessionWithConsent({
       subjectId: user.subjectId,
       counselorId: parsed.data.counselorId,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
-      userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
+      ipAddress: clientIpFrom(req.headers),
+      userAgent: userAgentFrom(req.headers),
     })
     return NextResponse.json({ sessionId }, { status: 201 })
   } catch (err) {

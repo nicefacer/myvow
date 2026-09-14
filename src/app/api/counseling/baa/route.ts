@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { signBaa } from '@/lib/baa'
 import { rateLimit } from '@/lib/rate-limit'
+import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
 /**
  * The signer's own details, and nothing about who they are signing for.
@@ -122,17 +123,13 @@ export async function POST(req: Request) {
       signerName: parsed.data.signerName,
       signerTitle: parsed.data.signerTitle,
       signerEmail: parsed.data.signerEmail,
-      // Trimmed to what the columns can hold, in the same shape
-      // /api/counseling/consent uses. x-forwarded-for is a list -- two IPv6
-      // hops is 79 characters against a VarChar(45) -- and a user agent has no
-      // length limit at all. Untrimmed, Postgres raises 22001 and Prisma
-      // raises P2000, which the duplicate check below does not match, so the
-      // counselor gets a 500 and can never sign. Every clinical match with
-      // them is then refused BAA_REQUIRED forever, and the member is told
-      // their therapist is unavailable rather than anyone being told a column
-      // overflowed.
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
-      userAgent: req.headers.get('user-agent')?.slice(0, 300) ?? null,
+      // Cut to fit the columns -- see src/lib/client-headers.ts. Untrimmed,
+      // the write raises rather than truncating, the duplicate check below
+      // does not match a P2000, and the counselor gets a 500 they can never
+      // get past. Every clinical match with them is then refused
+      // BAA_REQUIRED, and the member is told their therapist is unavailable.
+      ipAddress: clientIpFrom(req.headers),
+      userAgent: userAgentFrom(req.headers),
     })
     return NextResponse.json({ signedAt: signed.signedAt })
   } catch (err) {

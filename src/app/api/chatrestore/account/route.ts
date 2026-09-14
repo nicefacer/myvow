@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { deleteAccount } from '@/lib/account-deletion'
 import { logAudit } from '@/lib/audit'
+import { clientIpFrom } from '@/lib/client-headers'
 
 /**
  * Legacy ChatRestore account-deletion endpoint.
@@ -32,7 +33,7 @@ export async function DELETE(req: NextRequest) {
       action: 'DELETE',
       entity: 'User',
       entityId: userId,
-      ipAddress: req.headers.get('x-forwarded-for') ?? undefined,
+      ipAddress: clientIpFrom(req.headers) ?? undefined,
     })
 
     return NextResponse.json({

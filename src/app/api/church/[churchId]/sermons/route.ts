@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { canAdminister, membershipFor } from '@/lib/church/membership'
 import { createSermon } from '@/lib/sermons/ingest'
 import { blobConfigured, s3Blob } from '@/lib/storage/blob'
+import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
 /** Whisper's ceiling. Rejected here rather than after a long upload. */
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024
@@ -168,8 +169,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ churchI
       transcript: isAudio ? null : transcript,
       audio,
       attestation: { termsText, termsHash, acknowledged },
-      ipAddress: req.headers.get('x-forwarded-for'),
-      userAgent: req.headers.get('user-agent'),
+      ipAddress: clientIpFrom(req.headers),
+      userAgent: userAgentFrom(req.headers),
       blob: s3Blob,
     })
     return NextResponse.json({ sermonId, status: 'PENDING' }, { status: 201 })
