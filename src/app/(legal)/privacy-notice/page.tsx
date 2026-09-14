@@ -57,14 +57,27 @@ export default async function PrivacyNoticePage({
 
   // Signed out is fine here; it only decides whether the button offers to
   // record an acknowledgement or simply to continue.
-  const session = await getServerSession(authOptions)
-  const email = session?.user?.email
-  const user = email
-    ? await prisma.user.findUnique({ where: { email }, select: { subjectId: true } })
-    : null
-  const alreadyAcknowledged = user?.subjectId
-    ? await hasActiveNppAcknowledgement(user.subjectId)
-    : false
+  //
+  // Guarded for the same reason the lookup above is, and with its own catch
+  // rather than inside that try: this pair failing does not mean the notice is
+  // unavailable, and saying so would be untrue. It decides one sentence on the
+  // page, so a database hiccup degrades to "not acknowledged yet" -- the member
+  // is offered the button again, and the worst that costs is a second
+  // append-only receipt for a notice they did read. A 500 in front of someone
+  // who was told to read this is the outcome worth avoiding.
+  let alreadyAcknowledged = false
+  try {
+    const session = await getServerSession(authOptions)
+    const email = session?.user?.email
+    const user = email
+      ? await prisma.user.findUnique({ where: { email }, select: { subjectId: true } })
+      : null
+    alreadyAcknowledged = user?.subjectId
+      ? await hasActiveNppAcknowledgement(user.subjectId)
+      : false
+  } catch (err) {
+    console.error('[privacy-notice] could not read acknowledgement state', err)
+  }
 
   return (
     <PrivacyNoticeReader

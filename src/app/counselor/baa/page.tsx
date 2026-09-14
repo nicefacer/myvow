@@ -31,8 +31,6 @@ export default async function CounselorBaaPage() {
     : null
   if (!counselor) redirect('/unauthorized')
 
-  const alreadySigned = await hasLiveBaa({ counselorId: counselor.id })
-
   let doc
   try {
     doc = await activeDisclosureFor('CLINICAL_THERAPIST', 'BUSINESS_ASSOCIATE_AGREEMENT')
@@ -46,6 +44,20 @@ export default async function CounselorBaaPage() {
         </p>
       </div>
     )
+  }
+
+  // Inside a try for the same reason the document read above is: this is a
+  // landing page a counselor is sent to because they are blocked, and a 500
+  // here leaves them blocked with nothing to press. Its own catch, and its own
+  // degradation: if we cannot tell whether a signature is on file, show the
+  // form. Signing again is refused by the route with ALREADY_SIGNED, which this
+  // form treats as success, so the failure mode is a redundant click rather
+  // than a counselor who cannot reach the agreement at all.
+  let alreadySigned = false
+  try {
+    alreadySigned = await hasLiveBaa({ counselorId: counselor.id })
+  } catch (err) {
+    console.error('[baa] could not read signature state', err)
   }
 
   if (alreadySigned) {

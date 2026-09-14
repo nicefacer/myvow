@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { BaaRequiredError, NppRequiredError, openSessionWithConsent } from '@/lib/consent'
+import { recordFirewallEvent } from '@/lib/firewall-events'
 
 const bodySchema = z.object({ counselorId: z.string().uuid() })
 
@@ -49,6 +50,16 @@ export async function POST(req: Request) {
     // code so the client can send them there instead of showing them the
     // generic "something went wrong", which would be both untrue and alarming.
     if (err instanceof NppRequiredError) {
+      // Counted for the same reason the BAA refusal below is: a gate that
+      // refuses everybody looks exactly like a gate that refuses the right
+      // people, one member at a time. @@index([verdictKind, createdAt]) makes
+      // "how many of these an hour" a query rather than a log trawl.
+      recordFirewallEvent({
+        subjectId: user.subjectId,
+        verdictKind: 'NPP_REQUIRED',
+        ruleId: 'clinical-npp-gate',
+        route: 'counseling/consent',
+      })
       return NextResponse.json(
         {
           code: 'NPP_REQUIRED',
@@ -71,6 +82,24 @@ export async function POST(req: Request) {
     if (err instanceof BaaRequiredError) {
       console.error('[consent] refused a clinical match: no live BAA', {
         counselorId: err.counselorId,
+      })
+      // hasLiveBaa answers false when no agreement is seeded at all, so an
+      // environment that never ran `npm run disclosures:seed`, or one where
+      // the row was retired, refuses every clinical match -- and the wording
+      // is per-therapist, so nobody reports it as systemic. This row is what
+      // turns "one therapist has paperwork outstanding" and "the ledger is
+      // empty" into two different numbers.
+      //
+      // Deliberately no counselor id, here or in ruleId. FirewallEvent has no
+      // counselor column and is not a clinical table; a member's subjectId
+      // beside their therapist's id would re-link the two in exactly the place
+      // the pseudonym exists to keep them apart. The id stays in the log line
+      // above, where an operator chasing the signature can reach it.
+      recordFirewallEvent({
+        subjectId: user.subjectId,
+        verdictKind: 'BAA_REQUIRED',
+        ruleId: 'clinical-baa-gate',
+        route: 'counseling/consent',
       })
       return NextResponse.json(
         {

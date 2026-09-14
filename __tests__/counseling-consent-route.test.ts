@@ -13,6 +13,11 @@ jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 
 jest.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique: jest.fn() } } }))
 
+// Both refusals are counted. Mocked rather than exercised against the database
+// because what matters here is what the route hands the recorder -- in
+// particular what it does NOT hand it.
+jest.mock('@/lib/firewall-events', () => ({ recordFirewallEvent: jest.fn() }))
+
 jest.mock('@/lib/consent', () => {
   const actual = jest.requireActual('@/lib/consent')
   return {
@@ -28,9 +33,11 @@ import {
   NppRequiredError,
   openSessionWithConsent as openSessionWithConsentImpl,
 } from '@/lib/consent'
+import { recordFirewallEvent as recordFirewallEventImpl } from '@/lib/firewall-events'
 import { POST } from '@/app/api/counseling/consent/route'
 
 const openSessionWithConsent = openSessionWithConsentImpl as jest.Mock
+const recordFirewallEvent = recordFirewallEventImpl as jest.Mock
 
 const COUNSELOR_ID = '11111111-1111-4111-8111-111111111111'
 
@@ -82,7 +89,16 @@ describe('POST /api/counseling/consent', () => {
     expect(res.status).toBe(409)
     const payload = await res.json()
     expect(payload.code).toBe('BAA_REQUIRED')
-    expect(payload.code).not.toBe('NPP_REQUIRED')
+
+    // Asserted against the other refusal's own response rather than against
+    // the string 'NPP_REQUIRED', which could not fail after the line above.
+    // What has to hold is that a client can tell the two apart on both the
+    // status and the code: one is a page to read, the other is not.
+    openSessionWithConsent.mockRejectedValue(new NppRequiredError())
+    const nppRes = await POST(post())
+    const npp = await nppRes.json()
+    expect(nppRes.status).not.toBe(res.status)
+    expect(npp.code).not.toBe(payload.code)
   })
 
   // Whose paperwork is outstanding is not the member's to know, and it is not
@@ -103,6 +119,76 @@ describe('POST /api/counseling/consent', () => {
 
     const payload = await (await POST(post())).json()
     expect(payload.error).toMatch(/another (therapist|counselor)|choose|different/i)
+  })
+
+  /**
+   * Both gates refuse silently from the member's point of view, and both can
+   * refuse for reasons that are nothing to do with the member in front of
+   * them: hasLiveBaa answers false when no agreement is seeded at all, so an
+   * environment that never ran the seed refuses every clinical match while
+   * telling each member their therapist is unavailable. Nobody reports that as
+   * systemic. A counted row is what turns it into a number somebody can look
+   * at.
+   */
+  describe('what the refusals leave behind', () => {
+    it('counts a BAA refusal', async () => {
+      openSessionWithConsent.mockRejectedValue(new BaaRequiredError(COUNSELOR_ID))
+
+      await POST(post())
+
+      expect(recordFirewallEvent).toHaveBeenCalledTimes(1)
+      expect(recordFirewallEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ verdictKind: 'BAA_REQUIRED', route: 'counseling/consent' })
+      )
+    })
+
+    it('counts an NPP refusal', async () => {
+      openSessionWithConsent.mockRejectedValue(new NppRequiredError())
+
+      await POST(post())
+
+      expect(recordFirewallEvent).toHaveBeenCalledTimes(1)
+      expect(recordFirewallEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ verdictKind: 'NPP_REQUIRED', route: 'counseling/consent' })
+      )
+    })
+
+    // The one thing this row must never carry. FirewallEvent has no counselor
+    // column and is not a clinical table; the member's subjectId sitting beside
+    // their therapist's id -- in ruleId, or anywhere else on the row -- would
+    // re-link the two in exactly the place the pseudonym exists to keep them
+    // apart. The id belongs in the log line, which is asserted separately.
+    it('does not put the counselor id on the event', async () => {
+      openSessionWithConsent.mockRejectedValue(new BaaRequiredError(COUNSELOR_ID))
+
+      await POST(post())
+
+      const event = recordFirewallEvent.mock.calls[0][0]
+      expect(JSON.stringify(event)).not.toContain(COUNSELOR_ID)
+      expect(event.subjectId).toBe('subj-1')
+    })
+
+    it('keeps the counselor id in the log, where an operator can chase it', async () => {
+      openSessionWithConsent.mockRejectedValue(new BaaRequiredError(COUNSELOR_ID))
+
+      await POST(post())
+
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringContaining('no live BAA'),
+        expect.objectContaining({ counselorId: COUNSELOR_ID })
+      )
+    })
+
+    // A 500 is already loud. Counting it here would put database outages in
+    // the same series as gate refusals, which is the series someone will use
+    // to answer "is the gate refusing everybody".
+    it('does not count a genuine failure as a refusal', async () => {
+      openSessionWithConsent.mockRejectedValue(new Error('connection terminated'))
+
+      await POST(post())
+
+      expect(recordFirewallEvent).not.toHaveBeenCalled()
+    })
   })
 
   it('still reports a genuine failure as one', async () => {

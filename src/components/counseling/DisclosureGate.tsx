@@ -69,8 +69,13 @@ export function DisclosureGate({
         //
         // Where they are now is carried along so the notice can return them
         // here afterwards, and gateRedirect validates it rather than trusting
-        // it.
-        const destination = gateRedirect(payload, window.location.pathname)
+        // it. Search included: a member who arrived at
+        // /counseling/consent/x?ref=y came from somewhere, and returning them
+        // to the bare path silently drops that. The guard accepts a query.
+        const destination = gateRedirect(
+          payload,
+          `${window.location.pathname}${window.location.search}`
+        )
         if (destination) {
           // submitting stays true on purpose: the button is disabled while the
           // navigation happens rather than inviting a second submit.

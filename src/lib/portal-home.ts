@@ -8,6 +8,8 @@
  * is the only place a post-login redirect may land.
  */
 
+import { safeCallbackPath } from '@/lib/callback-url'
+
 export const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: 'Admin Dashboard',
   ADMIN: 'Admin Dashboard',
@@ -41,11 +43,24 @@ export function hostLabel(hostname: string): string | null {
 }
 
 /**
- * A callbackUrl is only safe if it is a same-origin path. Anything protocol-
- * relative (`//evil.com`) or absolute would be an open redirect.
+ * Not a value any safe path can be: safeCallbackPath only ever returns its
+ * input when that input starts with '/', so a returned sentinel means the
+ * input was refused and can never mean "the input happened to be this".
+ */
+const REFUSED = 'callback-url-refused'
+
+/**
+ * A callbackUrl is only safe if it is a same-origin path.
+ *
+ * This defers to safeCallbackPath rather than carrying its own check. The
+ * check it used to carry -- starts with '/', does not start with '//' --
+ * accepted `/\evil.com`, which a browser normalises into `//evil.com` and
+ * resolves to another origin: sign-in on the real domain, hand-off to an
+ * attacker's. Two guards on the same value is how one of them ends up weaker
+ * than the other, so there is now one.
  */
 function isSafePath(value: string | null | undefined): value is string {
-  return !!value && value.startsWith('/') && !value.startsWith('//')
+  return safeCallbackPath(value, REFUSED) !== REFUSED
 }
 
 /**

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 
 /**
@@ -14,6 +14,12 @@ import ReactMarkdown from 'react-markdown'
  *
  * Markdown is rendered with react-markdown, the same way the engagement
  * disclosure gate does it, rather than pulling in a second renderer.
+ *
+ * The scroll-to-end gate is DisclosureGate's, for DisclosureGate's reason: a
+ * ticked box beside an unread document evidences nothing. That argument is
+ * stronger here than there -- this is the agreement that binds the counselor
+ * to six years of HIPAA obligations -- so the same mechanism is reused rather
+ * than a second one invented beside it.
  */
 export function BaaSigningForm({
   title,
@@ -29,10 +35,24 @@ export function BaaSigningForm({
   const [signerName, setSignerName] = useState(counselorName)
   const [signerTitle, setSignerTitle] = useState('')
   const [signerEmail, setSignerEmail] = useState('')
+  const [readToEnd, setReadToEnd] = useState(false)
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Two values, not one. `done` is what the screen switches on; `signedAt` is
+  // the date the server recorded, and stays null when the server did not send
+  // one. An ALREADY_SIGNED reply carries no signedAt, and filling that gap with
+  // `new Date()` would put a fabricated legal date in state beside real ones --
+  // harmless only for as long as nobody renders it.
+  const [done, setDone] = useState(false)
   const [signedAt, setSignedAt] = useState<string | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  function onScroll() {
+    const el = scrollRef.current
+    if (!el) return
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) setReadToEnd(true)
+  }
 
   async function sign() {
     setSubmitting(true)
@@ -51,7 +71,8 @@ export function BaaSigningForm({
       // A second submit against the agreement in force is not a failure: the
       // signature they meant to leave is on file.
       if (res.ok || payload?.code === 'ALREADY_SIGNED') {
-        setSignedAt(payload?.signedAt ?? new Date().toISOString())
+        setSignedAt(typeof payload?.signedAt === 'string' ? payload.signedAt : null)
+        setDone(true)
         return
       }
       throw new Error(payload?.error ?? 'We could not record that signature.')
@@ -62,13 +83,21 @@ export function BaaSigningForm({
     }
   }
 
-  if (signedAt) {
+  if (done) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-10">
         <h1 className="font-serif text-2xl text-slate-900">{title}</h1>
         <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           Signed. Version {version} of this agreement is on file for you, and members can now be
           matched to you for clinical sessions.
+          {/*
+            Only ever the date the server recorded. A second submit against the
+            agreement in force is answered with ALREADY_SIGNED and no date, and
+            the sentence simply omits one rather than inventing it: the counselor
+            can ask privacy@myvow.app for the signed copy, which carries the real
+            one.
+          */}
+          {signedAt ? ` Signed on ${new Date(signedAt).toLocaleDateString()}.` : ''}
         </p>
       </div>
     )
@@ -90,11 +119,19 @@ export function BaaSigningForm({
       </p>
 
       <div
+        ref={scrollRef}
+        onScroll={onScroll}
         data-testid="agreement-body"
         className="prose prose-sm mt-6 max-h-[60vh] max-w-none overflow-y-auto rounded-lg border border-slate-200 bg-white p-6"
       >
         <ReactMarkdown>{bodyMarkdown}</ReactMarkdown>
       </div>
+
+      {!readToEnd && (
+        <p className="mt-3 text-sm text-slate-500">
+          Please read to the end before signing.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-600">
@@ -134,12 +171,18 @@ export function BaaSigningForm({
       </div>
 
       <label className="mt-6 flex items-start gap-3 text-sm text-slate-700">
+        {/*
+          No `required` here. There is no <form> around this control and the
+          button is type="button", so the attribute never gated anything -- it
+          only read as though it did. The gate is `disabled` below, plus
+          `agreed` being sent to a route that types it as z.literal(true).
+        */}
         <input
           type="checkbox"
-          required
           checked={agreed}
+          disabled={!readToEnd}
           onChange={(e) => setAgreed(e.target.checked)}
-          className="mt-1"
+          className="mt-1 disabled:cursor-not-allowed"
         />
         <span>
           I have read this Business Associate Agreement, I have the authority to accept it, and I
@@ -151,7 +194,7 @@ export function BaaSigningForm({
       <button
         type="button"
         onClick={sign}
-        disabled={!agreed || !complete || submitting}
+        disabled={!readToEnd || !agreed || !complete || submitting}
         className="mt-6 w-full rounded-lg bg-rose-700 px-4 py-3 font-medium text-white transition-colors hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {submitting ? 'Recording...' : 'Sign this agreement'}

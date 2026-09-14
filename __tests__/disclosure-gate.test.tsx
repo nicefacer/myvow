@@ -162,6 +162,22 @@ describe('what the gate does with a refusal', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  // The notice returns the member to where they were, and where they were
+  // includes the query string. A member on /counseling/consent/x?ref=y who
+  // came back to /counseling/consent/x has lost whatever ?ref=y meant, and the
+  // round trip is exactly where that is easiest not to notice.
+  it('carries the query string, not just the path, through the notice', async () => {
+    window.history.pushState({}, '', '/counseling/consent/coun-1?ref=sermon-4')
+    refuseWith(403, { code: 'NPP_REQUIRED', error: 'Please read the notice.' })
+    render(<DisclosureGate {...clinicalProps} />)
+
+    await acknowledge()
+
+    const destination = mockRouterPush.mock.calls[0][0] as string
+    expect(decodeURIComponent(destination)).toContain('/counseling/consent/coun-1?ref=sermon-4')
+    window.history.pushState({}, '', '/')
+  })
+
   // The counselor's missing agreement is not the member's to fix and there is
   // no page that would help them, so they stay where they are and read what
   // the server said.
