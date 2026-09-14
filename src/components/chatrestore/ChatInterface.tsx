@@ -43,6 +43,11 @@ export function ChatInterface({
   const [showReviewModal, setShowReviewModal] = useState(false)
   const [reviewSummary, setReviewSummary] = useState('')
   const [reviewRequested, setReviewRequested] = useState(false)
+  // Shown in the modal when the request did not go through. Without it the
+  // member was told a person would read their case whether or not anyone had
+  // been asked -- the worst thing to be wrong about on this particular button.
+  const [reviewError, setReviewError] = useState<string | null>(null)
+  const [reviewSending, setReviewSending] = useState(false)
   const [mode, setMode] = useState<'NORMAL' | 'PREPARATION' | 'BOUNDARY' | 'DECISION'>('NORMAL')
   const [activePathway, setActivePathway] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
@@ -447,19 +452,38 @@ export function ChatInterface({
               placeholder="Briefly describe what you'd like the reviewer to focus on..."
               className="mb-4 min-h-[100px]"
             />
+            {reviewError && (
+              <p role="alert" className="mb-3 text-sm text-red-600">{reviewError}</p>
+            )}
             <div className="flex gap-3">
-              <Button className="w-full bg-plum-800 hover:bg-plum-900" onClick={async () => {
+              <Button className="w-full bg-plum-800 hover:bg-plum-900" disabled={reviewSending} onClick={async () => {
+                setReviewError(null)
+                setReviewSending(true)
                 try {
-                  await fetch('/api/chatrestore/request-review', {
+                  // No userId in the body: the route takes the subject from the
+                  // session. It used to be sent from here as a hardcoded
+                  // 'user123', so every request was for a member who does not
+                  // exist -- and the empty catch below meant the modal still
+                  // closed and still said the review had been requested.
+                  const res = await fetch('/api/chatrestore/request-review', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId: 'user123', summary: reviewSummary || 'Please review my case.' })
+                    body: JSON.stringify({ summary: reviewSummary || 'Please review my case.' })
                   })
+                  if (!res.ok) {
+                    const payload = await res.json().catch(() => ({}))
+                    setReviewError(payload?.error ?? 'That did not go through. Please try again.')
+                    return
+                  }
                   setReviewRequested(true)
                   setShowReviewModal(false)
-                } catch(e) {}
+                } catch {
+                  setReviewError('That did not go through. Please try again.')
+                } finally {
+                  setReviewSending(false)
+                }
               }}>
-                Submit for Review
+                {reviewSending ? 'Sending...' : 'Submit for Review'}
               </Button>
               <Button variant="ghost" className="w-full" onClick={() => setShowReviewModal(false)}>
                 Cancel
