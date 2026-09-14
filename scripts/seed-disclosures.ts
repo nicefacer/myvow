@@ -84,8 +84,8 @@ async function main() {
       // Three different failures, and only the first was ever checked.
       //
       // Stored-body drift means the row was edited straight in the database and
-      // no longer reconstructs to its own hash; recordConsent refuses to bind
-      // anyone to it.
+      // no longer reconstructs to its own hash; openSessionWithConsent
+      // refuses to bind anyone to it.
       //
       // Source drift means the constant was edited in place instead of a v2
       // being added -- one line, and nothing else in the repo objects, because

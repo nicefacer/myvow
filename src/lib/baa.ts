@@ -135,7 +135,7 @@ export async function signBaa(input: SignBaaInput): Promise<BusinessAssociateAgr
   // Nothing in the schema ties agreementContentHash to the document it points
   // at, so this recomputation is the only thing standing between a body edited
   // straight in the database and a signature recorded against text nobody can
-  // reproduce. Same check recordConsent performs, for the same reason.
+  // reproduce. Same check openSessionWithConsent performs, for the same reason.
   const actual = hashDisclosureBody(doc.bodyMarkdown)
   if (actual !== doc.contentHash) {
     throw new BaaDocumentAlteredError(

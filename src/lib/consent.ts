@@ -11,56 +11,21 @@ import { activeDisclosureFor, hashDisclosureBody } from '@/lib/disclosure-regist
  */
 export { activeDisclosureFor, hashDisclosureBody }
 
+/**
+ * What it takes to bind one member to one counselor.
+ *
+ * There used to be a second function taking this -- recordConsent -- which
+ * wrote a clinical EngagementConsent with neither gate and had no callers left
+ * in src/. An ungated twin sitting beside a gated function is how four payment
+ * routes ended up reaching a clinical therapist with no notice and no signed
+ * agreement, so it was deleted rather than left for the next caller to find.
+ * openSessionWithConsent is the way.
+ */
 export interface RecordConsentInput {
   subjectId: string
   counselorId: string
   ipAddress?: string | null
   userAgent?: string | null
-}
-
-/**
- * Writes one acknowledgement.
- *
- * Verifies the document's hash before writing. If a body were edited directly
- * in the database without a version bump, this throws rather than binding a
- * user to text that can no longer be reconstructed.
- */
-export async function recordConsent(input: RecordConsentInput): Promise<EngagementConsent> {
-  const counselor = await prisma.counselor.findUnique({
-    where: { id: input.counselorId },
-    select: { id: true, providerType: true, isApproved: true },
-  })
-  if (!counselor) throw new Error(`Unknown counselor ${input.counselorId}`)
-  if (!counselor.isApproved) throw new Error(`Counselor ${input.counselorId} is not approved`)
-
-  const doc = await activeDisclosureFor(counselor.providerType)
-
-  const actual = hashDisclosureBody(doc.bodyMarkdown)
-  if (actual !== doc.contentHash) {
-    throw new Error(
-      `Disclosure ${doc.id} has been altered since it was sealed (expected ${doc.contentHash}, got ${actual}). Refusing to record consent.`
-    )
-  }
-
-  // Belt and braces: activeDisclosureFor already queried by provider type, but
-  // binding a clinical disclosure to a pastoral counselor would misstate the
-  // law to the user, so it is checked rather than assumed.
-  if (doc.providerType !== counselor.providerType) {
-    throw new Error('Disclosure provider type does not match the counselor')
-  }
-
-  return prisma.engagementConsent.create({
-    data: {
-      subjectId: input.subjectId,
-      counselorId: counselor.id,
-      disclosureDocumentId: doc.id,
-      disclosureContentHash: doc.contentHash,
-      providerTypeAtConsent: counselor.providerType,
-      disclosureKind: doc.kind,
-      ipAddress: input.ipAddress ?? null,
-      userAgent: input.userAgent ?? null,
-    },
-  })
 }
 
 /**
@@ -251,7 +216,7 @@ export interface PlatformConsentInput {
  * Records acknowledgement of the AI companion disclosure.
  *
  * The counselor-shaped fields are null because there is no human provider. The
- * hash check is the same one recordConsent() performs, and for the same
+ * hash check is the same one openSessionWithConsent() performs, and for the same
  * reason: a body edited in the database must fail loudly rather than bind
  * someone to text nobody can reconstruct.
  */

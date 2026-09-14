@@ -175,7 +175,7 @@ describe('signBaa', () => {
    * at -- nothing in the schema compares the two. So the only thing standing
    * between a body edited straight in the database and a signature recorded
    * against text nobody can reproduce is this recomputation, exactly as
-   * recordConsent performs it before an acknowledgement.
+   * openSessionWithConsent performs it before an acknowledgement.
    */
   it('refuses when the sealed agreement no longer matches its hash', async () => {
     ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue({
