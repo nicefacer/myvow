@@ -51,6 +51,9 @@ describe('classifyModel', () => {
       'CourseEnrollment',
       'Certificate',
       'ChurchMembership',
+      // Carries a named signer, their title, their email and the address they
+      // signed from. A business contact is still a natural person.
+      'BusinessAssociateAgreement',
     ]) {
       expect(classifyModel(model)).toBe('REGIONAL')
     }

@@ -51,6 +51,13 @@ ALTER TABLE "business_associate_agreements"
   ADD CONSTRAINT "business_associate_agreements_one_counterparty"
   CHECK (num_nonnulls("counselorId", "churchId") = 1);
 
+-- A revocation cannot predate the signature. "The agreement ended before it
+-- began" is not a state any real relationship can reach, and a retention
+-- dispute is exactly where such a row would be read aloud.
+ALTER TABLE "business_associate_agreements"
+  ADD CONSTRAINT "business_associate_agreements_revoked_after_signed"
+  CHECK ("revokedAt" IS NULL OR "revokedAt" >= "signedAt");
+
 -- One live agreement per counterparty per document. Without this a
 -- double-submit writes two signatures into a table nobody can clean up.
 CREATE UNIQUE INDEX "business_associate_agreements_live_counselor"
@@ -64,23 +71,27 @@ CREATE UNIQUE INDEX "business_associate_agreements_live_church"
 -- Append-only, with one exception: revoking. Everything else about a signature
 -- is frozen, because evidence that can be edited is not evidence.
 --
--- The ROW(...) comparison below names every column of this table except
--- "revokedAt", which is the column under change. Anything it failed to name
--- could be rewritten freely under cover of a revocation, so a future
--- ALTER TABLE that adds a column must add it here too.
+-- The comparison below subtracts "revokedAt" -- the one column under change --
+-- from a jsonb image of the whole row, rather than listing the columns that
+-- must stay put. A list would be a silent-failure construction: an
+-- ALTER TABLE ... ADD COLUMN that forgot to update this function would leave
+-- the new column freely rewritable under cover of a revocation, with nothing
+-- to catch it. db:check diffs migrations against schema.prisma and cannot see
+-- inside a trigger body, and no existing test would fail, because every
+-- assertion names a column the list already covers.
+--
+-- Subtracting instead means a column added later is frozen by default and has
+-- to be deliberately exempted -- the right default for a ledger. jsonb is a
+-- faithful stand-in here: a NULL column becomes JSON null and compares equal
+-- to JSON null, matching IS NOT DISTINCT FROM, and key order is normalised, so
+-- unlike a positional ROW(...) a column reorder cannot change the answer.
 CREATE OR REPLACE FUNCTION reject_baa_mutation() RETURNS TRIGGER AS $fn$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'business_associate_agreements is append-only (attempted DELETE)';
   END IF;
   IF NEW."revokedAt" IS NOT NULL AND OLD."revokedAt" IS NULL
-     AND ROW(NEW."id", NEW."counselorId", NEW."churchId", NEW."disclosureDocumentId",
-             NEW."agreementContentHash", NEW."signerName", NEW."signerTitle",
-             NEW."signerEmail", NEW."signedAt", NEW."ipAddress", NEW."userAgent")
-       IS NOT DISTINCT FROM
-         ROW(OLD."id", OLD."counselorId", OLD."churchId", OLD."disclosureDocumentId",
-             OLD."agreementContentHash", OLD."signerName", OLD."signerTitle",
-             OLD."signerEmail", OLD."signedAt", OLD."ipAddress", OLD."userAgent")
+     AND (to_jsonb(NEW) - 'revokedAt') = (to_jsonb(OLD) - 'revokedAt')
   THEN
     RETURN NEW;
   END IF;

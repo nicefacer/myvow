@@ -9,12 +9,16 @@
  * caller. Application code can be bypassed by a script, a console or a future
  * caller; a CHECK constraint, a partial unique index and a trigger cannot.
  *
- * The four rules proved below are the four ways this ledger could quietly stop
- * being evidence: an agreement bound to two counterparties at once, two live
+ * The rules proved below are the ways this ledger could quietly stop being
+ * evidence: an agreement bound to two counterparties at once, two live
  * signatures for the same counterparty and document, a signature whose signer
- * was edited after the fact, and -- the one permitted change -- a revocation
- * that the append-only trigger has to let through or the relationship could
- * never be ended at all.
+ * was edited after the fact, an agreement that ended before it began, and --
+ * the one permitted change -- a revocation that the append-only trigger has to
+ * let through or the relationship could never be ended at all.
+ *
+ * Every rejection is matched against the constraint or trigger message that
+ * should have produced it, so a test cannot go on passing because a fixture
+ * broke and the statement failed for some other reason entirely.
  *
  * Seeds its own disclosure document, counselor and church in beforeAll rather
  * than relying on `npm run disclosures:seed`: analytics-queries.integration
@@ -56,10 +60,18 @@ const RUN = Date.now()
 // A version far outside the real seed's 1-2 range, so this fixture can never
 // collide with (and never be mistaken for) an actual seeded disclosure. Unique
 // per run so a rerun gets its own document and its own live-agreement slot.
+//
+// `version` is an int4, so the full RUN does not fit the way it does in the
+// email and slug below; RUN modulo a billion does, and still keeps the whole
+// value clear of the seed range. That leaves a billion buckets rather than the
+// thousand an earlier `% 1000` gave: nothing here is ever cleaned up, and at a
+// thousand buckets the birthday bound makes beforeAll die on the
+// (providerType, kind, version) unique index after a few dozen accumulated
+// runs. Two runs now have to land the same millisecond-of-11.6-days to collide.
 const AGREEMENT_DOCUMENT = {
   providerType: 'CLINICAL_THERAPIST' as const,
   kind: 'BUSINESS_ASSOCIATE_AGREEMENT' as const,
-  version: 900000000 + (RUN % 1000),
+  version: 900000000 + (RUN % 1_000_000_000),
   title: 'Fixture: business associate agreement',
   bodyMarkdown: 'fixture body, not a real agreement',
   contentHash: '0'.repeat(64),
@@ -128,12 +140,15 @@ afterAll(async () => {
 })
 
 describe('business_associate_agreements counterparty constraint', () => {
+  // Each assertion names the constraint it expects. Asserting only that
+  // something threw would keep passing on the day a fixture breaks and the
+  // insert fails for an unrelated reason, leaving the guard untested.
   it('refuses a row with two counterparties', async () => {
     await expect(
       prisma.businessAssociateAgreement.create({
         data: signature({ counselorId, churchId }),
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/one_counterparty/)
   })
 
   it('refuses a row with no counterparty at all', async () => {
@@ -141,7 +156,36 @@ describe('business_associate_agreements counterparty constraint', () => {
       prisma.businessAssociateAgreement.create({
         data: signature({ counselorId: null, churchId: null }),
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/one_counterparty/)
+  })
+})
+
+describe('business_associate_agreements revocation ordering', () => {
+  it('refuses a revocation dated before the signature', async () => {
+    await expect(
+      prisma.businessAssociateAgreement.create({
+        data: signature({
+          churchId: await disposableChurch(),
+          signedAt: new Date('2026-05-05T00:00:00Z'),
+          revokedAt: new Date('2026-04-04T00:00:00Z'),
+        }),
+      })
+    ).rejects.toThrow(/revoked_after_signed/)
+  })
+
+  it('admits a revocation dated after the signature', async () => {
+    const agreement = await prisma.businessAssociateAgreement.create({
+      data: signature({
+        churchId: await disposableChurch(),
+        signedAt: new Date('2026-05-05T00:00:00Z'),
+      }),
+    })
+
+    const revoked = await prisma.businessAssociateAgreement.update({
+      where: { id: agreement.id },
+      data: { revokedAt: new Date('2026-06-06T00:00:00Z') },
+    })
+    expect(revoked.revokedAt).toEqual(new Date('2026-06-06T00:00:00Z'))
   })
 })
 
@@ -152,13 +196,17 @@ describe('business_associate_agreements live-agreement uniqueness', () => {
     const first = await prisma.businessAssociateAgreement.create({
       data: signature({ churchId: soleSigner }),
     })
-    expect(first.id).toEqual(expect.any(String))
+    // The precondition the second insert has to collide with: a live (unrevoked)
+    // agreement for this church and document. Without it the rejection below
+    // would prove nothing about the partial index.
+    expect(first.churchId).toBe(soleSigner)
+    expect(first.revokedAt).toBeNull()
 
     await expect(
       prisma.businessAssociateAgreement.create({
         data: signature({ churchId: soleSigner, signerName: 'Someone Else' }),
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/Unique constraint failed on the fields: \(`churchId`,`disclosureDocumentId`\)/)
   })
 })
 
@@ -173,7 +221,7 @@ describe('business_associate_agreements append-only trigger', () => {
         where: { id: agreement.id },
         data: { signerName: 'someone else' },
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/only admits revocation/)
   })
 
   it('refuses a delete', async () => {
@@ -183,7 +231,7 @@ describe('business_associate_agreements append-only trigger', () => {
 
     await expect(
       prisma.businessAssociateAgreement.delete({ where: { id: agreement.id } })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/append-only \(attempted DELETE\)/)
   })
 
   it('admits a revocation', async () => {
@@ -212,16 +260,19 @@ describe('business_associate_agreements append-only trigger', () => {
         where: { id: agreement.id },
         data: { revokedAt: new Date(), signerTitle: 'Someone Else Entirely' },
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/only admits revocation/)
   })
 
   it('refuses un-revoking and re-revoking an already revoked agreement', async () => {
     const agreement = await prisma.businessAssociateAgreement.create({
       data: signature({ churchId: await disposableChurch(), signerEmail: 'twice@test.invalid' }),
     })
+    // Both revocation dates are after signedAt, which defaults to now(), so the
+    // only guard that can be speaking below is the trigger rather than the
+    // revoked-after-signed CHECK.
     await prisma.businessAssociateAgreement.update({
       where: { id: agreement.id },
-      data: { revokedAt: new Date('2026-01-01T00:00:00Z') },
+      data: { revokedAt: new Date(Date.now() + 60_000) },
     })
 
     await expect(
@@ -229,14 +280,14 @@ describe('business_associate_agreements append-only trigger', () => {
         where: { id: agreement.id },
         data: { revokedAt: null },
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/only admits revocation/)
 
     await expect(
       prisma.businessAssociateAgreement.update({
         where: { id: agreement.id },
-        data: { revokedAt: new Date('2026-02-02T00:00:00Z') },
+        data: { revokedAt: new Date(Date.now() + 120_000) },
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow(/only admits revocation/)
   })
 })
 
