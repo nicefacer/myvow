@@ -12,7 +12,7 @@ import { openAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
 import { verifyAndSanitiseTurn } from '@/lib/scripture/turn';
-import { covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
+import { covenantResponseSchema, covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
 import { recordFirewallEvent } from '@/lib/firewall-events';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
@@ -412,9 +412,18 @@ ${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`;
       // Gated on `clinical` and on the profile already existing: a provider
       // workbench or business thread must never mine assessment facts into
       // anyone's health record, and a personal thread must not open one that
-      // was never consented to.
-      if (userId && clinical && profile && object?.extracted_facts) {
-        const facts = object.extracted_facts as any;
+      // was never consented to. Those two guards are the load-bearing ones and
+      // are unchanged.
+      //
+      // What did change: this used to be gated on `object.extracted_facts` too,
+      // and so threw the risk grade away. `risk_level` is REQUIRED on every
+      // turn (covenant-response-schema.ts) while `extracted_facts` is the
+      // "only if something new emerged" field and is null on most turns -- so a
+      // member the assistant graded `urgent` while she repeated herself had
+      // that grade produced and discarded. The review queue then read
+      // {riskLevel: null} and admitted her at NORMAL with a 24-hour clock.
+      if (userId && clinical && profile) {
+        const facts = (object.extracted_facts ?? null) as Record<string, any> | null;
         // Merge old and new facts
         const mergedData: Record<string, any> = { ...(existingAssessmentData as Record<string, any>) };
         for (const key in facts) {
@@ -428,28 +437,45 @@ ${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`;
           }
         }
 
-        try {
-          const updated = await prisma.covenantCaseProfile.update({
-            where: { userId },
-            data: {
-              assessmentData: mergedData,
+        // Re-checked against the contract rather than trusted. `object` is the
+        // sanitised turn, typed as a bag of unknowns, and a grade outside the
+        // enum would be stored as a value src/lib/reviews/priority.ts cannot
+        // map -- which it reads as NORMAL, the silent failure this write
+        // exists to end. Parsing from the schema means the four spellings are
+        // never retyped here.
+        const grade = covenantResponseSchema.shape.risk_level.safeParse(object.risk_level);
+
+        const data: { assessmentData?: Record<string, any>; riskLevel?: string } = {};
+        if (facts) data.assessmentData = mergedData;
+        if (grade.success) data.riskLevel = grade.data;
+
+        if (Object.keys(data).length > 0) {
+          try {
+            const updated = await prisma.covenantCaseProfile.update({
+              where: { userId },
+              data,
+            });
+            console.log("Updated case profile memory for user:", userId);
+
+            // Auto-generate the 7-day restoration plan once the case is ready:
+            // pathway is set AND at least 6 of the 18 assessment fields have a value.
+            // Fire-and-forget -- the chat response has already streamed to the user.
+            //
+            // Still gated on new facts having arrived this turn. Nothing about
+            // the fact count can have changed on a turn that only re-graded
+            // risk, so running it there would re-ask the same question of the
+            // same data on every single turn.
+            const filledFields = Object.values(mergedData as Record<string, { value?: unknown }>)
+              .filter((f) => f && f.value !== undefined && f.value !== null).length;
+            if (facts && updated.activePathway && filledFields >= 6) {
+              maybeAutoGeneratePlan(updated.id).catch((err) =>
+                console.error('[chat->plan] auto-generate failed', err)
+              );
             }
-          });
-          console.log("Updated case profile memory for user:", userId);
 
-          // Auto-generate the 7-day restoration plan once the case is ready:
-          // pathway is set AND at least 6 of the 18 assessment fields have a value.
-          // Fire-and-forget -- the chat response has already streamed to the user.
-          const filledFields = Object.values(mergedData as Record<string, { value?: unknown }>)
-            .filter((f) => f && f.value !== undefined && f.value !== null).length;
-          if (updated.activePathway && filledFields >= 6) {
-            maybeAutoGeneratePlan(updated.id).catch((err) =>
-              console.error('[chat->plan] auto-generate failed', err)
-            );
+          } catch (e) {
+            console.error("Failed to update case profile", e);
           }
-
-        } catch (e) {
-          console.error("Failed to update case profile", e);
         }
       }
 

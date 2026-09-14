@@ -27,6 +27,7 @@ jest.mock('@/lib/rate-limit', () => ({ rateLimit: jest.fn(() => ({ success: true
 import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
+import { SLA_MINUTES } from '@/lib/reviews/priority'
 import { POST } from '@/app/api/chatrestore/request-review/route'
 
 function post(body: unknown): Request {
@@ -38,6 +39,22 @@ function post(body: unknown): Request {
 }
 
 const signedIn = { user: { email: 'member@test.invalid' } }
+
+/**
+ * A case profile shaped the way the route's own `select` returns one.
+ *
+ * Both assessment columns are spelled out rather than left off the object.
+ * They are `String?` in the schema and `string | null` in priorityFor's
+ * declared input, so a mock that omitted them was handing it `undefined` --
+ * which works only because normalise() does `?? ''`. A fixture that cannot be
+ * produced by the production query is a fixture that stops noticing when the
+ * production query changes.
+ */
+function caseProfile(
+  overrides: Partial<{ riskLevel: string | null; crisisClassification: string | null }> = {}
+) {
+  return { id: 'case-me', riskLevel: null, crisisClassification: null, ...overrides }
+}
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -60,7 +77,7 @@ describe('POST /api/chatrestore/request-review', () => {
   it('ignores a userId in the body and uses the session', async () => {
     ;(getServerSession as jest.Mock).mockResolvedValue(signedIn)
     ;(prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'me' })
-    ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue({ id: 'case-me' })
+    ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue(caseProfile())
     ;(prisma.humanReview.findFirst as jest.Mock).mockResolvedValue(null)
     ;(prisma.humanReview.create as jest.Mock).mockResolvedValue({ id: 'rev-1' })
 
@@ -77,7 +94,7 @@ describe('POST /api/chatrestore/request-review', () => {
   it('records the member note it was given', async () => {
     ;(getServerSession as jest.Mock).mockResolvedValue(signedIn)
     ;(prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'me' })
-    ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue({ id: 'case-me' })
+    ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue(caseProfile())
     ;(prisma.humanReview.findFirst as jest.Mock).mockResolvedValue(null)
     ;(prisma.humanReview.create as jest.Mock).mockResolvedValue({ id: 'rev-1' })
 
@@ -95,7 +112,7 @@ describe('POST /api/chatrestore/request-review', () => {
   it('does not open a second request while one is still pending', async () => {
     ;(getServerSession as jest.Mock).mockResolvedValue(signedIn)
     ;(prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'me' })
-    ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue({ id: 'case-me' })
+    ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue(caseProfile())
     ;(prisma.humanReview.findFirst as jest.Mock).mockResolvedValue({ id: 'already' })
 
     const res = await POST(post({ summary: 'again' }))
@@ -130,6 +147,54 @@ describe('POST /api/chatrestore/request-review', () => {
     expect(huge.status).toBe(400)
 
     expect(prisma.humanReview.create).not.toHaveBeenCalled()
+  })
+
+  // The one observable behaviour this endpoint's queue wiring exists to
+  // produce, and nothing tested it: `dueAt` is NOT NULL so a dropped write
+  // fails loudly, but `priority` is protected by nothing at all. Deleting the
+  // `priority` line from the route left the whole suite green while every
+  // member in danger entered the queue at the bottom.
+  describe('freezes the derived queue position onto the row', () => {
+    async function createdRow(profile: ReturnType<typeof caseProfile>) {
+      ;(getServerSession as jest.Mock).mockResolvedValue(signedIn)
+      ;(prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'me' })
+      ;(prisma.covenantCaseProfile.findUnique as jest.Mock).mockResolvedValue(profile)
+      ;(prisma.humanReview.findFirst as jest.Mock).mockResolvedValue(null)
+      ;(prisma.humanReview.create as jest.Mock).mockResolvedValue({ id: 'rev-1' })
+
+      const res = await POST(post({ summary: 'Please look at this.' }))
+      expect(res.status).toBe(201)
+      return (prisma.humanReview.create as jest.Mock).mock.calls[0][0].data
+    }
+
+    it('admits an urgent case at URGENT, on the urgent clock', async () => {
+      const data = await createdRow(caseProfile({ riskLevel: 'urgent' }))
+
+      expect(data.priority).toBe('URGENT')
+      // Counted from the row's own createdAt, not from now: the two columns
+      // share one clock so "how long did this tier allow" stays answerable by
+      // subtracting one from the other.
+      expect(data.dueAt.getTime() - data.createdAt.getTime()).toBe(SLA_MINUTES.URGENT * 60_000)
+    })
+
+    it('admits an ungraded case at NORMAL, on the day clock', async () => {
+      const data = await createdRow(caseProfile())
+
+      expect(data.priority).toBe('NORMAL')
+      expect(data.dueAt.getTime() - data.createdAt.getTime()).toBe(SLA_MINUTES.NORMAL * 60_000)
+    })
+
+    // The classification can outrank the grade, and the row must carry the
+    // worse of the two. Under-reading danger costs a person; over-reading it
+    // costs a reviewer ten minutes.
+    it('takes the worse of the two signals', async () => {
+      const data = await createdRow(
+        caseProfile({ riskLevel: 'low', crisisClassification: 'domestic violence' })
+      )
+
+      expect(data.priority).toBe('URGENT')
+      expect(data.dueAt.getTime() - data.createdAt.getTime()).toBe(SLA_MINUTES.URGENT * 60_000)
+    })
   })
 
   it('refuses once the caller is rate limited', async () => {

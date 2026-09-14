@@ -24,6 +24,7 @@
     "phi:keys": "npx ts-node --project scripts/tsconfig.json scripts/generate-production-keys.ts",
     "phi:cutover": "npx ts-node --project scripts/tsconfig.json scripts/cutover-envelope.ts",
     "cases:remediate": "npx ts-node --project scripts/tsconfig.json scripts/remediate-case-profiles.ts",
+    "admin:seed": "npx ts-node --project scripts/tsconfig.json scripts/seed-admin-data.ts",
     "backfills:rehearse": "npx ts-node --project scripts/tsconfig.json scripts/rehearse-backfills.ts",
     "db:studio": "prisma studio",
     "test": "jest",

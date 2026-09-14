@@ -1,5 +1,6 @@
 import { type ReviewPriority } from '@prisma/client'
 import { covenantResponseSchema } from '@/lib/covenant-response-schema'
+import type { RiskLevel as SafetyRiskLevel } from '@/lib/safety'
 
 /**
  * How a queued request is ranked against the others, and by when it is owed.
@@ -39,15 +40,29 @@ function worseOf(a: ReviewPriority, b: ReviewPriority): ReviewPriority {
 }
 
 /**
- * The scale the assistant actually grades a turn on, taken from the response
- * contract rather than retyped.
+ * The scale a grade in "CovenantCaseProfile.riskLevel" can be on, taken from
+ * the places that define it rather than retyped.
  *
- * Deriving it means adding a fifth level to covenantResponseSchema breaks this
- * file at compile time until someone says what the new level is worth to a
- * reviewer. Retyping the four strings here would instead let the assistant
- * start emitting a grade this queue silently reads as NORMAL.
+ * Deriving it means adding a fifth level breaks this file at compile time until
+ * someone says what the new level is worth to a reviewer. Retyping the four
+ * strings here would instead let a writer start emitting a grade this queue
+ * silently reads as NORMAL -- the exact failure the derivation exists to stop.
+ *
+ * There are two vocabularies, not one, and they only happen to coincide:
+ *
+ *  - covenantResponseSchema.risk_level, the assistant's per-turn grade, which
+ *    is what src/app/api/chatrestore/chat/route.ts actually persists today;
+ *  - RiskLevel in src/lib/safety.ts, what analyzeSafetyRisk returns.
+ *
+ * Both are unioned in, so a fifth rung on EITHER one breaks the Record below.
+ * Covering only the first would leave a future writer that sourced the grade
+ * from analyzeSafetyRisk compiling clean against a level it cannot map.
+ * Lowercased because the column stores the lowercase spelling (see the schema
+ * comment on CovenantCaseProfile.riskLevel) and normalise() lowercases anyway.
  */
-type AssessedRiskLevel = (typeof covenantResponseSchema.shape.risk_level.options)[number]
+type AssessedRiskLevel =
+  | (typeof covenantResponseSchema.shape.risk_level.options)[number]
+  | Lowercase<SafetyRiskLevel>
 
 const ASSESSED_RISK_PRIORITY: Record<AssessedRiskLevel, ReviewPriority> = {
   urgent: 'URGENT',
@@ -79,36 +94,64 @@ const NO_CRISIS = new Set([
 ])
 
 /**
- * The two things that mean a person may be hurt before a reviewer gets there.
+ * The labels that mean a person may be hurt before a reviewer gets there.
  *
  * These are the words this codebase already uses for them -- src/lib/safety.ts
  * files a trigger as "physical danger or self-harm", and the crisis classifier
  * is asked to judge "physical danger, abuse, or self-harm". Bare "abuse" is
  * deliberately absent: financial abuse is filed as severe-but-not-physical in
  * src/lib/safety/matcher.ts, and the floor below already lifts it to HIGH.
+ *
+ * Matched WHOLE, never as a substring of the value. Substring matching read the
+ * word and not the sentence, and this column can hold a sentence:
+ *
+ *   "I'm glad there is no violence in your marriage"  -> contains "violence"
+ *   "a difficult but non-violent argument"            -> contains "violent"
+ *   "we talked about suicide in her family's history" -> contains "suicide"
+ *
+ * All three are the assistant saying the danger is ABSENT, and all three
+ * reached the 60-minute tier. A flooded URGENT tier is worse than no triage at
+ * all: the SLA stops being meetable, reviewers learn the top of the queue is
+ * noise, and the top of the queue is where the danger actually is. An urgent
+ * label that nobody thought to list here still lands on the HIGH floor below,
+ * so the cost of this set being incomplete is one tier, not silence.
  */
-const IMMEDIATE_DANGER = [
+const IMMEDIATE_DANGER = new Set([
   'self harm',
   'selfharm',
   'self injury',
   'suicide',
   'suicidal',
+  'suicide risk',
+  'suicidal ideation',
   'physical danger',
+  'immediate danger',
+  'imminent danger',
   'physical abuse',
+  'physical violence',
   'domestic abuse',
+  'domestic violence',
+  'intimate partner violence',
   'violence',
   'violent',
-]
+])
 
 /**
- * Flattens the separators a free-text column collects, so SELF_HARM,
- * self-harm and "Self Harm" are one value rather than three.
+ * Reduces a free-text value to the one spelling the sets above are written in,
+ * so SELF_HARM, self-harm and "Self Harm" are one value rather than three.
+ *
+ * The trailing full stop matters because the sets are matched whole: a
+ * classifier that wrote "None detected." rather than "none detected" would
+ * otherwise miss the benign set and land on the HIGH floor, which is the same
+ * flooding failure in the other direction.
  */
 function normalise(value: string | null): string {
   return (value ?? '')
     .toLowerCase()
     .replace(/[_\-]+/g, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.!]+$/, '')
     .trim()
 }
 
@@ -123,11 +166,15 @@ function normalise(value: string | null): string {
  * absence of danger. Something was filed here under the name crisis; that
  * outranks a request with nothing filed at all, and a reviewer can see in
  * seconds what it actually said.
+ *
+ * URGENT, by contrast, is reserved for a value that IS one of the known labels
+ * and not merely a sentence containing one. Prose about danger -- including
+ * prose saying there is none -- is exactly what the HIGH floor is for.
  */
 function priorityForClassification(crisisClassification: string | null): ReviewPriority {
   const value = normalise(crisisClassification)
   if (NO_CRISIS.has(value)) return 'NORMAL'
-  if (IMMEDIATE_DANGER.some((term) => value.includes(term))) return 'URGENT'
+  if (IMMEDIATE_DANGER.has(value)) return 'URGENT'
   return 'HIGH'
 }
 
@@ -139,15 +186,22 @@ function priorityForClassification(crisisClassification: string | null): ReviewP
  * it costs a reviewer ten minutes.
  *
  * A case with neither field set lands at NORMAL, which is a deliberate choice
- * and not a claim that it is safe. Nothing in the application currently writes
- * either column, so "unassessed" is the state of every case rather than a rare
- * outlier -- floating it to HIGH would make every row HIGH and leave the queue
- * sorted by nothing at all, while looking like it was sorted by danger. NORMAL
- * still carries a one-day clock and still sorts by "dueAt", which for these
- * rows is arrival order: exactly the behaviour they had before, with no false
- * claim attached. The signal that a human was explicitly asked for is real,
- * but it is not in either of these fields, and it is true of every row in this
- * table.
+ * and not a claim that it is safe. Floating an unassessed case to HIGH is only
+ * worth doing when unassessed is rare: while it was the state of every row it
+ * would have made every row HIGH and left the queue sorted by nothing at all,
+ * while looking like it was sorted by danger. NORMAL still carries a one-day
+ * clock and still sorts by "dueAt", which for these rows is arrival order:
+ * exactly the behaviour they had before, with no false claim attached.
+ *
+ * REVISIT THIS. The premise has already moved: "riskLevel" is now written on
+ * every personal-support turn by src/app/api/chatrestore/chat/route.ts, so an
+ * unassessed case is no longer the norm. It is a member who asked for a person
+ * without the assistant ever grading them -- a row created before that writer
+ * landed, or a case profile opened and never talked to. Once the old rows have
+ * aged out of the queue, an unassessed case is a genuine outlier and arguably
+ * the one most worth floating, because nobody has looked at it at all.
+ * "crisisClassification" is still written by nothing; see the report on this
+ * change for why narrowing its source belongs in its own task.
  */
 export function priorityFor(input: {
   riskLevel: string | null

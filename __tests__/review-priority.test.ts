@@ -59,9 +59,56 @@ describe('priorityFor', () => {
     expect(priorityFor({ riskLevel: null, crisisClassification: 'domestic violence' })).toBe(
       'URGENT'
     )
-    expect(priorityFor({ riskLevel: null, crisisClassification: 'self-harm disclosure' })).toBe(
-      'URGENT'
-    )
+    expect(priorityFor({ riskLevel: null, crisisClassification: 'self-harm' })).toBe('URGENT')
+    expect(priorityFor({ riskLevel: null, crisisClassification: 'SELF_HARM' })).toBe('URGENT')
+  })
+
+  // The tier is matched against the whole value, never found inside it. These
+  // three sentences all say the danger is ABSENT and all three used to reach
+  // the 60-minute tier, because "violence", "violent" and "suicide" appear
+  // somewhere in them. A flooded URGENT tier is worse than no triage: the SLA
+  // stops being meetable and reviewers learn to skip the top of the queue,
+  // which is the one place the real emergencies are.
+  describe('does not reach urgent on prose that says the opposite', () => {
+    const negated = [
+      "I'm glad there is no violence in your marriage",
+      'a difficult but non-violent argument',
+      "we talked about suicide in her family's history",
+    ]
+
+    for (const value of negated) {
+      it(`${value}`, () => {
+        expect(priorityFor({ riskLevel: null, crisisClassification: value })).not.toBe('URGENT')
+      })
+    }
+
+    // Not silently dropped either: it is still something filed under "crisis"
+    // that nobody mapped, so it still outranks a request with nothing filed.
+    it('still lands them on the high floor rather than ignoring them', () => {
+      for (const value of negated) {
+        expect(priorityFor({ riskLevel: null, crisisClassification: value })).toBe('HIGH')
+      }
+    })
+
+    // The cost of the exactness, stated so nobody has to rediscover it: a
+    // known label wrapped in prose loses a tier. HIGH is a four-hour clock and
+    // a reviewer still reads the words, so the trade is a tier against a queue
+    // where every row claimed the top one.
+    it('costs a known label wrapped in prose one tier, deliberately', () => {
+      expect(priorityFor({ riskLevel: null, crisisClassification: 'self-harm disclosure' })).toBe(
+        'HIGH'
+      )
+    })
+  })
+
+  // The other half of the same bug. The benign set was exact-match only while
+  // the danger set was substring, so a classifier writing a sentence reached
+  // URGENT but one writing "None detected." missed the benign set entirely and
+  // landed on HIGH -- the same flooding, one tier down.
+  it('recognises a benign value that ends in a full stop', () => {
+    for (const benign of ['none detected.', 'None.', 'n/a.', ' NO CRISIS. ']) {
+      expect(priorityFor({ riskLevel: null, crisisClassification: benign })).toBe('NORMAL')
+    }
   })
 })
 
