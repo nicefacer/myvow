@@ -58,7 +58,7 @@ function post(body?: unknown, headers: Record<string, string> = {}): Request {
 
 /** A signed-in, approved clinical counselor. Returns their id. */
 function signedInAsCounselor(
-  overrides: { isApproved?: boolean } = {}
+  overrides: { isApproved?: boolean; providerType?: string } = {}
 ): string {
   const id = freshCounselorId()
   currentSession = { user: { email: 'dana@clinic.invalid' } }
@@ -66,7 +66,7 @@ function signedInAsCounselor(
   ;(prisma.counselor.findUnique as jest.Mock).mockResolvedValue({
     id,
     isApproved: overrides.isApproved ?? true,
-    providerType: 'CLINICAL_THERAPIST',
+    providerType: overrides.providerType ?? 'CLINICAL_THERAPIST',
   })
   return id
 }
@@ -107,6 +107,21 @@ describe('POST /api/counseling/baa', () => {
     const res = await POST(post(GOOD_BODY))
     expect(res.status).toBe(403)
     await expect(res.json()).resolves.toMatchObject({ code: 'NOT_A_COUNSELOR' })
+    expect(signBaa).not.toHaveBeenCalled()
+  })
+
+  // A pastoral coach has no PHI to put under an agreement. They used to be
+  // refused only incidentally, by signBaa failing to find a clinical
+  // extension, and told to complete credentialing -- advice for a lane they
+  // are not in. The route selects providerType; it now reads it.
+  it('refuses a pastoral coach in their own terms, not as missing credentials', async () => {
+    signedInAsCounselor({ providerType: 'PASTORAL_COACH' })
+
+    const res = await POST(post(GOOD_BODY))
+    expect(res.status).toBe(403)
+    const payload = await res.json()
+    expect(payload.code).toBe('NOT_A_CLINICAL_PROVIDER')
+    expect(payload.error).not.toMatch(/credentialing/i)
     expect(signBaa).not.toHaveBeenCalled()
   })
 

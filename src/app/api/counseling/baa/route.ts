@@ -66,6 +66,25 @@ export async function POST(req: Request) {
     )
   }
 
+  // A pastoral coach is not a business associate: there is no PHI in that lane
+  // to put under an agreement. The page at /counselor/baa already says so and
+  // never renders them the form, but the route is what a POST actually meets.
+  //
+  // Without this they were refused only incidentally, by signBaa failing to
+  // find a ClinicalExtension, and told to "complete credentialing" -- advice
+  // for a lane they are not in and cannot enter by filling anything in. Same
+  // wording as the page, so the two cannot tell one person two stories.
+  if (counselor.providerType !== 'CLINICAL_THERAPIST') {
+    return NextResponse.json(
+      {
+        code: 'NOT_A_CLINICAL_PROVIDER',
+        error:
+          'This agreement is signed by approved clinical providers. If you believe you should be able to sign it, contact privacy@myvow.app.',
+      },
+      { status: 403 }
+    )
+  }
+
   let parsed
   try {
     parsed = BaaBody.safeParse(await req.json())
