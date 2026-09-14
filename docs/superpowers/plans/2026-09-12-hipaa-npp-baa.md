@@ -797,13 +797,7 @@ BEGIN
     RAISE EXCEPTION 'business_associate_agreements is append-only (attempted DELETE)';
   END IF;
   IF NEW."revokedAt" IS NOT NULL AND OLD."revokedAt" IS NULL
-     AND ROW(NEW."id", NEW."counselorId", NEW."churchId", NEW."disclosureDocumentId",
-             NEW."agreementContentHash", NEW."signerName", NEW."signerTitle",
-             NEW."signerEmail", NEW."signedAt", NEW."ipAddress", NEW."userAgent")
-       IS NOT DISTINCT FROM
-         ROW(OLD."id", OLD."counselorId", OLD."churchId", OLD."disclosureDocumentId",
-             OLD."agreementContentHash", OLD."signerName", OLD."signerTitle",
-             OLD."signerEmail", OLD."signedAt", OLD."ipAddress", OLD."userAgent")
+     AND (to_jsonb(NEW) - 'revokedAt') = (to_jsonb(OLD) - 'revokedAt')
   THEN
     RETURN NEW;
   END IF;
