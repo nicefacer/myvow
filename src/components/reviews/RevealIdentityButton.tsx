@@ -123,22 +123,21 @@ export function RevealIdentityButton({
     )
   }
 
+  // No error is rendered here, and that is not an omission. A refused reveal
+  // leaves `asking` true, so the reviewer stays in the form below with the
+  // reason they typed and the refusal beside it -- which is where they can act
+  // on it. The only two ways out of the form both clear `error` first, so a
+  // branch for it here could never draw and was hiding the fact that this path
+  // has nothing to report.
   if (!asking) {
     return (
-      <>
-        {error && (
-          <p role="alert" className="mb-1.5 text-xs text-red-700">
-            {error}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => setAsking(true)}
-          className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Reveal member identity
-        </button>
-      </>
+      <button
+        type="button"
+        onClick={() => setAsking(true)}
+        className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+      >
+        Reveal member identity
+      </button>
     )
   }
 
