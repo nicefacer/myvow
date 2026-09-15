@@ -65,6 +65,24 @@ export interface QueueRow {
   plan: QueuePlanProgress | null
 }
 
+/**
+ * The values `CovenantCaseProfile.escalationStatus` is allowed to hold.
+ *
+ * The column is `String?` and was written with whatever a client sent, but it
+ * is read exactly: listEscalations below keys off `not: null`, and the provider
+ * dashboard lists flagged cases with `escalationStatus: 'PENDING'`. "Resolved",
+ * "resolved" and "done" therefore all mean the same thing to a person and
+ * different things to those queries -- and each of them takes a flagged case
+ * out of the dashboard, which is the one outcome nobody notices.
+ *
+ * Exported so the writer and the readers share one list. Null is legal too and
+ * is deliberately not in here: it means the case was never escalated, which is
+ * the absence of a status rather than one of them.
+ */
+export const ESCALATION_STATUSES = ['PENDING', 'RESOLVED'] as const
+
+export type EscalationStatus = (typeof ESCALATION_STATUSES)[number]
+
 export interface EscalationRow {
   id: string
   subjectRef: string
