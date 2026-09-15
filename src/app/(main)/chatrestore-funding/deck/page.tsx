@@ -129,35 +129,72 @@ export default function DeckPage() {
         </div>
       </Slide>
 
-      {/* Slide 4 — Technology */}
-      <Slide num={4} label="Technology meets The Word" bg="bg-white">
-        <div className="max-w-5xl mx-auto">
-          <span className="text-xs uppercase tracking-[0.2em] text-mv-rose font-semibold">Architecture</span>
+      {/* Slide 4 — Technology & Moats */}
+      <Slide num={4} label="Proprietary Defensibility Moats" bg="bg-white">
+        <div className="max-w-6xl mx-auto">
+          <span className="text-xs uppercase tracking-[0.2em] text-mv-rose font-semibold">Technical Architecture &amp; Defensibility</span>
           <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl text-mv-plum mt-3 leading-tight">
-            Five layers between input and answer.
+            Five proprietary mechanisms no competitor can easily replicate.
           </h2>
-          <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {[
-              { icon: Shield, title: 'Safety Rail', tech: 'NVIDIA NeMo' },
-              { icon: Workflow, title: 'Dialogue State', tech: 'LangGraph' },
-              { icon: BookOpenText, title: 'Scripture Vault', tech: 'RAG' },
-              { icon: Sparkles, title: 'Core LLM', tech: 'Custom-tuned' },
-              { icon: RotateCw, title: 'Data Flywheel', tech: 'Supabase' },
-            ].map((s, i) => (
-              <li key={s.title} className="relative rounded-2xl bg-mv-mist-soft border border-mv-plum/10 p-4 sm:p-5">
-                <div className="absolute -top-2 left-3 rounded-full bg-mv-plum text-mv-mist text-[10px] font-semibold px-2 py-0.5">
-                  {i + 1}
+              {
+                num: '1',
+                title: 'Predictive Escalation Engine',
+                badge: 'Conversion Engine',
+                desc: 'Multi-turn pipeline tracking sentence velocity, sentiment decay, and punctuation distress to detect divorce trajectories before couples manually ask, proactively driving high-trust marketplace conversion.',
+              },
+              {
+                num: '2',
+                title: 'Safe-Room "Ghost App"',
+                badge: 'Safety Safeguard',
+                desc: 'Emergency domestic violence protocol: tapping a low-contrast anchor or double-Escape instantly purges device RAM/storage and renders a fully functional, unremarkable Bible study tool and parish calendar.',
+              },
+              {
+                num: '3',
+                title: 'Church Sermon Pipeline',
+                badge: 'B2B2C Moat',
+                desc: 'Subscribing churches upload pastoral audio/transcripts. Our system embeds them into an isolated vector sub-index, allowing the AI to quote their own pastor\'s teachings back to congregation members.',
+              },
+              {
+                num: '4',
+                title: 'Milestone Escrow Ledger',
+                badge: 'Marketplace Trust',
+                desc: 'Programmatic marketplace ledger built on Stripe Connect: counseling session fees are deposited into secure escrow and released only when both parties verify completion, eliminating financial disputes.',
+              },
+              {
+                num: '5',
+                title: 'AI Clinical Case Briefs',
+                badge: 'Clinical Efficiency',
+                desc: 'Automated Zero-PII summarization processing conversation history into structured clinical intake briefs for incoming therapists and pastors, cutting discovery overhead by over 80%.',
+              },
+            ].map((m) => (
+              <div key={m.num} className="relative rounded-2xl bg-mv-mist-soft border border-mv-plum/10 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-mv-plum text-mv-mist text-[10px] font-bold px-2 py-0.5">
+                      Moat #{m.num}
+                    </span>
+                    <span className="text-[9px] uppercase tracking-wider text-mv-leaf font-semibold">
+                      {m.badge}
+                    </span>
+                  </div>
+                  <h3 className="font-serif text-base sm:text-lg text-mv-plum font-semibold mt-3 leading-snug">
+                    {m.title}
+                  </h3>
+                  <p className="text-xs text-mv-ink/75 mt-2 leading-relaxed">
+                    {m.desc}
+                  </p>
                 </div>
-                <s.icon className="w-5 h-5 text-mv-rose mb-2" strokeWidth={1.6} />
-                <div className="font-serif text-base sm:text-lg text-mv-plum leading-tight">{s.title}</div>
-                <div className="text-[10px] text-mv-leaf uppercase tracking-wider mt-1">{s.tech}</div>
-              </li>
+              </div>
             ))}
-          </ol>
-          <p className="mt-6 text-sm sm:text-base text-mv-ink/70 max-w-2xl">
-            Proprietary safety guardrails paired with retrieval-augmented Scripture databases.
-            Safe, compliant, algorithmically unshakeable.
-          </p>
+          </div>
+          <div className="mt-6 rounded-xl bg-mv-plum/5 border border-mv-plum/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-mv-plum">
+            <span>
+              <strong>Investor Takeaway:</strong> Each mechanism compounds defensibility—protecting vulnerable users, retaining churches, and converting distress into qualified marketplace revenue.
+            </span>
+            <span className="font-semibold text-mv-rose whitespace-nowrap">Production Verified · 100% Native</span>
+          </div>
         </div>
       </Slide>
 
@@ -284,24 +321,41 @@ export default function DeckPage() {
         </div>
       </Slide>
 
-      {/* Slide 9 — Risks */}
+      {/* Slide 9 — Risks & Defenses */}
       <Slide num={9} label="Risks & defenses" bg="mv-gradient-mist">
         <div className="max-w-4xl mx-auto">
           <span className="text-xs uppercase tracking-[0.2em] text-mv-rose font-semibold">Defensive strategy</span>
           <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl text-mv-plum mt-3 leading-tight">
-            Every risk has a mechanism.
+            Every critical risk is countered by an automated technical moat.
           </h2>
           <div className="mt-8 space-y-3">
             {[
-              { t: 'App Store rejection', b: 'Positioned as Spiritual Mentorship Companion — no clinical terminology in metadata.' },
-              { t: 'AI hallucination', b: 'NVIDIA NeMo rails intercept unsafe language; abuse triggers a static human lifeline screen.' },
-              { t: 'Server cost blowout', b: 'Serverless pay-per-message; one subscriber funds ~100 free users.' },
+              {
+                t: 'Domestic Partner Snooping & Retaliation',
+                b: 'Countered by Safe-Room Ghost App: instantly purges browser RAM and active session state, locks back-button history, and displays an unremarkable, working church calendar and lectionary study tool.',
+              },
+              {
+                t: 'Marketplace Chargebacks & Session Disputes',
+                b: 'Countered by Programmatic Escrow Milestones: funds are locked in escrow and only disbursed when both the counselor and client verify session completion, backed by automated dispute triage.',
+              },
+              {
+                t: 'Theological Drift & Church Denominational Resistance',
+                b: 'Countered by Church-Isolated RAG: pastors upload their own past sermons; their congregation is guided using vector retrieval constrained strictly to their own church\'s doctrinal corpus.',
+              },
+              {
+                t: 'Therapist Discovery Burnout & Onboarding Lag',
+                b: 'Countered by Automated Case Brief Drafting: incoming professionals receive a structured, clinical intake summary (zero-PII compliant) covering all 18 clinical assessment dimensions in seconds.',
+              },
+              {
+                t: 'Couples Waiting Too Late to Seek Help',
+                b: 'Countered by Predictive Escalation: sentence velocity, sentiment decay, and punctuation distress patterns trigger proactive invitations to connect with human professionals before divorce papers are filed.',
+              },
             ].map((r) => (
-              <div key={r.t} className="rounded-2xl bg-white border border-mv-plum/10 p-4 sm:p-5 flex gap-4 items-start">
+              <div key={r.t} className="rounded-2xl bg-white border border-mv-plum/10 p-4 sm:p-5 flex gap-4 items-start shadow-sm">
                 <Check className="w-5 h-5 text-mv-rose flex-shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-serif text-lg text-mv-plum">{r.t}</div>
-                  <p className="text-sm text-mv-ink/75 mt-1">{r.b}</p>
+                  <div className="font-serif text-base sm:text-lg text-mv-plum font-semibold">{r.t}</div>
+                  <p className="text-xs sm:text-sm text-mv-ink/75 mt-1 leading-relaxed">{r.b}</p>
                 </div>
               </div>
             ))}

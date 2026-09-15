@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { churchMemberView } from '@/lib/church/member-view'
 import { canAdminister } from '@/lib/church/membership'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
+import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
 
 export const metadata = { title: 'Church | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -74,14 +75,45 @@ export default async function ChurchDashboardPage() {
     joinedAt: string | null
   }[]
 
-  return (
-    <div className="p-6">
-      <h1 className="font-serif text-2xl">{membership.church.name}</h1>
-      <p className="mt-2 max-w-2xl text-sm text-slate-600">
-        Your congregation on MyVow. You can see who has joined and invite others.
-      </p>
+  const sermonRows = await prisma.sermon.findMany({
+    where: { churchId: membership.churchId },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+    select: {
+      id: true,
+      title: true,
+      preacher: true,
+      preachedOn: true,
+      sourceType: true,
+      status: true,
+      takedownAt: true,
+      createdAt: true,
+      lastError: true,
+    },
+  })
 
-      <Card className="mt-4 max-w-2xl border-slate-200 bg-slate-50">
+  const initialSermons: SermonRow[] = sermonRows.map((s) => ({
+    id: s.id,
+    title: s.title,
+    preacher: s.preacher,
+    preachedOn: s.preachedOn ? s.preachedOn.toISOString() : null,
+    sourceType: s.sourceType,
+    status: s.status as 'PENDING' | 'READY' | 'FAILED',
+    takedownAt: s.takedownAt ? s.takedownAt.toISOString() : null,
+    createdAt: s.createdAt.toISOString(),
+    lastError: s.lastError,
+  }))
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div>
+        <h1 className="font-serif text-2xl">{membership.church.name}</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Your congregation on MyVow. Manage congregational members and your isolated sermon teaching corpus.
+        </p>
+      </div>
+
+      <Card className="border-slate-200 bg-slate-50">
         <CardContent className="pt-6">
           <p className="text-sm text-slate-700">
             MyVow does not show you what your members do here. Whether someone is using the
@@ -91,7 +123,7 @@ export default async function ChurchDashboardPage() {
         </CardContent>
       </Card>
 
-      <Card className="mt-6">
+      <Card>
         <CardHeader>
           <CardTitle className="text-base">Members</CardTitle>
         </CardHeader>
@@ -99,6 +131,10 @@ export default async function ChurchDashboardPage() {
           <ChurchRoster churchId={membership.churchId} initial={members} />
         </CardContent>
       </Card>
+
+      <div>
+        <SermonManager churchId={membership.churchId} initialSermons={initialSermons} />
+      </div>
     </div>
   )
 }
