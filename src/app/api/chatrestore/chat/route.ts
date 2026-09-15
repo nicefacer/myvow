@@ -3,6 +3,7 @@ import { generateObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
 import { detectHelpSeeking } from '@/lib/safety/matcher';
+import { analyzePredictiveEscalation } from '@/lib/safety/predictive-escalation';
 import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
@@ -17,6 +18,14 @@ import { recordFirewallEvent } from '@/lib/firewall-events';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
+
+/**
+ * Injected when predictive escalation detects high sentence velocity,
+ * sentiment decay, or punctuation distress indicating marriage crisis.
+ */
+const PREDICTIVE_ESCALATION_INSTRUCTION = `
+PREDICTIVE ESCALATION NOTICE: Linguistic patterns indicate acute distress, severe sentiment decay, or elevated marital breakdown risk. 
+Respond with profound empathy, gentle de-escalation, and warmth. Proactively and warmly invite the user to connect with a verified Christian marriage counselor or coach from the MyVow marketplace. Set recommend_counselors to true.`;
 
 /**
  * Injected when the safety classifier could not judge an ambiguous message.
@@ -360,6 +369,9 @@ approved blocks.
     // closed -- if the corpus cannot be read, nothing is citable.
     const scriptureAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
 
+    // Predictive Escalation Engine: sentence velocity, sentiment decay, and punctuation distress
+    const predictiveEscalation = analyzePredictiveEscalation(messages);
+
     const systemPrompt = `You are ChatRestore, a 24/7 AI-powered Christian marriage restoration guidance platform.
 Your audience is a Christian wife experiencing marital distress.
 Provide compassionate, biblically grounded, and practically wise guidance.
@@ -380,7 +392,8 @@ ${pathwayContext}
 
 ${biblicalContext}
 ${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}
-${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`;
+${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}
+${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
 
     // Persist the assistant turn against the thread, the case profile, and
     // gamification -- exactly what the old onFinish did, now run only after
@@ -535,6 +548,22 @@ ${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}`;
     }
 
     const object = outcome.persisted as Record<string, unknown>;
+
+    if (predictiveEscalation.flagged) {
+      object.recommend_counselors = true;
+      if (!object.human_escalation || typeof object.human_escalation !== 'object') {
+        object.human_escalation = {
+          required: true,
+          category: predictiveEscalation.proactiveAction.escalationCategory,
+          reason: predictiveEscalation.proactiveAction.invitationMessage,
+        };
+      } else {
+        const he = object.human_escalation as Record<string, unknown>;
+        he.required = true;
+        he.category = he.category || predictiveEscalation.proactiveAction.escalationCategory;
+        he.reason = he.reason || predictiveEscalation.proactiveAction.invitationMessage;
+      }
+    }
 
     await persistAssistantTurn(object);
 

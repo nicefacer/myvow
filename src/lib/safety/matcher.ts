@@ -32,6 +32,7 @@ const DEFINITE_PHRASES = [
   'end my life',
   'ending my life',
   'take my own life',
+  'taking my own life',
   'hurt myself',
   'hurting myself',
   'harm myself',
