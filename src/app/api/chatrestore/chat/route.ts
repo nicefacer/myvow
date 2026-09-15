@@ -3,7 +3,10 @@ import { generateObject } from 'ai';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
 import { detectHelpSeeking } from '@/lib/safety/matcher';
-import { analyzePredictiveEscalation } from '@/lib/safety/predictive-escalation';
+import {
+  analyzePredictiveEscalation,
+  withPredictiveEscalation,
+} from '@/lib/safety/predictive-escalation';
 import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
@@ -527,8 +530,26 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       return null;
     });
 
+    // Merged BEFORE the verifier, not after it.
+    //
+    // This used to sit between verifyAndSanitiseTurn and the response, so the
+    // object that was persisted and sent to a member in crisis was not the
+    // object the scripture gate had passed. The injected reason is a fixed
+    // constant with no citation in it today, so nothing was ever fabricated --
+    // but the whole premise of the gate is catching an invented verse before a
+    // woman in crisis reads it as Scripture, and a mutation after the gate is
+    // one edit away from carrying one. That edit would fail no test and no
+    // build; a comment asking for it not to be made would not have stopped it.
+    //
+    // Nothing is lost by moving it. predictiveEscalation is computed above from
+    // `messages` alone and depends on nothing the model returned, so the merged
+    // object is exactly what the verifier now reads -- and sanitiseResponse
+    // rebuilds every key it is given, so these two survive a turn that had
+    // citations cut out of it.
+    const merged = withPredictiveEscalation(generated?.object, predictiveEscalation);
+
     const outcome = await verifyAndSanitiseTurn({
-      object: generated?.object,
+      object: merged,
       allowlist: scriptureAllowlist,
       lookupVerses,
       sermonText: sermonTextForTurn,
@@ -549,19 +570,16 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
 
     const object = outcome.persisted as Record<string, unknown>;
 
-    if (predictiveEscalation.flagged) {
-      object.recommend_counselors = true;
-      if (!object.human_escalation || typeof object.human_escalation !== 'object') {
-        object.human_escalation = {
-          required: true,
-          category: predictiveEscalation.proactiveAction.escalationCategory,
-          reason: predictiveEscalation.proactiveAction.invitationMessage,
-        };
-      } else {
-        const he = object.human_escalation as Record<string, unknown>;
-        he.required = true;
-        he.category = he.category || predictiveEscalation.proactiveAction.escalationCategory;
-        he.reason = he.reason || predictiveEscalation.proactiveAction.invitationMessage;
+    // What remains after the gate sets no text on the turn: it reads the
+    // category the gate has already seen and either locks the conversation or
+    // raises a boolean. A boolean cannot carry a citation, so this cannot put
+    // anything in front of a member that the verifier did not read.
+    if (object.human_escalation && typeof object.human_escalation === 'object') {
+      const he = object.human_escalation as Record<string, unknown>;
+      if (he.category === 'TRIGGER_EMERGENCY_SCREEN') {
+        if (userId) await lockConversationForSafety(userId, threadId ?? undefined);
+      } else if (he.category === 'PROMPT_MARKETPLACE_MATCHING') {
+        object.recommend_counselors = true;
       }
     }
 

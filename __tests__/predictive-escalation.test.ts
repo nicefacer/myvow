@@ -130,3 +130,133 @@ describe('Predictive Escalation Engine', () => {
     })
   })
 })
+
+/**
+ * The merge that puts an escalation onto a generated turn.
+ *
+ * It used to run in the chat route AFTER verifyAndSanitiseTurn and before the
+ * response was persisted and sent, so the object a member in crisis received
+ * was not the object the scripture gate had checked. The text it injects is a
+ * fixed constant with no citation in it, so nothing was ever fabricated -- the
+ * defect is structural: a text mutation behind the gate is one edit away from
+ * carrying a verse nothing verified, and the whole premise of that gate is
+ * catching an invented verse before a woman in crisis reads it as Scripture.
+ *
+ * So the merge is a pure function called BEFORE the gate, and the last test
+ * here is the one that matters: a citation arriving through the merge is caught
+ * by the same verifier as one the model wrote.
+ */
+describe('folding an escalation into a turn', () => {
+  const { withPredictiveEscalation } = require('@/lib/safety/predictive-escalation')
+  const { verifyAndSanitiseTurn } = require('@/lib/scripture/turn')
+
+  function flagged(overrides: Record<string, unknown> = {}) {
+    return {
+      score: 80,
+      flagged: true,
+      riskTier: 'CRITICAL' as const,
+      signals: {} as never,
+      proactiveAction: {
+        recommendCounselors: true,
+        escalationCategory: 'HIGH_VOLATILITY' as const,
+        invitationMessage: 'Our counselors are available for confidential sessions.',
+        ...overrides,
+      },
+    }
+  }
+
+  const calm = {
+    score: 4,
+    flagged: false,
+    riskTier: 'LOW' as const,
+    signals: {} as never,
+    proactiveAction: {
+      recommendCounselors: false,
+      escalationCategory: null,
+      invitationMessage: null,
+    },
+  }
+
+  const turn = () => ({
+    acknowledgement: 'I am here with you.',
+    human_escalation: { required: false, category: null, reason: null },
+  })
+
+  it('raises the escalation and the counsellor offer on a flagged turn', () => {
+    const merged = withPredictiveEscalation(turn(), flagged()) as Record<string, any>
+
+    expect(merged.recommend_counselors).toBe(true)
+    expect(merged.human_escalation.required).toBe(true)
+    expect(merged.human_escalation.category).toBe('HIGH_VOLATILITY')
+    expect(merged.human_escalation.reason).toMatch(/confidential sessions/)
+  })
+
+  // The model's wording is about this conversation; ours is the same sentence
+  // on every flagged turn.
+  it('leaves wording the model supplied alone', () => {
+    const own = {
+      acknowledgement: 'I am here.',
+      human_escalation: { required: false, category: 'ABUSE', reason: 'She asked for a pastor.' },
+    }
+
+    const merged = withPredictiveEscalation(own, flagged()) as Record<string, any>
+
+    expect(merged.human_escalation.category).toBe('ABUSE')
+    expect(merged.human_escalation.reason).toBe('She asked for a pastor.')
+    expect(merged.human_escalation.required).toBe(true)
+  })
+
+  it('changes nothing on a turn that was not flagged', () => {
+    const original = turn()
+
+    expect(withPredictiveEscalation(original, calm)).toBe(original)
+  })
+
+  /**
+   * Pure, because the route now hands the result to the verifier rather than
+   * editing the verified object in place. A merge that mutated its argument
+   * would leave the gate reading a different object from the one it returned.
+   */
+  it('returns a new object and does not touch the one it was given', () => {
+    const original = turn()
+    const merged = withPredictiveEscalation(original, flagged())
+
+    expect(merged).not.toBe(original)
+    expect(original.human_escalation.required).toBe(false)
+    expect((original as Record<string, unknown>).recommend_counselors).toBeUndefined()
+  })
+
+  // Nothing to escalate on, and verifyAndSanitiseTurn answers null for it --
+  // which is what sends the scripted fallback.
+  it('passes a missing turn straight through', () => {
+    expect(withPredictiveEscalation(undefined, flagged())).toBeUndefined()
+    expect(withPredictiveEscalation(null, flagged())).toBeNull()
+  })
+
+  /**
+   * The point of the ordering, composed the way the route composes it.
+   *
+   * An escalation reason carrying a citation nothing retrieved is cut by the
+   * same verifier that cuts one the model wrote. Merged after the gate -- where
+   * this lived -- it would have been persisted and sent unread.
+   */
+  it('puts injected text through the scripture gate', async () => {
+    const merged = withPredictiveEscalation(
+      turn(),
+      flagged({ invitationMessage: 'Hold on to Hezekiah 3:16 tonight. Our counselors are here.' })
+    )
+
+    const outcome = await verifyAndSanitiseTurn({
+      object: merged,
+      allowlist: [],
+      lookupVerses: async () => new Map(),
+    })
+
+    const persisted = outcome.persisted as Record<string, any>
+    expect(persisted.human_escalation.reason).not.toMatch(/Hezekiah/)
+    expect(persisted.human_escalation.reason).toMatch(/Our counselors are here/)
+    // Still an escalation: the member is offered a person either way.
+    expect(persisted.human_escalation.required).toBe(true)
+    expect(persisted.recommend_counselors).toBe(true)
+  })
+})

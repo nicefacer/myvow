@@ -331,3 +331,56 @@ export function analyzePredictiveEscalation(
     },
   }
 }
+
+/**
+ * Folds a predictive-escalation flag into the turn the model produced.
+ *
+ * This used to be inline in src/app/api/chatrestore/chat/route.ts, mutating the
+ * response AFTER verifyAndSanitiseTurn had passed it and before it was persisted
+ * and returned. So the object a member in crisis received was not the object the
+ * scripture gate had checked. What the merge injects today is a fixed constant
+ * with no citation in it, so nothing was ever fabricated -- but the gate exists
+ * to stop an invented verse reaching a woman who will read it as Scripture, and
+ * a text mutation sitting behind it is one edit away from carrying one. That
+ * edit would fail no test and no build, which a comment cannot change.
+ *
+ * It lives here, takes `unknown`, and returns a NEW object so the route can call
+ * it BEFORE the gate: the merged turn is then exactly what gets verified. It
+ * depends on nothing the model returned -- `escalation` is computed from the
+ * member's own messages -- so moving it in front costs nothing.
+ *
+ * A turn with no object comes back untouched: there is nothing to escalate on,
+ * and verifyAndSanitiseTurn answers null for it, which is what sends the
+ * scripted fallback.
+ *
+ * One consequence, accepted deliberately: if the verifier later cuts a sentence
+ * out of `human_escalation.reason`, that field can end up empty where the old
+ * ordering would have backfilled it afterwards. The escalation card is drawn off
+ * `required`, which is untouched, so the member is still offered a person -- and
+ * quietly re-adding text behind the gate is the thing this moved.
+ */
+export function withPredictiveEscalation(
+  object: unknown,
+  escalation: PredictiveEscalationResult
+): unknown {
+  if (object === undefined || object === null || !escalation.flagged) return object
+
+  const turn = { ...(object as Record<string, unknown>) }
+  turn.recommend_counselors = true
+
+  const existing =
+    turn.human_escalation && typeof turn.human_escalation === 'object'
+      ? (turn.human_escalation as Record<string, unknown>)
+      : null
+
+  // The model's own wording wins where it has one: it is about this
+  // conversation, and ours is the same sentence on every flagged turn.
+  turn.human_escalation = {
+    ...(existing ?? {}),
+    required: true,
+    category: existing?.category || escalation.proactiveAction.escalationCategory,
+    reason: existing?.reason || escalation.proactiveAction.invitationMessage,
+  }
+
+  return turn
+}
