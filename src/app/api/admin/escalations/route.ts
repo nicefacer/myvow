@@ -4,8 +4,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { ESCALATION_STATUSES, listEscalations } from '@/lib/reviews/queue'
-
-const STAFF_ROLES = ['STAFF', 'ADMIN', 'SUPER_ADMIN']
+import { STAFF_ROLES } from '@/lib/reviews/transition-response'
 
 function isStaff(session: unknown): boolean {
   const role = (session as { user?: { role?: string } } | null)?.user?.role
@@ -32,7 +31,7 @@ export async function GET() {
 }
 
 /**
- * Marking a flagged case handled, or clearing the flag.
+ * Marking a flagged case handled.
  *
  * This wrote whatever string the body carried into
  * `CovenantCaseProfile.escalationStatus`. The column is free text, but nothing
@@ -52,10 +51,23 @@ export async function GET() {
  */
 const PatchSchema = z.object({
   caseProfileId: z.string().trim().min(1),
-  // Nullable and not optional. Clearing the flag is a real action and has to be
-  // expressible, but it has to be asked for: a missing key would otherwise
-  // erase a case's escalation as a side effect of a malformed request.
-  status: z.enum(ESCALATION_STATUSES).nullable(),
+  /**
+   * One of the two known states, and null is not one of them.
+   *
+   * An earlier draft of this schema was `.nullable()`, reasoning that clearing
+   * the flag is a real action and should stay expressible. It was not
+   * expressible before, nothing in the application asks for it, and it is
+   * strictly more destructive than the misspelling this endpoint was fixed to
+   * prevent. A bad spelling still leaves `escalationStatus` non-null, so the
+   * case survives in listEscalations, which keys off `not: null`. Null removes
+   * it from all three readers at once -- that list, the provider dashboard's
+   * exact 'PENDING' filter, and the mission-critical metrics -- with no audit
+   * row and no way back, because nothing in the application ever writes
+   * 'PENDING' into this column again. A case the safety layer flagged URGENT
+   * would vanish permanently and silently, which is the precise failure the
+   * enum was added to prevent.
+   */
+  status: z.enum(ESCALATION_STATUSES),
 })
 
 export async function PATCH(req: Request) {
@@ -69,7 +81,7 @@ export async function PATCH(req: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: `An escalation is set to one of ${ESCALATION_STATUSES.join(', ')}, or to null to clear it.`,
+          error: `An escalation is set to one of ${ESCALATION_STATUSES.join(', ')}.`,
         },
         { status: 400 }
       )

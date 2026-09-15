@@ -19,16 +19,17 @@
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 jest.mock('@/lib/prisma', () => ({
-  prisma: { covenantCaseProfile: { update: jest.fn() } },
+  prisma: { covenantCaseProfile: { update: jest.fn(), findMany: jest.fn() } },
 }))
 
 import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'
-import { PATCH } from '@/app/api/admin/escalations/route'
+import { GET, PATCH } from '@/app/api/admin/escalations/route'
 
 const CASE_ID = 'case-1'
 
 const update = () => prisma.covenantCaseProfile.update as jest.Mock
+const findMany = () => prisma.covenantCaseProfile.findMany as jest.Mock
 
 function patch(body: unknown): Request {
   return new Request('http://localhost/api/admin/escalations', {
@@ -63,16 +64,26 @@ describe('PATCH /api/admin/escalations', () => {
     expect(call.data).toEqual({ escalationStatus: 'RESOLVED' })
   })
 
-  // Clearing the flag entirely is a real action -- the column is nullable and a
-  // null profile is one the escalations list does not carry at all -- so it has
-  // to be expressible without being able to send anything else.
-  it('accepts an explicit null to clear the flag', async () => {
-    update().mockResolvedValue({ id: CASE_ID, escalationStatus: null })
-
+  /**
+   * Null is refused, and it is the most destructive body this endpoint could
+   * ever have accepted.
+   *
+   * An earlier draft allowed it, on the reasoning that clearing a flag is a real
+   * action and should stay expressible. Three things are wrong with that. It was
+   * never expressible before, so nothing was being preserved; nothing in the
+   * application asks for it; and it is strictly worse than the misspelling this
+   * endpoint was hardened against. A bad spelling leaves the column non-null, so
+   * listEscalations -- which keys off `not: null` -- still carries the case. Null
+   * takes it out of that list, out of the provider dashboard's exact 'PENDING'
+   * filter and out of the mission-critical metrics simultaneously, with no audit
+   * row, and nothing in the application ever writes 'PENDING' back. A case the
+   * safety layer flagged URGENT would be gone for good and nobody would be told.
+   */
+  it('refuses an explicit null and writes nothing', async () => {
     const res = await PATCH(patch({ caseProfileId: CASE_ID, status: null }))
 
-    expect(res.status).toBe(200)
-    expect(update().mock.calls[0][0].data).toEqual({ escalationStatus: null })
+    expect(res.status).toBe(400)
+    expect(update()).not.toHaveBeenCalled()
   })
 
   // The bug, in the spellings that actually turn up in a queue people work by
@@ -122,5 +133,98 @@ describe('PATCH /api/admin/escalations', () => {
     const res = await PATCH(patch({ caseProfileId: 'gone', status: 'RESOLVED' }))
 
     expect(res.status).toBe(404)
+  })
+})
+
+/**
+ * The read half, which had no test at all despite its signature changing when
+ * the User join came out of it.
+ *
+ * What is asserted is the thing that change was for: this list is worked under
+ * pseudonyms, so no row it hands back may carry a name, an email or a userId.
+ * The query is checked as well as the answer, because a `select` that asked for
+ * the member and a mapper that dropped them would pass an assertion about the
+ * response while still pulling identity across the process boundary.
+ */
+describe('GET /api/admin/escalations', () => {
+  const dbRow = {
+    id: CASE_ID,
+    subjectId: 'subject-token-1',
+    escalationStatus: 'PENDING',
+    escalationReason: 'Safety classifier flagged self-harm language.',
+    riskLevel: 'urgent',
+    crisisClassification: 'self harm',
+    updatedAt: new Date('2026-09-14T10:00:00Z'),
+  }
+
+  beforeEach(() => {
+    findMany().mockResolvedValue([dbRow])
+  })
+
+  it('refuses a caller who is not staff, before reading anything', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'member', role: 'USER' } })
+
+    const res = await GET()
+
+    expect(res.status).toBe(401)
+    expect(findMany()).not.toHaveBeenCalled()
+  })
+
+  it('refuses a caller with no session at all', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue(null)
+
+    const res = await GET()
+
+    expect(res.status).toBe(401)
+    expect(findMany()).not.toHaveBeenCalled()
+  })
+
+  it('never asks the database for the member behind a case', async () => {
+    await GET()
+
+    const call = findMany().mock.calls[0][0]
+    expect(call).not.toHaveProperty('include')
+    expect(call.select).not.toHaveProperty('user')
+    expect(call.select).not.toHaveProperty('userId')
+  })
+
+  it('names each case by its subject token and carries no identity', async () => {
+    const res = await GET()
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toHaveLength(1)
+    expect(body[0]).toEqual({
+      id: CASE_ID,
+      subjectRef: 'subject-token-1',
+      subjectRefKind: 'SUBJECT',
+      escalationStatus: 'PENDING',
+      escalationReason: 'Safety classifier flagged self-harm language.',
+      riskLevel: 'urgent',
+      crisisClassification: 'self harm',
+      updatedAt: dbRow.updatedAt.toISOString(),
+    })
+  })
+
+  // A profile written before the pseudonym was mirrored has no subjectId, and
+  // the row's own id stands in. Labelled ROW so a reviewer cannot read two
+  // fallback refs as two different members -- and never the userId, which is the
+  // obvious thing to reach for and the one value that would undo all of this.
+  it('falls back to the row id, marked as a row ref, when there is no subject', async () => {
+    findMany().mockResolvedValue([{ ...dbRow, subjectId: null }])
+
+    const body = await (await GET()).json()
+
+    expect(body[0].subjectRef).toBe(CASE_ID)
+    expect(body[0].subjectRefKind).toBe('ROW')
+  })
+
+  it('is a 500 with an error key rather than a crash when the read fails', async () => {
+    findMany().mockRejectedValue(new Error('pool exhausted'))
+
+    const res = await GET()
+
+    expect(res.status).toBe(500)
+    await expect(res.json()).resolves.toHaveProperty('error')
   })
 })

@@ -3,11 +3,12 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { ReviewStatus } from '@prisma/client'
 import { listQueue } from '@/lib/reviews/queue'
+import { STAFF_ROLES } from '@/lib/reviews/transition-response'
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions)
-    if (!session || !['STAFF', 'ADMIN', 'SUPER_ADMIN'].includes((session.user as any)?.role)) {
+    if (!session || !STAFF_ROLES.includes((session.user as { role?: string })?.role ?? '')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

@@ -9,6 +9,7 @@ import {
   REASON_MIN_LENGTH,
   revealIdentity,
 } from '@/lib/reviews/reveal'
+import { STAFF_ROLES } from '@/lib/reviews/transition-response'
 
 /**
  * Ask who a case belongs to.
@@ -18,8 +19,6 @@ import {
  * it is shaped so that using it costs something: a stated reason, a rate limit,
  * and a row in an append-only table that names the reviewer who asked.
  */
-
-const STAFF_ROLES = ['STAFF', 'ADMIN', 'SUPER_ADMIN']
 
 /**
  * The reason, trimmed before it is measured.

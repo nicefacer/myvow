@@ -81,8 +81,6 @@ export interface QueueRow {
  */
 export const ESCALATION_STATUSES = ['PENDING', 'RESOLVED'] as const
 
-export type EscalationStatus = (typeof ESCALATION_STATUSES)[number]
-
 export interface EscalationRow {
   id: string
   subjectRef: string
