@@ -18,6 +18,7 @@ import '../globals.css'
 
 const ADMIN_NAV = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/admin/mission-critical', icon: BarChart3, label: 'Mission-Critical Metrics' },
   { href: '/admin/chatrestore-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
   { href: '/admin/chatrestore-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
   { href: '/admin/chatrestore-cases', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },

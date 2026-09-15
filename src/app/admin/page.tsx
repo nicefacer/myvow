@@ -14,6 +14,8 @@ import {
 import { prisma } from '@/lib/prisma'
 import { formatCurrency } from '@/lib/utils'
 import { RevenueChart, type RevenuePoint } from '@/components/admin/RevenueChart'
+import { calculateMissionCriticalMetrics } from '@/lib/analytics/mission-critical-metrics'
+import { MissionCriticalDashboard } from '@/components/admin/MissionCriticalDashboard'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,6 +54,7 @@ export default async function AdminDashboard() {
     restoredCases,
     monthlyRevenueRows,
     recentActivity,
+    missionCriticalMetrics,
   ] = await Promise.all([
     prisma.covenantPayment.aggregate({
       where: { status: 'COMPLETED' },
@@ -78,6 +81,7 @@ export default async function AdminDashboard() {
         createdAt: true,
       },
     }),
+    calculateMissionCriticalMetrics({ startDate: monthStart, endDate: new Date() }),
   ])
 
   const revenueData: RevenuePoint[] = monthlyRevenueRows.map((row) => ({
@@ -121,6 +125,9 @@ export default async function AdminDashboard() {
           </Card>
         ))}
       </div>
+
+      {/* Mission-Critical Metrics (Day-One Core Operational & Commercial Control) */}
+      <MissionCriticalDashboard initialData={missionCriticalMetrics} />
 
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Subscription revenue trend */}
@@ -181,11 +188,12 @@ export default async function AdminDashboard() {
           </CardHeader>
           <CardContent className="grid gap-3">
             {[
+              { label: 'Mission-Critical Metrics', href: '/admin/mission-critical', icon: TrendingUp },
+              { label: 'ChatRestore Revenue', href: '/admin/chatrestore-revenue', icon: Sparkles },
               { label: 'Add New Product', href: '/admin/products', icon: Plus },
               { label: 'Process Payroll', href: '/admin/payroll', icon: DollarSign },
               { label: 'Schedule Event', href: '/admin/events', icon: Calendar },
               { label: 'Write Blog Post', href: '/admin/blog/new', icon: BookOpen },
-              { label: 'ChatRestore Revenue', href: '/admin/chatrestore-revenue', icon: Sparkles },
               { label: 'Manage Beneficiaries', href: '/admin/beneficiaries', icon: Users },
             ].map((action) => (
               <Link
