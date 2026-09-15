@@ -1,0 +1,214 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { ReviewStatus } from '@prisma/client'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { listQueue, type QueueRow } from '@/lib/reviews/queue'
+import { REASON_MIN_LENGTH } from '@/lib/reviews/reveal'
+import { FEEDBACK_MAX_LENGTH } from '@/lib/reviews/transitions'
+import { SLA_MINUTES } from '@/lib/reviews/priority'
+import { QueueTable, type QueueTableRow } from '@/components/reviews/QueueTable'
+import { requireUser } from '@/lib/session'
+
+/**
+ * The review queue, where the people who work it can reach it.
+ *
+ * It used to live at /admin/chatrestore-cases, and that address was the problem
+ * rather than the page. src/middleware.ts gates the whole /admin tree on
+ * ADMIN and SUPER_ADMIN, while every route the queue drives -- listing,
+ * claiming, completing, revealing -- gates on STAFF_ROLES, which includes
+ * STAFF. So the surface built for a pastor sat behind a door a pastor cannot
+ * open: the "Cases awaiting review" tile on the staff dashboard linked a staff
+ * member straight to /unauthorized. Moving the queue into the staff tree, which
+ * admitted STAFF, ADMIN and SUPER_ADMIN all along, makes the audience of the
+ * page and the audience of its endpoints the same set.
+ *
+ * /admin/chatrestore-cases now redirects here. Two pages rendering the same
+ * queue differently is how a reviewer and a supervisor come to disagree about
+ * what is outstanding.
+ */
+
+export const metadata: Metadata = {
+  title: 'Review Queue | MyVow',
+}
+
+/**
+ * Never cached. This page is the shared account of who is working which case,
+ * and a cached copy would show one reviewer a case as free that another has
+ * already claimed -- which is exactly the duplicated clinical work the claim
+ * transition exists to prevent.
+ */
+export const dynamic = 'force-dynamic'
+
+/** PENDING and CLAIMED are still owed an answer; the other two are finished. */
+function isOpen(status: QueueRow['status']): boolean {
+  return status === 'PENDING' || status === 'CLAIMED'
+}
+
+function isOverdue(row: QueueRow, now: number): boolean {
+  return isOpen(row.status) && row.dueAt.getTime() < now
+}
+
+/**
+ * The filter, and why a page that already listed every row needs one.
+ *
+ * A withdrawn case is not deleted -- it keeps its brief, its priority and the
+ * reviewer who had opened it -- but without this the only way to look at one is
+ * to find it among every case the queue has ever held, ordered by a priority
+ * that stopped meaning anything the moment it was cancelled. A member ringing
+ * to ask what happened to the request they withdrew is a question staff have to
+ * be able to answer, and "scroll until you see it" is not an answer.
+ *
+ * `null` is the all-cases view and stays the default: the page's job is still
+ * the work in front of the team, and a default that hid anything would be the
+ * same class of mistake as a tile that counted only PENDING.
+ */
+const FILTERS: { label: string; status: ReviewStatus | null }[] = [
+  { label: 'All', status: null },
+  { label: 'Awaiting', status: 'PENDING' },
+  { label: 'Claimed', status: 'CLAIMED' },
+  { label: 'Answered', status: 'COMPLETED' },
+  { label: 'Withdrawn', status: 'CANCELLED' },
+]
+
+/**
+ * An unknown `?status=` is read as the all-cases view rather than being an
+ * error. A staff member who hand-edits the URL should see too much, never too
+ * little: a typo that silently produced an empty table would read as "there are
+ * no cases", which on this page is the one wrong answer that looks like good
+ * news.
+ */
+function filterFrom(raw: string | string[] | undefined): ReviewStatus | null {
+  if (typeof raw !== 'string') return null
+  return raw in ReviewStatus ? (raw as ReviewStatus) : null
+}
+
+/**
+ * Dates become ISO strings at this boundary rather than crossing as Date
+ * objects. The table is a client component and every value it holds is one the
+ * server chose; spelling the conversion out here is what stops a later field
+ * being spread across without anybody deciding it should be.
+ */
+function forClient(row: QueueRow): QueueTableRow {
+  return {
+    id: row.id,
+    subjectRef: row.subjectRef,
+    subjectRefKind: row.subjectRefKind,
+    priority: row.priority,
+    status: row.status,
+    dueAt: row.dueAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    claimedAt: row.claimedAt ? row.claimedAt.toISOString() : null,
+    riskLevel: row.riskLevel,
+    brief: row.brief,
+    plan: row.plan,
+  }
+}
+
+export default async function StaffReviewQueuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string | string[] }>
+}) {
+  await requireUser('/auth/s/login')
+
+  const selected = filterFrom((await searchParams).status)
+  const all = await listQueue({})
+  // One clock for the tiles and for every row, so the page cannot count a case
+  // as overdue in a total and as in-time on its own line.
+  const now = Date.now()
+
+  // Counted off every case, not off the filtered view. These are the state of
+  // the queue, and a tile reading "0 awaiting" because somebody was looking at
+  // the withdrawn cases would be worse than no tile.
+  const awaiting = all.filter((r) => r.status === 'PENDING').length
+  const overdue = all.filter((r) => isOverdue(r, now)).length
+
+  const reviews = selected ? all.filter((r) => r.status === selected) : all
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Review queue</h1>
+        <p className="mt-1 text-slate-500">
+          Cases where a member has asked for a person to look at their situation, worst first.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          <p className="text-sm font-medium text-slate-500">Awaiting a reviewer</p>
+          <p className="mt-2 text-3xl font-bold text-slate-900">{awaiting}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          <p className="text-sm font-medium text-slate-500">Past their deadline</p>
+          {/*
+            Bold and the word "overdue" carry this, not the colour: the same
+            reason the table marks a breached row in words. A tile whose only
+            difference at nine is that it went red says nothing in a screenshot
+            or to a colour-blind reader.
+          */}
+          <p className={`mt-2 text-3xl font-bold ${overdue > 0 ? 'text-red-700' : 'text-slate-900'}`}>
+            {overdue}
+            {overdue > 0 ? <span className="ml-2 text-sm font-bold">OVERDUE</span> : null}
+          </p>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Case queue</CardTitle>
+          <CardDescription>
+            Ordered by how the case was graded when the member asked, then by how soon it is owed.
+            An urgent case is owed an answer within {SLA_MINUTES.URGENT} minutes.
+          </CardDescription>
+          <nav aria-label="Filter cases by status" className="flex flex-wrap gap-2 pt-3">
+            {FILTERS.map((filter) => {
+              const active = filter.status === selected
+              return (
+                <Link
+                  key={filter.label}
+                  href={filter.status ? `?status=${filter.status}` : '?'}
+                  aria-current={active ? 'page' : undefined}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-gray-900 bg-gray-900 text-white'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {filter.label}
+                  <span className="ml-1.5 text-[11px] opacity-70">
+                    {filter.status
+                      ? all.filter((r) => r.status === filter.status).length
+                      : all.length}
+                  </span>
+                </Link>
+              )
+            })}
+          </nav>
+        </CardHeader>
+        <CardContent>
+          <QueueTable
+            rows={reviews.map(forClient)}
+            now={now}
+            reasonMinLength={REASON_MIN_LENGTH}
+            feedbackMaxLength={FEEDBACK_MAX_LENGTH}
+            /*
+              Worded off the filter rather than fixed. "No cases are awaiting
+              review" printed under the Withdrawn tab would state something
+              about the live queue that this view did not look at.
+            */
+            emptyMessage={
+              selected ? 'No cases in this state.' : 'No cases are currently awaiting review.'
+            }
+          />
+
+          <p className="mt-4 text-xs text-gray-500">
+            This queue is worked under pseudonyms. Revealing a member&apos;s name needs a stated
+            reason of at least {REASON_MIN_LENGTH} characters and is recorded against your account
+            in an append-only log.
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

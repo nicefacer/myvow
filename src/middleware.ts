@@ -54,6 +54,33 @@ const PORTALS = [
 const ADMIN_API_PREFIX = '/api/admin'
 
 /**
+ * The part of the admin API that staff are supposed to reach.
+ *
+ * The human review queue is worked by STAFF. Every one of its handlers says so
+ * -- listing, claiming, completing and revealing all gate on STAFF_ROLES in
+ * src/lib/reviews/transition-response.ts, which is STAFF, ADMIN, SUPER_ADMIN --
+ * and the two that need more ask for more themselves: release is gated on
+ * SUPERVISOR_ROLES inside the handler, and the identity reveal is additionally
+ * rate limited per account and writes an append-only row before it returns a
+ * name.
+ *
+ * The blanket ADMIN floor on /api/admin therefore did not add a layer to those
+ * checks; it contradicted them. STAFF never reached the endpoints at all, the
+ * STAFF branch of four handlers was unreachable, and the queue built for
+ * pastors could only be worked by administrators. This exception drops the
+ * floor to STAFF for this subtree and nothing else, leaving each handler's own
+ * gate as the thing that actually decides.
+ *
+ * Matched as a path segment and never as a bare string prefix, so a future
+ * /api/admin/reviewsomething does not inherit this audience by accident.
+ */
+const STAFF_API_PREFIXES = ['/api/admin/reviews']
+
+function isStaffApi(pathname: string): boolean {
+  return STAFF_API_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
+/**
  * Paths that mean the same thing on every host, so a subdomain must serve them
  * as-is instead of rewriting them into its own prefix. Without this, signing in
  * from chatrestore.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
@@ -283,7 +310,11 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   }
 
   const userRole = (token.role as string) || 'GUEST'
-  const requiredRoles: readonly string[] = portal ? portal.roles : ['ADMIN', 'SUPER_ADMIN']
+  const requiredRoles: readonly string[] = portal
+    ? portal.roles
+    : isStaffApi(pathname)
+      ? ['STAFF', 'ADMIN', 'SUPER_ADMIN']
+      : ['ADMIN', 'SUPER_ADMIN']
 
   // --- Role check ----------------------------------------------------------
   const userLevel = ROLE_HIERARCHY[userRole] ?? 0

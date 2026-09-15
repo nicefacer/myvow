@@ -17,7 +17,7 @@ export default async function StaffDashboardPage() {
   // upcoming and a review as overdue against two different "now"s.
   const now = new Date()
 
-  const [beneficiaries, upcomingEvents, openReviews] = await Promise.all([
+  const [beneficiaries, upcomingEvents, openReviews, overdueReviews] = await Promise.all([
     prisma.beneficiary.count(),
     prisma.event.count({ where: { startDate: { gte: now } } }),
     /*
@@ -40,12 +40,36 @@ export default async function StaffDashboardPage() {
         OR: [{ status: 'PENDING' }, { status: 'CLAIMED', dueAt: { lt: now } }],
       },
     }),
+    /*
+     * How much of that work is already late, which the headline number cannot
+     * say on its own.
+     *
+     * A queue of nine with nothing overdue is a normal morning; a queue of nine
+     * where six have blown their SLA is a day somebody has to reorganise, and
+     * for the URGENT tier the SLA is sixty minutes. One count cannot tell those
+     * apart, and the tile is the only thing most staff look at.
+     *
+     * Both open states, not only CLAIMED: a PENDING case past its deadline is
+     * the plainer failure of the two -- nobody has picked it up at all.
+     */
+    prisma.humanReview.count({
+      where: { status: { in: ['PENDING', 'CLAIMED'] }, dueAt: { lt: now } },
+    }),
   ])
 
   const stats = [
-    { label: 'Beneficiaries', value: beneficiaries, icon: Users, href: '/admin/beneficiaries' },
-    { label: 'Upcoming events', value: upcomingEvents, icon: CalendarDays, href: '/admin/events' },
-    { label: 'Cases awaiting review', value: openReviews, icon: ClipboardList, href: '/admin/chatrestore-cases' },
+    { label: 'Beneficiaries', value: beneficiaries, icon: Users, href: '/admin/beneficiaries', note: null },
+    { label: 'Upcoming events', value: upcomingEvents, icon: CalendarDays, href: '/admin/events', note: null },
+    {
+      label: 'Cases awaiting review',
+      value: openReviews,
+      icon: ClipboardList,
+      href: '/staff/dashboard/reviews',
+      // Said in words, not in colour alone, for the reason the queue itself
+      // marks a breached row in words: a tile whose only signal is that it
+      // turned red says nothing to a colour-blind reader or in a screenshot.
+      note: overdueReviews > 0 ? `${overdueReviews} past their deadline` : 'None past deadline',
+    },
   ]
 
   return (
@@ -68,6 +92,15 @@ export default async function StaffDashboardPage() {
               <div>
                 <p className="text-sm font-medium text-slate-500">{stat.label}</p>
                 <p className="text-3xl font-bold text-slate-900 mt-2">{stat.value}</p>
+                {stat.note ? (
+                  <p
+                    className={`text-xs mt-1 ${
+                      overdueReviews > 0 ? 'font-bold text-red-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {stat.note}
+                  </p>
+                ) : null}
               </div>
               <span className="w-11 h-11 rounded-xl bg-mv-mist flex items-center justify-center group-hover:scale-105 transition-transform">
                 <stat.icon className="w-5 h-5 text-mv-plum" />
@@ -89,7 +122,7 @@ export default async function StaffDashboardPage() {
               risk level, and the reason for escalation) so you never start cold.
             </p>
             <Link
-              href="/admin/chatrestore-cases"
+              href="/staff/dashboard/reviews"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-mv-plum hover:text-mv-rose transition mt-3"
             >
               Open the review queue

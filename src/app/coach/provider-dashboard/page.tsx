@@ -279,8 +279,15 @@ export default async function ProviderDashboardPage() {
                     </span>
                   </div>
                 </div>
+                {/*
+                  The queue's one address. Reaching it still needs STAFF or
+                  above, which a COACH is not -- this link was already bouncing
+                  a coach off /admin, and whether coaches may read the
+                  pseudonymous queue at all is a policy question rather than a
+                  routing one.
+                */}
                 <Link
-                  href="/admin/chatrestore-cases"
+                  href="/staff/dashboard/reviews"
                   className="shrink-0 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors shadow-sm"
                 >
                   Review case profile

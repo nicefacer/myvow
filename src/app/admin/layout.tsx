@@ -21,7 +21,11 @@ const ADMIN_NAV = [
   { href: '/admin/mission-critical', icon: BarChart3, label: 'Mission-Critical Metrics' },
   { href: '/admin/chatrestore-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
   { href: '/admin/chatrestore-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
-  { href: '/admin/chatrestore-cases', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },
+  // The queue itself lives in the staff tree, because STAFF works it and the
+  // /admin tree admits only ADMIN and SUPER_ADMIN. Linked directly rather than
+  // through the /admin/chatrestore-cases redirect so the sidebar does not cost
+  // an extra hop.
+  { href: '/staff/dashboard/reviews', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },
   { href: '/admin/chatrestore-moderation', icon: Users, label: 'ChatRestore: Moderation' },
   { href: '/admin/chatrestore-revenue', icon: Wallet, label: 'ChatRestore: Revenue' },
   { href: '/admin/chatrestore-milestones', icon: Milestone, label: 'ChatRestore: Milestones' },
