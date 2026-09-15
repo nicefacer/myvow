@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { ReviewStatus } from '@prisma/client'
@@ -34,42 +33,26 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session || !['STAFF', 'ADMIN', 'SUPER_ADMIN'].includes((session.user as any)?.role)) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const { reviewId, reviewerFeedback } = await req.json()
-
-    if (!reviewId || !reviewerFeedback) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
-    }
-
-    // This route answers a case in a single action: the staff member reads it
-    // and writes their feedback in one request, so the moment it was claimed
-    // and the moment it was completed are genuinely the same moment. Both
-    // timestamps are written because the status enum's CHECK requires a
-    // completed row to name its reviewer and say when it finished -- a row that
-    // set the status alone would be rejected by the database rather than
-    // quietly becoming a case answerable by nobody.
-    const answeredAt = new Date()
-
-    const updatedReview = await prisma.humanReview.update({
-      where: { id: reviewId },
-      data: {
-        status: 'COMPLETED',
-        claimedAt: answeredAt,
-        completedAt: answeredAt,
-        reviewerFeedback,
-        reviewerId: (session.user as any).id
-      }
-    })
-
-    return NextResponse.json(updatedReview)
-  } catch (error) {
-    console.error('[reviews] POST error:', error)
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
-  }
-}
+/**
+ * This file used to carry a POST that completed a case by id from the body.
+ *
+ * It was removed rather than repaired, and the reason is that it could not be
+ * repaired into anything different from
+ * POST /api/admin/reviews/[reviewId]/complete. Three things were wrong with it
+ * and the third is fatal:
+ *
+ *  - it stamped `claimedAt` on every completion, so once claiming existed a
+ *    case taken on Monday and answered on Friday would record Friday as the
+ *    moment it was claimed;
+ *  - it reassigned `reviewerId` to whoever posted, so the record of who
+ *    actually held a member's case was overwritten by whoever closed it;
+ *  - and it completed from any state, including COMPLETED. Answering an
+ *    already-answered case simply replaced the answer, and the database could
+ *    not object: a completed row already carries a reviewer and both
+ *    timestamps, so the CHECK sees a perfectly legal row.
+ *
+ * Fixing all three means reading the current state, refusing anything that is
+ * not CLAIMED, and writing under a guarded `where` -- which is the route that
+ * now exists. A second endpoint doing the same job is the "ungated twin"
+ * problem that the two creation paths had, so there is one of each again.
+ */
