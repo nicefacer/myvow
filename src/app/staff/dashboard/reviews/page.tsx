@@ -108,6 +108,7 @@ function forClient(row: QueueRow): QueueTableRow {
     reviewerId: row.reviewerId,
     riskLevel: row.riskLevel,
     brief: row.brief,
+    briefSource: row.briefSource,
     plan: row.plan,
   }
 }

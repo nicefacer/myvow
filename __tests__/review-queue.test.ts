@@ -20,6 +20,31 @@ jest.mock('@/lib/prisma', () => ({
 
 import { prisma } from '@/lib/prisma'
 import { listQueue, listEscalations } from '@/lib/reviews/queue'
+import { formatDeterministicBrief } from '@/lib/reviews/brief'
+
+/**
+ * A real brief, not a hand-written stand-in.
+ *
+ * The two halves of this feature used to be tested against different strings --
+ * this file wrote the banner shape by hand while the queue table's fixtures were
+ * prose -- so neither could see that every real brief opened with the same four
+ * words and that the table's one free-text column therefore carried nothing.
+ * Generating the fixture keeps this side honest about what the application
+ * actually stores.
+ */
+const DRAFTED_BRIEF = formatDeterministicBrief(
+  {
+    id: 'case-1',
+    riskLevel: 'urgent',
+    crisisClassification: 'HIGH_VOLATILITY',
+    activePathway: 'RECONCILIATION',
+    pathwayDay: 2,
+    assessmentData: {
+      primary_marriage_problem: { value: 'He has not spoken to her in nine days' },
+    },
+  },
+  'He has not spoken to me in nine days.'
+)
 
 /**
  * Every key anywhere in a value, however deeply nested.
@@ -65,7 +90,7 @@ function prismaReviewRow(overrides: Record<string, unknown> = {}) {
     createdAt: new Date('2026-09-14T09:00:00.000Z'),
     claimedAt: null,
     submittedSummary: 'He has not spoken to me in nine days.',
-    briefText: '=== CLINICAL INTAKE BRIEF ===\nUrgency / Risk Tier: URGENT',
+    briefText: DRAFTED_BRIEF,
     caseProfile: {
       id: 'case-1',
       userId: 'user-7',
@@ -187,8 +212,27 @@ describe('listQueue', () => {
     expect(row.priority).toBe('URGENT')
     expect(row.status).toBe('PENDING')
     expect(row.riskLevel).toBe('urgent')
-    expect(row.brief).toContain('CLINICAL INTAKE BRIEF')
+    expect(row.brief).toContain('Urgency / Risk Tier: URGENT')
+    expect(row.briefSource).toBe('BRIEF')
     expect(row.dueAt).toEqual(new Date('2026-09-14T10:00:00.000Z'))
+  })
+
+  /**
+   * The line the page will actually show, checked here rather than only in the
+   * table's own suite.
+   *
+   * QueueTable renders the first non-empty line of this string. A brief that
+   * opens with anything constant makes that column identical on every
+   * brief-bearing row, which is what it did.
+   */
+  it('hands the page a first line that describes this case', async () => {
+    findMany().mockResolvedValue([prismaReviewRow()])
+
+    const [row] = await listQueue({})
+
+    expect(row.brief.split('\n')[0]).toBe(
+      'Presenting Concern: He has not spoken to her in nine days'
+    )
   })
 
   // subjectId is the pseudonym mirrored from the User row. Using it rather
@@ -234,15 +278,35 @@ describe('listQueue', () => {
     expect(rows[0].subjectRef).not.toBe(rows[1].subjectRef)
   })
 
-  // Older requests were made before a brief was drafted at request time. Their
-  // only description of the case is what the member wrote, and a queue row
-  // with nothing written on it cannot be triaged at all.
-  it('shows what the member wrote when no brief was drafted', async () => {
+  /**
+   * Older requests were made before a brief was drafted at request time. Their
+   * only description of the case is what the member wrote, and a queue row with
+   * nothing written on it cannot be triaged at all -- which is why the note is
+   * still carried rather than replaced with "brief unavailable", and why it is
+   * labelled rather than left to look like a clinical document.
+   *
+   * One column held our own synthesis and an unreviewed string a browser sent
+   * us, under a header that was honest for one of them.
+   */
+  it('shows what the member wrote when no brief was drafted, and says so', async () => {
     findMany().mockResolvedValue([prismaReviewRow({ briefText: null })])
 
     const [row] = await listQueue({})
 
     expect(row.brief).toBe('He has not spoken to me in nine days.')
+    expect(row.briefSource).toBe('MEMBER_NOTE')
+  })
+
+  // A brief column that is present but empty would otherwise be labelled as a
+  // clinical document and read as "this case has nothing in it" rather than as
+  // "the brief did not get written".
+  it('treats an empty brief as no brief at all', async () => {
+    findMany().mockResolvedValue([prismaReviewRow({ briefText: '   ' })])
+
+    const [row] = await listQueue({})
+
+    expect(row.brief).toBe('He has not spoken to me in nine days.')
+    expect(row.briefSource).toBe('MEMBER_NOTE')
   })
 
   it('reports plan progress, which is case context and carries no identity', async () => {

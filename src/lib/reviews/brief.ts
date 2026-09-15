@@ -5,8 +5,26 @@
  * extracted assessment facts, and conversational history when a case escalates
  * to a human counselor or pastor.
  *
- * Guaranteed Zero-PII: Briefs contain clinical signals, risk stratification,
- * conflict dynamics, and pathway context without identifying names or emails.
+ * What is actually guaranteed: the brief carries no identity FIELD. Nothing
+ * here reads User, and CaseProfileForBrief -- the only shape this module takes
+ * -- has no name, no email and no userId on it to read. Risk tier, crisis
+ * classification, pathway and the six assessment signals are all case content.
+ *
+ * What is NOT guaranteed, and what the header claimed for a while: that the
+ * brief names nobody. Two of its parts are free text written by somebody else.
+ * The member's own note is embedded verbatim, and every getFact() value was
+ * extracted from the conversation by a model. A member who writes "he moved out
+ * on Tuesday and Daniel saw it" has put a name in the brief, and so has an
+ * extracted fact that quotes her.
+ *
+ * Scrubbing names out of clinical prose was considered and rejected. A stripper
+ * over free text fails quietly: it removes the name it recognises, keeps the one
+ * it does not, and leaves every reader downstream trusting a guarantee that no
+ * longer holds. A brief documented as possibly identifying is handled carefully
+ * wherever it goes; one documented as anonymous is handled carelessly. So it is
+ * treated as identifying clinical content -- staff only, and deliberately not in
+ * the member's self-service export (see
+ * src/app/api/chatrestore/account/export/route.ts).
  */
 
 export const CASE_BRIEF_MODEL_VERSION = 'clinical-intake-brief-v1'
@@ -26,6 +44,60 @@ export interface CaseBriefResult {
   briefText: string
   briefGeneratedAt: Date
   briefModel: string
+}
+
+/** What getFact returns when the assessment has nothing for that field. */
+const NOT_ASSESSED = 'Not assessed'
+
+/**
+ * How much of a member's own note the opening line may carry.
+ *
+ * The queue renders this line clamped to two lines of a table cell, so anything
+ * past roughly this length is drawn and then hidden. The full note is still
+ * embedded further down the brief; this is the part a reviewer reads while
+ * deciding which case to open.
+ */
+const HEADLINE_NOTE_LIMIT = 160
+
+/**
+ * The first line of the brief, and the reason it is not a banner.
+ *
+ * The document used to open with '=== CLINICAL INTAKE BRIEF ==='. The queue
+ * renders the first non-empty line of the brief in its "What was asked" column,
+ * so every brief-bearing row printed the same four words in the one free-text
+ * column a pastor triages by: nine cases, three of them urgent, nine identical
+ * cells. The framing was decoration for a full-document view that does not
+ * exist, and it cost the queue its only per-case signal.
+ *
+ * So the brief opens with whatever distinguishes this case from the next one.
+ * The extracted primary issue when there is one. The member's own words when
+ * there is not, because somebody who has just written a paragraph about her
+ * marriage has said more than an unfilled assessment field. And when there is
+ * neither, a line that says so -- which is itself triage information, and is
+ * only identical across rows that genuinely have nothing on them yet.
+ *
+ * One line, always: a member's note can contain newlines, and a second line
+ * here would be silently dropped by the queue and would break the document's
+ * "label: value" shape for everything reading it.
+ */
+function headlineFor(primaryProblem: string, risk: string, memberNote?: string): string {
+  if (primaryProblem !== NOT_ASSESSED) {
+    return `Presenting Concern: ${oneLine(primaryProblem)}`
+  }
+
+  const note = memberNote ? oneLine(memberNote) : ''
+  if (note) {
+    const shown =
+      note.length > HEADLINE_NOTE_LIMIT ? `${note.slice(0, HEADLINE_NOTE_LIMIT).trimEnd()}...` : note
+    return `Presenting Concern (member's own words): ${shown}`
+  }
+
+  return `Presenting Concern: none recorded yet - case graded ${risk}`
+}
+
+/** Collapses every run of whitespace, including newlines, into single spaces. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 /**
@@ -49,10 +121,10 @@ export function formatDeterministicBrief(profile: CaseProfileForBrief, memberNot
   // Helper to extract assessment fact values
   const getFact = (key: string): string => {
     const field = facts[key]
-    if (!field) return 'Not assessed'
+    if (!field) return NOT_ASSESSED
     if (typeof field === 'string') return field
     if (typeof field === 'object' && field.value) return field.value
-    return 'Not assessed'
+    return NOT_ASSESSED
   }
 
   const primaryProblem = getFact('primary_marriage_problem')
@@ -63,7 +135,7 @@ export function formatDeterministicBrief(profile: CaseProfileForBrief, memberNot
   const communication = getFact('communication_quality')
 
   const lines = [
-    '=== CLINICAL INTAKE BRIEF ===',
+    headlineFor(primaryProblem, risk, memberNote),
     `Urgency / Risk Tier: ${risk}`,
     `Crisis Classification: ${crisis}`,
     `Active Restoration Pathway: ${pathway}`,
@@ -92,7 +164,11 @@ export function formatDeterministicBrief(profile: CaseProfileForBrief, memberNot
 
 /**
  * Builds the clinical intake brief for the incoming therapist or pastor.
- * Sanitizes all output to ensure zero PII leaks.
+ *
+ * Nothing here sanitises anything, and the header above says why that is the
+ * honest position rather than an omission: the structured fields cannot carry
+ * identity because there is none to read, and the free text is the member's own
+ * words, which we do not edit.
  */
 export async function buildCaseBrief(
   profile: CaseProfileForBrief,

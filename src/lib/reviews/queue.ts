@@ -79,10 +79,33 @@ export interface QueueRow {
    */
   reviewerId: string | null
   riskLevel: string | null
-  /** The drafted clinical brief, or the member's own note when there is none. */
+  /**
+   * The case as the queue describes it: the drafted clinical brief, or the
+   * member's own note when no brief was drafted. `briefSource` says which, and
+   * the two are never interchangeable.
+   */
   brief: string
+  briefSource: BriefSource
   plan: QueuePlanProgress | null
 }
+
+/**
+ * Which of two different things the `brief` field is holding.
+ *
+ * BRIEF is our own drafted document. MEMBER_NOTE is `submittedSummary` -- the
+ * free text the member's browser sent when she asked for a reviewer. One column
+ * carried both, unlabelled, under a header that was honest for one of them and
+ * wrong for the other, and a reviewer had no way to tell a clinical synthesis
+ * from an unreviewed string somebody typed.
+ *
+ * The plan called for the literal "brief unavailable" in place of the note.
+ * That gives the column one meaning, and takes the queue's purpose with it:
+ * every row in the database today predates brief drafting, so every row would
+ * describe its case as nothing at all, and a case that cannot be described
+ * cannot be triaged. Labelling keeps one meaning per column and keeps the
+ * content -- the page prints the label beside the text.
+ */
+export type BriefSource = 'BRIEF' | 'MEMBER_NOTE'
 
 /**
  * The values `CovenantCaseProfile.escalationStatus` is allowed to hold.
@@ -184,23 +207,33 @@ export async function listQueue(filter: { status?: ReviewStatus }): Promise<Queu
     },
   })
 
-  return rows.map((row) => ({
-    id: row.id,
-    ...refFor(row.caseProfile.subjectId, row.id),
-    priority: row.priority,
-    status: row.status,
-    dueAt: row.dueAt,
-    createdAt: row.createdAt,
-    claimedAt: row.claimedAt,
-    reviewerId: row.reviewerId,
-    riskLevel: row.caseProfile.riskLevel,
+  return rows.map((row) => {
     // Requests made before the brief was drafted at request time have no
     // briefText, and a queue row that describes the case as nothing at all
     // cannot be triaged. What the member wrote is the case content either way;
-    // the drafted brief already quotes it.
-    brief: row.briefText ?? row.submittedSummary,
-    plan: planProgress(row.caseProfile.restorationPlans),
-  }))
+    // the drafted brief already quotes it. The difference is carried in
+    // briefSource rather than left for a reviewer to guess.
+    //
+    // Emptiness counts as absence, not as a brief. `??` alone would hand the
+    // page a blank cell labelled as a clinical document, which reads as "this
+    // case has nothing in it" rather than as "the brief did not get written".
+    const drafted = row.briefText && row.briefText.trim() !== '' ? row.briefText : null
+
+    return {
+      id: row.id,
+      ...refFor(row.caseProfile.subjectId, row.id),
+      priority: row.priority,
+      status: row.status,
+      dueAt: row.dueAt,
+      createdAt: row.createdAt,
+      claimedAt: row.claimedAt,
+      reviewerId: row.reviewerId,
+      riskLevel: row.caseProfile.riskLevel,
+      brief: drafted ?? row.submittedSummary,
+      briefSource: drafted ? ('BRIEF' as const) : ('MEMBER_NOTE' as const),
+      plan: planProgress(row.caseProfile.restorationPlans),
+    }
+  })
 }
 
 /**

@@ -74,6 +74,7 @@ function queueRow(overrides: Partial<QueueRow> = {}): QueueRow {
     reviewerId: null,
     riskLevel: 'urgent',
     brief: 'Partner has threatened to leave.',
+    briefSource: 'BRIEF',
     plan: null,
     ...overrides,
   }

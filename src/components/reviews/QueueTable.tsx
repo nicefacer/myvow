@@ -49,6 +49,13 @@ export interface QueueTableRow {
   reviewerId: string | null
   riskLevel: string | null
   brief: string
+  /**
+   * Whether `brief` is our drafted clinical document or the free text the
+   * member's own browser sent. The cell says which, because a clinical
+   * synthesis and an unreviewed string a person typed are not the same evidence
+   * and were previously rendered identically.
+   */
+  briefSource: 'BRIEF' | 'MEMBER_NOTE'
   plan: { pathway: string; completedDays: number; totalDays: number } | null
 }
 
@@ -101,6 +108,12 @@ function isOverdue(row: QueueTableRow, now: number): boolean {
  * The list is for choosing which case to open. The brief behind it is a
  * clinical document that can run to paragraphs, and the case file carries the
  * rest of it.
+ *
+ * This is the whole of the cell, so the brief's opening line has to carry the
+ * case. It does, by construction: formatDeterministicBrief opens with the
+ * presenting concern for exactly this reason. It used to open with
+ * '=== CLINICAL INTAKE BRIEF ===', and every brief-bearing row in this column
+ * then read the same four words.
  */
 function firstLine(brief: string): string {
   const line = brief.split('\n').find((candidate) => candidate.trim() !== '')
@@ -415,6 +428,19 @@ export function QueueTable({
                   </td>
                   <td className="max-w-md px-4 py-4 text-gray-700">
                     <p className="line-clamp-2">{firstLine(row.brief)}</p>
+                    {/*
+                      Said on the row, because the two things this cell can hold
+                      are not the same evidence. A drafted brief is our own
+                      synthesis of the assessment; a member note is free text a
+                      browser sent us and nobody has read. Rendering them
+                      identically invites a reviewer to weigh an unreviewed
+                      sentence as though a clinician had written it.
+                    */}
+                    {row.briefSource === 'MEMBER_NOTE' ? (
+                      <p className="mt-0.5 text-xs text-gray-400">
+                        Member note - no brief was drafted
+                      </p>
+                    ) : null}
                   </td>
                   <td className="whitespace-nowrap px-4 py-4">
                     <Badge variant={row.status === 'PENDING' ? 'outline' : 'default'}>

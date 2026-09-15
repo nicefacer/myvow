@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import { format } from 'date-fns'
 import { QueueTable, type QueueTableRow } from '@/components/reviews/QueueTable'
+import { formatDeterministicBrief, type CaseProfileForBrief } from '@/lib/reviews/brief'
 
 /**
  * The table a reviewer actually works the queue from.
@@ -60,6 +61,7 @@ function row(overrides: Partial<QueueTableRow> = {}): QueueTableRow {
     reviewerId: null,
     riskLevel: 'low',
     brief: 'Asked for help with a communication pattern.',
+    briefSource: 'BRIEF',
     plan: null,
     ...overrides,
   }
@@ -166,6 +168,92 @@ describe('what a reviewer is shown', () => {
     expect(line).toHaveTextContent(
       `Claimed ${format(new Date(claimed.claimedAt as string), 'MMM d, HH:mm')}`
     )
+  })
+})
+
+/**
+ * The column a pastor triages by, fed the briefs the application really writes.
+ *
+ * This is the defect the other tests in this file could not see. The fixtures
+ * above are hand-written prose -- "Partner has threatened to leave." -- while
+ * formatDeterministicBrief opened every real brief with
+ * '=== CLINICAL INTAKE BRIEF ==='. The table takes the first non-empty line, so
+ * on a live queue of nine cases with three of them urgent, all nine of these
+ * cells read the same four words and the column carried nothing. Both halves
+ * were tested, both passed, and they were tested against different strings.
+ *
+ * So the fixtures here are the generator's own output. If the brief ever leads
+ * with a constant again -- a banner, a re-added rule, a header line -- these
+ * two cells become identical and this fails.
+ */
+describe('what the brief column carries', () => {
+  function profile(concern: string, risk: string): CaseProfileForBrief {
+    return {
+      id: `case-${concern.slice(0, 6)}`,
+      riskLevel: risk,
+      crisisClassification: 'HIGH_VOLATILITY',
+      activePathway: 'Stand in the Gap',
+      pathwayDay: 4,
+      assessmentData: { primary_marriage_problem: { value: concern } },
+    }
+  }
+
+  const infidelity = formatDeterministicBrief(
+    profile('Emotional distance and suspicion of infidelity', 'urgent'),
+    'Please help us before he walks out.'
+  )
+  const separation = formatDeterministicBrief(
+    profile('He has moved into the spare room and will not speak', 'high'),
+    'I do not know how to reach him.'
+  )
+
+  function drawBoth() {
+    draw([
+      row({ id: 'rev-a', priority: 'URGENT', riskLevel: 'urgent', brief: infidelity }),
+      row({ id: 'rev-b', priority: 'HIGH', riskLevel: 'high', brief: separation }),
+    ])
+  }
+
+  it('tells two real briefs apart on the row', () => {
+    drawBoth()
+
+    expect(rowFor('rev-a')).toHaveTextContent('Emotional distance and suspicion of infidelity')
+    expect(rowFor('rev-b')).toHaveTextContent('He has moved into the spare room and will not speak')
+    expect(rowFor('rev-a')).not.toHaveTextContent('spare room')
+    expect(rowFor('rev-b')).not.toHaveTextContent('suspicion of infidelity')
+  })
+
+  /**
+   * Asserted on the rendered cells rather than on the strings, because the
+   * failure was never that the briefs were identical -- they differ from the
+   * second line onwards. It was that the one line the queue shows was the same
+   * on both.
+   */
+  it('does not print the same cell on every brief-bearing row', () => {
+    drawBoth()
+
+    const cellFor = (id: string) => rowFor(id).querySelectorAll('td')[4].textContent
+
+    expect(cellFor('rev-a')).not.toBe(cellFor('rev-b'))
+    expect(cellFor('rev-a')).not.toMatch(/===/)
+    expect(cellFor('rev-b')).not.toMatch(/===/)
+  })
+
+  // A drafted brief and a string the member's browser sent are not the same
+  // evidence, and one column held both without saying which.
+  it('labels a row that has no brief, and does not label one that has', () => {
+    draw([
+      row({ id: 'rev-drafted', brief: infidelity, briefSource: 'BRIEF' }),
+      row({
+        id: 'rev-note',
+        brief: 'He has not spoken to me in nine days.',
+        briefSource: 'MEMBER_NOTE',
+      }),
+    ])
+
+    expect(rowFor('rev-note')).toHaveTextContent('Member note - no brief was drafted')
+    expect(rowFor('rev-note')).toHaveTextContent('He has not spoken to me in nine days.')
+    expect(rowFor('rev-drafted')).not.toHaveTextContent('Member note')
   })
 })
 
