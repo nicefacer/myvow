@@ -1,0 +1,200 @@
+import { type ReviewPriority, type ReviewStatus } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+
+/**
+ * What the staff-facing readers of the review queue are allowed to see.
+ *
+ * CovenantCaseProfile.subjectId exists, in the schema's own words, so that the
+ * clinical content of a case can be exported or reviewed without carrying
+ * identity. Three readers defeated that by joining User onto the case, so a
+ * name and an email arrived in the same object as riskLevel,
+ * crisisClassification, assessmentData and knownFacts.
+ *
+ * None of those readers were public -- all three are behind a STAFF/ADMIN
+ * check -- so this was never a leak to the internet. What the join cost is the
+ * pseudonymisation the schema was designed around: one compromised staff
+ * session then yielded identified clinical content instead of pseudonymous
+ * clinical content, and a queue that does not need the name paid that price
+ * for nothing.
+ *
+ * So the queries live here, in one place, with an explicit `select` and no
+ * relation to User on any path. Two rules hold the line and both are tested:
+ *
+ *  - never `include`, and never a bare spread of a Prisma row into the result.
+ *    A spread is how identity comes back silently, because nothing in the code
+ *    would name it;
+ *  - map every field by hand, so adding one to the result is a decision
+ *    somebody makes rather than a consequence of a schema change.
+ *
+ * Identity is not gone from the product, only from the list. Where staff
+ * genuinely need to address a person -- a phone call, a safeguarding referral
+ * -- that is an audited reveal keyed on subjectRef, which is the next task.
+ */
+
+/**
+ * Whether subjectRef names a person or merely a row.
+ *
+ * SUBJECT is the pseudonym mirrored from the User record: stable, and the same
+ * value on every case belonging to that member. ROW is the fallback below, and
+ * it identifies one request only -- two ROW refs say nothing about whether
+ * they are the same member. A reviewer who could not tell the two apart would
+ * read a member with two open requests as two members.
+ */
+export type SubjectRefKind = 'SUBJECT' | 'ROW'
+
+/** Where a member is in the 7-day plan. Case context, and nothing personal. */
+export interface QueuePlanProgress {
+  pathway: string
+  completedDays: number
+  totalDays: number
+}
+
+export interface QueueRow {
+  id: string
+  subjectRef: string
+  subjectRefKind: SubjectRefKind
+  priority: ReviewPriority
+  status: ReviewStatus
+  dueAt: Date
+  createdAt: Date
+  /** Null while it waits; set when a reviewer took it. */
+  claimedAt: Date | null
+  riskLevel: string | null
+  /** The drafted clinical brief, or the member's own note when there is none. */
+  brief: string
+  plan: QueuePlanProgress | null
+}
+
+export interface EscalationRow {
+  id: string
+  subjectRef: string
+  subjectRefKind: SubjectRefKind
+  escalationStatus: string | null
+  escalationReason: string | null
+  riskLevel: string | null
+  crisisClassification: string | null
+  updatedAt: Date
+}
+
+/**
+ * How a row is named to a reviewer.
+ *
+ * A profile written before the pseudonym was mirrored has no subjectId, and
+ * those rows still have to be referable -- an unnamed row in a queue is a row
+ * nobody can hand to a colleague or file a note against. The fallback is the
+ * row's own id, which is already in the URL of the case file and identifies
+ * nobody. The userId is deliberately not a fallback: it is the one value that
+ * would quietly undo everything this module exists for, and it is the obvious
+ * thing to reach for.
+ */
+function refFor(subjectId: string | null | undefined, rowId: string): {
+  subjectRef: string
+  subjectRefKind: SubjectRefKind
+} {
+  return subjectId
+    ? { subjectRef: subjectId, subjectRefKind: 'SUBJECT' }
+    : { subjectRef: rowId, subjectRefKind: 'ROW' }
+}
+
+function planProgress(
+  plans: { pathway: string; days: { completedAt: Date | null }[] }[]
+): QueuePlanProgress | null {
+  const plan = plans[0]
+  if (!plan) return null
+  return {
+    pathway: plan.pathway,
+    completedDays: plan.days.filter((day) => day.completedAt !== null).length,
+    totalDays: plan.days.length,
+  }
+}
+
+/**
+ * The review queue, worst first.
+ *
+ * Ordered by priority and then by deadline rather than by arrival. The
+ * ReviewPriority enum is declared URGENT, HIGH, NORMAL, so ascending on the
+ * column is ascending in danger, and the ordering matches the
+ * (status, priority, dueAt) index on the table.
+ */
+export async function listQueue(filter: { status?: ReviewStatus }): Promise<QueueRow[]> {
+  const rows = await prisma.humanReview.findMany({
+    where: filter.status ? { status: filter.status } : undefined,
+    orderBy: [{ priority: 'asc' }, { dueAt: 'asc' }],
+    select: {
+      id: true,
+      status: true,
+      priority: true,
+      dueAt: true,
+      createdAt: true,
+      claimedAt: true,
+      submittedSummary: true,
+      briefText: true,
+      caseProfile: {
+        select: {
+          subjectId: true,
+          riskLevel: true,
+          restorationPlans: {
+            where: { status: 'ACTIVE' },
+            take: 1,
+            select: {
+              pathway: true,
+              days: { select: { completedAt: true } },
+            },
+          },
+        },
+      },
+    },
+  })
+
+  return rows.map((row) => ({
+    id: row.id,
+    ...refFor(row.caseProfile.subjectId, row.id),
+    priority: row.priority,
+    status: row.status,
+    dueAt: row.dueAt,
+    createdAt: row.createdAt,
+    claimedAt: row.claimedAt,
+    riskLevel: row.caseProfile.riskLevel,
+    // Requests made before the brief was drafted at request time have no
+    // briefText, and a queue row that describes the case as nothing at all
+    // cannot be triaged. What the member wrote is the case content either way;
+    // the drafted brief already quotes it.
+    brief: row.briefText ?? row.submittedSummary,
+    plan: planProgress(row.caseProfile.restorationPlans),
+  }))
+}
+
+/**
+ * Cases that escalated, which is a different list from the queue above.
+ *
+ * A profile can carry an escalationStatus without anyone having requested a
+ * review, and a review can be queued on a profile that never escalated, so
+ * folding this into listQueue would silently drop rows staff are working. It
+ * lives here because it reads the same clinical columns and needs the same
+ * guarantee about identity, not because it is the same query.
+ */
+export async function listEscalations(): Promise<EscalationRow[]> {
+  const rows = await prisma.covenantCaseProfile.findMany({
+    where: { escalationStatus: { not: null } },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      id: true,
+      subjectId: true,
+      escalationStatus: true,
+      escalationReason: true,
+      riskLevel: true,
+      crisisClassification: true,
+      updatedAt: true,
+    },
+  })
+
+  return rows.map((row) => ({
+    id: row.id,
+    ...refFor(row.subjectId, row.id),
+    escalationStatus: row.escalationStatus,
+    escalationReason: row.escalationReason,
+    riskLevel: row.riskLevel,
+    crisisClassification: row.crisisClassification,
+    updatedAt: row.updatedAt,
+  }))
+}

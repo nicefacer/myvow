@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { listEscalations } from '@/lib/reviews/queue'
 
 export async function GET(req: NextRequest) {
   try {
@@ -11,17 +12,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const escalations = await prisma.covenantCaseProfile.findMany({
-      where: {
-        escalationStatus: { not: null }
-      },
-      orderBy: { updatedAt: 'desc' },
-      include: {
-        user: {
-          select: { firstName: true, lastName: true, email: true }
-        }
-      }
-    })
+    // Was a join onto User for a name and an email, returned beside riskLevel
+    // and crisisClassification. Nothing reads the name, and carrying it undid
+    // the pseudonymisation CovenantCaseProfile.subjectId exists to provide.
+    const escalations = await listEscalations()
 
     return NextResponse.json(escalations)
   } catch (error) {

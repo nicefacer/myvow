@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { ReviewStatus } from '@prisma/client'
+import { listQueue } from '@/lib/reviews/queue'
 
 export async function GET(req: NextRequest) {
   try {
@@ -10,18 +12,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const reviews = await prisma.humanReview.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        caseProfile: {
-          include: {
-            user: { select: { firstName: true, lastName: true, email: true } }
-          }
-        },
-        reviewer: {
-          select: { firstName: true, lastName: true }
-        }
-      }
+    // Rejected rather than ignored: a caller that asked for the pending cases
+    // and silently received every case, answered and cancelled alike, would
+    // believe it was looking at the outstanding work.
+    const requested = req.nextUrl.searchParams.get('status')
+    if (requested !== null && !(requested in ReviewStatus)) {
+      return NextResponse.json({ error: 'Unknown review status' }, { status: 400 })
+    }
+
+    // Was a join onto User through caseProfile, putting a name and an email in
+    // the same object as the case's risk assessment. The queue is worked on the
+    // pseudonym; naming the member is the audited reveal, not a list column.
+    const reviews = await listQueue({
+      status: (requested as ReviewStatus | null) ?? undefined,
     })
 
     return NextResponse.json(reviews)
