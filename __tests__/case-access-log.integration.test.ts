@@ -84,7 +84,9 @@ let memberSequence = 0
  * not by default, while still exercising the real getIdentity rather than a
  * stand-in.
  */
-async function disposableCase(): Promise<{
+async function disposableCase(
+  options: { mirrorPseudonym?: boolean } = {}
+): Promise<{
   memberId: string
   subjectId: string
   reviewId: string
@@ -99,8 +101,14 @@ async function disposableCase(): Promise<{
     select: { id: true, subjectId: true },
   })
 
+  // covenant_case_profiles."subjectId" is a mirror and is still nullable, so
+  // `mirrorPseudonym: false` reproduces a profile written before the mirror was
+  // backfilled -- the case the reveal used to log a null pseudonym for.
   const profile = await prisma.covenantCaseProfile.create({
-    data: { userId: member.id, subjectId: member.subjectId },
+    data: {
+      userId: member.id,
+      subjectId: options.mirrorPseudonym === false ? null : member.subjectId,
+    },
     select: { id: true },
   })
 
@@ -198,6 +206,54 @@ describe('case_access_events stated reason', () => {
       prisma.caseAccessEvent.create({ data: accessEvent({ reason: '   hi     ' }) })
     ).rejects.toThrow(/case_access_events_reason_stated/)
   })
+
+  /**
+   * REGRESSION: padding is not only the ASCII space.
+   *
+   * The constraint was `length(btrim("reason")) >= 10`, and btrim with no
+   * character set strips the ASCII space alone. Twelve tabs satisfied a floor
+   * whose whole purpose is to refuse padding, and so did twelve non-breaking
+   * spaces -- which is what a reason pasted out of a document arrives as. The
+   * route was never the hole, because JS `.trim()` removes all of them; the
+   * hole was that this constraint exists precisely for the callers that do not
+   * go through the route, and for those it was checking almost nothing.
+   *
+   * Every case below is whitespace only, so each is a row that would have been
+   * accepted as a stated reason and read back by an investigation as one.
+   * Codepoints are written as escapes so the test names what it means and the
+   * file stays plain ASCII.
+   */
+  it.each([
+    ['tabs', 0x09],
+    ['line feeds', 0x0a],
+    ['vertical tabs', 0x0b],
+    ['form feeds', 0x0c],
+    ['carriage returns', 0x0d],
+    ['no-break spaces', 0x00a0],
+    ['en quads', 0x2000],
+    ['narrow no-break spaces', 0x202f],
+    ['ideographic spaces', 0x3000],
+    ['byte order marks', 0xfeff],
+  ])('refuses a reason made of twelve %s', async (_label, codePoint) => {
+    await expect(
+      prisma.caseAccessEvent.create({
+        data: accessEvent({ reason: String.fromCodePoint(codePoint).repeat(12) }),
+      })
+    ).rejects.toThrow(/case_access_events_reason_stated/)
+  })
+
+  // The other half of "matches .trim() exactly": the constraint trims the ends
+  // and does not strip whitespace from the middle. A stripping check would put
+  // "three words here" below the floor, so a reason the route accepted would
+  // come back as a 500 from the database -- the same drift, reached from the
+  // opposite side.
+  it('admits a reason whose ten characters include interior spaces', async () => {
+    const event = await prisma.caseAccessEvent.create({
+      data: accessEvent({ reason: '  a b c d e f  ' }),
+    })
+
+    expect(event.reason).toBe('  a b c d e f  ')
+  })
 })
 
 describe('revealIdentity against the real database', () => {
@@ -225,6 +281,49 @@ describe('revealIdentity against the real database', () => {
     expect(logged).toEqual([
       { subjectId: seeded.subjectId, staffUserId, reason: REASON },
     ])
+  })
+
+  /**
+   * REGRESSION: a case whose pseudonym mirror is empty still logs a pseudonym.
+   *
+   * The mirror on covenant_case_profiles is nullable and was what the reveal
+   * used to read, so a profile written before the backfill produced a log row
+   * with subjectId NULL -- a row the per-member accounting query never returns,
+   * in a table whose point is that it returns every access. The authoritative
+   * value lives on "User" and is NOT NULL, so there was never a case this could
+   * not be filled for.
+   *
+   * Proved against Postgres rather than a mock because the column is now NOT
+   * NULL: an implementation that read the mirror again would not merely log a
+   * null here, it would fail the insert, and by this route's own design a
+   * failed log write means no identity at all. Both halves are asserted.
+   */
+  it('REGRESSION: logs the member pseudonym for a case with no mirrored subjectId', async () => {
+    const seeded = await disposableCase({ mirrorPseudonym: false })
+
+    const identity = await revealIdentity({
+      reviewId: seeded.reviewId,
+      staffUserId,
+      reason: REASON,
+      ipAddress: null,
+      userAgent: null,
+    })
+
+    expect(identity.firstName).toBe('Ada')
+
+    const logged = await prisma.caseAccessEvent.findMany({
+      where: { reviewId: seeded.reviewId },
+      select: { subjectId: true },
+    })
+    expect(logged).toEqual([{ subjectId: seeded.subjectId }])
+
+    // The accounting query the subjectId index exists to serve. Asserted
+    // directly, because "the column is not null" and "the row is findable by
+    // the member's pseudonym" are the same claim only if nothing else drifts.
+    const byMember = await prisma.caseAccessEvent.count({
+      where: { subjectId: seeded.subjectId },
+    })
+    expect(byMember).toBe(1)
   })
 
   /**
@@ -279,9 +378,9 @@ describe('revealIdentity against the real database', () => {
 
 /**
  * The member seeded in beforeAll is referenced by every fixture above through
- * its case profile, and this keeps that dependency honest: if the seed ever
- * stops producing a pseudonym, the subjectId assertions above would compare
- * null to null and pass while proving nothing.
+ * its case profile, and this keeps that dependency honest: a seed that stopped
+ * producing a real pseudonym would leave the subjectId assertions above
+ * comparing a placeholder to itself and passing while proving nothing.
  */
 describe('fixture preconditions', () => {
   it('seeds a member carrying a pseudonym', async () => {

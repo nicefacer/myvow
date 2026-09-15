@@ -971,12 +971,14 @@ model CaseAccessEvent {
   /// every access to one person's case is a single indexed read rather than a
   /// join through a case profile whose own columns can change afterwards.
   ///
-  /// Nullable because a profile written before the pseudonym was mirrored has
-  /// none. A NOT NULL column would make the log write fail for exactly those
-  /// cases, and since the identity is not returned when the log write fails,
-  /// the oldest cases would become the ones with no accountable route to a
-  /// name at all. reviewId still says which case a row is about.
-  subjectId String? @db.Uuid
+  /// Required, and read from User.subjectId rather than from the nullable
+  /// mirror on CovenantCaseProfile. A null here is not a gap in one row: it is
+  /// a row the @@index([subjectId, createdAt]) accounting query below never
+  /// returns, so "every time this member's identity was read" would silently
+  /// answer for the mirrored members only, and nothing would fail while it did.
+  /// The authoritative column is NOT NULL and generated for every user, so
+  /// there is no case this column cannot be filled for.
+  subjectId String @db.Uuid
 
   /// Who looked. Restrict, because an audit row whose actor has been deleted
   /// accounts for nobody.
@@ -994,9 +996,8 @@ model CaseAccessEvent {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([subjectId, createdAt])
-  // Legacy cases carry no subjectId, so reviewId is the only per-case
-  // accounting key they have. It also covers the foreign key, which Postgres
-  // does not index on its own.
+  // Accounting for one case rather than one person, and it also covers the
+  // foreign key, which Postgres does not index on its own.
   @@index([reviewId, createdAt])
   @@map("case_access_events")
 }

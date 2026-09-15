@@ -37,6 +37,11 @@ import { getIdentity } from '@/lib/identity'
  * raises rather than truncating, so a ceiling enforced above the database is
  * what turns an over-long reason into a refusal a reviewer can act on instead
  * of a 500.
+ *
+ * All three layers measure the same string: the trimmed one. The CHECK trims
+ * the exact set of characters JS `.trim()` removes, spelled out codepoint by
+ * codepoint in the migration, so a reason this module accepts can never be one
+ * the database then rejects as a 500.
  */
 export const REASON_MIN_LENGTH = 10
 export const REASON_MAX_LENGTH = 500
@@ -107,16 +112,27 @@ export async function revealIdentity(input: RevealIdentityInput): Promise<Reveal
   }
 
   return prisma.$transaction(async (tx) => {
-    // Resolves the case, not the person. Both columns selected here are keys --
+    // Resolves the case, not the person. Every column selected here is a key --
     // the account the case hangs off, and the pseudonym the log is indexed by --
-    // and neither is a name, so this read does not need to be accounted for and
-    // the log row could not be written without it. Nothing that identifies
+    // and none of them is a name, so this read does not need to be accounted for
+    // and the log row could not be written without it. Nothing that identifies
     // anybody is fetched until after the insert below.
+    //
+    // The pseudonym is taken from User, not from CovenantCaseProfile. The
+    // profile's own subjectId is a mirror and is nullable, so reading it writes
+    // a null pseudonym for any case whose mirror was never backfilled -- and a
+    // null drops the row out of the @@index([subjectId, createdAt]) accounting
+    // query silently, leaving a log that is complete only for the members who
+    // happen to have been mirrored. User.subjectId is the authoritative column,
+    // is NOT NULL, and is reachable here through the relation the profile
+    // already declares, so it costs no extra round trip.
     const review = await tx.humanReview.findUnique({
       where: { id: input.reviewId },
       select: {
         id: true,
-        caseProfile: { select: { userId: true, subjectId: true } },
+        caseProfile: {
+          select: { userId: true, user: { select: { subjectId: true } } },
+        },
       },
     })
     if (!review) {
@@ -126,10 +142,11 @@ export async function revealIdentity(input: RevealIdentityInput): Promise<Reveal
     await tx.caseAccessEvent.create({
       data: {
         reviewId: review.id,
-        // Null for a profile written before the pseudonym was mirrored. The
-        // reviewId still says which case this was; see the model's own comment
-        // for why refusing those reveals would be the worse failure.
-        subjectId: review.caseProfile.subjectId,
+        // Always written, never null: the column is NOT NULL and this value
+        // came off User, where the pseudonym is generated and required. A row
+        // that reached the log without one would be invisible to the per-person
+        // accounting query the subjectId index exists to serve.
+        subjectId: review.caseProfile.user.subjectId,
         staffUserId: input.staffUserId,
         reason,
         ipAddress: input.ipAddress,

@@ -64,8 +64,25 @@ const findUnique = prisma.humanReview.findUnique as jest.Mock
 const createEvent = prisma.caseAccessEvent.create as jest.Mock
 const lookUpIdentity = getIdentity as jest.Mock
 
+/**
+ * The row the reveal selects.
+ *
+ * The pseudonym hangs off `user`, because that is where the authoritative one
+ * lives: User.subjectId is `@unique @default(uuid())` and NOT NULL, while
+ * CovenantCaseProfile.subjectId is a mirror that was nullable and is not
+ * guaranteed to have been backfilled. The fixture deliberately leaves the
+ * mirror empty, so any implementation that reads it writes a null pseudonym and
+ * every assertion on `logged.subjectId` below goes red.
+ */
 function reviewRow(subjectId: string | null = SUBJECT_ID) {
-  return { id: REVIEW_ID, caseProfile: { userId: 'member-1', subjectId } }
+  return {
+    id: REVIEW_ID,
+    caseProfile: {
+      userId: 'member-1',
+      subjectId: null,
+      user: { subjectId },
+    },
+  }
 }
 
 function identityRow() {
@@ -223,11 +240,22 @@ describe('revealIdentity', () => {
     expect(lookUpIdentity).not.toHaveBeenCalled()
   })
 
-  // A profile predating the pseudonym mirror still has to be revealable, or the
-  // oldest cases become the ones with no accountable route to a name.
-  it('logs a null pseudonym rather than refusing a legacy case', async () => {
-    findUnique.mockResolvedValue(reviewRow(null))
-
+  /**
+   * REGRESSION: the log row always carries a pseudonym.
+   *
+   * This replaced a test that asserted the opposite -- that a null pseudonym
+   * was acceptable for a case profile whose mirror was never backfilled. It was
+   * not a guard, it was permission. A null subjectId is not returned by the
+   * accounting query that case_access_events_subjectId_createdAt_idx exists to
+   * serve, so such a row drops out of "every time anybody was told who this
+   * member is" while nothing fails, and the log under-reports for precisely the
+   * members whose cases are oldest.
+   *
+   * The fixture's case profile carries an empty mirror, so this fails the
+   * moment the reveal reads CovenantCaseProfile.subjectId again, or writes a
+   * null from anywhere else.
+   */
+  it('REGRESSION: logs the pseudonym off the user, not the empty profile mirror', async () => {
     await revealIdentity({
       reviewId: REVIEW_ID,
       staffUserId: STAFF_ID,
@@ -236,8 +264,31 @@ describe('revealIdentity', () => {
       userAgent: null,
     })
 
-    expect(createEvent.mock.calls[0][0].data.subjectId).toBeNull()
-    expect(createEvent.mock.calls[0][0].data.reviewId).toBe(REVIEW_ID)
+    const logged = createEvent.mock.calls[0][0].data
+    expect(logged.subjectId).toBe(SUBJECT_ID)
+    // Stated separately from the equality above so the failure message names
+    // the actual defect -- a row that accounts for nobody -- rather than a
+    // mismatched fixture value.
+    expect(typeof logged.subjectId).toBe('string')
+    expect(logged.reviewId).toBe(REVIEW_ID)
+  })
+
+  // The join the guarantee above rests on. Asserted at the query rather than
+  // only at its result, so a refactor that stops selecting the user's pseudonym
+  // fails here and says why, instead of failing wherever the null lands next.
+  it('selects the pseudonym from the user record', async () => {
+    await revealIdentity({
+      reviewId: REVIEW_ID,
+      staffUserId: STAFF_ID,
+      reason: REASON,
+      ipAddress: null,
+      userAgent: null,
+    })
+
+    expect(findUnique.mock.calls[0][0].select.caseProfile.select).toMatchObject({
+      userId: true,
+      user: { select: { subjectId: true } },
+    })
   })
 
   it('refuses a review id that names no case', async () => {
@@ -319,22 +370,64 @@ describe('POST /api/admin/reviews/[reviewId]/identity', () => {
     expect(createEvent).not.toHaveBeenCalled()
   })
 
-  it('refuses a reason past the ceiling', async () => {
+  // Padding is not only the ASCII space. A tab and a non-breaking space are
+  // what a reason pasted out of a document or a spreadsheet actually arrives
+  // wrapped in, `.trim()` removes both, and the database CHECK was widened to
+  // remove exactly the same set -- so neither layer accepts what the other
+  // refuses. Written as escapes rather than literal characters so the test says
+  // which codepoints it means and so the file stays plain ASCII.
+  it('counts tabs and non-breaking spaces as padding too', async () => {
     ;(getServerSession as jest.Mock).mockResolvedValue(staffSession)
+    const TAB = String.fromCharCode(0x09)
+    const NBSP = String.fromCharCode(0xa0)
 
-    const res = await POST(post({ reason: 'a'.repeat(REASON_MAX_LENGTH + 1) }), routeParams())
+    const res = await POST(
+      post({ reason: `${TAB}${NBSP}${'a'.repeat(REASON_MIN_LENGTH - 1)}${NBSP}${TAB}` }),
+      routeParams()
+    )
 
     expect(res.status).toBe(400)
     expect(createEvent).not.toHaveBeenCalled()
   })
 
-  it('refuses a body with no reason at all', async () => {
+  // The body, not only the status. A ceiling rejection that says "at least ten
+  // characters" tells a reviewer who wrote too much to write more, and the way
+  // out of that dead end is to ask somebody with database access for the name
+  // instead -- which is the unlogged path this endpoint exists to replace.
+  it('refuses a reason past the ceiling, and says the ceiling is what was hit', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue(staffSession)
+
+    const res = await POST(post({ reason: 'a'.repeat(REASON_MAX_LENGTH + 1) }), routeParams())
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({
+      error: `A stated reason is at most ${REASON_MAX_LENGTH} characters.`,
+    })
+    expect(createEvent).not.toHaveBeenCalled()
+  })
+
+  it('refuses a body with no reason at all, and says nothing was stated', async () => {
     ;(getServerSession as jest.Mock).mockResolvedValue(staffSession)
 
     const res = await POST(post({}), routeParams())
 
     expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.error).toMatch(/stated reason in the request body/)
+    // Not the floor message: nothing was sent, so there is no length to fix.
+    expect(body.error).not.toMatch(new RegExp(`at least ${REASON_MIN_LENGTH}`))
     expect(createEvent).not.toHaveBeenCalled()
+  })
+
+  it('tells a caller below the floor that it is the floor', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue(staffSession)
+
+    const res = await POST(post({ reason: 'because' }), routeParams())
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({
+      error: `Revealing a member's identity needs a stated reason of at least ${REASON_MIN_LENGTH} characters.`,
+    })
   })
 
   // The columns are VarChar(45) and VarChar(300), and Postgres raises rather
@@ -399,7 +492,32 @@ describe('POST /api/admin/reviews/[reviewId]/identity', () => {
     const res = await POST(post({ reason: REASON }), routeParams())
 
     expect(res.status).toBe(500)
-    await expect(res.json()).resolves.not.toMatchObject({ firstName: 'Ada' })
+    // Asserted as an exact body rather than as "does not contain a first name".
+    // The old form sat behind the status assertion above and could never fail
+    // on its own: a route that leaked a name would have returned 200 and failed
+    // the line before. An exact match fails whenever anything joins the 500
+    // body, whatever the status is.
+    await expect(res.json()).resolves.toEqual({ error: 'Could not reveal that identity' })
     expect(lookUpIdentity).not.toHaveBeenCalled()
+  })
+
+  // The rate limit budgets identity extraction, so a request that never got
+  // near an identity must not spend it. Ten typos locking a reviewer out of a
+  // safeguarding call for a minute is a cost paid by the member in danger.
+  it('does not spend the rate limit on a request that fails validation', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue(staffSession)
+
+    const res = await POST(post({ reason: 'because' }), routeParams())
+
+    expect(res.status).toBe(400)
+    expect(rateLimit).not.toHaveBeenCalled()
+  })
+
+  it('spends the rate limit on a request that reaches a reveal', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue(staffSession)
+
+    await POST(post({ reason: REASON }), routeParams())
+
+    expect(rateLimit).toHaveBeenCalledTimes(1)
   })
 })
