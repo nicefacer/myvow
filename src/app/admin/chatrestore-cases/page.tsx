@@ -1,3 +1,5 @@
+import Link from 'next/link'
+import { ReviewStatus } from '@prisma/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { format, formatDistanceToNowStrict } from 'date-fns'
@@ -49,11 +51,57 @@ function isOverdue(row: QueueRow, now: Date): boolean {
   return isOpen(row.status) && row.dueAt.getTime() < now.getTime()
 }
 
-export default async function HumanCaseReviewPage() {
-  const reviews = await listQueue({})
+/**
+ * The filter, and why a page that already listed every row needed one.
+ *
+ * A withdrawn case is not deleted -- it keeps its brief, its priority and the
+ * reviewer who had opened it -- but until now the only way to look at one was to
+ * find it among every case the queue has ever held, ordered by a priority that
+ * stopped meaning anything the moment it was cancelled. A member ringing to ask
+ * what happened to the request they withdrew is a question staff have to be able
+ * to answer, and "scroll until you see it" is not an answer.
+ *
+ * `null` is the all-cases view and stays the default: the page's job is still
+ * the work in front of the team, and a default that hid anything would be the
+ * same class of mistake as the tile that counted only PENDING.
+ */
+const FILTERS: { label: string; status: ReviewStatus | null }[] = [
+  { label: 'All', status: null },
+  { label: 'Awaiting', status: 'PENDING' },
+  { label: 'Claimed', status: 'CLAIMED' },
+  { label: 'Answered', status: 'COMPLETED' },
+  { label: 'Withdrawn', status: 'CANCELLED' },
+]
+
+/**
+ * An unknown `?status=` is read as the all-cases view rather than being an
+ * error. A staff member who hand-edits the URL should see too much, never too
+ * little: a typo that silently produced an empty table would read as "there are
+ * no cases", which on this page is the one wrong answer that looks like good
+ * news.
+ */
+function filterFrom(raw: string | string[] | undefined): ReviewStatus | null {
+  if (typeof raw !== 'string') return null
+  return raw in ReviewStatus ? (raw as ReviewStatus) : null
+}
+
+export default async function HumanCaseReviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string | string[] }>
+}) {
+  const selected = filterFrom((await searchParams).status)
+  const all = await listQueue({})
   const now = new Date()
-  const awaiting = reviews.filter((r) => r.status === 'PENDING').length
-  const overdue = reviews.filter((r) => isOverdue(r, now)).length
+
+  // The two tiles are counted off every case, not off the filtered view. They
+  // are the state of the queue, and a tile that read "0 awaiting" because
+  // somebody was looking at the withdrawn cases would be a worse lie than the
+  // undercount this page's sibling tile was just fixed for.
+  const awaiting = all.filter((r) => r.status === 'PENDING').length
+  const overdue = all.filter((r) => isOverdue(r, now)).length
+
+  const reviews = selected ? all.filter((r) => r.status === selected) : all
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -91,6 +139,30 @@ export default async function HumanCaseReviewPage() {
           <CardDescription>
             Ordered by how the case was graded when the member asked, then by how soon it is owed.
           </CardDescription>
+          <nav aria-label="Filter cases by status" className="flex flex-wrap gap-2 pt-3">
+            {FILTERS.map((filter) => {
+              const active = filter.status === selected
+              return (
+                <Link
+                  key={filter.label}
+                  href={filter.status ? `?status=${filter.status}` : '?'}
+                  aria-current={active ? 'page' : undefined}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-gray-900 bg-gray-900 text-white'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {filter.label}
+                  <span className="ml-1.5 text-[11px] opacity-70">
+                    {filter.status
+                      ? all.filter((r) => r.status === filter.status).length
+                      : all.length}
+                  </span>
+                </Link>
+              )
+            })}
+          </nav>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -109,7 +181,15 @@ export default async function HumanCaseReviewPage() {
                 {reviews.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
-                      No cases are currently awaiting review.
+                      {/*
+                        Worded off the filter rather than fixed. "No cases are
+                        awaiting review" printed under the Withdrawn tab would
+                        state something about the live queue that this view did
+                        not look at.
+                      */}
+                      {selected
+                        ? 'No cases in this state.'
+                        : 'No cases are currently awaiting review.'}
                     </td>
                   </tr>
                 ) : (

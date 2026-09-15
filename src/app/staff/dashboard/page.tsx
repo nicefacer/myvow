@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 
 export const metadata: Metadata = {
-  title: 'Staff Dashboard · MyVow',
+  title: 'Staff Dashboard | MyVow',
 }
 
 export const dynamic = 'force-dynamic'
@@ -13,10 +13,33 @@ export const dynamic = 'force-dynamic'
 export default async function StaffDashboardPage() {
   const user = await requireUser('/auth/s/login')
 
+  // One clock for both queries below, so the tile cannot count an event as
+  // upcoming and a review as overdue against two different "now"s.
+  const now = new Date()
+
   const [beneficiaries, upcomingEvents, openReviews] = await Promise.all([
     prisma.beneficiary.count(),
-    prisma.event.count({ where: { startDate: { gte: new Date() } } }),
-    prisma.humanReview.count({ where: { status: 'PENDING' } }),
+    prisma.event.count({ where: { startDate: { gte: now } } }),
+    /*
+     * PENDING plus the claims that have gone past their deadline.
+     *
+     * This counted PENDING alone, which silently undercounts every abandoned
+     * claim: a reviewer takes a case, leaves, and the case drops out of the one
+     * number a staff member glances at while the member goes on waiting. For the
+     * URGENT tier, whose SLA is measured in minutes, that is the difference
+     * between a queue that looks clear and a queue that is not being worked.
+     *
+     * A claimed case that is still within its SLA is deliberately not counted.
+     * Somebody has it and has time to answer it, so putting it here would say
+     * work is waiting on the team when it is waiting on one named person -- and
+     * a tile that never reads zero is a tile nobody reads at all. The release
+     * route is what turns an overdue claim back into work anyone can pick up.
+     */
+    prisma.humanReview.count({
+      where: {
+        OR: [{ status: 'PENDING' }, { status: 'CLAIMED', dueAt: { lt: now } }],
+      },
+    }),
   ])
 
   const stats = [
@@ -62,8 +85,8 @@ export default async function StaffDashboardPage() {
           <div className="flex-1">
             <h2 className="font-semibold text-lg text-mv-plum">ChatRestore escalations</h2>
             <p className="text-sm text-slate-500 mt-1 leading-relaxed">
-              Cases the model hands off arrive with the full structured record — situation summary,
-              risk level, and the reason for escalation — so you never start cold.
+              Cases the model hands off arrive with the full structured record (situation summary,
+              risk level, and the reason for escalation) so you never start cold.
             </p>
             <Link
               href="/admin/chatrestore-cases"

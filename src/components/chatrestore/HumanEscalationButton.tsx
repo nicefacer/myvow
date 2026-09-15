@@ -23,6 +23,21 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * The id of the request this member just made, kept so they can take it back.
+   *
+   * Without it the withdraw route is reachable by nobody: a member who asked for
+   * a reviewer and then resolved things themselves had no way to say so, and a
+   * reviewer would spend clinical time on a closed situation and then make
+   * contact about a crisis the member considers over.
+   *
+   * It comes back from both answers the request route gives -- the 201 and the
+   * 200 that says a request was already pending -- so pressing the button twice
+   * still leaves the member able to withdraw the one request that exists.
+   */
+  const [reviewId, setReviewId] = useState<string | null>(null)
+  const [isWithdrawing, setIsWithdrawing] = useState(false)
+  const [isWithdrawn, setIsWithdrawn] = useState(false)
 
   async function handleRequest() {
     setError(null)
@@ -50,6 +65,7 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
       // honest answer to it is the same confirmation: a reviewer has the
       // request. Reporting it as a failure would push a distressed member to
       // press again.
+      setReviewId(typeof payload?.id === 'string' ? payload.id : null)
       setIsSuccess(true)
     } catch {
       // The previous version logged to the console and left the button looking
@@ -60,6 +76,43 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
     }
   }
 
+  async function handleWithdraw() {
+    if (!reviewId) return
+    setError(null)
+    setIsWithdrawing(true)
+    try {
+      const res = await fetch(`/api/chatrestore/request-review/${reviewId}/withdraw`, {
+        method: 'POST',
+      })
+
+      const payload = await res.json().catch(() => null)
+      if (!res.ok) {
+        // The route's own wording, because it is the only layer that knows
+        // whether a reviewer has already opened the case -- in which case the
+        // answer is to speak to them, not to try again.
+        setError(payload?.error ?? 'That did not go through. Please try again.')
+        return
+      }
+
+      setIsWithdrawn(true)
+    } catch {
+      setError('That did not go through. Please try again.')
+    } finally {
+      setIsWithdrawing(false)
+    }
+  }
+
+  if (isWithdrawn) {
+    return (
+      <div className="bg-white border border-mv-plum/10 shadow-sm p-4 rounded-xl flex flex-col items-center text-center">
+        <h4 className="font-bold text-sm text-mv-plum">Request withdrawn</h4>
+        <p className="text-xs text-mv-ink/70 mt-1">
+          Nobody will be in touch about this one. You can ask again at any time.
+        </p>
+      </div>
+    )
+  }
+
   if (isSuccess) {
     return (
       <div className="bg-mv-rose-soft/50 text-mv-plum p-4 rounded-xl flex flex-col items-center justify-center text-center border border-mv-rose/30">
@@ -68,6 +121,21 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
         <p className="text-xs text-mv-ink/80 mt-1">
           A human reviewer has been notified. They will review your case summary and provide specialized guidance shortly.
         </p>
+        {error && (
+          <p role="alert" className="text-xs text-red-600 mt-3">
+            {error}
+          </p>
+        )}
+        {reviewId && (
+          <button
+            type="button"
+            onClick={handleWithdraw}
+            disabled={isWithdrawing}
+            className="text-xs text-mv-ink/60 underline underline-offset-2 mt-3 hover:text-mv-plum disabled:opacity-60"
+          >
+            {isWithdrawing ? 'Withdrawing...' : 'I no longer need this - withdraw my request'}
+          </button>
+        )}
       </div>
     )
   }
