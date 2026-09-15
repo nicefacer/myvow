@@ -1,0 +1,337 @@
+/**
+ * The three server surfaces the queue is reached through, and what each of them
+ * decides before it renders anything.
+ *
+ * The component the reviewer touches has its own suite in queue-table.test.tsx.
+ * What is asserted here is everything that happens above it: who is allowed to
+ * see the queue at all, what a hand-edited `?status=` is read as, whether the
+ * staff dashboard's tile counts what it claims to count, and whether the old
+ * address still leads anywhere.
+ */
+import { render, screen } from '@testing-library/react'
+
+/**
+ * `redirect` throws in Next -- it is how a server component stops rendering --
+ * so the mock throws too. A recording mock that returned normally would let the
+ * page fall through and read the queue it had just refused, and the assertion
+ * that matters most below is that nothing is read after a refusal.
+ */
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn((to: string) => {
+    throw new Error(`NEXT_REDIRECT:${to}`)
+  }),
+  // The table under this page is a client component and calls useRouter.
+  useRouter: () => ({ refresh: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+}))
+jest.mock('@/lib/session', () => ({ requireUser: jest.fn() }))
+jest.mock('@/lib/reviews/queue', () => ({ listQueue: jest.fn() }))
+jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
+jest.mock('@/lib/auth', () => ({ authOptions: {} }))
+jest.mock('@/lib/prisma', () => ({
+  prisma: {
+    beneficiary: { count: jest.fn() },
+    event: { count: jest.fn() },
+    humanReview: { count: jest.fn() },
+  },
+}))
+
+import { redirect } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { prisma } from '@/lib/prisma'
+import { requireUser } from '@/lib/session'
+import { listQueue, type QueueRow } from '@/lib/reviews/queue'
+import StaffReviewQueuePage from '@/app/staff/dashboard/reviews/page'
+import StaffDashboardPage from '@/app/staff/dashboard/page'
+import ChatRestoreCasesRedirect from '@/app/admin/chatrestore-cases/page'
+import { GET as listReviews } from '@/app/api/admin/reviews/route'
+
+const asRedirect = () => redirect as unknown as jest.Mock
+const asRequireUser = () => requireUser as unknown as jest.Mock
+const asListQueue = () => listQueue as unknown as jest.Mock
+const reviewCount = () => prisma.humanReview.count as unknown as jest.Mock
+
+function signedInAs(role: string, id = 'staff-1') {
+  asRequireUser().mockResolvedValue({
+    id,
+    email: `${role.toLowerCase()}@example.invalid`,
+    firstName: 'Ada',
+    lastName: 'Byron',
+    role,
+    avatar: null,
+  })
+}
+
+function queueRow(overrides: Partial<QueueRow> = {}): QueueRow {
+  return {
+    id: 'rev-1',
+    subjectRef: '11111111-2222-3333-4444-555555555555',
+    subjectRefKind: 'SUBJECT',
+    priority: 'URGENT',
+    status: 'PENDING',
+    dueAt: new Date('2026-09-15T20:00:00.000Z'),
+    createdAt: new Date('2026-09-15T08:00:00.000Z'),
+    claimedAt: null,
+    reviewerId: null,
+    riskLevel: 'urgent',
+    brief: 'Partner has threatened to leave.',
+    plan: null,
+    ...overrides,
+  }
+}
+
+/** Renders the queue page, or returns the address it refused the caller to. */
+async function openQueue(status?: string): Promise<string | null> {
+  try {
+    render(
+      await StaffReviewQueuePage({
+        searchParams: Promise.resolve(status === undefined ? {} : { status }),
+      })
+    )
+    return null
+  } catch (error) {
+    const match = /^NEXT_REDIRECT:(.*)$/.exec((error as Error).message)
+    if (!match) throw error
+    return match[1]
+  }
+}
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  asListQueue().mockResolvedValue([])
+  signedInAs('STAFF')
+})
+
+/**
+ * The page's own gate, which until now did not exist.
+ *
+ * `requireUser` asserts a session and an existing user row and returns; it
+ * checks nothing about role. So the whole of the authorisation on the
+ * pseudonymous clinical queue sat in src/middleware.ts's prefix table, and this
+ * slice's own thesis is that the router is not what decides. Any edit to that
+ * `matcher`, or a route resolving outside it, would have handed every brief,
+ * risk grade, plan and deadline to any signed-in MEMBER with nothing in the
+ * page objecting -- while every API route the page drives already carried its
+ * own STAFF_ROLES check.
+ */
+describe('who may open the review queue', () => {
+  it.each(['STAFF', 'ADMIN', 'SUPER_ADMIN'])('admits %s, as its endpoints do', async (role) => {
+    signedInAs(role)
+    expect(await openQueue()).toBeNull()
+    expect(asListQueue()).toHaveBeenCalled()
+  })
+
+  it.each(['MEMBER', 'VOLUNTEER', 'COACH', 'USER', ''])(
+    'refuses %j whatever the middleware would have done',
+    async (role) => {
+      signedInAs(role)
+      expect(await openQueue()).toBe('/unauthorized')
+    }
+  )
+
+  // The refusal has to happen before the read, not beside it. A page that
+  // fetches the queue and then declines to render it has already pulled every
+  // brief out of the database for somebody who may not see them.
+  it('reads no case at all for a caller it refuses', async () => {
+    signedInAs('MEMBER')
+    await openQueue()
+
+    expect(asListQueue()).not.toHaveBeenCalled()
+    expect(asRedirect()).toHaveBeenCalledWith('/unauthorized')
+  })
+})
+
+/**
+ * `raw in ReviewStatus` was true for every key on Object.prototype. So
+ * `?status=toString` was cast to a ReviewStatus, matched no row, and the page
+ * printed "No cases in this state." -- which is exactly the empty table reading
+ * as "there are no cases" that the filter's own comment says it exists to
+ * prevent.
+ */
+describe('a hand-edited status filter', () => {
+  const rows = [queueRow(), queueRow({ id: 'rev-2', status: 'COMPLETED' })]
+
+  it.each(['toString', 'constructor', 'valueOf', 'hasOwnProperty', 'nonsense'])(
+    'reads %j as the all-cases view rather than as an empty queue',
+    async (status) => {
+      asListQueue().mockResolvedValue(rows)
+      await openQueue(status)
+
+      expect(screen.queryByText('No cases in this state.')).not.toBeInTheDocument()
+      expect(screen.getByTestId('queue-row-rev-1')).toBeInTheDocument()
+      expect(screen.getByTestId('queue-row-rev-2')).toBeInTheDocument()
+    }
+  )
+
+  it('still honours a real status', async () => {
+    asListQueue().mockResolvedValue(rows)
+    await openQueue('COMPLETED')
+
+    expect(screen.queryByTestId('queue-row-rev-1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('queue-row-rev-2')).toBeInTheDocument()
+  })
+})
+
+/**
+ * The same construct in the listing endpoint fails differently and worse: the
+ * value reaches Prisma as an enum member that does not exist, which throws, and
+ * the route's catch turns a malformed query string into a 500.
+ */
+describe('GET /api/admin/reviews with a prototype key for a status', () => {
+  function get(status: string) {
+    return listReviews({
+      nextUrl: new URL(`http://localhost/api/admin/reviews?status=${status}`),
+    } as never)
+  }
+
+  beforeEach(() => {
+    ;(getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'staff-1', role: 'STAFF' } })
+  })
+
+  it.each(['toString', 'constructor', 'valueOf'])('answers 400, not 500, for %j', async (status) => {
+    const res = await get(status)
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({ error: 'Unknown review status' })
+    expect(asListQueue()).not.toHaveBeenCalled()
+  })
+
+  it('still lists for a real status', async () => {
+    asListQueue().mockResolvedValue([queueRow()])
+    const res = await get('PENDING')
+
+    expect(res.status).toBe(200)
+    expect(asListQueue()).toHaveBeenCalledWith({ status: 'PENDING' })
+  })
+})
+
+/**
+ * The tile on the staff dashboard, and the second number under it.
+ *
+ * The headline count is PENDING plus overdue claims. On its own it cannot tell
+ * a normal morning from a day somebody has to reorganise: nine waiting with
+ * nothing late and nine waiting with six late are the same number. The URGENT
+ * SLA is sixty minutes, so that difference is the whole of what the tile is
+ * for.
+ */
+describe('the staff dashboard review tile', () => {
+  function counts(open: number, overdue: number) {
+    ;(prisma.beneficiary.count as jest.Mock).mockResolvedValue(12)
+    ;(prisma.event.count as jest.Mock).mockResolvedValue(3)
+    reviewCount().mockResolvedValueOnce(open).mockResolvedValueOnce(overdue)
+  }
+
+  it('counts the open work as PENDING plus the claims that went past their deadline', async () => {
+    counts(9, 6)
+    render(await StaffDashboardPage())
+
+    expect(reviewCount().mock.calls[0][0].where).toEqual({
+      OR: [{ status: 'PENDING' }, { status: 'CLAIMED', dueAt: { lt: expect.any(Date) } }],
+    })
+  })
+
+  // Both open states, not only CLAIMED: a PENDING case past its deadline is the
+  // plainer failure of the two, because nobody has picked it up at all.
+  it('counts as overdue every open case past its deadline', async () => {
+    counts(9, 6)
+    render(await StaffDashboardPage())
+
+    expect(reviewCount().mock.calls[1][0].where).toEqual({
+      status: { in: ['PENDING', 'CLAIMED'] },
+      dueAt: { lt: expect.any(Date) },
+    })
+  })
+
+  // One clock for both queries, so the tile cannot count a case as open against
+  // one "now" and as overdue against another.
+  it('asks both questions against the same moment', async () => {
+    counts(9, 6)
+    render(await StaffDashboardPage())
+
+    const onTheOpenCount = reviewCount().mock.calls[0][0].where.OR[1].dueAt.lt
+    const onTheOverdueCount = reviewCount().mock.calls[1][0].where.dueAt.lt
+
+    expect(onTheOpenCount).toBeInstanceOf(Date)
+    expect(onTheOpenCount.getTime()).toBe(onTheOverdueCount.getTime())
+  })
+
+  /**
+   * Said in words, not in colour alone -- the same standard the queue's own
+   * overdue marking is held to. A tile whose only difference at nine in the
+   * morning is that it turned red says nothing on paper, nothing in a
+   * screenshot pasted into a handover note, and nothing to a colour-blind
+   * reader.
+   */
+  it('says how many are late, in words', async () => {
+    counts(9, 6)
+    render(await StaffDashboardPage())
+
+    expect(screen.getByText('9')).toBeInTheDocument()
+    expect(screen.getByText('6 past their deadline')).toBeInTheDocument()
+  })
+
+  // A tile that never reads clear is a tile nobody reads. Nothing late has to
+  // be sayable too.
+  it('says so plainly when nothing is late', async () => {
+    counts(4, 0)
+    render(await StaffDashboardPage())
+
+    expect(screen.getByText('None past deadline')).toBeInTheDocument()
+    expect(screen.queryByText(/past their deadline/)).not.toBeInTheDocument()
+  })
+
+  it('points the tile at the queue in the staff tree, not at the admin address', async () => {
+    counts(4, 0)
+    render(await StaffDashboardPage())
+
+    const tile = screen.getByText('Cases awaiting review').closest('a')
+    expect(tile).toHaveAttribute('href', '/staff/dashboard/reviews')
+  })
+})
+
+/**
+ * The old address. The admin sidebar, the staff dashboard and the provider
+ * dashboard all pointed at /admin/chatrestore-cases, and a dead link there
+ * sends a reviewer to a 404 instead of to the queue.
+ */
+describe('/admin/chatrestore-cases', () => {
+  async function follow(status?: string): Promise<string> {
+    try {
+      await ChatRestoreCasesRedirect({
+        searchParams: Promise.resolve(status === undefined ? {} : { status }),
+      })
+    } catch (error) {
+      const match = /^NEXT_REDIRECT:(.*)$/.exec((error as Error).message)
+      if (match) return match[1]
+      throw error
+    }
+    throw new Error('the old address rendered instead of redirecting')
+  }
+
+  it('forwards to the queue rather than rendering a second copy of it', async () => {
+    expect(await follow()).toBe('/staff/dashboard/reviews')
+  })
+
+  // A bookmarked or shared link to one view of the queue has to land on that
+  // view, not on the default one.
+  it('carries the status filter across', async () => {
+    expect(await follow('CANCELLED')).toBe('/staff/dashboard/reviews?status=CANCELLED')
+  })
+
+  // The value goes into a URL this server hands to the browser, so it is
+  // encoded rather than pasted.
+  it('encodes what it carries', async () => {
+    expect(await follow('a b&c=d')).toBe('/staff/dashboard/reviews?status=a%20b%26c%3Dd')
+  })
+
+  it('carries nothing when a repeated parameter makes the filter ambiguous', async () => {
+    try {
+      await ChatRestoreCasesRedirect({
+        searchParams: Promise.resolve({ status: ['PENDING', 'CANCELLED'] }),
+      })
+    } catch (error) {
+      expect((error as Error).message).toBe('NEXT_REDIRECT:/staff/dashboard/reviews')
+      return
+    }
+    throw new Error('the old address rendered instead of redirecting')
+  })
+})

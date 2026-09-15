@@ -15,8 +15,14 @@ export async function GET(req: NextRequest) {
     // Rejected rather than ignored: a caller that asked for the pending cases
     // and silently received every case, answered and cancelled alike, would
     // believe it was looking at the outstanding work.
+    //
+    // `hasOwn`, not `in`. `in` walks the prototype chain, so `?status=toString`
+    // -- and `constructor`, and `valueOf` -- passed this check, went into the
+    // Prisma `where` as an enum value that does not exist, and came back as a
+    // validation throw caught below: a 500 on what is a plainly malformed
+    // request, and a line in the log for every crawler that guesses one.
     const requested = req.nextUrl.searchParams.get('status')
-    if (requested !== null && !(requested in ReviewStatus)) {
+    if (requested !== null && !Object.hasOwn(ReviewStatus, requested)) {
       return NextResponse.json({ error: 'Unknown review status' }, { status: 400 })
     }
 

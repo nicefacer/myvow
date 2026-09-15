@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { ReviewStatus } from '@prisma/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { listQueue, type QueueRow } from '@/lib/reviews/queue'
@@ -8,6 +9,7 @@ import { FEEDBACK_MAX_LENGTH } from '@/lib/reviews/transitions'
 import { SLA_MINUTES } from '@/lib/reviews/priority'
 import { QueueTable, type QueueTableRow } from '@/components/reviews/QueueTable'
 import { requireUser } from '@/lib/session'
+import { STAFF_ROLES } from '@/lib/reviews/transition-response'
 
 /**
  * The review queue, where the people who work it can reach it.
@@ -79,7 +81,12 @@ const FILTERS: { label: string; status: ReviewStatus | null }[] = [
  */
 function filterFrom(raw: string | string[] | undefined): ReviewStatus | null {
   if (typeof raw !== 'string') return null
-  return raw in ReviewStatus ? (raw as ReviewStatus) : null
+  // `hasOwn`, not `in`. `in` walks the prototype chain, so `?status=toString`,
+  // `?status=constructor` and `?status=valueOf` all answered true, were cast to
+  // ReviewStatus, matched no row, and printed "No cases in this state." -- which
+  // is precisely the empty table reading as "there are no cases" that this
+  // function exists to prevent, arrived at through the check meant to stop it.
+  return Object.hasOwn(ReviewStatus, raw) ? (raw as ReviewStatus) : null
 }
 
 /**
@@ -111,6 +118,25 @@ export default async function StaffReviewQueuePage({
   searchParams: Promise<{ status?: string | string[] }>
 }) {
   const user = await requireUser('/auth/s/login')
+
+  /*
+   * The page decides who may read it, and does not leave that to the router.
+   *
+   * `requireUser` asserts a session and an existing user row and stops there --
+   * it knows nothing about roles. Until this check the entire gate on the
+   * pseudonymous clinical queue lived in src/middleware.ts's prefix table, so
+   * any edit to its `matcher`, or a route that resolves outside it, would hand
+   * every brief, risk grade, plan and deadline to any signed-in MEMBER, and
+   * nothing in this file would have objected. Every API route this page drives
+   * already carries its own STAFF_ROLES check for that reason; this is the page
+   * catching up with its own endpoints.
+   *
+   * Redirected to /unauthorized rather than 404'd so a non-staff caller gets
+   * the same answer here as the middleware already gives them for this path --
+   * two different refusals for one address is how a real access problem gets
+   * read as a broken link.
+   */
+  if (!STAFF_ROLES.includes(user.role)) redirect('/unauthorized')
 
   const selected = filterFrom((await searchParams).status)
   const all = await listQueue({})
