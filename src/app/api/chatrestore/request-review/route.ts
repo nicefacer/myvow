@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { priorityFor, dueAtFor } from '@/lib/reviews/priority'
+import { buildCaseBrief } from '@/lib/reviews/brief'
 
 /**
  * A member asking for a person to look at their case.
@@ -56,7 +57,15 @@ export async function POST(req: Request) {
   // time, would let a case change places after a reviewer had planned around it.
   const caseProfile = await prisma.covenantCaseProfile.findUnique({
     where: { userId: user.id },
-    select: { id: true, riskLevel: true, crisisClassification: true },
+    select: {
+      id: true,
+      riskLevel: true,
+      crisisClassification: true,
+      activePathway: true,
+      pathwayDay: true,
+      assessmentData: true,
+      knownFacts: true,
+    },
   })
   // 409 rather than 404: the member is asking about themselves, so this is a
   // state they can act on -- talk to the assistant first -- not a missing page.
@@ -87,6 +96,9 @@ export async function POST(req: Request) {
   // subtracting one from the other.
   const askedAt = new Date()
 
+  // AI-Assisted Clinical Case Brief: Synthesized structured clinical intake
+  const brief = await buildCaseBrief(caseProfile, parsed.data.summary)
+
   const review = await prisma.humanReview.create({
     data: {
       caseProfileId: caseProfile.id,
@@ -95,6 +107,9 @@ export async function POST(req: Request) {
       createdAt: askedAt,
       dueAt: dueAtFor(priority, askedAt),
       submittedSummary: parsed.data.summary,
+      briefText: brief.briefText,
+      briefGeneratedAt: brief.briefGeneratedAt,
+      briefModel: brief.briefModel,
     },
     select: { id: true },
   })

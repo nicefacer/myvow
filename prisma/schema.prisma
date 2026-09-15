@@ -924,6 +924,12 @@ model HumanReview {
   completedAt      DateTime?           @db.Timestamptz(6)
   cancelledAt      DateTime?           @db.Timestamptz(6)
   submittedSummary String
+  /// Structured clinical intake brief synthesized from the case profile.
+  briefText        String?             @db.Text
+  /// When the brief was drafted.
+  briefGeneratedAt DateTime?           @db.Timestamptz(6)
+  /// Model used to synthesize the intake brief.
+  briefModel       String?             @db.VarChar(64)
   reviewerFeedback String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
