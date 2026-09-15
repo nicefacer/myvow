@@ -1,3 +1,4 @@
+import { type Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import {
   PHI_KEY_VERSION,
@@ -47,9 +48,21 @@ function splitName(full: string): { firstName: string; lastName: string } {
  * if a sealed row exists but will not open, that is a key problem worth
  * surfacing, not something to paper over by quietly serving the copy we are in
  * the middle of retiring.
+ *
+ * `client` defaults to the singleton and exists so a caller inside a
+ * transaction can run this read on that transaction rather than beside it. The
+ * audited reveal in src/lib/reviews/reveal.ts is the case: it writes the access
+ * log and then reads the name, and a read on the singleton would survive a
+ * rollback of the log row written next to it -- a name handed over with no
+ * surviving record that it was. Keeping the parameter here rather than letting
+ * that caller write its own query is what keeps this module the only place that
+ * opens a sealed identity.
  */
-export async function getIdentity(userId: string): Promise<Identity | null> {
-  const user = await prisma.user.findUnique({
+export async function getIdentity(
+  userId: string,
+  client: Prisma.TransactionClient = prisma
+): Promise<Identity | null> {
+  const user = await client.user.findUnique({
     where: { id: userId },
     select: {
       id: true,

@@ -211,6 +211,15 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Names the staff member who ran the query. The results it describes are
   // de-identified; the record of who asked is not.
   AnalyticsRun: 'REGIONAL',
+  // Two identifiable people per row, which by the rule above settles it twice
+  // over: staffUserId is the staff member who looked, and subjectId is the
+  // member whose name they were given -- a pseudonym, but one the User table
+  // resolves, so the row describes a real person's case being read. `reason`
+  // is free text a reviewer writes about that person's circumstances, and
+  // ipAddress is personal data about the reviewer in its own right. Left
+  // GLOBAL, an EU member's access request could not be answered with the one
+  // record that says who read their identity.
+  CaseAccessEvent: 'REGIONAL',
   // A couple's milestones, keyed on their pseudonymous subject token.
   MarriageMilestone: 'REGIONAL',
 }

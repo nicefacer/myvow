@@ -67,6 +67,8 @@ model User {
   covenantProfile      CovenantCaseProfile?
   covenantSubscription CovenantSubscription?
   humanReviews         HumanReview[]
+  /// Reveals this person performed as staff, not reveals performed about them.
+  caseAccessEvents     CaseAccessEvent[]
   // Community + journal + payments + gamification
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
@@ -934,9 +936,69 @@ model HumanReview {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
+  accessEvents CaseAccessEvent[]
+
   @@index([status, createdAt])
   @@index([status, priority, dueAt])
   @@map("human_reviews")
+}
+
+/// A record that a staff member asked for, and was given, the name behind a
+/// pseudonymous case.
+///
+/// The queue is deliberately pseudonymous -- see src/lib/reviews/queue.ts --
+/// so a reviewer works a case by its subject token and never sees who it
+/// belongs to. That is not the same as saying nobody may ever know: a
+/// safeguarding referral or a phone call to a member in danger needs a name.
+/// This table is what makes the difference between the two. Identity stops
+/// being a column somebody browses and becomes an act somebody performs, and
+/// every performance leaves a row saying who looked, whose case, why, from
+/// where, and when.
+///
+/// Append-only by trigger, with no exception whatsoever -- not even the
+/// revocation that business_associate_agreements admits. There is no
+/// legitimate edit to "this person read that name at that time", and a log its
+/// own readers can rewrite is not a log.
+model CaseAccessEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The review the reveal was performed from. The queue names a row by this
+  /// id, so it is the only handle a reviewer ever has on a case.
+  reviewId String
+  review   HumanReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+  /// The member's pseudonym, copied at reveal time so that accounting for
+  /// every access to one person's case is a single indexed read rather than a
+  /// join through a case profile whose own columns can change afterwards.
+  ///
+  /// Nullable because a profile written before the pseudonym was mirrored has
+  /// none. A NOT NULL column would make the log write fail for exactly those
+  /// cases, and since the identity is not returned when the log write fails,
+  /// the oldest cases would become the ones with no accountable route to a
+  /// name at all. reviewId still says which case a row is about.
+  subjectId String? @db.Uuid
+
+  /// Who looked. Restrict, because an audit row whose actor has been deleted
+  /// accounts for nobody.
+  staffUserId String
+  staffUser   User   @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  /// Why, in the reviewer's own words. A CHECK constraint enforces the same
+  /// ten-character floor the route does: a reveal with no stated reason is not
+  /// accountable, and this is the column an investigation actually reads.
+  reason String @db.VarChar(500)
+
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  // Legacy cases carry no subjectId, so reviewId is the only per-case
+  // accounting key they have. It also covers the foreign key, which Postgres
+  // does not index on its own.
+  @@index([reviewId, createdAt])
+  @@map("case_access_events")
 }
 
 // === COMMUNITY (Safe Rooms) — covenathelp.md §community ===
