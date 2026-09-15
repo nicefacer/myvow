@@ -71,6 +71,7 @@ function row(overrides: Record<string, unknown> = {}) {
     reviewerId: null as string | null,
     claimedAt: null as Date | null,
     completedAt: null as Date | null,
+    cancelledAt: null as Date | null,
     ...overrides,
   }
 }
@@ -100,6 +101,43 @@ describe('POST /api/admin/reviews/[reviewId]/claim', () => {
     expect(updateMany()).not.toHaveBeenCalled()
   })
 
+  /**
+   * The half of `staffUserIdFrom` nothing pinned: a staff role with no user id.
+   *
+   * The id is not decoration on this route -- it becomes `reviewerId` on the
+   * row. A session shaped like this that was let through would claim a member's
+   * case on behalf of nobody, and the database would refuse the write against
+   * the CHECK's CLAIMED branch. The reviewer would then see a 500 for what is
+   * actually a sign-in problem, on a case they now believe is theirs.
+   */
+  it('refuses a staff role that carries no user id', async () => {
+    ;(getServerSession as jest.Mock).mockResolvedValue({ user: { role: 'ADMIN' } })
+
+    const res = await claim(request(), params())
+
+    expect(res.status).toBe(401)
+    expect(findUnique()).not.toHaveBeenCalled()
+    expect(updateMany()).not.toHaveBeenCalled()
+  })
+
+  /**
+   * Without a catch this fell through to Next's default error page: no `error`
+   * key, so both existing clients -- which read `payload?.error` -- show a
+   * reviewer nothing at all, and no tagged line to find the request by.
+   */
+  it('answers 500 with an error key when the database throws', async () => {
+    signedInAs(HOLDER)
+    findUnique().mockRejectedValue(new Error('pool exhausted'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await claim(request(), params())
+
+    expect(res.status).toBe(500)
+    await expect(res.json()).resolves.toHaveProperty('error')
+    expect(logged).toHaveBeenCalled()
+    logged.mockRestore()
+  })
+
   it('is a 404 for a review that does not exist', async () => {
     signedInAs(HOLDER)
     findUnique().mockResolvedValue(null)
@@ -126,6 +164,14 @@ describe('POST /api/admin/reviews/[reviewId]/claim', () => {
     expect(call.data.status).toBe('CLAIMED')
     expect(call.data.reviewerId).toBe(HOLDER)
     expect(call.data.claimedAt).toBeInstanceOf(Date)
+    // Checked by absence as well as by presence, the way the completion test
+    // below does it. Field-by-field assertions pass a `data` that also carried a
+    // stray `completedAt` or `cancelledAt` -- and either of those on a claim is
+    // a row the CHECK refuses outright, or worse, a case that reads as answered
+    // the moment somebody relaxes the constraint.
+    expect(call.data).not.toHaveProperty('completedAt')
+    expect(call.data).not.toHaveProperty('cancelledAt')
+    expect(call.data).not.toHaveProperty('reviewerFeedback')
   })
 
   // The transition table, not the CHECK. A completed case has a reviewer and a
@@ -310,5 +356,37 @@ describe('POST /api/admin/reviews/[reviewId]/complete', () => {
     const res = await complete(request({ reviewerFeedback: 'Answered.' }), params())
 
     expect(res.status).toBe(409)
+  })
+
+  it('answers 500 with an error key when the write throws', async () => {
+    signedInAs(HOLDER)
+    findUnique().mockResolvedValue(claimed())
+    updateMany().mockRejectedValue(new Error('pool exhausted'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await complete(request({ reviewerFeedback: 'Answered.' }), params())
+
+    expect(res.status).toBe(500)
+    await expect(res.json()).resolves.toHaveProperty('error')
+    logged.mockRestore()
+  })
+
+  /**
+   * The log line carries the failure's shape and nothing the database chose to
+   * quote. A constraint violation on `human_reviews` names the offending row,
+   * and that row holds `submittedSummary` -- a member's own account of their
+   * marriage. Logging the caught error writes it into a log file.
+   */
+  it('never writes the caught error into the log line', async () => {
+    signedInAs(HOLDER)
+    findUnique().mockResolvedValue(claimed())
+    const clinical = 'my husband said he would leave if I told anyone'
+    updateMany().mockRejectedValue(new Error(`Failing row contains (${clinical})`))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    await complete(request({ reviewerFeedback: 'Answered.' }), params())
+
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(clinical)
+    logged.mockRestore()
   })
 })

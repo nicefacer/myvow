@@ -3,7 +3,12 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { FEEDBACK_MAX_LENGTH, completeReview } from '@/lib/reviews/transitions'
-import { staffUserIdFrom, transitionResponse, unauthorized } from '@/lib/reviews/transition-response'
+import {
+  staffUserIdFrom,
+  transitionFailed,
+  transitionResponse,
+  unauthorized,
+} from '@/lib/reviews/transition-response'
 
 /**
  * The reviewer holding a case writes the answer and closes it.
@@ -31,25 +36,29 @@ export async function POST(
 ) {
   const { reviewId } = await params
 
-  const session = await getServerSession(authOptions)
-  const staffUserId = staffUserIdFrom(session)
-  if (!staffUserId) return unauthorized()
+  try {
+    const session = await getServerSession(authOptions)
+    const staffUserId = staffUserIdFrom(session)
+    if (!staffUserId) return unauthorized()
 
-  const parsed = BodySchema.safeParse(await req.json().catch(() => null))
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: `A completed review needs written feedback of 1 to ${FEEDBACK_MAX_LENGTH} characters.`,
-      },
-      { status: 400 }
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error: `A completed review needs written feedback of 1 to ${FEEDBACK_MAX_LENGTH} characters.`,
+        },
+        { status: 400 }
+      )
+    }
+
+    return transitionResponse(
+      await completeReview({
+        reviewId,
+        reviewerId: staffUserId,
+        feedback: parsed.data.reviewerFeedback,
+      })
     )
+  } catch (error) {
+    return transitionFailed('complete', reviewId, error)
   }
-
-  return transitionResponse(
-    await completeReview({
-      reviewId,
-      reviewerId: staffUserId,
-      feedback: parsed.data.reviewerFeedback,
-    })
-  )
 }

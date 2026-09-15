@@ -16,7 +16,9 @@ import { assertTransition } from '@/lib/reviews/status'
  *    table and knows nothing about rows, so on its own it constrains nothing
  *    that a script or a second endpoint actually does;
  *  - this module is where the two meet, and it is the only place in the
- *    application that writes `status`.
+ *    application that *changes* `status`. It is not the only place that writes
+ *    it: request-review/route.ts and scripts/seed-admin-data.ts both set it on
+ *    create, which is the row's first state rather than a move between two.
  *
  * The write itself is one statement, and the state the caller believed the row
  * was in goes into its `where`. Reading the status, deciding, and then updating
@@ -40,13 +42,32 @@ import { assertTransition } from '@/lib/reviews/status'
  */
 export const FEEDBACK_MAX_LENGTH = 10_000
 
-/** What a caller is told a moved row now looks like. Never any identity. */
+/**
+ * The ceiling on why a case was withdrawn.
+ *
+ * Shorter than a reviewer's answer on purpose. This is a line of context for
+ * whoever reads the audit trail later -- "member called and said they had
+ * reconciled", "superseded by case X" -- and not a clinical note. Anything that
+ * needs ten thousand characters is a note about the case, and a cancellation is
+ * not where a case note belongs.
+ */
+export const CANCEL_REASON_MAX_LENGTH = 1_000
+
+/**
+ * What a caller is told a moved row now looks like.
+ *
+ * Never the member's identity: every field here names the row or a member of
+ * staff. `reviewerId` is a staff user id, and every caller of these endpoints is
+ * already staff -- it is here so a supervisor can see who holds a case without
+ * going to the database.
+ */
 export interface ReviewState {
   id: string
   status: ReviewStatus
   reviewerId: string | null
   claimedAt: Date | null
   completedAt: Date | null
+  cancelledAt: Date | null
 }
 
 export type TransitionResult =
@@ -57,6 +78,13 @@ export type TransitionResult =
   | { ok: false; reason: 'ILLEGAL'; message: string }
   /** A different reviewer holds the claim, so this is not the caller's to answer. */
   | { ok: false; reason: 'HELD_BY_ANOTHER'; heldBy: string | null }
+  /**
+   * The queue permits this move but not from this caller -- a member withdrawing
+   * a case a reviewer has already opened. Separate from ILLEGAL because the
+   * transition itself is legal and staff may make it; what is refused is who is
+   * asking.
+   */
+  | { ok: false; reason: 'FORBIDDEN_FOR_ACTOR'; message: string }
   /** Legal when it was read, gone by the time the UPDATE landed. */
   | { ok: false; reason: 'LOST_RACE'; status: ReviewStatus | null }
 
@@ -66,6 +94,7 @@ const STATE_COLUMNS = {
   reviewerId: true,
   claimedAt: true,
   completedAt: true,
+  cancelledAt: true,
 } as const
 
 /**
@@ -152,6 +181,7 @@ export async function claimReview(input: {
       reviewerId: input.reviewerId,
       claimedAt,
       completedAt: null,
+      cancelledAt: null,
     },
   }
 }
@@ -168,9 +198,9 @@ export async function claimReview(input: {
  * Only the holder may complete. `HumanReview` has one reviewer column, so an
  * answer written by anybody else is filed under the holder's name with no
  * second column to correct it, and a false clinical record is worse than a
- * stuck one -- a stuck case is still visible in the CLAIMED list. See the note
- * on releasing a claim in the task report: until a release exists, a claim its
- * holder abandons needs an operator to move it.
+ * stuck one -- a stuck case is still visible in the CLAIMED list. A claim its
+ * holder has abandoned is moved by `releaseReview` below, which is gated on a
+ * supervisor rather than on the holder for exactly that reason.
  */
 export async function completeReview(input: {
   reviewId: string
@@ -213,6 +243,200 @@ export async function completeReview(input: {
       reviewerId: current.reviewerId,
       claimedAt: current.claimedAt,
       completedAt,
+      cancelledAt: null,
+    },
+  }
+}
+
+/**
+ * Who is withdrawing a case, and therefore what they are allowed to withdraw.
+ *
+ * Two callers reach `cancelReview` and they are not interchangeable. A member
+ * withdrawing their own request is saying "I no longer need this". A staff
+ * member cancelling is saying "this queue entry should not be worked", which is
+ * a decision about somebody else's case and carries the further reach that goes
+ * with it.
+ */
+export type CancelActor =
+  | { kind: 'STAFF'; staffUserId: string }
+  | { kind: 'MEMBER'; userId: string }
+
+/**
+ * A case leaves the queue without anybody pretending to have answered it.
+ *
+ * Before this existed, CANCELLED was reachable from nowhere and staff closing a
+ * superseded case had two options: leave it to age, breaching its SLA and
+ * inflating every count of outstanding work, or *complete* it -- which files an
+ * invented `reviewerFeedback` under a named reviewer and is indistinguishable
+ * afterwards from a real answer. That is precisely the misattribution
+ * `completeReview`'s holder check exists to prevent, arrived at from the other
+ * side.
+ *
+ * At the member's end the missing route was worse than untidy: a member who had
+ * resolved things themselves could not withdraw, so a reviewer spent clinical
+ * time on a closed situation and then made contact about a crisis the member
+ * considers over. Unwanted contact in a marriage-crisis context is not a
+ * neutral cost.
+ *
+ * Nothing is lost by cancelling. The CHECK explicitly permits a cancelled row
+ * to keep `reviewerId` and `claimedAt`, so a case a reviewer had opened stays
+ * attributed to them -- unlike a release, this transition destroys no evidence
+ * at all.
+ *
+ * The reason is deliberately NOT written to `reviewerFeedback`. That column is
+ * what the member is told a reviewer concluded, and putting "superseded by a
+ * later request" into it recreates the exact ambiguity this function exists to
+ * remove. It goes to `logAudit` at the route instead.
+ */
+export async function cancelReview(input: {
+  reviewId: string
+  actor: CancelActor
+}): Promise<TransitionResult> {
+  const current = await prisma.humanReview.findUnique({
+    where: { id: input.reviewId },
+    select: {
+      ...STATE_COLUMNS,
+      // The owner, for the member branch only. Read through the case profile
+      // because HumanReview has no member column of its own -- and read as an
+      // id, never as a name: this module stays on the pseudonymous side of the
+      // rule src/lib/reviews/queue.ts sets out.
+      caseProfile: { select: { userId: true } },
+    },
+  })
+  if (!current) return { ok: false, reason: 'NOT_FOUND' }
+
+  if (input.actor.kind === 'MEMBER') {
+    // Answered as though the row does not exist rather than as a refusal. A 403
+    // would confirm to any signed-in member that a review id they guessed names
+    // a real case, which is an oracle for who is in marriage counselling -- the
+    // same reason the admin surface answers 401 where it could answer 403.
+    if (current.caseProfile.userId !== input.actor.userId) {
+      return { ok: false, reason: 'NOT_FOUND' }
+    }
+
+    // A member may withdraw a request nobody has picked up. Pulling a case out
+    // from under a reviewer who is mid-call is its own harm: the reviewer is
+    // holding a clinical situation and finds it gone, and the member gets no
+    // handover from the one person who had already read their case. Staff can
+    // cancel a claimed case precisely because they can speak to the holder
+    // first.
+    if (current.status !== 'PENDING') {
+      return {
+        ok: false,
+        reason: 'FORBIDDEN_FOR_ACTOR',
+        message:
+          'A reviewer has already started on this request. Ask them to close it rather than withdrawing it.',
+      }
+    }
+  }
+
+  const refused = refusedTransition(current.status, 'CANCELLED')
+  if (refused) return refused
+
+  const cancelledAt = new Date()
+
+  const moved = await prisma.humanReview.updateMany({
+    // The same guarded shape as claim and complete: the state the caller
+    // believed the row was in goes into the `where`, so a cancellation that
+    // raced a claim, or raced an answer, matches nothing instead of landing on
+    // top of it. A member's withdrawal arriving a millisecond after a reviewer
+    // claimed the case must not take it away from them.
+    where: { id: input.reviewId, status: current.status },
+    // `reviewerId` and `claimedAt` are untouched, which is what the CANCELLED
+    // branch of the CHECK is written to allow. A reviewer who opened this case
+    // stays named on it.
+    data: { status: 'CANCELLED', cancelledAt },
+  })
+  if (moved.count === 0) {
+    return { ok: false, reason: 'LOST_RACE', status: await statusNow(input.reviewId) }
+  }
+
+  return {
+    ok: true,
+    review: {
+      id: current.id,
+      status: 'CANCELLED',
+      reviewerId: current.reviewerId,
+      claimedAt: current.claimedAt,
+      completedAt: null,
+      cancelledAt,
+    },
+  }
+}
+
+/**
+ * What a release reports beyond the row's new state.
+ *
+ * `releasedHolderId` is not on ReviewState because ReviewState describes the row
+ * as it now is, and this reviewer is precisely who the row no longer names. The
+ * route needs it to write the audit line, which is the only surviving record of
+ * the claim once the columns are nulled.
+ */
+export type ReleaseResult = TransitionResult & { releasedHolderId?: string | null }
+
+/**
+ * A supervisor puts an abandoned claim back in the queue.
+ *
+ * This was declined once, and the reasoning was sound as far as it went: the
+ * CHECK's PENDING branch forces `reviewerId` and `claimedAt` back to null, so a
+ * released row is bit-identical to one nobody ever touched, and the fact that a
+ * named reviewer opened a member's clinical case and put it back is destroyed.
+ * What that reasoning got wrong is the sequencing. The fact being traded against
+ * it is a person in marriage crisis waiting unboundedly for an answer nobody is
+ * going to give them, because the only alternative today is an operator writing
+ * an UPDATE by hand -- which is slower and less accountable than this, not more.
+ *
+ * The accountability is kept a different way. The route is gated on
+ * ADMIN/SUPER_ADMIN rather than offered to the holder as self-service, so the
+ * act stays attributable to a person at the moment it happens, which is most of
+ * what a durable event row would have given. `logAudit` carries the released
+ * holder's id and the actor's; that is an interim account, because logAudit
+ * swallows its own failures, and a durable `ReviewClaimEvent` row is the real
+ * answer.
+ */
+export async function releaseReview(input: {
+  reviewId: string
+  actorId: string
+}): Promise<ReleaseResult> {
+  const current = await prisma.humanReview.findUnique({
+    where: { id: input.reviewId },
+    select: STATE_COLUMNS,
+  })
+  if (!current) return { ok: false, reason: 'NOT_FOUND' }
+
+  // CLAIMED is the only state PENDING may follow, so this refuses releasing a
+  // case nobody claimed, and one already answered or withdrawn -- the last of
+  // which would otherwise re-open a closed case into the live queue with its
+  // answer still sitting on the row.
+  const refused = refusedTransition(current.status, 'PENDING')
+  if (refused) return refused
+
+  const moved = await prisma.humanReview.updateMany({
+    // The status is CLAIMED by construction: the transition table has just
+    // refused every other state. The holder is pinned beside it for the reason
+    // completion pins it -- a release that raced a handover would otherwise
+    // unseat whoever holds the case now rather than the person the supervisor
+    // actually decided about.
+    where: { id: input.reviewId, status: 'CLAIMED', reviewerId: current.reviewerId },
+    // Both columns are nulled because the CHECK's PENDING branch requires it. A
+    // waiting case that still named a reviewer would look claimed to every
+    // query and be worked by nobody, which is the state this exists to clear.
+    data: { status: 'PENDING', reviewerId: null, claimedAt: null },
+  })
+  if (moved.count === 0) {
+    return { ok: false, reason: 'LOST_RACE', status: await statusNow(input.reviewId) }
+  }
+
+  return {
+    ok: true,
+    releasedHolderId: current.reviewerId,
+    review: {
+      id: current.id,
+      status: 'PENDING',
+      reviewerId: null,
+      claimedAt: null,
+      completedAt: null,
+      cancelledAt: null,
     },
   }
 }

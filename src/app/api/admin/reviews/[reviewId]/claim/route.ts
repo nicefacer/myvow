@@ -1,7 +1,12 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { claimReview } from '@/lib/reviews/transitions'
-import { staffUserIdFrom, transitionResponse, unauthorized } from '@/lib/reviews/transition-response'
+import {
+  staffUserIdFrom,
+  transitionFailed,
+  transitionResponse,
+  unauthorized,
+} from '@/lib/reviews/transition-response'
 
 /**
  * A reviewer takes a waiting case.
@@ -21,9 +26,13 @@ export async function POST(
 ) {
   const { reviewId } = await params
 
-  const session = await getServerSession(authOptions)
-  const staffUserId = staffUserIdFrom(session)
-  if (!staffUserId) return unauthorized()
+  try {
+    const session = await getServerSession(authOptions)
+    const staffUserId = staffUserIdFrom(session)
+    if (!staffUserId) return unauthorized()
 
-  return transitionResponse(await claimReview({ reviewId, reviewerId: staffUserId }))
+    return transitionResponse(await claimReview({ reviewId, reviewerId: staffUserId }))
+  } catch (error) {
+    return transitionFailed('claim', reviewId, error)
+  }
 }
