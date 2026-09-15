@@ -71,10 +71,23 @@ const ADMIN_API_PREFIX = '/api/admin'
  * floor to STAFF for this subtree and nothing else, leaving each handler's own
  * gate as the thing that actually decides.
  *
+ * /api/admin/escalations is here for the same reason and was missed the first
+ * time. Its handler gates on the same STAFF_ROLES, and the list it serves --
+ * cases the safety layer flagged, and the one endpoint anywhere that can mark
+ * one handled -- is pastoral triage work, the same job as the queue beside it.
+ * Left out, that handler's STAFF branch was unreachable: the widening was done
+ * precisely to remove branches like it, and stopped one endpoint short. It
+ * failed closed, so nothing leaked; what it cost is a pastor being unable to
+ * clear a case the safety layer raised. Widening it rather than narrowing the
+ * handler, because STAFF already claims, answers and reveals identities on the
+ * queue -- a two-value status flag on a pseudonymous list is less reach than
+ * they hold already, and narrowing would take the endpoint away from the people
+ * whose job it is.
+ *
  * Matched as a path segment and never as a bare string prefix, so a future
  * /api/admin/reviewsomething does not inherit this audience by accident.
  */
-const STAFF_API_PREFIXES = ['/api/admin/reviews']
+const STAFF_API_PREFIXES = ['/api/admin/reviews', '/api/admin/escalations']
 
 function isStaffApi(pathname: string): boolean {
   return STAFF_API_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))

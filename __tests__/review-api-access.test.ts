@@ -88,6 +88,38 @@ describe('the review API', () => {
   })
 })
 
+/**
+ * The escalations endpoint, which the widening missed the first time.
+ *
+ * Its handler gates on the same STAFF_ROLES as the four above, so with the
+ * floor left at ADMIN its STAFF branch was unreachable -- the exact dead branch
+ * the exception was written to remove, one endpoint short. It failed closed, so
+ * nothing leaked; what it cost is a pastor being unable to clear a case the
+ * safety layer raised, and there is no other writer for that column anywhere in
+ * the application.
+ */
+describe('the escalations API', () => {
+  const ESCALATIONS = '/api/admin/escalations'
+
+  it('lets a STAFF reviewer through, because its handler admits STAFF', async () => {
+    signedInAs('STAFF')
+    const res = await get(ESCALATIONS)
+    expect(res.status).toBe(200)
+    expect(passedThrough(res)).toBe(true)
+  })
+
+  it('still refuses a member', async () => {
+    signedInAs('MEMBER')
+    expect((await get(ESCALATIONS)).status).toBe(403)
+  })
+
+  // Segment boundary, not a string prefix, for this one too.
+  it('does not extend the exception to a path that merely starts the same way', async () => {
+    signedInAs('STAFF')
+    expect((await get('/api/admin/escalations-export')).status).toBe(403)
+  })
+})
+
 describe('the rest of the admin API', () => {
   it('is unchanged: STAFF is still refused', async () => {
     signedInAs('STAFF')

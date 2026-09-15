@@ -412,12 +412,18 @@ export async function releaseReview(input: {
   if (refused) return refused
 
   const moved = await prisma.humanReview.updateMany({
-    // The status is CLAIMED by construction: the transition table has just
-    // refused every other state. The holder is pinned beside it for the reason
-    // completion pins it -- a release that raced a handover would otherwise
-    // unseat whoever holds the case now rather than the person the supervisor
-    // actually decided about.
-    where: { id: input.reviewId, status: 'CLAIMED', reviewerId: current.reviewerId },
+    // `current.status` and not the literal 'CLAIMED', which is what claim,
+    // complete and cancel all pin. The two are the same value today only
+    // because PERMITTED gives PENDING exactly one predecessor; the day it gains
+    // a second, a literal here would let a release land on a row that had moved
+    // out from under the supervisor -- the race every other transition in this
+    // module pins the status to lose. What the caller believed, not what the
+    // table happens to allow.
+    //
+    // The holder is pinned beside it for the reason completion pins it: a
+    // release that raced a handover would otherwise unseat whoever holds the
+    // case now rather than the person the supervisor actually decided about.
+    where: { id: input.reviewId, status: current.status, reviewerId: current.reviewerId },
     // Both columns are nulled because the CHECK's PENDING branch requires it. A
     // waiting case that still named a reviewer would look claimed to every
     // query and be worked by nobody, which is the state this exists to clear.
