@@ -23,6 +23,18 @@ export async function suspendConversations(
     where,
     data: { status: 'SUSPENDED_BY_USER', suspendedAt: new Date() },
   })
+
+  // Invalidate any existing passkey assertion window so returning to
+  // counseling strictly requires fresh biometric 2FA re-authentication.
+  try {
+    await prisma.user.updateMany({
+      where: { id: userId },
+      data: { passkeyVerifiedAt: null },
+    })
+  } catch (err) {
+    console.error('[panic] could not clear passkey assertion', err)
+  }
+
   return result.count
 }
 

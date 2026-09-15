@@ -1,16 +1,21 @@
 import { suspendConversations, lockConversationForSafety, unlockConversations } from '@/lib/panic'
 
 jest.mock('@/lib/prisma', () => ({
-  prisma: { aiConversation: { updateMany: jest.fn() } },
+  prisma: {
+    aiConversation: { updateMany: jest.fn() },
+    user: { updateMany: jest.fn() },
+  },
 }))
 import { prisma } from '@/lib/prisma'
 
 const updateMany = () => prisma.aiConversation.updateMany as jest.Mock
+const userUpdateMany = () => prisma.user.updateMany as jest.Mock
 const lastCall = () => updateMany().mock.calls[0][0]
 
 beforeEach(() => {
   jest.clearAllMocks()
   updateMany().mockResolvedValue({ count: 1 })
+  userUpdateMany().mockResolvedValue({ count: 1 })
 })
 
 describe('suspendConversations', () => {
@@ -45,6 +50,19 @@ describe('suspendConversations', () => {
   it('returns how many threads were suspended', async () => {
     updateMany().mockResolvedValue({ count: 3 })
     expect(await suspendConversations('user-1', undefined)).toBe(3)
+  })
+
+  it('revokes the user passkey verification window', async () => {
+    await suspendConversations('user-1', undefined)
+    expect(userUpdateMany()).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { passkeyVerifiedAt: null },
+    })
+  })
+
+  it('still succeeds if clearing passkey fails', async () => {
+    userUpdateMany().mockRejectedValue(new Error('db down'))
+    await expect(suspendConversations('user-1', undefined)).resolves.toBe(1)
   })
 })
 

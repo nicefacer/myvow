@@ -7,8 +7,7 @@ import { hasActivePlatformConsent } from '@/lib/consent'
 import { requiresReentry } from '@/lib/reentry'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
-import { ChatInterface } from '@/components/chatrestore/ChatInterface'
-import { PanicAnchor } from '@/components/chatrestore/PanicAnchor'
+import { ChatSessionContainer } from '@/components/chatrestore/ChatSessionContainer'
 
 /**
  * The chat screen, behind three gates.
@@ -68,17 +67,9 @@ export default async function MyVowAISessionPage() {
   )
 
   return (
-    <div className="bg-slate-100 min-h-screen py-8">
-      <div className="container mx-auto px-4">
-        <ChatInterface conversationId={conversationId} initialMessages={messages} />
-      </div>
-      {/*
-        No conversationId: a panic suspends every ACTIVE thread this user has.
-        Passing the id resolved above would be wrong twice over -- it names an
-        already-suspended thread, which suspendConversations filters out by
-        status, so the panic would silently suspend nothing at all.
-      */}
-      <PanicAnchor />
-    </div>
+    <ChatSessionContainer
+      conversationId={conversationId}
+      initialMessages={messages}
+    />
   )
 }
