@@ -41,6 +41,12 @@ export interface QueueTableRow {
   dueAt: string
   createdAt: string
   claimedAt: string | null
+  /**
+   * The staff account holding the claim, or null. A staff id and never a
+   * member's -- see the field of the same name on QueueRow for why carrying it
+   * does not breach the pseudonymity the rest of this row is built on.
+   */
+  reviewerId: string | null
   riskLevel: string | null
   brief: string
   plan: { pathway: string; completedDays: number; totalDays: number } | null
@@ -67,6 +73,18 @@ const RISK_STYLE: Record<string, string> = {
 /** PENDING and CLAIMED are still owed an answer; the other two are finished. */
 function isOpen(status: ReviewStatus): boolean {
   return status === 'PENDING' || status === 'CLAIMED'
+}
+
+/**
+ * Whether this reviewer is the one the queue will let answer the case.
+ *
+ * Both halves are load-bearing. A null `reviewerId` is nobody's claim, and a
+ * `viewerId` that arrived empty must not be allowed to match it: that would put
+ * the answer box back on rows the reviewer does not hold, which is the failure
+ * this check exists to remove, reached from the other side.
+ */
+function heldByViewer(row: QueueTableRow, viewerId: string): boolean {
+  return row.reviewerId !== null && row.reviewerId === viewerId
 }
 
 /**
@@ -104,13 +122,22 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
  * button. Cancelling is likewise a decision about somebody else's case that
  * wants its own surface with its own stated reason, not a row action a
  * mis-aimed click can reach.
+ *
+ * The answer box is held to the same standard, which is why `viewerId` is here.
+ * completeReview refuses anybody but the holder of the claim, so on a claimed
+ * row that is not this reviewer's, the box is not a control -- it is an
+ * invitation to write four hundred words of clinical judgement and be told 409.
+ * Such a row states who has it instead.
  */
 function RowActions({
   row,
+  viewerId,
   feedbackMaxLength,
   reasonMinLength,
 }: {
   row: QueueTableRow
+  /** The signed-in staff account, as the server resolved it. */
+  viewerId: string
   feedbackMaxLength: number
   reasonMinLength: number
 }) {
@@ -147,6 +174,10 @@ function RowActions({
   }
 
   const answer = feedback.trim()
+  // Measured on the raw value, not the trimmed one, because the raw value is
+  // what would be sent and what the route measures.
+  const over = feedback.length - feedbackMaxLength
+  const mine = heldByViewer(row, viewerId)
 
   return (
     <div className="space-y-2">
@@ -167,31 +198,68 @@ function RowActions({
         </button>
       )}
 
-      {row.status === 'CLAIMED' && (
+      {row.status === 'CLAIMED' && mine && (
         <div className="space-y-1">
           <label className="block text-xs text-slate-600">
             Your answer to the member
+            {/*
+              Deliberately not capped with maxLength. A browser enforcing the
+              cap truncates a pasted answer at the limit and says nothing, so a
+              reviewer who pastes a long clinical note loses its end -- and the
+              end of a clinical note is where the plan and the safety advice
+              are. Over-length is shown, counted, and refused at the button
+              instead, which loses nothing.
+            */}
             <textarea
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
-              maxLength={feedbackMaxLength}
               rows={3}
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+              className={`mt-1 w-full rounded border px-2 py-1 text-xs ${
+                over > 0 ? 'border-red-600' : 'border-slate-300'
+              }`}
             />
           </label>
+          {over > 0 ? (
+            <p role="alert" className="text-[11px] font-bold text-red-700">
+              {over} characters too long. Nothing has been cut: shorten it to {feedbackMaxLength}{' '}
+              and it will send.
+            </p>
+          ) : (
+            <p className="text-[11px] text-slate-500">
+              {feedback.length} of {feedbackMaxLength} characters.
+            </p>
+          )}
           <button
             type="button"
             onClick={() => post('complete', { reviewerFeedback: answer })}
-            // The route refuses an empty answer, and only the holder of the
-            // claim may complete at all. Disabling here spares a reviewer a
-            // 400 on work they have already done; the route is still what
-            // decides.
-            disabled={busy || answer.length === 0}
+            // The route refuses an empty answer and one past the ceiling, and
+            // only the holder of the claim may complete at all. Disabling here
+            // spares a reviewer a 400 on work they have already done; the route
+            // is still what decides.
+            disabled={busy || answer.length === 0 || over > 0}
             className="w-full rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? 'Working...' : 'Complete this case'}
           </button>
         </div>
+      )}
+
+      {row.status === 'CLAIMED' && !mine && (
+        /*
+          Said plainly rather than left to a refused request. The holder's staff
+          id is printed because every reader of this page is staff and can
+          resolve it -- it is the same value the complete endpoint already
+          returns as `heldBy` on its 409, to the same audience -- and because
+          "another reviewer" with no way to find out which one leaves a
+          supervisor nothing to act on. Releasing an abandoned claim is a
+          supervisor's action on its own surface, not a button here.
+        */
+        <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600">
+          Another reviewer holds this case, so it is not yours to answer.
+          <span className="mt-0.5 block font-mono text-[11px] text-slate-500">
+            {row.reviewerId}
+          </span>
+        </p>
       )}
 
       <RevealIdentityButton reviewId={row.id} reasonMinLength={reasonMinLength} />
@@ -202,15 +270,28 @@ function RowActions({
 export function QueueTable({
   rows,
   now,
+  viewerId,
   reasonMinLength,
   feedbackMaxLength,
-  emptyMessage = 'No cases are currently awaiting review.',
+  emptyMessage,
 }: {
   rows: QueueTableRow[]
   now: number
+  /**
+   * The signed-in staff account. It decides which claimed rows this reviewer
+   * may answer, so it comes from the server's own session lookup rather than
+   * from anything the browser could choose.
+   */
+  viewerId: string
   reasonMinLength: number
   feedbackMaxLength: number
-  emptyMessage?: string
+  /**
+   * Required, with no default. The default here used to repeat the string the
+   * page already passes, which is two copies of one sentence that have to be
+   * changed together -- and the whole reason the page words this off the active
+   * filter is that one fixed sentence is wrong under at least one tab.
+   */
+  emptyMessage: string
 }) {
   return (
     <div className="overflow-x-auto">
@@ -253,12 +334,29 @@ export function QueueTable({
                    * still carry the signal. Ordering is the fourth: listQueue
                    * returns worst-first by priority and then by deadline, so
                    * the rows that breached first are already at the top.
+                   *
+                   * `data-overdue` so the marking can be asserted on the row
+                   * without asserting a class name, which is how these cues
+                   * quietly turn back into styling nobody notices going away.
                    */
-                  className={`bg-white transition-colors hover:bg-gray-50 ${
-                    overdue ? 'border-l-4 border-l-red-600' : ''
-                  }`}
+                  data-overdue={overdue ? 'true' : undefined}
+                  className="bg-white transition-colors hover:bg-gray-50"
                 >
-                  <td className="whitespace-nowrap px-4 py-4">
+                  {/*
+                    The rule lives on the first CELL, not on the <tr>. A border
+                    set on a table row is not painted at all when the table is
+                    border-collapse: separate, and the only reason it paints
+                    today is that Tailwind's preflight happens to set collapse
+                    globally -- so one dropped or scoped reset would silently
+                    take away one of the four cues that a member's case has
+                    blown its deadline. A cell border paints either way.
+                  */}
+                  <td
+                    data-testid={`priority-cell-${row.id}`}
+                    className={`whitespace-nowrap px-4 py-4 ${
+                      overdue ? 'border-l-4 border-l-red-600' : ''
+                    }`}
+                  >
                     <Badge variant="outline" className={PRIORITY_STYLE[row.priority]}>
                       {row.priority}
                     </Badge>
@@ -327,10 +425,23 @@ export function QueueTable({
                         Claimed {format(new Date(row.claimedAt), 'MMM d, HH:mm')}
                       </div>
                     ) : null}
+                    {/*
+                      Whose claim it is, said on the row itself. "CLAIMED -
+                      Claimed Sep 15, 09:30" is true of a case this reviewer is
+                      answering and of one they must not touch, and reading the
+                      queue means being able to tell those apart at a glance
+                      rather than by pressing a button and reading the refusal.
+                    */}
+                    {row.status === 'CLAIMED' ? (
+                      <div className="mt-0.5 text-xs font-medium text-gray-600">
+                        {heldByViewer(row, viewerId) ? 'Yours' : 'Held by another reviewer'}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="w-56 px-4 py-4 align-top">
                     <RowActions
                       row={row}
+                      viewerId={viewerId}
                       feedbackMaxLength={feedbackMaxLength}
                       reasonMinLength={reasonMinLength}
                     />

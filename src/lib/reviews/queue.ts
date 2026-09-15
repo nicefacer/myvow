@@ -59,6 +59,25 @@ export interface QueueRow {
   createdAt: Date
   /** Null while it waits; set when a reviewer took it. */
   claimedAt: Date | null
+  /**
+   * The staff account holding the claim, or null while nobody does.
+   *
+   * This is a member of STAFF, not a member of the church, and the distinction
+   * is the whole of why it is allowed here. What this module keeps out is the
+   * *subject* of the case: no relation to User on any path, and never
+   * `caseProfile.userId`. `reviewerId` is a scalar column on `human_reviews`
+   * itself, selected directly rather than traversed to, and it names the person
+   * reading the queue rather than the person the queue is about. Knowing which
+   * pastor holds a case says nothing about whose marriage it is, so it cannot
+   * become a route back to identity -- the reveal, keyed on subjectRef and
+   * logged, is still the only one of those.
+   *
+   * Carried because without it the page cannot tell whose claim a CLAIMED row
+   * is. completeReview refuses anybody but the holder, so an answer box offered
+   * on every claimed row takes a reviewer's written clinical answer and hands
+   * back a 409.
+   */
+  reviewerId: string | null
   riskLevel: string | null
   /** The drafted clinical brief, or the member's own note when there is none. */
   brief: string
@@ -143,6 +162,9 @@ export async function listQueue(filter: { status?: ReviewStatus }): Promise<Queu
       dueAt: true,
       createdAt: true,
       claimedAt: true,
+      // A staff id, and a scalar on this table. It is not a step towards the
+      // member: `caseProfile` below still selects no relation to User at all.
+      reviewerId: true,
       submittedSummary: true,
       briefText: true,
       caseProfile: {
@@ -170,6 +192,7 @@ export async function listQueue(filter: { status?: ReviewStatus }): Promise<Queu
     dueAt: row.dueAt,
     createdAt: row.createdAt,
     claimedAt: row.claimedAt,
+    reviewerId: row.reviewerId,
     riskLevel: row.caseProfile.riskLevel,
     // Requests made before the brief was drafted at request time have no
     // briefText, and a queue row that describes the case as nothing at all

@@ -22,14 +22,30 @@ import { QueueTable, type QueueTableRow } from '@/components/reviews/QueueTable'
  *    reads, which is precisely what the case_access_events log exists to count.
  */
 
+/**
+ * The whole router, not only the method the component happens to call today.
+ *
+ * `refresh` is what re-reads the queue. `push` and `replace` are the two ways a
+ * reviewer's stated reason, or a revealed member, could end up in the address
+ * bar -- and a mock that omits them turns such a regression into a TypeError
+ * swallowed by the component's own catch, which no assertion below would see.
+ */
 const mockRefresh = jest.fn()
-jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mockRefresh }) }))
+const mockPush = jest.fn()
+const mockReplace = jest.fn()
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mockRefresh, push: mockPush, replace: mockReplace }),
+}))
 
 /** Noon, as every fixture below is positioned against. */
 const NOW = Date.parse('2026-09-15T12:00:00.000Z')
 
 const REASON_MIN_LENGTH = 10
 const FEEDBACK_MAX_LENGTH = 10_000
+
+/** The signed-in reviewer, and a colleague working the same queue. */
+const VIEWER = 'staff-viewer'
+const OTHER_REVIEWER = 'staff-colleague'
 
 function row(overrides: Partial<QueueTableRow> = {}): QueueTableRow {
   return {
@@ -41,6 +57,7 @@ function row(overrides: Partial<QueueTableRow> = {}): QueueTableRow {
     dueAt: '2026-09-15T20:00:00.000Z',
     createdAt: '2026-09-15T08:00:00.000Z',
     claimedAt: null,
+    reviewerId: null,
     riskLevel: 'low',
     brief: 'Asked for help with a communication pattern.',
     plan: null,
@@ -58,11 +75,22 @@ const urgentOverdue = row({
   brief: 'Partner has threatened to leave.\nSecond paragraph of the brief.',
 })
 
+/** A case this reviewer took, which is the only kind they may answer. */
 const claimed = row({
   id: 'rev-claimed',
   status: 'CLAIMED',
   claimedAt: '2026-09-15T09:30:00.000Z',
   dueAt: '2026-09-16T08:00:00.000Z',
+  reviewerId: VIEWER,
+})
+
+/** The same row as a second pastor working the queue sees it. */
+const heldByColleague = row({
+  id: 'rev-theirs',
+  status: 'CLAIMED',
+  claimedAt: '2026-09-15T09:30:00.000Z',
+  dueAt: '2026-09-16T08:00:00.000Z',
+  reviewerId: OTHER_REVIEWER,
 })
 
 function draw(rows: QueueTableRow[]) {
@@ -70,8 +98,10 @@ function draw(rows: QueueTableRow[]) {
     <QueueTable
       rows={rows}
       now={NOW}
+      viewerId={VIEWER}
       reasonMinLength={REASON_MIN_LENGTH}
       feedbackMaxLength={FEEDBACK_MAX_LENGTH}
+      emptyMessage="No cases are currently awaiting review."
     />
   )
 }
@@ -153,13 +183,29 @@ describe('marking a breached deadline', () => {
   })
 
   it('gives the worst row a weight and a rule, not only a hue', () => {
-    draw([urgentOverdue])
+    draw([urgentOverdue, row()])
     const marker = screen.getByTestId('overdue-marker-rev-urgent')
 
     // Weight and a left rule carry the same signal as the wording for a
     // reviewer skimming the shape of the page rather than reading it.
     expect(marker.className).toMatch(/font-bold/)
-    expect(rowFor('rev-urgent').className).toMatch(/border-l-4/)
+    expect(rowFor('rev-urgent')).toHaveAttribute('data-overdue', 'true')
+    expect(rowFor('rev-normal')).not.toHaveAttribute('data-overdue')
+  })
+
+  /**
+   * The rule has to be on a CELL. A border declared on a <tr> is not painted
+   * when the table is border-collapse: separate, so on the <tr> it survived
+   * only because Tailwind's preflight happens to set collapse globally -- one
+   * scoped or dropped reset and a quarter of the overdue marking would go away
+   * with nothing failing anywhere.
+   */
+  it('hangs the rule off a cell, so no CSS reset can take it away', () => {
+    draw([urgentOverdue, row()])
+
+    expect(screen.getByTestId('priority-cell-rev-urgent').className).toMatch(/border-l-4/)
+    expect(rowFor('rev-urgent').className).not.toMatch(/border-l-4/)
+    expect(screen.getByTestId('priority-cell-rev-normal').className).not.toMatch(/border-l-4/)
   })
 
   // A finished case cannot breach anything. Counting one as overdue is how a
@@ -254,6 +300,90 @@ describe('answering a case', () => {
   })
 })
 
+/**
+ * Two pastors work this queue, and completeReview refuses anybody but the
+ * holder of the claim.
+ *
+ * The box used to be drawn on every CLAIMED row. So the second pastor saw
+ * "CLAIMED -- Claimed Sep 15, 09:30" with no indication whose it was, wrote a
+ * clinical answer into it, pressed Complete and was told 409 by a route that had
+ * known all along. The text survived in local state, so nothing was destroyed --
+ * but this file's own standard for `release` is that a control which refuses for
+ * most of the people looking at it is worse than no control, and an answer box
+ * is a control a reviewer spends real work on before it refuses.
+ */
+describe('a case somebody else is holding', () => {
+  it('offers no answer box on it', () => {
+    draw([heldByColleague])
+
+    expect(screen.queryByLabelText(/your answer to the member/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /complete this case/i })).not.toBeInTheDocument()
+  })
+
+  it('says so on the row instead of leaving the reviewer to find out', () => {
+    draw([heldByColleague])
+    const line = rowFor('rev-theirs')
+
+    expect(line).toHaveTextContent('Held by another reviewer')
+    // The holder is named by their staff id, which is what the complete
+    // endpoint already returns as `heldBy` to this same audience, and is what a
+    // supervisor needs in order to go and ask.
+    expect(line).toHaveTextContent(OTHER_REVIEWER)
+  })
+
+  it('still offers the box on a case this reviewer holds', () => {
+    draw([claimed, heldByColleague])
+
+    expect(within(rowFor('rev-claimed')).getByLabelText(/your answer to the member/i)).toBeInTheDocument()
+    expect(rowFor('rev-claimed')).toHaveTextContent('Yours')
+    expect(within(rowFor('rev-theirs')).queryByLabelText(/your answer to the member/i)).toBeNull()
+  })
+
+  // A null reviewerId is nobody's claim. Matching it against an empty viewerId
+  // would put the box back on rows the reviewer does not hold, which is this
+  // bug again from the other end.
+  it('does not treat an unheld case as one this reviewer may answer', () => {
+    draw([row({ id: 'rev-odd', status: 'CLAIMED', reviewerId: null })])
+
+    expect(screen.queryByLabelText(/your answer to the member/i)).not.toBeInTheDocument()
+    expect(rowFor('rev-odd')).toHaveTextContent('Held by another reviewer')
+  })
+})
+
+/**
+ * The ceiling used to be a `maxLength` on the textarea, which the browser
+ * enforces by silently cutting what is pasted. A clinical answer losing its end
+ * -- where the plan and the safety advice are -- and nobody being told is worse
+ * than a submit that refuses and says why.
+ */
+describe('an answer that runs past the ceiling', () => {
+  const answerBox = () => screen.getByLabelText(/your answer to the member/i)
+
+  it('keeps every character the reviewer pasted', () => {
+    draw([claimed])
+    const long = 'x'.repeat(FEEDBACK_MAX_LENGTH + 40)
+    fireEvent.change(answerBox(), { target: { value: long } })
+
+    expect((answerBox() as HTMLTextAreaElement).value).toHaveLength(FEEDBACK_MAX_LENGTH + 40)
+  })
+
+  it('says how much too long it is, and will not send it', () => {
+    draw([claimed])
+    fireEvent.change(answerBox(), { target: { value: 'x'.repeat(FEEDBACK_MAX_LENGTH + 40) } })
+
+    expect(screen.getByRole('alert')).toHaveTextContent('40 characters too long')
+    expect(screen.getByRole('button', { name: /complete this case/i })).toBeDisabled()
+  })
+
+  it('shows the count before the limit bites', () => {
+    draw([claimed])
+    fireEvent.change(answerBox(), { target: { value: 'Called them this morning.' } })
+
+    expect(rowFor('rev-claimed')).toHaveTextContent(`25 of ${FEEDBACK_MAX_LENGTH} characters`)
+    expect(screen.getByRole('button', { name: /complete this case/i })).toBeEnabled()
+  })
+})
+
 describe('revealing who a case belongs to', () => {
   const reveal = () => screen.getByRole('button', { name: /reveal member identity/i })
   const send = () => screen.getByRole('button', { name: /reveal and record/i })
@@ -336,15 +466,39 @@ describe('revealing who a case belongs to', () => {
     expect(screen.queryByText(/@example.invalid/)).not.toBeInTheDocument()
   })
 
-  // The reason a reviewer typed is part of the audit record, not part of the
-  // page's address. A query string would put it in browser history, in server
-  // logs, and in any referrer header the page emits.
+  /**
+   * The reason a reviewer typed is part of the audit record, not part of the
+   * page's address. A query string would put it in browser history, in server
+   * logs, and in any referrer header the page emits.
+   *
+   * Asserted against the router rather than against `window.location`. Nothing
+   * in a jsdom test can change the address bar by navigating, so
+   * `window.location.search === ''` held whatever the component did; and the
+   * realistic regression is a call to `router.push('?reason=...')`, which with
+   * a `push`-less mock would have thrown inside send()'s own catch and left
+   * every assertion here green. So the router carries all three methods and
+   * this checks the two that navigate.
+   */
   it('never puts the reason or the member in the address bar', async () => {
     replyWith(200, { firstName: 'Ada', lastName: 'Byron', email: 'ada@example.invalid' })
     draw([row()])
     await press(reveal())
     stateReason('Safeguarding referral to local authority')
     await press(send())
+
+    // The reveal landed, so this is asserted over a component that did the work
+    // rather than over one that failed early and navigated nowhere for that
+    // reason.
+    expect(screen.getByText('Ada Byron')).toBeInTheDocument()
+
+    expect(mockPush).not.toHaveBeenCalled()
+    expect(mockReplace).not.toHaveBeenCalled()
+
+    // And if either is ever called for some other reason, neither the stated
+    // reason nor the member may be anywhere in what it is handed.
+    const navigated = JSON.stringify([...mockPush.mock.calls, ...mockReplace.mock.calls])
+    expect(navigated).not.toMatch(/Safeguarding referral/)
+    expect(navigated).not.toMatch(/Ada|Byron|ada@example\.invalid/)
 
     expect(window.location.search).toBe('')
     expect(window.location.hash).toBe('')

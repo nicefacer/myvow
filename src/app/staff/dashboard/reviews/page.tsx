@@ -98,6 +98,7 @@ function forClient(row: QueueRow): QueueTableRow {
     dueAt: row.dueAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     claimedAt: row.claimedAt ? row.claimedAt.toISOString() : null,
+    reviewerId: row.reviewerId,
     riskLevel: row.riskLevel,
     brief: row.brief,
     plan: row.plan,
@@ -109,7 +110,7 @@ export default async function StaffReviewQueuePage({
 }: {
   searchParams: Promise<{ status?: string | string[] }>
 }) {
-  await requireUser('/auth/s/login')
+  const user = await requireUser('/auth/s/login')
 
   const selected = filterFrom((await searchParams).status)
   const all = await listQueue({})
@@ -190,6 +191,14 @@ export default async function StaffReviewQueuePage({
           <QueueTable
             rows={reviews.map(forClient)}
             now={now}
+            /*
+              Resolved on the server from the session, never from the browser.
+              It decides which claimed rows offer an answer box, and a value the
+              client could choose would make that a suggestion rather than a
+              fact -- though the complete endpoint still refuses anybody but the
+              holder either way.
+            */
+            viewerId={user.id}
             reasonMinLength={REASON_MIN_LENGTH}
             feedbackMaxLength={FEEDBACK_MAX_LENGTH}
             /*

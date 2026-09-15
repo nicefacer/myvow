@@ -137,6 +137,47 @@ describe('listQueue', () => {
     expect(JSON.stringify(rows)).not.toMatch(/Mary|Okafor|mary@test\.invalid|user-7/)
   })
 
+  /**
+   * A staff id is not identity, and the distinction is the one this module
+   * turns on.
+   *
+   * What is kept out is the *subject* of the case: no relation to User on any
+   * path, and never `caseProfile.userId`. `reviewerId` is a scalar column on
+   * `human_reviews`, it names the pastor reading the queue rather than the
+   * member it is about, and knowing which pastor holds a case says nothing
+   * about whose marriage it is. Without it the page cannot tell whose claim a
+   * CLAIMED row is, and completeReview refuses anybody but the holder -- so an
+   * answer box on every claimed row collects a written clinical answer and
+   * returns a 409.
+   */
+  it('carries the staff holder of the claim', async () => {
+    findMany().mockResolvedValue([prismaReviewRow({ reviewerId: 'staff-9' })])
+
+    const [row] = await listQueue({})
+
+    expect(row.reviewerId).toBe('staff-9')
+  })
+
+  it('reports an unclaimed case as held by nobody, not by undefined', async () => {
+    findMany().mockResolvedValue([prismaReviewRow({ reviewerId: null })])
+
+    const [row] = await listQueue({})
+
+    expect(row.reviewerId).toBeNull()
+  })
+
+  // The holder is read straight off the review row. It must never become a
+  // reason to reach through caseProfile for a person -- the reveal, keyed on
+  // subjectRef and logged, stays the only way to a name.
+  it('reads the holder as a scalar and still joins nothing to User', async () => {
+    await listQueue({})
+
+    const select = findMany().mock.calls[0][0].select
+    expect(select.reviewerId).toBe(true)
+    expect(select.caseProfile.select.user).toBeUndefined()
+    expect(select.caseProfile.select.userId).toBeUndefined()
+  })
+
   it('carries the clinical content a reviewer came for', async () => {
     findMany().mockResolvedValue([prismaReviewRow()])
 
