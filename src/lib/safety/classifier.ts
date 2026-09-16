@@ -12,6 +12,7 @@
  * surface as a missed crisis.
  */
 import OpenAI from 'openai'
+import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
 import { classifyTier } from './matcher'
 
 export type CrisisVerdict = 'URGENT' | 'ELEVATED' | 'LOW'
@@ -33,12 +34,7 @@ export interface CrisisAssessment {
   degraded: boolean
 }
 
-const CLASSIFIER_PROMPT = `You judge whether a message from a marriage-counselling user describes a
-genuine safety crisis: physical danger, abuse, or self-harm.
-
-Answer with exactly one word: CRISIS or NOT_CRISIS.
-Answer CRISIS if there is any real indication of danger to a person.
-Answer NOT_CRISIS if the wording is figurative, hypothetical, or unrelated.`
+const CLASSIFIER_PROMPT = SYSTEM_PROMPT_CONFIG.safety_classifier_instruction
 
 export const openAiCrisisClassifier: CrisisClassifier = {
   async classify(message: string) {

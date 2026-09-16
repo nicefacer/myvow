@@ -1,6 +1,7 @@
 import { generateText } from 'ai'
 import { openai } from '@ai-sdk/openai'
 import { buildDraftPayload, type DraftInput } from '@/lib/courses/draft-payload'
+import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
 
 /**
  * The AI's draft read of a couple's reflection answers, for a human reviewer.
@@ -43,15 +44,7 @@ export async function runDraftAssessment(
       messages: [
         {
           role: 'system',
-          content: `You summarise a couple's written reflections from a marriage preparation course, for a staff reviewer who will decide whether to issue a certificate.
-
-Write three or four sentences. Say what the couple engaged with seriously and
-anything a reviewer should look at more closely — an answer that is blank,
-evasive, or raises a welfare concern.
-
-Do NOT suggest a pass or a fail, a score, or whether a certificate should be
-issued. That is the reviewer's decision and a suggestion from you would anchor
-it. Do not quote at length; the reviewer can read the answers themselves.`,
+          content: SYSTEM_PROMPT_CONFIG.course_draft_assessment_instruction,
         },
         { role: 'user', content: payload },
       ],

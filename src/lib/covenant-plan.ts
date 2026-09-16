@@ -8,6 +8,7 @@
 import OpenAI from 'openai'
 import { prisma } from '@/lib/prisma'
 import { scanCitations } from '@/lib/scripture/citations'
+import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
 
 type PlanDayTemplate = {
   emotionalFocus: string
@@ -326,12 +327,7 @@ async function personalizeDays(
       messages: [
         {
           role: 'system',
-          content:
-            'You personalize a fixed 7-day Christian marriage restoration plan for a specific woman based on her assessment. ' +
-            'You MUST return valid JSON matching the shape { days: [{ day: number, emotionalFocus: string, actionItem: string, reflectionPrompt: string }, ...7] }. ' +
-            'Keep every field under 240 characters. Never contradict the scripture reference for that day. ' +
-            'Do not use clinical or medical terminology (no "therapy", "treatment", "diagnosis"). ' +
-            'Tone: warm, biblically anchored, direct. Never suggest divorce as a first move; do point to safety resources if abuse is indicated.',
+          content: SYSTEM_PROMPT_CONFIG.covenant_plan_instruction,
         },
         {
           role: 'user',
