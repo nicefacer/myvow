@@ -132,3 +132,12 @@ Found during Task 3. When a conversation is locked for safety, `src/app/api/chat
 - [ ] The refusal must not leak the thread's contents or the reason for the lock beyond what the member's own client already shows.
 - [ ] Record the refused attempt the same way other safety refusals are recorded.
 - [ ] Test: a locked thread gets no generation (the model is never called), a suspended thread likewise, an active thread is unaffected. Mutation-test the guard.
+
+### Task 12: Close the read path and the unauthenticated plan route (finding N)
+
+Found during Task 11. Safety-critical: the panic exit exists so that whoever takes the member's phone cannot see her counseling history.
+
+- [ ] **Closed threads are still readable without a passkey.** `GET /api/chatrestore/conversations/[id]` returns the full history of a suspended or safety-locked thread; the chat page does not gate safety-locked threads; and conversation resume ignores status, so a locked thread's history loads on the page. Refuse to return messages, title or metadata of a closed thread until the member has re-authenticated through the existing passkey path. Check the conversation LIST endpoint too: titles of closed threads are themselves disclosure. Do not reveal whether a thread is closed to anyone who does not own it.
+- [ ] **`/api/chatrestore/plan` works without a session**, falling back to the literal user id `'user123'` — an unauthenticated way to generate and read restoration plans. Require a session, derive the user from it, never from the body or a literal. Search the repo for every other `'user123'` literal and fix each one the same way.
+- [ ] **The crisis screen says "A member of our team has been notified."** True for a safety lock, false for a member's own panic suspension, which now leads to the same screen. Make the wording true for each case without revealing to the phone-holder which case it is -- if the two must look identical, the shared wording must be true of both.
+- [ ] Tests for each, including that a closed thread's content never appears in any response body, and mutation tests for the read guard and the plan route's auth.
