@@ -1,0 +1,109 @@
+# Takeover: Verify and Strengthen the Paused Agent's Work
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Take ownership of a paused agent's uncommitted work, keep everything it built, fix every defect found in verification, restore the dev database it reset, and finish the remaining original scope.
+
+**Architecture:** Nothing the other agent wrote is deleted. Each piece is either kept as verified, or corrected in place so it no longer contradicts a decision the user made, a contract counselors accepted, or the system it sits beside. Full findings with evidence are in `.superpowers/sdd/progress.md` under "TAKEOVER 2026-09-16"; each task below cites its finding letter.
+
+**Tech Stack:** Next.js App Router, Prisma 5, PostgreSQL (Docker `myvow-pg`, localhost:5433), Zod 3, Jest 29 (`maxWorkers: 1`), Python 3 (`rag_backend/` only).
+
+## Global Constraints
+
+- **Do not delete the other agent's work.** Correct it. If something genuinely cannot be made correct, stop and report rather than removing it.
+- **The BAA breach-reporting window is FIVE (5) BUSINESS DAYS.** The user's explicit decision. Not 24 hours.
+- **Production-ready. No placeholders, no TODOs, no dead buttons, no invented numbers.** A value shown to a user must come from data, or the UI must say plainly that it is unavailable.
+- **The NPP is scoped to the clinical lane only**, by the user's choice. There must be exactly one Notice of Privacy Practices, the sealed one.
+- **The scripture corpus is the World English Bible (public domain) only**, by the user's choice. ESV, NIV, NASB and NKJV are copyrighted and are not in the corpus.
+- **The platform take-rate counselors formally accept is 17%, merchant fees included** (`src/lib/coach-marketplace.ts`, `src/lib/escrow/money.ts` `DEFAULT_PLATFORM_FEE_BPS = 1700`). Money is integer minor units and integer basis points. Never floats.
+- **Pseudonymity:** identity is never stored beside clinical or engagement data. Use `User.subjectId`, never `User.id`, in anything church-facing or analytic.
+- **Small-cell suppression:** any per-church aggregate shown to a church goes through `src/lib/analytics/suppression.ts` (floor 11).
+- **Never edit a sealed disclosure body that anyone has acknowledged or signed.** All current counts are zero (the dev DB was reset), so in-place edits to BAA v1 and AI-companion v3 are permitted — re-pin the hash and re-seed.
+- **Migrations:** follow `docs/schema-changes.md`. No `SHADOW_DATABASE_URL` exists; build `$ADMIN_URL`/`$SHADOW_URL` from `DATABASE_URL`. Always `--from-migrations`. **Strip `DROP INDEX "sermon_chunks_embedding_idx";` from every diff.** Run `npm run db:check`.
+- **Every new model classified** in `src/lib/residency/classification.ts`.
+- **Plain ASCII in every source file.** Backslash-u escapes are ALSO transliterated in this repo. Build special characters at runtime (`String.fromCharCode`, Postgres `chr()`). Verify by codepoint count, never byte count.
+- **There is no dev server.** Do not start one. `npm run lint` cannot run here; use `npm run typecheck`.
+- Stage only files you change. Never `git add -A`.
+- Commit messages end with a blank line then `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
+
+---
+
+### Task 1: Repair the migration and the dev database (findings E, K)
+
+**Files:** `prisma/migrations/20260915183425_add_b2b_analytics/migration.sql`, `prisma/schema.prisma` (`ChurchMemberProxy`, `ChurchDashboardMetric`, `Church`), `src/lib/residency/classification.ts`, tests.
+
+- [ ] Strip `DROP INDEX "sermon_chunks_embedding_idx";` from the B2B migration. Recreate the index in `byhigm` exactly as the original sermon migration defines it (find it under `prisma/migrations/`). Update that migration's `_prisma_migrations` checksum.
+- [ ] `ChurchMemberProxy.globalUserId` stores the real `User.id` beside a `churchId`. Make it pseudonymous: it must hold `User.subjectId`. Replace the global `@unique` (one church per member) with a composite unique on church + subject. Before finishing, compare it against the existing `ChurchMembership` model and state in the report exactly what `ChurchMemberProxy` does that `ChurchMembership` does not; if the answer is "nothing", say so plainly rather than inventing a purpose.
+- [ ] Classify `ChurchMemberProxy` and `ChurchDashboardMetric` per the file's own rule.
+- [ ] Restore reference data in `byhigm`: `npm run scripture:seed` (expect 31,098 verses). Do NOT run `disclosures:seed` yet — Task 2 changes the bodies first.
+- [ ] `npm run db:check`, `npm run test:db:reset`, full `npx jest`, typecheck.
+
+### Task 2: Correct the sealed legal text (findings A, C)
+
+**Files:** `src/lib/baa-text.ts`, `__tests__/baa-text.test.ts`, `src/lib/disclosure-text.ts`, `__tests__/consent.test.ts`, `scripts/seed-disclosures.ts`.
+
+- [ ] BAA: restore **five (5) business days**, and assert it in the test. Keep the other agent's Recitals, the "assertive mitigative actions" sentence, and "destroy or anonymize".
+- [ ] BAA safeguards: the pasted row-level AES-256 / TLS 1.3 / mandatory MFA / immutable-audit lines describe what MyVow's platform does, but are written as obligations on the business associate, who in this document is an individual therapist and could not meet them on a personal device. Restructure so the platform's controls are stated as the platform's, and the business associate's obligations are ones an individual clinician can actually satisfy. Do not change which party is the covered entity — that question is with counsel.
+- [ ] AI-companion disclosure v3: remove the false "Counsel-approved" claim. Fix "require execution of a BAA" (the member signs nothing of the kind). Clergy-penitent privilege is governed by state law, not church guidelines. State that pastors and clergy are mandated reporters in many states, so a member does not disclose abuse believing it confidential. Restore the crisis footer with real numbers — reuse the existing `CRISIS_FOOTER` in that file. Rewrite in the house register used by v1/v2: plain, second person, no all-caps.
+- [ ] Hash-pin BAA v1 and disclosure v3 in tests. Add a registry-style guard so v3 cannot drift unnoticed.
+- [ ] Then `npm run disclosures:seed`; confirm seven rows and that stored hashes equal the pins.
+
+### Task 3: One prompt, one notice (findings B, D)
+
+**Files:** `src/lib/ai-prompt-config.ts`, `src/app/(main)/npp/page.tsx`, `src/lib/reviews/priority.ts`, tests.
+
+- [ ] Restore the two dropped rules to `system_instruction`, in gender-neutral form: do not speak for God; do not promise restoration when a spouse is unwilling.
+- [ ] `supported_translations` must state the truth: `['WEB']`. Nothing may tell the model to quote a copyrighted translation.
+- [ ] The prompt now instructs `human_escalation.category = 'TRIGGER_EMERGENCY_SCREEN'` and `'PROMPT_MARKETPLACE_MATCHING'`. Confirm `priorityFor` maps `TRIGGER_EMERGENCY_SCREEN` to URGENT and the marketplace one sensibly; add them to the exact-match vocabulary if missing. Test it.
+- [ ] `/npp` must render the **sealed, scoped** NPP read from the ledger via `activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')` — the same source `/privacy-notice` uses. Keep the route, the footer link and the `LegalPage` chrome. Degrade honestly if nothing is seeded.
+- [ ] Test that the prompt keeps both restored rules and names no copyrighted translation.
+
+### Task 4: A church dashboard that tells the truth (finding F)
+
+**Files:** `src/app/church/dashboard/page.tsx`, a new `src/lib/church/analytics.ts`, a rollup writer for `ChurchDashboardMetric`, tests.
+
+- [ ] Replace every invented number with a real aggregate computed from data, scoped to the church's members by `subjectId`, passed through `suppression.ts`. A suppressed value is shown as suppressed, never as zero.
+- [ ] Restore the page's promise that it never shows what an individual member does. Remove any metric that could single out a person below the suppression floor.
+- [ ] Billing: read the church's real `subscriptionTier` and `maxMemberLicenses`. If no billing record or payment method exists in the system, say "Billing is not connected yet" — never a hardcoded price, date or card. Remove `4242`. "Manage Billing" must go somewhere real or not be rendered.
+- [ ] Populate `ChurchDashboardMetric` from real data with an idempotent daily rollup (upsert on church + date), callable from a cron route guarded by `CRON_SECRET` like `src/app/api/cron/release-escrow/route.ts`.
+- [ ] Test that no rendered value is invented and that small cohorts are suppressed.
+
+### Task 5: An honest pastor-availability view (finding G)
+
+**Files:** `src/app/admin/on-demand-pastors/page.tsx`, `src/app/admin/layout.tsx`, tests.
+
+- [ ] There is no presence signal, so the page may not claim anyone is "online", "live", or "currently available". Describe what is actually known: approved, active caseload, capacity.
+- [ ] Replace the assumed capacity of 5 with a named, documented constant.
+- [ ] Reconcile the role list with the `/admin` middleware floor.
+- [ ] Add it to the admin navigation. Test the page's claims.
+
+### Task 6: Escrow conformance and schedulers (findings I, J)
+
+**Files:** `src/lib/escrow/marketplace-distribution.ts`, `__tests__/marketplace-distribution.test.ts`, `scripts/stripe_marketplace_escrow.py`, new `deploy/systemd/*`, `docs/PRE-LAUNCH-CHECKLIST.md`.
+
+- [ ] `calculateMarketplaceFeeBreakdown` must produce the split counselors accepted: 17%, merchant fees included, via `money.ts` `splitFee` with integer basis points. No float money. Default the rate from `DEFAULT_PLATFORM_FEE_BPS`.
+- [ ] Release must not recompute the fee from constants; it takes the split recorded at booking.
+- [ ] State at the top of the module that the escrow ledger (`src/lib/escrow/ledger.ts`) is the production path and this module is not wired; point callers there.
+- [ ] MCC must depend on provider type (pastoral coaching is not health services). Currency is a parameter.
+- [ ] Bring the Python script's fee math to the same 17%-inclusive rule, with its own unit tests passing.
+- [ ] Ship `deploy/systemd/` service + timer units for BOTH `/api/cron/release-escrow` and `/api/cron/sermon-jobs`, reading `CRON_SECRET` from an environment file. Add sermon-jobs to the checklist.
+
+### Task 7: Make the Python guardrail correct and contained (finding H)
+
+**Files:** `rag_backend/**`.
+
+- [ ] Fix the backwards containment check. A quote must be a faithful excerpt of the verse; appended fabrication fails; a faithful partial passes; a deleted negation fails.
+- [ ] Input filter: no substring blocking of ordinary words; no "prompt injection detected" message to a distressed user.
+- [ ] Remove the DeepSeek default. The provider must be explicitly configured or the service refuses to start.
+- [ ] Remove `create_all` at import. The service must never touch the app's Postgres; require its own database URL.
+- [ ] Seed WEB text only. Require an API key header; bind to localhost by default. Pin requirements. Replace the placeholder tone check with a real one or state the limitation honestly.
+- [ ] pytest suite covering each fix. A `rag_backend/README.md` stating the TypeScript guardrail in `src/lib/scripture/` is authoritative and this service is not wired into the product.
+
+### Task 8: Sermon text through the scripture gate (original Section F)
+
+- [ ] A church's uploaded sermon can currently put a verse in front of a member without the check the AI's own answers get. Route sermon grounding text that reaches a member through the scripture verifier, fail closed, and test with a misquoted verse in a sermon.
+
+### Task 9: Durable claim events, then cancel and release in the UI
+
+- [ ] Add an append-only `ReviewClaimEvent` written in the same transaction as claim, release and cancel, following `CaseAccessEvent`. Release is the only action that erases the row's own evidence, so this lands first.
+- [ ] Then add staff cancel and supervisor release controls to the queue, each collecting a reason before sending.
