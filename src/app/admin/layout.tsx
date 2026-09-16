@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings,
-  BookMarked, MessagesSquare, Milestone, ArrowUpRight
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -52,6 +52,10 @@ const ADMIN_NAV: AdminNavItem[] = [
     label: 'ChatRestore: Case Reviews',
     leavesAdmin: true,
   },
+  // The supply side of the case-review queue above: approved pastoral coaches
+  // and their caseloads. Kept inside /admin (ADMIN and SUPER_ADMIN only) because
+  // it is read-only oversight, not a step staff take to route a case.
+  { href: '/admin/on-demand-pastors', icon: Gauge, label: 'Pastoral Coach Supply' },
   { href: '/admin/chatrestore-moderation', icon: Users, label: 'ChatRestore: Moderation' },
   { href: '/admin/chatrestore-revenue', icon: Wallet, label: 'ChatRestore: Revenue' },
   { href: '/admin/chatrestore-milestones', icon: Milestone, label: 'ChatRestore: Milestones' },
