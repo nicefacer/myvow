@@ -107,3 +107,19 @@
 
 - [ ] Add an append-only `ReviewClaimEvent` written in the same transaction as claim, release and cancel, following `CaseAccessEvent`. Release is the only action that erases the row's own evidence, so this lands first.
 - [ ] Then add staff cancel and supervisor release controls to the queue, each collecting a reason before sending.
+
+### Task 10: A church landing page that makes only true claims (finding L)
+
+**Files:** `src/app/(main)/church/page.tsx` (written by the paused agent at 19:07 UTC on 2026-09-16, after the other findings were recorded), tests.
+
+This is public marketing copy, so a false claim here is a deceptive-practice exposure, not a UI nit. Keep the page, its structure and its sections. Correct every claim to one the platform can stand behind.
+
+- [ ] **"HIPAA-compliant"** (twice). The platform is not HIPAA-compliant as a whole; by the user's decision only the clinical lane is in HIPAA scope. Saying the AI triage assistant is HIPAA-compliant is false and pulls ChatRestore into HIPAA scrutiny. Describe the actual scoping.
+- [ ] **"Delaware Public Benefit Corporation (PBC) Mission-Lock governance"** and "legally mandated Delaware Public Benefit Corporation". Nothing in the repository establishes that MyVow is a PBC. Remove the corporate-status claim unless it can be sourced; do not invent a substitute.
+- [ ] **Pricing contradicts `src/lib/pricing.ts`.** The page sells Community $199 / Impact $399 / Enterprise $799+ flat monthly; the published `ENTERPRISE_TIERS` are Team $25/seat, Ministry $40/seat, Enterprise Custom. Render the tiers from `ENTERPRISE_TIERS` so there is one price list.
+- [ ] **"row-level AES-256"** is the exact phrase this team documented as a category error (`infra/keyvault/README.md:23`, the envelope-encryption spec). Describe envelope encryption accurately.
+- [ ] **Absolute safety claims**: "Any indicator of domestic hostility or self-harm immediately freezes the chat". No classifier meets "any"; the mission-critical metrics exist precisely to track false negatives. Say what the system does without promising perfection.
+- [ ] **Unsourced statistic**: "Pastors spend an average of 15-20% of their work week..." Remove or source it.
+- [ ] **Superlatives with nothing behind them**: "the country's premiere networks", "completely anonymized", "real-time". The dashboard applies small-cell suppression; say that.
+- [ ] **Every button is dead and the form submits nowhere.** A pastor who fills in name, email and attendance and presses submit loses the data and nobody is contacted. Wire the form to a real, validated, rate-limited route that stores the lead (or reuses an existing contact/lead mechanism if one exists — look first), with a privacy notice at the point of collection. Point every CTA somewhere real, or remove it.
+- [ ] Add a `metadata` export. Plain ASCII (the file has em dashes and a curly apostrophe). Test the claims that must never return.
