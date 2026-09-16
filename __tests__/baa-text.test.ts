@@ -16,7 +16,7 @@ import { MYVOW_BAA_VERSIONS, type MyVowBaa } from '@/lib/baa-text'
  * assertion that seals it.
  */
 const SEALED_HASHES: Record<number, string> = {
-  1: '929a448c912adfc3c23ee8c5ec0afc59169ead657e24350345cf3ead14c3f706',
+  1: '459db36f35d9e8bff755068eec53296f551f443db9cdc5dce2ac4b9b5b2c39b5',
 }
 
 /**
@@ -176,6 +176,55 @@ describe.each(MYVOW_BAA_VERSIONS.map((doc) => [doc.version, doc] as [number, MyV
       expect(reporting).toContain('privacy@myvow.app')
       expect(reporting).toContain('Within five (5) business days of discovery')
       expect(reporting).toContain('mitigate')
+      expect(reporting).toContain('immediate, assertive mitigative actions')
+    })
+
+    /**
+     * Five business days is the user's decision. A 24-hour window was pasted in
+     * once without it; a shorter deadline is not "safer" here, it is a term an
+     * individual clinician would breach on a long weekend. Asserted across the
+     * whole body so it cannot reappear in another section either.
+     */
+    it('carries no reporting window other than five business days', () => {
+      expect(flat).not.toMatch(/twenty-four|24\)? hours/i)
+    })
+
+    /**
+     * The signer is an individual therapist or a church office. Controls only a
+     * platform operator can run -- database encryption schemes, TLS versions,
+     * enforced MFA on every entry, immutable audit logs -- would put that signer
+     * in breach from the day they sign if written as their obligations. They
+     * belong in the paragraph that describes MyVow's platform, and nowhere in
+     * the signer's list.
+     */
+    it("keeps the signer's safeguards to what an individual clinician can meet", () => {
+      const safeguards = section(body, '## 3.', '## 4.')
+      const signerList = section(body, '## 3.', "**What MyVow's platform does.**")
+      expect(signerList).not.toMatch(/TLS 1\.3|AES-256|immutable|mandatory multi-factor|all portal entries/i)
+      expect(signerList).toContain('multi-factor authentication wherever the system offers it')
+      expect(signerList).toContain('Workforce')
+
+      const platform = section(body, "**What MyVow's platform does.**", '## 4.')
+      expect(platform).toContain('controls MyVow operates, not Business Associate')
+      expect(platform).toContain('envelope encryption')
+      expect(platform).toContain('Business Associate is not required to operate these controls')
+      expect(platform).toContain('do not relieve Business Associate')
+      expect(safeguards).toContain(platform)
+    })
+
+    /**
+     * "Row-level AES-256" is a phrase this team has documented as a category
+     * error (infra/keyvault/README.md). The platform encrypts with a DEK under a
+     * KEK; describing it any other way in a signed contract is a misstatement.
+     */
+    it('does not describe platform encryption as row-level AES-256', () => {
+      expect(flat).not.toMatch(/row-level/i)
+    })
+
+    it('keeps the Recitals ahead of the numbered sections', () => {
+      const recitals = section(body, '## Recitals', '## 1.')
+      expect(recitals).toContain('WHEREAS, Business Associate wishes to utilize')
+      expect(recitals).toContain('on behalf of Covered Entity')
     })
 
     /** 45 CFR 164.502(e)(1)(ii): the terms have to reach whoever the work is handed to. */
@@ -214,7 +263,7 @@ describe.each(MYVOW_BAA_VERSIONS.map((doc) => [doc.version, doc] as [number, MyV
     it('says what happens to PHI on termination and that the duties survive', () => {
       const termination = section(body, '## 8.', '## 9.')
       expect(termination).toContain('return')
-      expect(termination).toContain('destroy')
+      expect(termination).toContain('destroy or anonymize')
       expect(termination).toContain('infeasible')
       expect(termination).toContain('extend the protections of this Agreement')
       expect(termination).toContain('Survival')

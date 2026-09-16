@@ -14,8 +14,7 @@ import { hashDisclosureBody } from '../src/lib/consent'
 import {
   CLINICAL_DISCLOSURE_V1,
   PASTORAL_DISCLOSURE_V1,
-  AI_COMPANION_DISCLOSURE_V1,
-  AI_COMPANION_DISCLOSURE_V2,
+  AI_COMPANION_DISCLOSURE_VERSIONS,
 } from '../src/lib/disclosure-text'
 import { CLINICAL_NPP_VERSIONS } from '../src/lib/npp-text'
 import { MYVOW_BAA_VERSIONS } from '../src/lib/baa-text'
@@ -30,11 +29,21 @@ const SEEDS: {
 }[] = [
   { providerType: 'CLINICAL_THERAPIST', kind: 'ENGAGEMENT', version: 1, doc: CLINICAL_DISCLOSURE_V1 },
   { providerType: 'PASTORAL_COACH', kind: 'ENGAGEMENT', version: 1, doc: PASTORAL_DISCLOSURE_V1 },
-  { providerType: 'AI_COMPANION', kind: 'ENGAGEMENT', version: 1, doc: AI_COMPANION_DISCLOSURE_V1 },
-  // v2 names the assistant. activeDisclosureFor takes the highest version, so
-  // seeding this retires v1 from use without deleting it -- consents already
-  // recorded against v1 keep pointing at text that still reconstructs.
-  { providerType: 'AI_COMPANION', kind: 'ENGAGEMENT', version: 2, doc: AI_COMPANION_DISCLOSURE_V2 },
+  // Every AI-companion version, from the registry. activeDisclosureFor takes
+  // the highest version, so seeding a later one retires the earlier from use
+  // without deleting it -- consents already recorded against v1 or v2 keep
+  // pointing at text that still reconstructs. v2 named the assistant; v3
+  // corrected the marketplace and safety sections.
+  //
+  // Derived rather than named, for the same reason as the NPP and BAA below:
+  // consent.test.ts pins a hash for every registry entry, so a version seeded
+  // from here cannot escape the pin, and an in-place edit to v3 fails it.
+  ...AI_COMPANION_DISCLOSURE_VERSIONS.map((doc) => ({
+    providerType: 'AI_COMPANION' as ProviderType,
+    kind: 'ENGAGEMENT' as DisclosureKind,
+    version: doc.version,
+    doc,
+  })),
   // The NPP is scoped to the clinical lane only. It is a separate kind from the
   // engagement disclosure above, not a replacement for it: a member reads the
   // engagement disclosure before connecting and acknowledges the NPP before a

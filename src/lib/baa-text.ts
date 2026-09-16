@@ -23,6 +23,13 @@
  * compares the constant against the sealed row, so an edit that also updated
  * the pin is caught the next time anyone seeds.
  *
+ * v1 was edited in place once, on 2026-09-16, while the ledger held zero
+ * signatures (the dev database had been reset and nothing was in production):
+ * Recitals added, the safeguards split into what the signer must do and what
+ * MyVow's platform does, and the reporting window kept at five business days.
+ * With no signature pointing at the old hash there was no evidentiary chain to
+ * break. From the first signature on, the rule above is absolute.
+ *
  * Plain ASCII only. Non-ASCII characters are silently transliterated in this
  * repository, which would change the hash of a sealed body.
  */
@@ -62,6 +69,10 @@ you create, receive, maintain or transmit protected health information on
 MyVow's behalf, and you are a business associate. This Agreement states what
 you must do with that information. It takes effect before you receive any of
 it, and it binds you for as long as you hold any of it.
+
+## Recitals
+
+WHEREAS, Business Associate wishes to utilize the digital marketplace, artificial intelligence triage infrastructure, and practice management tools provided by Covered Entity; and WHEREAS, in connection with these services, Business Associate may create, receive, maintain, or transmit Protected Health Information ("PHI") on behalf of Covered Entity, subject to the Health Insurance Portability and Accountability Act of 1996 ("HIPAA"), the Health Information Technology for Economic and Clinical Health Act ("HITECH"), and corresponding regulations.
 
 ## 1. Definitions
 
@@ -137,14 +148,17 @@ they need to treat that person.
 Business Associate shall use appropriate **administrative, physical and
 technical** safeguards, and shall comply with Subpart C of 45 CFR Part 164
 (the Security Rule) with respect to ePHI, to prevent any use or disclosure of
-PHI not permitted by this Agreement. At a minimum this means:
+PHI not permitted by this Agreement. These obligations are the ones an
+individual clinician or a church office can meet with its own devices and
+accounts. At a minimum this means:
 
 - **Encryption in transit.** PHI is transmitted only over encrypted channels.
   No PHI by unencrypted email, SMS, or consumer chat applications.
 - **Encryption at rest.** PHI stored on any device or service -- laptop, phone,
-  backup drive, cloud storage -- is encrypted at rest.
+  backup drive, cloud storage -- is encrypted at rest, for example with the
+  full-disk encryption the device's operating system provides.
 - **Access control.** Unique accounts per person, no shared logins, multi-factor
-  authentication where the system offers it, and access removed on the day
+  authentication wherever the system offers it, and access removed on the day
   someone leaves.
 - **Workforce.** Business Associate trains everyone in its workforce who touches
   PHI on these obligations, and ensures they are bound by them.
@@ -154,6 +168,15 @@ PHI not permitted by this Agreement. At a minimum this means:
 - **No shadow copies.** PHI is not copied out of MyVow's systems into personal
   files, spreadsheets, notebooks or AI tools except where necessary to deliver
   care and protected to the same standard.
+
+**What MyVow's platform does.** PHI held inside MyVow's platform is protected
+by controls MyVow operates, not Business Associate. The platform encrypts that
+PHI at rest with AES-256-GCM under envelope encryption, in which the keys that
+encrypt the data are themselves encrypted by a separate key-encryption key. It
+serves the platform only over encrypted HTTPS connections, and it requires a
+passkey as a second factor at sign-in. Business Associate is not required to
+operate these controls. They do not relieve Business Associate of the
+obligations above for PHI it holds outside the platform.
 
 ## 4. Reporting
 
@@ -180,7 +203,7 @@ with any investigation or notification Covered Entity undertakes.
 
 Business Associate shall **mitigate**, to the extent practicable, any harmful
 effect known to it of a use or disclosure of PHI in violation of this
-Agreement.
+Agreement. Business Associate shall take immediate, assertive mitigative actions to resolve the breach and protect the integrity of the remaining systems.
 
 Routine unsuccessful attempts that have no effect on PHI -- blocked scans,
 failed logins, refused connections -- may be reported in the aggregate on
@@ -245,7 +268,7 @@ Business Associate's authority to use or disclose PHI for any purpose other
 than returning or destroying it.
 
 **On termination.** Business Associate shall return to Covered Entity, or
-destroy, all PHI it holds in any form, including PHI held by its
+destroy or anonymize, all PHI it holds in any form, including PHI held by its
 subcontractors, and shall retain no copies -- except as this section otherwise
 provides.
 

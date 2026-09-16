@@ -268,3 +268,154 @@ By checking the box below, you confirm you have read and understood this, and
 that you accept the limits described here.
 `.trim(),
 }
+
+/**
+ * Version 3: the marketplace and safety sections, stated precisely.
+ *
+ * A good-faith draft pending legal review, like every version above it. No
+ * counsel has reviewed this text; an earlier draft of this comment said
+ * otherwise, and that claim was false.
+ *
+ * What v3 changes from v2, and why each change matters to someone reading it
+ * in distress:
+ * - The member signs no Business Associate Agreement. The therapist does, and
+ *   consent.ts refuses to open a clinical session without it.
+ * - Clergy-penitent privilege is a matter of state law, not church policy, and
+ *   may not apply at all.
+ * - Clergy are mandated reporters in many states. A member who believed abuse
+ *   disclosed to a pastor stays confidential could be harmed by that belief.
+ * - The safety lock is described as it is built: a phrase list, a classifier
+ *   for unclear messages, the model's own emergency category, and a passkey to
+ *   reopen (panic.ts, safety/matcher.ts, safety/classifier.ts). It is not
+ *   claimed to catch everything.
+ * - CRISIS_FOOTER carries the real numbers, as v1 and v2 do.
+ *
+ * Written in the house register of v1 and v2 -- short sentences, second person,
+ * plain words -- because the reader may be frightened when they read it.
+ *
+ * Sealed like the others: registered in AI_COMPANION_DISCLOSURE_VERSIONS below
+ * and hash-pinned in consent.test.ts. Plain ASCII only; non-ASCII is
+ * transliterated in this repository and would move the hash. Edited in place
+ * once, on 2026-09-16, while no consent pointed at it (the dev database had
+ * been reset and nothing was in production); from the first consent on, a
+ * change means a v4.
+ */
+export const CHATRESTORE_DISCLOSURE_V3 = {
+  title: 'Using ChatRestore',
+  body: `
+# Before you begin
+
+Please read this before your first conversation. It explains what this tool
+is, what it is not, and what protections apply to what you say -- here, and
+with the people you can move on to.
+
+## 1. You are talking to software
+
+ChatRestore -- the "Pastor-in-Pocket" -- is an **artificial intelligence**
+system. It is built on large language models, and it looks things up in a
+curated library before it answers. It is not a person, and no person watches
+your conversation as it happens.
+
+It is here to offer information, theological context, Scripture references
+and ways to talk with your spouse. It **does not** diagnose you, **does not**
+provide therapy, and **does not** give clinical findings. Using it **does not
+establish a patient-therapist relationship**, and nothing it says is medical
+advice. Its answers can be wrong. Decisions about your health belong with a
+licensed professional who knows you.
+
+## 2. The people you can move on to follow different rules
+
+If you move beyond ChatRestore to a person in our marketplace, what is
+protected depends on **who you choose**.
+
+**Clinical therapists** are licensed by a state board, for example as an LMFT,
+LPC or LCSW. Your sessions with them are healthcare, and HIPAA covers them.
+Before a session can open, your therapist must have signed a Business
+Associate Agreement with MyVow, which binds them to protect your records. You
+do not sign that agreement.
+
+Your therapist is a **mandated reporter**. By law they must report abuse or
+neglect of a child, or of an elderly or dependent adult, and they must act on a
+serious threat to harm yourself or someone else. In some states the duty also
+covers domestic violence.
+
+**Pastoral coaches** are ministers or biblical life coaches. Your
+conversations with them are spiritual care. They are not healthcare, and HIPAA
+does not cover them. Pastoral coaches hold no state clinical licence, give no
+diagnoses, and carry no medical malpractice cover.
+
+You may have heard that what you tell a minister is privileged. That privilege,
+called **clergy-penitent privilege**, is set by **state law**, not by your
+church. It differs from state to state, and whether it covers a conversation
+depends on your state, your coach's role, and the circumstances. **It may not
+apply to your conversations at all, and MyVow cannot promise you that it
+does.** If keeping a specific matter confidential is critical to you, speak
+with an attorney first.
+
+**Pastors are mandated reporters too, in many states.** A pastoral coach may be
+required by law to report abuse or neglect of a child, and in some states of an
+elderly or dependent adult. In some states that duty applies even to what you
+say in confidence. So please do not tell a pastoral coach about abuse believing
+it will stay between the two of you. You can still talk about it. We want you
+to know, before you do, that it may be reported.
+
+You will be shown the full disclosure for whichever you choose, before you
+connect. This one covers ChatRestore only.
+
+## 3. In an emergency, do not use this app
+
+ChatRestore is **not an emergency service** and not a crisis dispatcher. If you
+are in immediate danger, being hurt, or thinking about harming yourself, leave
+this app and get help now. The numbers are at the end of this page.
+
+## 4. The safety lock, and what it cannot do
+
+ChatRestore checks each message you send for signs of serious danger. It looks
+for phrases that clearly signal danger. When a message is unclear, a separate
+automated check judges it. The AI's own reply can also raise the alarm. When
+any of these finds serious danger, the conversation **freezes** and an
+emergency screen appears. Typing more will not dismiss it. To reopen the
+conversation later, you confirm it is you with your passkey.
+
+If that separate check cannot be reached, ChatRestore still answers you, and
+the message is flagged for a member of our team to look at.
+
+**No automated check catches everything.** The lock can miss real danger, and
+it can trigger on a message you did not mean that way. It is a backstop, not a
+substitute for calling for help. If you are in danger, do not wait for the app
+to notice.
+
+## 5. What we do with what you write
+
+Your conversations are encrypted. They are not sold, not used for
+advertising, and **not used to train** models. Messages that trip the safety
+lock are recorded so a member of our team can review them.
+
+By checking the box below, you confirm you have read and understood this, and
+that you accept the limits described here.
+${CRISIS_FOOTER}`.trim(),
+}
+
+/**
+ * Every version of the AI-companion engagement disclosure, oldest first.
+ *
+ * The seed script derives its AI_COMPANION rows from this array and the test
+ * suite pins a hash for every entry, so a v4 cannot be seeded without the suite
+ * also demanding a pin for it, and v3 cannot be edited in place without its
+ * pin failing. Same pattern as CLINICAL_NPP_VERSIONS and MYVOW_BAA_VERSIONS: a
+ * version the seed names directly is a version no registry-driven test sees.
+ *
+ * activeDisclosureFor serves the highest seeded version, so the order here is
+ * also the order members are moved through.
+ */
+export interface AiCompanionDisclosure {
+  version: number
+  title: string
+  body: string
+}
+
+export const AI_COMPANION_DISCLOSURE_VERSIONS: readonly AiCompanionDisclosure[] = [
+  { version: 1, ...AI_COMPANION_DISCLOSURE_V1 },
+  { version: 2, ...AI_COMPANION_DISCLOSURE_V2 },
+  { version: 3, ...CHATRESTORE_DISCLOSURE_V3 },
+]

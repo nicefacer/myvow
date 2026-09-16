@@ -1,9 +1,13 @@
+import fs from 'fs'
+import path from 'path'
 import { hashDisclosureBody } from '@/lib/consent'
 import {
   CLINICAL_DISCLOSURE_V1,
   PASTORAL_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V1,
   AI_COMPANION_DISCLOSURE_V2,
+  CHATRESTORE_DISCLOSURE_V3,
+  AI_COMPANION_DISCLOSURE_VERSIONS,
 } from '@/lib/disclosure-text'
 import { CLINICAL_NPP_V1 } from '@/lib/npp-text'
 import { MYVOW_BAA_V1 } from '@/lib/baa-text'
@@ -195,6 +199,199 @@ describe('AI companion disclosure v2 (ChatRestore)', () => {
   it('leaves v1 intact', () => {
     expect(AI_COMPANION_DISCLOSURE_V1.body).toMatch(/MyVow is \*\*not an emergency service\*\*/)
     expect(AI_COMPANION_DISCLOSURE_V1.title).toBe('Using the AI companion')
+  })
+})
+
+/**
+ * The sealed hash of every AI-companion version, keyed by version number.
+ *
+ * A member's consent points at the SHA-256 of what they read, and
+ * recordPlatformConsent refuses when a stored body no longer matches. These
+ * literals make an in-place edit fail the build. A map rather than one literal
+ * so a version added to the registry without a pin fails loudly below instead
+ * of being sealed by nothing -- the pattern npp-text.test.ts and
+ * baa-text.test.ts use.
+ */
+const AI_COMPANION_SEALED_HASHES: Record<number, string> = {
+  1: '6160401bb5a747b4cb1d4093f6528fd65075c4e364aa2c22a2f22a7f1b2346ea',
+  2: 'd1c2228320778a139230778e5a2007cd2730dddbaac32b81f516bdb1349974d4',
+  3: '2b40c52c81a8db21b2909cf5d7c8888cc34a6f948d5df0de7121c2ccc7522642',
+}
+
+describe('the AI companion disclosure version registry', () => {
+  it('is not empty, so an empty registry cannot make the seal checks vacuous', () => {
+    expect(AI_COMPANION_DISCLOSURE_VERSIONS.length).toBeGreaterThan(0)
+  })
+
+  it('numbers each version once, in order', () => {
+    const versions = AI_COMPANION_DISCLOSURE_VERSIONS.map((doc) => doc.version)
+    expect(versions).toEqual([...new Set(versions)].sort((a, b) => a - b))
+  })
+
+  it('pins a sealed hash for every version', () => {
+    const unpinned = AI_COMPANION_DISCLOSURE_VERSIONS.filter(
+      (doc) => !AI_COMPANION_SEALED_HASHES[doc.version]
+    )
+    expect(unpinned.map((doc) => doc.version)).toEqual([])
+  })
+
+  /**
+   * The registry spreads the constants, so an entry that pointed at the wrong
+   * constant -- v3 registered with v2's body, say -- would seed the wrong text
+   * under the right number. Checked against the named exports directly.
+   */
+  it('registers each constant under its own number', () => {
+    const byVersion = Object.fromEntries(AI_COMPANION_DISCLOSURE_VERSIONS.map((d) => [d.version, d.body]))
+    expect(byVersion[1]).toBe(AI_COMPANION_DISCLOSURE_V1.body)
+    expect(byVersion[2]).toBe(AI_COMPANION_DISCLOSURE_V2.body)
+    expect(byVersion[3]).toBe(CHATRESTORE_DISCLOSURE_V3.body)
+  })
+
+  it.each(AI_COMPANION_DISCLOSURE_VERSIONS.map((doc) => [doc.version, doc] as const))(
+    'v%i has the exact body that was sealed',
+    (version, doc) => {
+      expect(hashDisclosureBody(doc.body)).toBe(AI_COMPANION_SEALED_HASHES[version])
+    }
+  )
+})
+
+// v3 replaced a draft that claimed counsel approval nobody gave, told members
+// they would sign a BAA, tied clergy privilege to church guidelines, named no
+// crisis number, and left clergy out of mandated reporting. Each assertion
+// below exists so one of those cannot quietly come back.
+describe('AI companion disclosure v3 (ChatRestore, corrected)', () => {
+  const body = CHATRESTORE_DISCLOSURE_V3.body
+  // Whitespace collapsed so a re-wrap can neither break a match nor fake one.
+  const flat = body.replace(/\s+/g, ' ')
+
+  it('states the user is talking to an AI', () => {
+    expect(body).toMatch(/artificial intelligence/i)
+  })
+
+  it('denies any patient-therapist relationship', () => {
+    expect(flat).toMatch(/does not establish a patient-therapist relationship/i)
+  })
+
+  it('denies diagnosis', () => {
+    expect(body).toMatch(/diagnos/i)
+  })
+
+  it('separates clinical therapists from pastoral coaches', () => {
+    expect(body).toMatch(/Clinical therapists/)
+    expect(body).toMatch(/Pastoral coaches/)
+  })
+
+  it('warns about limits of clergy privilege', () => {
+    expect(flat).toMatch(/clergy-penitent privilege/i)
+    expect(flat).toContain('It may not apply to your conversations at all')
+    expect(flat).toContain('MyVow cannot promise you that it does')
+  })
+
+  /** Privilege is a rule of state law. Church guidelines do not create or remove it. */
+  it('ties clergy privilege to state law, never to church guidelines', () => {
+    expect(flat).toContain('is set by **state law**, not by your church')
+    expect(flat).not.toMatch(/church guidelines/i)
+  })
+
+  /**
+   * A member who tells a pastor about abuse believing it is confidential can be
+   * harmed by that belief. Many states make clergy mandated reporters.
+   */
+  it('says pastors are mandated reporters in many states', () => {
+    expect(flat).toContain('Pastors are mandated reporters too, in many states.')
+    expect(flat).toContain('do not tell a pastoral coach about abuse believing it will stay between the two of you')
+  })
+
+  it('keeps clinicians as mandated reporters', () => {
+    expect(flat).toMatch(/Your therapist is a \*\*mandated reporter\*\*/)
+  })
+
+  /** The therapist signs the BAA. The member signs nothing of the kind. */
+  it('does not tell the member they sign a Business Associate Agreement', () => {
+    expect(flat).toContain('your therapist must have signed a Business Associate Agreement')
+    expect(flat).toContain('You do not sign that agreement.')
+    expect(flat).not.toMatch(/require execution of a Business Associate Agreement/i)
+  })
+
+  it('states it is not an emergency service', () => {
+    expect(flat).toContain('ChatRestore is **not an emergency service** and not a crisis dispatcher')
+  })
+
+  /** v3 once said "contact a hotline" and named none. CRISIS_FOOTER is the fix. */
+  it('names the crisis numbers', () => {
+    expect(body).toMatch(/call 911/)
+    expect(body).toMatch(/\*\*988\*\*/)
+    expect(body).toMatch(/1-800-799-7233/)
+    expect(body.endsWith('calling or texting **988**.')).toBe(true)
+  })
+
+  /** Crisis advice is advice. It is not a contractual term on someone in crisis. */
+  it('gives crisis advice without making it a term the member agrees to', () => {
+    expect(flat).toContain('leave this app and get help now')
+    expect(flat).not.toMatch(/you agree to immediately exit/i)
+  })
+
+  /**
+   * Matches panic.ts and the safety layer: phrases, a classifier for unclear
+   * messages, the model's own emergency category, and a passkey to reopen.
+   * "Keyword-triggered" alone was inaccurate.
+   */
+  it('describes the automated crisis lock as it is built', () => {
+    expect(flat).toMatch(/\*\*freezes\*\*/)
+    expect(flat).toContain('looks for phrases that clearly signal danger')
+    expect(flat).toContain('a separate automated check judges it')
+    expect(flat).toContain("The AI's own reply can also raise the alarm")
+    expect(flat).toContain('confirm it is you with your passkey')
+    expect(flat).not.toMatch(/keyword-triggered/i)
+  })
+
+  it('admits no detector catches everything', () => {
+    expect(flat).toContain('No automated check catches everything.')
+    expect(flat).toContain('can miss real danger')
+  })
+
+  it('states conversations are not used for training or advertising', () => {
+    expect(body).toMatch(/not used to train/)
+    expect(body).toMatch(/advertising/)
+  })
+
+  /** Written for someone in distress: no all-caps legalese, no "I certify". */
+  it('is in the plain register of v1 and v2', () => {
+    const shouting = flat.match(/\b[A-Z]{5,}(?:\s+[A-Z]{2,}){2,}\b/g) ?? []
+    expect(shouting).toEqual([])
+    expect(flat).not.toMatch(/I CERTIFY|WHEREAS|hereby/i)
+    expect(CHATRESTORE_DISCLOSURE_V3.title).toBe('Using ChatRestore')
+  })
+
+  it('is plain ASCII, because non-ASCII is transliterated in this repo', () => {
+    expect([...body].filter((c) => c.codePointAt(0)! > 127)).toEqual([])
+    expect([...CHATRESTORE_DISCLOSURE_V3.title].filter((c) => c.codePointAt(0)! > 127)).toEqual([])
+    expect(body).not.toMatch(/\r/)
+  })
+
+  it('is a different document from v1 and v2, not an edit of it', () => {
+    expect(hashDisclosureBody(body)).not.toBe(hashDisclosureBody(AI_COMPANION_DISCLOSURE_V1.body))
+    expect(hashDisclosureBody(body)).not.toBe(hashDisclosureBody(AI_COMPANION_DISCLOSURE_V2.body))
+  })
+})
+
+/**
+ * "Counsel-approved" is a claim about the world, and it was false. It lives in
+ * a doc comment, not the body, so the hash pin cannot see it; the source file
+ * is read instead.
+ */
+describe('disclosure-text.ts provenance', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'disclosure-text.ts'), 'utf8')
+
+  // The file header legitimately says "NOT counsel-approved"; any other use of
+  // the phrase is a claim of approval.
+  it('claims no counsel approval anywhere', () => {
+    expect(source).toMatch(/NOT counsel-approved/)
+    expect(source).not.toMatch(/(?<!NOT )counsel[- ]approved/i)
+  })
+
+  it('says v3 is a draft pending legal review', () => {
+    expect(source).toMatch(/Version 3:[\s\S]{0,200}draft pending legal review/)
   })
 })
 
