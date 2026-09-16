@@ -1,0 +1,67 @@
+#!/bin/sh
+# Calls one MyVow cron route with the CRON_SECRET bearer token.
+#
+# Run by the myvow-cron-*.service units. systemd loads CRON_SECRET and
+# MYVOW_CRON_BASE_URL from /etc/myvow/cron.env before starting this, so the
+# secret is never written into a unit file.
+#
+# The Authorization header is handed to curl on stdin (--header @-), never as
+# an argument: arguments are readable by every local user through ps and
+# /proc/<pid>/cmdline. printf is a shell builtin, so it does not expose the
+# secret either.
+#
+# Usage: myvow-cron-call /api/cron/<name> <max-seconds>
+set -eu
+
+usage='usage: myvow-cron-call /api/cron/<name> <max-seconds>'
+route="${1:?$usage}"
+max_time="${2:?$usage}"
+
+# Only a plain route under /api/cron/. This script carries a secret; it must
+# not be pointable at an arbitrary path.
+name="${route#/api/cron/}"
+if [ "$name" = "$route" ]; then
+  echo "myvow-cron-call: refusing a route outside /api/cron/: $route" >&2
+  exit 2
+fi
+case "$name" in
+  '' | *[!a-z0-9-]*)
+    echo "myvow-cron-call: route name must be lowercase letters, digits and dashes: $route" >&2
+    exit 2
+    ;;
+esac
+case "$max_time" in
+  '' | *[!0-9]*)
+    echo "myvow-cron-call: max-seconds must be a whole number: $max_time" >&2
+    exit 2
+    ;;
+esac
+
+# Every cron route answers 401 without the secret. Failing here says why,
+# instead of leaving a journal full of bare 401s.
+if [ -z "${CRON_SECRET:-}" ]; then
+  echo "myvow-cron-call: CRON_SECRET is empty; set it in /etc/myvow/cron.env" >&2
+  exit 1
+fi
+if [ -z "${MYVOW_CRON_BASE_URL:-}" ]; then
+  echo "myvow-cron-call: MYVOW_CRON_BASE_URL is empty; set it in /etc/myvow/cron.env" >&2
+  exit 1
+fi
+
+base="${MYVOW_CRON_BASE_URL%/}"
+
+# --fail-with-body: a non-2xx status fails the unit (so systemctl --failed and
+# any OnFailure= alerting see it) while still logging the route's JSON.
+# --data '': the routes are POST-only, and an explicit empty body sends
+# Content-Length: 0, which some proxies require on a POST.
+# No --location: a redirect is a misconfiguration, not something to follow
+# with a bearer token attached.
+printf 'Authorization: Bearer %s\n' "$CRON_SECRET" |
+  curl --silent --show-error --fail-with-body \
+    --proto '=http,https' \
+    --connect-timeout 10 \
+    --max-time "$max_time" \
+    --header @- \
+    --data '' \
+    --write-out '\nHTTP %{http_code} in %{time_total}s\n' \
+    "$base$route"

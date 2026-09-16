@@ -66,9 +66,21 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   firewall needs it — this is why the app must leave Vercel's rotating IPs).
 - [ ] Deploy the app (the repo's `Dockerfile` builds the Next `standalone`
   server). Set `NODE_ENV=production`.
-- [ ] Replace the Vercel cron with a systemd timer (or cron) hitting
-  `POST /api/cron/release-escrow` hourly with the `CRON_SECRET` bearer token.
-  `vercel.json` no longer applies once off Vercel.
+- [ ] Install and enable the systemd timers in `deploy/systemd/` (see its
+  README). `vercel.json` is gone, and nothing else schedules these routes.
+  Every cron route needs one, and `__tests__/cron-schedules.test.ts` fails if
+  a route has no timer:
+  - `POST /api/cron/release-escrow`: hourly, on the hour. If it never runs,
+    escrow is never auto-released and counselors go unpaid.
+  - `POST /api/cron/sermon-jobs`: every 2 minutes. If it never runs, uploaded
+    sermons stay queued forever.
+  - `POST /api/cron/church-metrics`: daily at 00:30 UTC. If it never runs,
+    church dashboard history stops.
+  Each timer calls its route with the `CRON_SECRET` bearer token, read from
+  `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
+  it is empty every route answers 401. Then check with
+  `systemctl list-timers 'myvow-cron-*'`, start each `.service` once, and
+  confirm `HTTP 200` in `journalctl -u 'myvow-cron-*'`.
 - [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
   operative pinning control).
 

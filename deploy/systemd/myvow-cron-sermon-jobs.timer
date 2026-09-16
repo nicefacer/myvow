@@ -1,0 +1,14 @@
+[Unit]
+Description=MyVow cron: sermon jobs, every two minutes
+
+[Timer]
+# docs/sermon-ingestion.md: "Run it every minute or two." Each run takes at
+# most 10 jobs. If a run is still going when the next is due, systemd does not
+# start a second copy; the jobs are claimed atomically either way.
+OnCalendar=*:0/2
+Persistent=true
+AccuracySec=10s
+Unit=myvow-cron-sermon-jobs.service
+
+[Install]
+WantedBy=timers.target

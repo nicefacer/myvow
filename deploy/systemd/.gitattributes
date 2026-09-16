@@ -1,0 +1,3 @@
+# These files are installed onto a Linux host. A CRLF checkout (core.autocrlf
+# on Windows) would break the shell script ("/bin/sh^M") and the unit files.
+* text eol=lf
