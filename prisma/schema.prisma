@@ -2887,6 +2887,15 @@ model Course {
   /// introducing a second percentage style. 7000 = 70%.
   passMarkBps Int @default(7000)
 
+  /// Whether a member's progress in this course may be COUNTED, in
+  /// aggregate, on their church's dashboard. False by default, so a new course
+  /// stays out until someone decides it is a preparation or learning course.
+  /// A restoration or crisis course must never be marked: a count of members
+  /// taking one tells a pastor that someone in the congregation is in trouble.
+  /// Deliberately a flag rather than a title match -- a course called
+  /// "Healing After Betrayal" would pass any keyword test for "restoration".
+  shownInChurchAggregates Boolean @default(false)
+
   isPublished Boolean @default(false)
 
   modules         CourseModule[]
@@ -3621,20 +3630,46 @@ model ChurchMemberProxy {
   @@map("church_member_proxies")
 }
 
-/// Real-Time Aggregate Metrics (Populates the Pastor's Web Dashboard)
+/// Daily per-church engagement rollup, written by
+/// src/lib/church/analytics.ts (rollupChurchDashboardMetrics) from the same
+/// computation the church dashboard shows.
+///
+/// The counts are stored BEFORE small-cell suppression, so in a small church a
+/// stored 1 points at a person. That is why this table is REGIONAL and why no
+/// church-facing surface may read it: the dashboard computes its figures live
+/// and suppresses them, and __tests__/church-analytics.test.ts
+/// fails if anything outside analytics.ts touches this model.
+///
+/// The five count columns come from the original specification. Only the
+/// first two are ever written. The other three describe members in
+/// restoration, conflict or escalation to a human -- exactly what the
+/// dashboard promises a church it will never learn, even in aggregate -- so
+/// they are nullable and stay NULL. NULL means "not collected", which a
+/// default of 0 ("nobody") would have misstated.
 model ChurchDashboardMetric {
   metricId     String   @id @default(uuid()) @db.Uuid
   churchId     String   @db.Uuid
   church       Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
   trackingDate DateTime @db.Date
 
-  activeUsersCount                 Int @default(0)
-  preMaritalSessionsCount          Int @default(0)
-  marriageRestorationSessionsCount Int @default(0)
-  conflictResolutionSessionsCount  Int @default(0)
-  escalationsToHumanCount          Int @default(0)
+  /// ACTIVE memberships whose user is not deleted, as of the rollup.
+  activeUsersCount                 Int  @default(0)
+  /// Distinct active members who completed a module or answered a question in
+  /// a course marked shownInChurchAggregates, in the 30 days ending with
+  /// trackingDate. The column name is the specification's; the value is
+  /// members, not sessions.
+  preMaritalSessionsCount          Int  @default(0)
+  /// Never written. See the model comment.
+  marriageRestorationSessionsCount Int?
+  /// Never written. See the model comment.
+  conflictResolutionSessionsCount  Int?
+  /// Never written. See the model comment.
+  escalationsToHumanCount          Int?
 
+  // The unique is also the (churchId, trackingDate) lookup index. A second,
+  // identical btree index (idx_metrics_church_date) was dropped in
+  // 20260916120000_church_metrics_truthful_columns: it cost a write per row
+  // and served no query the unique does not.
   @@unique([churchId, trackingDate])
-  @@index([churchId, trackingDate], map: "idx_metrics_church_date")
   @@map("church_dashboard_metrics")
 }

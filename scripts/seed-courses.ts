@@ -111,6 +111,9 @@ async function main() {
       currency: COURSE.currency,
       passMarkBps: COURSE.passMarkBps,
       isPublished: true,
+      // A marriage-preparation course, so a church may see how many of its
+      // members are using it (in aggregate, above the suppression floor).
+      shownInChurchAggregates: true,
     },
     select: { id: true },
   })
