@@ -79,8 +79,28 @@ describe('CrisisLock', () => {
     expect(() => render(<CrisisLock onUnlocked={() => {}} />)).not.toThrow()
   })
 
-  it('tells the user a human has been notified', () => {
+  // A safety lock and the member's own panic reach this screen looking
+  // identical on purpose, so nothing on it may be true of only one of them.
+  // It used to say a member of the team had been notified: true of a lock,
+  // false of a panic, where nobody is told anything.
+  it('claims nobody was notified or is coming, which would be false after a panic', () => {
+    const { container } = render(<CrisisLock onUnlocked={() => {}} />)
+    const text = container.textContent ?? ''
+    expect(text).not.toMatch(/notif|alerted|contacted|our team|staff|someone|reviewer|counselor|on (its|their) way|will reach/i)
+  })
+
+  it('says what is true of both a lock and a panic: nothing was deleted', () => {
     render(<CrisisLock onUnlocked={() => {}} />)
-    expect(screen.getByText(/has been notified/i)).toBeInTheDocument()
+    expect(
+      screen.getByText('Nothing has been deleted. Your conversation will be here when you unlock it.')
+    ).toBeInTheDocument()
+  })
+
+  it('renders the same words whether or not a reason is given', () => {
+    // The chat route's refusal and the read guard both open this with '',
+    // so a panic and a lock must not differ by a reason line either.
+    const empty = render(<CrisisLock reason="" onUnlocked={() => {}} />).container.textContent
+    const none = render(<CrisisLock onUnlocked={() => {}} />).container.textContent
+    expect(empty).toBe(none)
   })
 })

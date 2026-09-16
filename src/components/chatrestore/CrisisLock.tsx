@@ -126,8 +126,15 @@ export function CrisisLock({
           {working ? 'Verifying…' : 'Unlock with your passkey to continue'}
         </button>
 
+        {/*
+          Shared by a safety lock and the member's own panic, which reach this
+          screen deliberately looking the same, so every word here must be true
+          of both. It used to say a member of our team had been notified --
+          true of a lock, false of a panic, and a promise of help the screen
+          above says the app cannot give.
+        */}
         <p className="mt-4 text-center text-xs text-slate-400">
-          A member of our team has been notified. The conversation is saved.
+          Nothing has been deleted. Your conversation will be here when you unlock it.
         </p>
       </div>
     </div>
