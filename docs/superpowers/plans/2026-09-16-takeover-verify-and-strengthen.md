@@ -141,3 +141,16 @@ Found during Task 11. Safety-critical: the panic exit exists so that whoever tak
 - [ ] **`/api/chatrestore/plan` works without a session**, falling back to the literal user id `'user123'` — an unauthenticated way to generate and read restoration plans. Require a session, derive the user from it, never from the body or a literal. Search the repo for every other `'user123'` literal and fix each one the same way.
 - [ ] **The crisis screen says "A member of our team has been notified."** True for a safety lock, false for a member's own panic suspension, which now leads to the same screen. Make the wording true for each case without revealing to the phone-holder which case it is -- if the two must look identical, the shared wording must be true of both.
 - [ ] Tests for each, including that a closed thread's content never appears in any response body, and mutation tests for the read guard and the plan route's auth.
+
+### Task 13: Straight apostrophes defeat the negation check (finding O)
+
+Found during Task 7 by running the TypeScript guardrail against the Python port. `src/lib/scripture/quotes.ts` removes only CURLY apostrophes, so a straight apostrophe splits "don't" into "don" + "t" and neither token is recognised as a negator. Verified under node:
+- Colossians 3:13 with "don't" inserted -- reversing its meaning -- is ACCEPTED (overlap 26/28, above the 0.9 threshold).
+- A faithful quote of 1 Corinthians 13:5 typed with straight apostrophes is REJECTED.
+
+A member types on a phone keyboard, and the model emits either form, so this is live in the production guardrail.
+
+- [ ] Normalise both straight and curly apostrophes (and any other apostrophe-like codepoint the tokenizer meets) the same way, so contractions stay whole and negated contractions are recognised. Build the curly characters with `String.fromCharCode` -- backslash-u escapes are transliterated in this repo.
+- [ ] Check every other place the scripture code handles apostrophes or quote marks (`citations.ts`, `verify.ts`, `quotes.ts` extraction) for the same asymmetry.
+- [ ] Add a conformance test for both reported cases, in both apostrophe forms, and mutation-test it.
+- [ ] Run the whole scripture suite; the Slice 1 adversarial cases must all still hold.
