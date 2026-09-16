@@ -5,6 +5,8 @@ import { authOptions } from '@/lib/auth'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { churchMemberView } from '@/lib/church/member-view'
 import { canAdminister } from '@/lib/church/membership'
+import { churchEngagementView } from '@/lib/church/analytics'
+import { churchBillingView } from '@/lib/church/billing'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
 import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
 
@@ -30,7 +32,11 @@ export default async function ChurchDashboardPage() {
   const membership = user
     ? await prisma.churchMembership.findFirst({
         where: { userId: user.id, status: 'ACTIVE' },
-        select: { churchId: true, role: true, church: { select: { name: true } } },
+        select: {
+          churchId: true,
+          role: true,
+          church: { select: { name: true, subscriptionTier: true, maxMemberLicenses: true } },
+        },
       })
     : null
 
@@ -92,6 +98,11 @@ export default async function ChurchDashboardPage() {
     },
   })
 
+  // Computed live and suppressed on every render. ChurchDashboardMetric is
+  // not read here: its counts are stored before suppression.
+  const engagement = await churchEngagementView(membership.churchId)
+  const billing = churchBillingView(membership.church)
+
   const initialSermons: SermonRow[] = sermonRows.map((s) => ({
     id: s.id,
     title: s.title,
@@ -120,8 +131,74 @@ export default async function ChurchDashboardPage() {
             assistant, journalling, or working with a counselor is between them, their
             counselor and God &mdash; not something this page will ever tell you.
           </p>
+          <p className="mt-2 text-sm text-slate-700">
+            The figures below are counts across your whole congregation, never a person. A
+            count that would rest on fewer than {engagement.suppressionFloor} members is
+            withheld, and nothing about counseling, pastoral care or crisis is counted for
+            you at all.
+          </p>
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base text-slate-800">Congregational engagement</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="flex flex-col-reverse bg-white p-4 rounded-lg border border-slate-200" data-figure="active-members">
+                <dt className="text-xs text-slate-500 font-medium">Active members</dt>
+                <dd className="text-2xl font-bold text-slate-900">{engagement.activeMembers}</dd>
+              </div>
+              <div className="flex flex-col-reverse bg-white p-4 rounded-lg border border-slate-200" data-figure="using-courses">
+                <dt className="text-xs text-slate-500 font-medium">
+                  Using preparation and learning courses, last {engagement.windowDays} days
+                </dt>
+                <dd className="text-2xl font-bold text-slate-900">
+                  {engagement.usingCourses.suppressed ? 'Withheld' : engagement.usingCourses.value}
+                </dd>
+              </div>
+              <div className="flex flex-col-reverse bg-white p-4 rounded-lg border border-slate-200" data-figure="sermons-indexed">
+                <dt className="text-xs text-slate-500 font-medium">Sermons indexed</dt>
+                <dd className="text-2xl font-bold text-slate-900">{engagement.sermonsIndexed}</dd>
+              </div>
+            </dl>
+            {engagement.usingCourses.suppressed ? (
+              <p className="mt-3 text-xs text-slate-500">
+                Withheld because either the members using courses or the members not using
+                them number fewer than {engagement.suppressionFloor}. Showing either would let
+                the other be worked out from your member count.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base text-slate-800">Plan and billing</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="rounded-lg border border-slate-200 bg-white p-4" data-billing="not-connected">
+              <p className="text-sm font-semibold text-slate-900">Billing is not connected yet</p>
+              <p className="mt-1 text-sm text-slate-600">
+                MyVow has no invoice, payment method or billing date on file for your church,
+                so none is shown here.
+              </p>
+            </div>
+            <dl className="text-sm">
+              <div className="flex justify-between py-2 border-b border-slate-100">
+                <dt className="text-slate-600">Plan on record</dt>
+                <dd className="font-medium" data-billing="plan">{billing.planOnRecord}</dd>
+              </div>
+              <div className="flex justify-between py-2">
+                <dt className="text-slate-600">Member licences on record</dt>
+                <dd className="font-medium" data-billing="licences">{billing.memberLicences}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>
