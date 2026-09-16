@@ -123,3 +123,12 @@ This is public marketing copy, so a false claim here is a deceptive-practice exp
 - [ ] **Superlatives with nothing behind them**: "the country's premiere networks", "completely anonymized", "real-time". The dashboard applies small-cell suppression; say that.
 - [ ] **Every button is dead and the form submits nowhere.** A pastor who fills in name, email and attendance and presses submit loses the data and nobody is contacted. Wire the form to a real, validated, rate-limited route that stores the lead (or reuses an existing contact/lead mechanism if one exists — look first), with a privacy notice at the point of collection. Point every CTA somewhere real, or remove it.
 - [ ] Add a `metadata` export. Plain ASCII (the file has em dashes and a curly apostrophe). Test the claims that must never return.
+
+### Task 11: Enforce the safety lock on the server (finding M)
+
+Found during Task 3. When a conversation is locked for safety, `src/app/api/chatrestore/chat/route.ts` still answers the next message on it: its conversation lookup ignores the thread's status, so the freeze is enforced only by the client's crisis screen. A client that fails, a stale tab, or anyone calling the API directly keeps getting AI answers on a thread the system decided to stop.
+
+- [ ] The route must refuse to generate on a thread whose status is locked for safety or suspended by the member, and return a response the client already handles (the crisis/lock path), not a generic error.
+- [ ] The refusal must not leak the thread's contents or the reason for the lock beyond what the member's own client already shows.
+- [ ] Record the refused attempt the same way other safety refusals are recorded.
+- [ ] Test: a locked thread gets no generation (the model is never called), a suspended thread likewise, an active thread is unaffected. Mutation-test the guard.
