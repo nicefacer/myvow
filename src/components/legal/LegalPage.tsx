@@ -6,19 +6,39 @@ interface LegalPageProps {
   title: string
   subtitle: string
   children: React.ReactNode
+  /**
+   * Replaces the "Last updated" line. LEGAL.lastUpdated dates the hand-written
+   * policies in this repository; a document served from the disclosure ledger
+   * carries its own date, and printing the repository's beside it would put
+   * two disagreeing dates on one notice.
+   */
+  dateLine?: string
+  /**
+   * Whether this document prints the NEXT_PUBLIC_LEGAL_* entity details. The
+   * unfinished-details banner says the page "shows placeholders"; on a
+   * document that prints none of them that sentence is untrue.
+   */
+  usesEntityDetails?: boolean
 }
 
 const OTHER_POLICIES = [
+  { href: '/npp', label: 'Notice of Privacy Practices' },
   { href: '/privacy', label: 'Privacy Policy' },
   { href: '/terms', label: 'Terms & Conditions' },
   { href: '/refund', label: 'Refund Policy' },
 ]
 
 /**
- * Shared chrome for the three policy documents: title block, completeness
+ * Shared chrome for the policy documents: title block, completeness
  * banner, prose styling, and cross-links.
  */
-export function LegalPage({ title, subtitle, children }: LegalPageProps) {
+export function LegalPage({
+  title,
+  subtitle,
+  children,
+  dateLine,
+  usesEntityDetails = true,
+}: LegalPageProps) {
   return (
     <div className="bg-mv-mist-soft min-h-screen">
       {/* Header */}
@@ -30,12 +50,14 @@ export function LegalPage({ title, subtitle, children }: LegalPageProps) {
           </span>
           <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold mb-4">{title}</h1>
           <p className="text-mv-mist/75 text-base sm:text-lg leading-relaxed max-w-2xl">{subtitle}</p>
-          <p className="text-mv-mist/50 text-sm mt-6">Last updated: {LEGAL.lastUpdated}</p>
+          <p className="text-mv-mist/50 text-sm mt-6">
+            {dateLine ?? `Last updated: ${LEGAL.lastUpdated}`}
+          </p>
         </div>
       </header>
 
       <div className="container px-4 py-12 sm:py-16 max-w-4xl">
-        {LEGAL.incomplete && (
+        {usesEntityDetails && LEGAL.incomplete && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 sm:p-6 mb-10 flex gap-4">
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="text-sm text-amber-900 leading-relaxed">

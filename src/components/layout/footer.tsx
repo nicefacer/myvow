@@ -28,6 +28,7 @@ const LINKS = {
     { href: '/journal', label: 'Journal' },
   ],
   legal: [
+    { href: '/npp', label: 'Notice of Privacy Practices' },
     { href: '/privacy', label: 'Privacy Policy' },
     { href: '/terms', label: 'Terms & Conditions' },
     { href: '/refund', label: 'Refund Policy' },
