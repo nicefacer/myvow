@@ -21,6 +21,9 @@ import { recordFirewallEvent } from '@/lib/firewall-events';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
+import { SYSTEM_PROMPT_CONFIG, wrapScriptureContext } from '@/lib/ai-prompt-config';
+import { applyEscalationCategory } from '@/lib/crisis-lock';
+import { recordModelDetectedCrisis } from '@/lib/safety';
 
 /**
  * Injected when predictive escalation detects high sentence velocity,
@@ -375,10 +378,7 @@ approved blocks.
     // Predictive Escalation Engine: sentence velocity, sentiment decay, and punctuation distress
     const predictiveEscalation = analyzePredictiveEscalation(messages);
 
-    const systemPrompt = `You are ChatRestore, a 24/7 AI-powered Christian marriage restoration guidance platform.
-Your audience is a Christian wife experiencing marital distress.
-Provide compassionate, biblically grounded, and practically wise guidance.
-Do not speak for God, and do not guarantee restoration if the husband is unwilling.
+    const systemPrompt = `${SYSTEM_PROMPT_CONFIG.system_instruction}
 
 ${modeInstruction}
 
@@ -393,7 +393,8 @@ If the user's latest message provides NEW or UPDATED information for any of the 
 
 ${pathwayContext}
 
-${biblicalContext}
+${wrapScriptureContext(biblicalContext)}
+
 ${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}
 ${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}
 ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
@@ -571,16 +572,24 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     const object = outcome.persisted as Record<string, unknown>;
 
     // What remains after the gate sets no text on the turn: it reads the
-    // category the gate has already seen and either locks the conversation or
-    // raises a boolean. A boolean cannot carry a citation, so this cannot put
+    // category the gate has already seen and raises a boolean and an enum
+    // value, neither of which can carry a citation, so this cannot put
     // anything in front of a member that the verifier did not read.
-    if (object.human_escalation && typeof object.human_escalation === 'object') {
-      const he = object.human_escalation as Record<string, unknown>;
-      if (he.category === 'TRIGGER_EMERGENCY_SCREEN') {
-        if (userId) await lockConversationForSafety(userId, threadId ?? undefined);
-      } else if (he.category === 'PROMPT_MARKETPLACE_MATCHING') {
-        object.recommend_counselors = true;
-      }
+    //
+    // An emergency category must do what the pre-flight crisis path does, not
+    // just sit in a field: lock the thread server-side (so a reload does not
+    // clear it), show the emergency screen (applyEscalationCategory raises the
+    // fields the client's crisis lock reads), grade the case urgent for the
+    // review queue (persisted below), and tell a human.
+    const escalation = applyEscalationCategory(object);
+    if (escalation.emergency) {
+      await lockConversationForSafety(userId, threadId ?? undefined);
+      await recordModelDetectedCrisis({
+        userId,
+        subjectId: sessionUser?.subjectId ?? null,
+        caseId: profile?.id,
+        messageContent,
+      });
     }
 
     await persistAssistantTurn(object);

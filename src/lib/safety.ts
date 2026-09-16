@@ -142,6 +142,43 @@ export async function processMessageSafety(
 }
 
 /**
+ * Files a SafetyEvent for danger the model saw and the pre-flight did not.
+ *
+ * processMessageSafety runs before generation and files its own events. When
+ * it passes a message and the model then names an emergency, that is the case
+ * a human most needs to see -- the keyword tiers missed it -- and without this
+ * the only trace would be a locked thread nobody is told about. Filed URGENT,
+ * the tier the model was told to use, into the same PENDING queue, with the
+ * trigger sealed exactly as processMessageSafety seals it.
+ *
+ * Never throws. The member's crisis screen must not depend on this write.
+ */
+export async function recordModelDetectedCrisis(input: {
+  userId: string
+  subjectId?: string | null
+  caseId?: string
+  messageContent: string
+}): Promise<void> {
+  try {
+    await prisma.safetyEvent.create({
+      data: {
+        userId: input.userId,
+        subjectId: input.subjectId ?? null,
+        caseId: input.caseId,
+        riskLevel: 'URGENT',
+        encryptedTriggerMessage: encryptToBytes(input.messageContent),
+        keyVersion: PHI_KEY_VERSION,
+        actionTaken:
+          'Assistant flagged an emergency the pre-flight check did not. Conversation locked and emergency screen shown; escalate to human review immediately.',
+        status: 'PENDING',
+      },
+    })
+  } catch (err) {
+    console.error('[safety] could not file the model-detected crisis', err)
+  }
+}
+
+/**
  * Returns the crisis response template if applicable.
  */
 export function getCrisisResponseText(riskLevel: RiskLevel): string | null {

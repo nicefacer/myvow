@@ -1,4 +1,4 @@
-import { shouldLockForCrisis, CRISIS_HOTLINES } from '@/lib/crisis-lock'
+import { shouldLockForCrisis, CRISIS_HOTLINES, applyEscalationCategory } from '@/lib/crisis-lock'
 
 describe('shouldLockForCrisis', () => {
   it('locks on an urgent response', () => {
@@ -54,5 +54,79 @@ describe('CRISIS_HOTLINES', () => {
 
   it('labels every hotline', () => {
     for (const h of CRISIS_HOTLINES) expect(h.label.length).toBeGreaterThan(3)
+  })
+})
+
+describe('the chat prompt\'s escalation categories', () => {
+  // The prompt tells the model to emit this when IT sees danger. The client
+  // must take the screen on it, or the server locks a thread the member is
+  // never shown as locked.
+  it('locks on the emergency category', () => {
+    expect(
+      shouldLockForCrisis({
+        risk_level: 'low',
+        human_escalation: { required: true, category: 'TRIGGER_EMERGENCY_SCREEN' },
+      })
+    ).toBe(true)
+  })
+
+  it('does not lock on the marketplace category', () => {
+    expect(
+      shouldLockForCrisis({
+        risk_level: 'moderate',
+        human_escalation: { required: true, category: 'PROMPT_MARKETPLACE_MATCHING' },
+      })
+    ).toBe(false)
+  })
+})
+
+describe('applyEscalationCategory', () => {
+  const turn = (category: unknown, extra: Record<string, unknown> = {}) => ({
+    risk_level: 'low',
+    human_escalation: { required: false, category, reason: null },
+    ...extra,
+  })
+
+  // A model that named an emergency but graded the turn low or forgot the
+  // flag must still produce a turn everything downstream reads as a crisis.
+  it('raises an emergency to a locking, urgent turn', () => {
+    const t = turn('TRIGGER_EMERGENCY_SCREEN')
+    expect(applyEscalationCategory(t)).toEqual({ emergency: true })
+    expect(t.risk_level).toBe('urgent')
+    expect(t.human_escalation.required).toBe(true)
+    expect(shouldLockForCrisis(t)).toBe(true)
+  })
+
+  it('tolerates case and whitespace in the category', () => {
+    const t = turn('  trigger_emergency_screen ')
+    expect(applyEscalationCategory(t).emergency).toBe(true)
+    expect(t.risk_level).toBe('urgent')
+  })
+
+  it('turns the marketplace category into a counsellor offer, not a crisis', () => {
+    const t: Record<string, unknown> = turn('PROMPT_MARKETPLACE_MATCHING')
+    expect(applyEscalationCategory(t)).toEqual({ emergency: false })
+    expect(t.recommend_counselors).toBe(true)
+    expect(t.risk_level).toBe('low')
+    expect(shouldLockForCrisis(t)).toBe(false)
+  })
+
+  it('leaves every other turn exactly as it was', () => {
+    for (const category of [null, 'technical', 'SAFETY', 42]) {
+      const t = turn(category)
+      const before = JSON.stringify(t)
+      expect(applyEscalationCategory(t)).toEqual({ emergency: false })
+      expect(JSON.stringify(t)).toBe(before)
+    }
+    const bare: Record<string, unknown> = { risk_level: 'low' }
+    expect(applyEscalationCategory(bare)).toEqual({ emergency: false })
+    expect(bare).toEqual({ risk_level: 'low' })
+  })
+
+  // Only ever raises. A model's own urgent grade is never softened.
+  it('never lowers a grade', () => {
+    const t = turn('PROMPT_MARKETPLACE_MATCHING', { risk_level: 'urgent' })
+    applyEscalationCategory(t)
+    expect(t.risk_level).toBe('urgent')
   })
 })

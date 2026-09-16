@@ -134,3 +134,38 @@ describe('dueAtFor', () => {
     expect(asked.toISOString()).toBe('2026-09-14T10:00:00.000Z')
   })
 })
+
+/**
+ * The chat prompt tells the model to emit two escalation categories. The
+ * classification sets are matched whole, so each has to be listed by name or
+ * it falls to the HIGH floor.
+ */
+describe('the chat prompt\'s escalation categories', () => {
+  it('reads the emergency category as urgent, in any spelling', () => {
+    for (const value of ['TRIGGER_EMERGENCY_SCREEN', 'trigger-emergency-screen', 'Trigger Emergency Screen.']) {
+      expect(priorityFor({ riskLevel: 'low', crisisClassification: value })).toBe('URGENT')
+    }
+  })
+
+  // A routing instruction, emitted for a plain request to talk to a person.
+  // Treating it as a crisis would float every help-seeker to HIGH.
+  it('reads the marketplace category as no crisis on its own', () => {
+    expect(
+      priorityFor({ riskLevel: 'low', crisisClassification: 'PROMPT_MARKETPLACE_MATCHING' })
+    ).toBe('NORMAL')
+  })
+
+  // ...but it never masks the model's own grade on the same turn.
+  it('lets a high risk grade win over the marketplace category', () => {
+    expect(
+      priorityFor({ riskLevel: 'high', crisisClassification: 'PROMPT_MARKETPLACE_MATCHING' })
+    ).toBe('HIGH')
+  })
+
+  // The route raises an emergency turn to risk_level 'urgent' before it is
+  // persisted, so the queue sees it through riskLevel even while nothing
+  // writes crisisClassification.
+  it('ranks the grade the route persists for an emergency as urgent', () => {
+    expect(priorityFor({ riskLevel: 'urgent', crisisClassification: null })).toBe('URGENT')
+  })
+})

@@ -1,6 +1,10 @@
 import { type ReviewPriority } from '@prisma/client'
 import { covenantResponseSchema } from '@/lib/covenant-response-schema'
 import type { RiskLevel as SafetyRiskLevel } from '@/lib/safety'
+import {
+  EMERGENCY_SCREEN_CATEGORY,
+  MARKETPLACE_MATCHING_CATEGORY,
+} from '@/lib/escalation-categories'
 
 /**
  * How a queued request is ranked against the others, and by when it is owed.
@@ -91,6 +95,13 @@ const NO_CRISIS = new Set([
   'not applicable',
   'null',
   'nil',
+  // The chat prompt's routing category (src/lib/ai-prompt-config.ts). It
+  // means "offer this person a counsellor" and is emitted for a plain request
+  // to talk to a human as often as for anything grave, so reading it as a
+  // crisis would float every help-seeker to HIGH and sort nothing. The grave
+  // cases it also covers carry their own weight through risk_level, which the
+  // model grades on the same turn, and the worse of the two wins.
+  normalise(MARKETPLACE_MATCHING_CATEGORY),
 ])
 
 /**
@@ -134,6 +145,11 @@ const IMMEDIATE_DANGER = new Set([
   'intimate partner violence',
   'violence',
   'violent',
+  // The chat prompt's emergency category (src/lib/ai-prompt-config.ts): the
+  // model is told to emit it exactly when it sees physical danger or abuse,
+  // and the route locks the conversation on it. It is a known label, not
+  // prose, so it belongs in the exact-match set rather than on the HIGH floor.
+  normalise(EMERGENCY_SCREEN_CATEGORY),
 ])
 
 /**
