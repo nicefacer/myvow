@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import type { AiContextClass, Role } from '@prisma/client'
 import { openMessageContent, openMessageStructured } from '@/lib/ai-chat-crypto'
+import { CLOSED_STATUSES, isCounselingClosed } from '@/lib/closed-conversation'
 
 /** One turn, unsealed, in the shape the chat UI holds in state. */
 export interface ResumableMessage {
@@ -32,20 +33,41 @@ export function pickResumable<T extends { updatedAt: Date; contextClass: string 
 }
 
 /**
+ * What a chat screen renders from.
+ *
+ * `closed` means the member's counseling is closed (a panic or a safety lock,
+ * src/lib/closed-conversation.ts): there is then no id and no history, and the
+ * screen shows the crisis screen, whose passkey is the only way back.
+ */
+export type ResumedConversation =
+  | { closed: false; id: string; messages: ResumableMessage[] }
+  | { closed: true; id: null; messages: [] }
+
+/**
  * The thread this user should land in, with its history.
  *
  * Creates one when there is nothing to resume, so the chat screen always has
  * an id to send. Without that id the chat route leaves `threadId` null and
  * persists nothing at all -- which is why there was never anything to resume
  * before this existed.
+ *
+ * Checks closure first and returns nothing at all when closed. This used to
+ * ignore status, so every chat page loaded a locked thread's history straight
+ * into the page for whoever was holding the phone. The check is here rather
+ * than in each page because five pages call this, and a guard each page has
+ * to remember is a guard one of them forgets.
  */
 export async function resumeConversation(
   userId: string,
   role: Role,
   contextClass: AiContextClass
-): Promise<{ id: string; messages: ResumableMessage[] }> {
+): Promise<ResumedConversation> {
+  if (await isCounselingClosed(userId)) return { closed: true, id: null, messages: [] }
+
   const existing = await prisma.aiConversation.findMany({
-    where: { userId },
+    // The status filter as well: a thread closed between the check above and
+    // this read is not a candidate, so its history cannot ride out on the gap.
+    where: { userId, status: { notIn: CLOSED_STATUSES } },
     select: { id: true, updatedAt: true, contextClass: true },
   })
 
@@ -56,7 +78,7 @@ export async function resumeConversation(
       data: { userId, contextClass, principalRoleAtCreation: role },
       select: { id: true },
     })
-    return { id: created.id, messages: [] }
+    return { closed: false, id: created.id, messages: [] }
   }
 
   const rows = await prisma.aiChatMessage.findMany({
@@ -73,6 +95,7 @@ export async function resumeConversation(
 
   // Unsealed here rather than in the client: the key never leaves the server.
   return {
+    closed: false,
     id: chosen.id,
     messages: rows.map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',

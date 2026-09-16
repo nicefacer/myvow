@@ -32,9 +32,16 @@ interface ChatMessage {
 export function ChatInterface({
   conversationId,
   initialMessages = [],
+  locked = false,
 }: {
   conversationId?: string
   initialMessages?: ChatMessage[]
+  /**
+   * The member's counseling is closed (a panic or a safety lock). The server
+   * sent no id and no history; this opens on the crisis screen, and a passkey
+   * unlock refreshes the page so the server can send them.
+   */
+  locked?: boolean
 } = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages)
   const [input, setInput] = useState('')
@@ -53,13 +60,22 @@ export function ChatInterface({
   const [isListening, setIsListening] = useState(false)
   // Set when a response trips the safety lock; cleared only by the user's
   // explicit acknowledgement, never by typing.
-  const [crisisReason, setCrisisReason] = useState<string | null>(null)
+  //
+  // '' rather than null when locked: CrisisLock renders for any non-null
+  // reason and prints no reason line for the empty string, which is what the
+  // chat route's own refusal sends -- so the two closed paths look the same.
+  const [crisisReason, setCrisisReason] = useState<string | null>(locked ? '' : null)
   const [pathwayDay, setPathwayDay] = useState<number>(1)
   const bottomRef = useRef<HTMLDivElement>(null)
   const pending = usePendingMessage()
   const router = useRouter()
 
   useEffect(() => {
+    // Closed: nothing to load, and nothing to send. The profile route would
+    // refuse anyway, and a pending opening message is left where it is so the
+    // remount after the passkey unlock can still send it.
+    if (locked) return
+
     // Fetch user profile for 7-day progress
     fetch('/api/chatrestore/profile')
       .then(res => res.json())
@@ -200,7 +216,17 @@ export function ChatInterface({
   return (
     <>
       {crisisReason !== null && (
-        <CrisisLock reason={crisisReason} onUnlocked={() => setCrisisReason(null)} />
+        <CrisisLock
+          reason={crisisReason}
+          onUnlocked={() => {
+            setCrisisReason(null)
+            // Opened closed, so this screen holds no history yet. The refresh
+            // re-runs the server page, which now resumes the reopened thread;
+            // the caller keys this component on the thread id, so it remounts
+            // with that history instead of keeping this empty state.
+            if (locked) router.refresh()
+          }}
+        />
       )}
       <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">

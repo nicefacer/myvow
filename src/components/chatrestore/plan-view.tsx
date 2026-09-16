@@ -49,15 +49,28 @@ export function PlanView() {
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [openDay, setOpenDay] = useState<number>(1)
+  // Why there is no plan to show, when the server would not send one.
+  // 'paused': the member's counseling is closed (a panic or a safety lock) and
+  // the plan, which is built from her case, is withheld until the passkey
+  // reopens it. 'error': anything else. Before this, an error body was stored
+  // as if it were a plan response and the page rendered an empty shell.
+  const [unavailable, setUnavailable] = useState<'paused' | 'error' | null>(null)
 
   async function load() {
     setLoading(true)
     try {
       const res = await fetch('/api/chatrestore/plan', { cache: 'no-store' })
-      const json: Response = await res.json()
-      setData(json)
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json) {
+        setData(null)
+        setUnavailable(json?.code === 'CONVERSATION_CLOSED' ? 'paused' : 'error')
+        return
+      }
+      setUnavailable(null)
+      const plan = json as Response
+      setData(plan)
       // Open the first not-yet-done day, else day 1
-      const firstOpen = json.plan?.days.find((d) => !d.completedAt && !d.skippedAt)?.dayNumber ?? 1
+      const firstOpen = plan.plan?.days.find((d) => !d.completedAt && !d.skippedAt)?.dayNumber ?? 1
       setOpenDay(firstOpen)
     } finally {
       setLoading(false)
@@ -80,6 +93,8 @@ export function PlanView() {
         alert('The 7-Day Restoration Plan is available on the Covenant Stander tier. Upgrade to unlock.')
         return
       }
+      // A refusal (closed counseling, an expired session) is picked up by the
+      // reload, which shows the matching state rather than a stale plan.
       await load()
     } finally {
       setGenerating(false)
@@ -127,6 +142,44 @@ export function PlanView() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-mv-rose" />
+      </div>
+    )
+  }
+
+  // ---------------- PAUSED ----------------
+  // One screen for a panic and a safety lock alike, naming nothing from the
+  // plan. The chat page is where the passkey step lives.
+  if (unavailable === 'paused') {
+    return (
+      <div className="max-w-2xl mx-auto text-center px-4 py-16">
+        <div className="w-16 h-16 mx-auto rounded-2xl bg-mv-rose/15 flex items-center justify-center mb-6">
+          <Lock className="w-8 h-8 text-mv-rose" />
+        </div>
+        <h1 className="font-serif text-3xl sm:text-4xl text-mv-plum leading-tight">
+          This is paused.
+        </h1>
+        <p className="text-mv-ink/70 text-base sm:text-lg mt-4 leading-relaxed">
+          Unlock with your passkey to continue.
+        </p>
+        <div className="mt-8 flex justify-center">
+          <Link
+            href="/chatrestore/chat"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-plum text-mv-mist px-6 py-4 text-base font-semibold shadow-lg min-h-[48px]"
+          >
+            Unlock
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  if (unavailable === 'error') {
+    return (
+      <div className="max-w-2xl mx-auto text-center px-4 py-16">
+        <p role="alert" className="text-mv-ink/70 text-base sm:text-lg leading-relaxed">
+          Your plan could not be loaded. Please refresh the page, or sign in again.
+        </p>
       </div>
     )
   }

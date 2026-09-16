@@ -14,7 +14,7 @@ export default async function StaffMyVowAIPage() {
 
   // A thread id is what makes turns persist: without one the chat route
   // writes nothing, so there is never anything to come back to.
-  const { id: conversationId, messages } = await resumeConversation(
+  const resumed = await resumeConversation(
     user.id,
     user.role,
     defaultContextClassFor(user.role)
@@ -31,7 +31,14 @@ export default async function StaffMyVowAIPage() {
           Hello {user.firstName} — scripture-anchored guidance, any hour of the day.
         </p>
       </div>
-      <ChatInterface conversationId={conversationId} initialMessages={messages} />
+      {/* Keyed on the thread, so the refresh after a passkey unlock remounts
+          the chat with the history the closed state withheld. */}
+      <ChatInterface
+        key={resumed.id ?? 'closed'}
+        conversationId={resumed.id ?? undefined}
+        initialMessages={resumed.messages}
+        locked={resumed.closed}
+      />
     </div>
   )
 }

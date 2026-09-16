@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { canUseContextClass, defaultContextClassFor } from '@/lib/ai-chat-crypto'
+import { CLOSED_STATUSES, refuseIfCounselingClosed } from '@/lib/closed-conversation'
 
 const createSchema = z.object({
   title: z.string().trim().max(160).optional(),
@@ -19,26 +20,37 @@ const createSchema = z.object({
     .optional(),
 })
 
-/** The signed-in user's id and role, or null. */
-async function currentUser(): Promise<{ id: string; role: Role } | null> {
+/** The signed-in user's id, subject and role, or null. */
+async function currentUser(): Promise<{ id: string; subjectId: string | null; role: Role } | null> {
   const session = await getServerSession(authOptions)
   const email = session?.user?.email
   if (!email) return null
-  return prisma.user.findUnique({ where: { email }, select: { id: true, role: true } })
+  return prisma.user.findUnique({
+    where: { email },
+    select: { id: true, subjectId: true, role: true },
+  })
 }
 
-/** The signed-in user's id, or null. */
-async function currentUserId(): Promise<string | null> {
-  return (await currentUser())?.id ?? null
-}
-
-/** Threads for the signed-in user, most recently active first. */
+/**
+ * Threads for the signed-in user, most recently active first.
+ *
+ * While the member's counseling is closed this lists nothing -- no titles,
+ * no ids, no timestamps. Titles are generated from the member's first
+ * message, and even updatedAt says when she last talked. The 423 carries the
+ * code the Workspace turns into the crisis screen, and that screen is how the
+ * UI says conversations exist and are paused, without naming any of them.
+ */
 export async function GET() {
-  const userId = await currentUserId()
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const user = await currentUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const refusal = await refuseIfCounselingClosed(user, 'GET /api/chatrestore/conversations')
+  if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
 
   const conversations = await prisma.aiConversation.findMany({
-    where: { userId },
+    // The status filter as well: a thread closed after the gate above ran must
+    // still not be listed.
+    where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
     orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
     take: 100,
     select: {
@@ -55,10 +67,20 @@ export async function GET() {
   return NextResponse.json({ conversations })
 }
 
-/** Start a new thread. */
+/**
+ * Start a new thread.
+ *
+ * Refused while counseling is closed, for the reason the chat route refuses
+ * a turn on a fresh thread: a new thread is continuing to type, and the
+ * member would come back from her passkey to an empty thread someone else
+ * opened in her account.
+ */
 export async function POST(request: NextRequest) {
   const user = await currentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const refusal = await refuseIfCounselingClosed(user, 'POST /api/chatrestore/conversations')
+  if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
 
   const { success } = rateLimit({ key: `ai-conv:${user.id}`, limit: 30, windowMs: 60_000 })
   if (!success) {

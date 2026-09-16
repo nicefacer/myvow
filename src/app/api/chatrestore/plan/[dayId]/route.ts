@@ -3,11 +3,18 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { recordPlanDayComplete } from '@/lib/gamification'
+import { refuseIfCounselingClosed } from '@/lib/closed-conversation'
 
-async function resolveUserId(): Promise<string> {
+/**
+ * The signed-in member, from the session and nowhere else. This used to fall
+ * back to the literal id 'user123', so an unauthenticated caller acted as that
+ * id. Looked up by email, as request-review does.
+ */
+async function sessionUser(): Promise<{ id: string; subjectId: string | null } | null> {
   const session = await getServerSession(authOptions)
-  if (session?.user) return (session.user as any).id
-  return 'user123'
+  const email = session?.user?.email
+  if (!email) return null
+  return prisma.user.findUnique({ where: { email }, select: { id: true, subjectId: true } })
 }
 
 // PATCH /api/chatrestore/plan/[dayId]
@@ -15,7 +22,14 @@ async function resolveUserId(): Promise<string> {
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ dayId: string }> }) {
   try {
     const { dayId } = await ctx.params
-    const userId = await resolveUserId()
+    const user = await sessionUser()
+    if (!user) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
+    // Before the day lookup: while counseling is closed every day id gets the
+    // same answer, and the response -- which echoes the member's reflection --
+    // is never sent.
+    const refusal = await refuseIfCounselingClosed(user, 'PATCH /api/chatrestore/plan/[dayId]')
+    if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
+    const userId = user.id
     const body = await req.json().catch(() => ({}))
     const action = String(body?.action ?? 'complete')
     const reflection = typeof body?.reflection === 'string' ? body.reflection.slice(0, 4000) : undefined
@@ -25,9 +39,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ dayId: st
       where: { id: dayId },
       include: { plan: { include: { caseProfile: true } } },
     })
-    if (!day) return NextResponse.json({ error: 'not_found' }, { status: 404 })
-    if (day.plan.caseProfile.userId !== userId) {
-      return NextResponse.json({ error: 'forbidden' }, { status: 403 })
+    // Someone else's day answers exactly as a missing one does. A 403 here
+    // told the caller the id was real, i.e. that another member has a plan.
+    if (!day || day.plan.caseProfile.userId !== userId) {
+      return NextResponse.json({ error: 'not_found' }, { status: 404 })
     }
 
     const data: Record<string, unknown> = {}

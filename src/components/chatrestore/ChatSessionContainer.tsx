@@ -14,6 +14,8 @@ interface ChatMessage {
 interface ChatSessionContainerProps {
   conversationId?: string
   initialMessages?: ChatMessage[]
+  /** The member's counseling is closed: open on the crisis screen. */
+  locked?: boolean
 }
 
 /**
@@ -27,6 +29,7 @@ interface ChatSessionContainerProps {
 export function ChatSessionContainer({
   conversationId,
   initialMessages = [],
+  locked = false,
 }: ChatSessionContainerProps) {
   const [panicked, setPanicked] = useState(false)
 
@@ -42,7 +45,11 @@ export function ChatSessionContainer({
     <>
       <div className="bg-slate-100 min-h-screen py-8">
         <div className="container mx-auto px-4">
-          <ChatInterface conversationId={conversationId} initialMessages={initialMessages} />
+          <ChatInterface
+            conversationId={conversationId}
+            initialMessages={initialMessages}
+            locked={locked}
+          />
         </div>
       </div>
       <PanicAnchor conversationId={conversationId} onPanic={handlePanic} />

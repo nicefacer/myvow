@@ -139,3 +139,85 @@ export function recordClosedConversationRefusal(input: {
     route: input.route,
   })
 }
+
+/* ---------------------------------------------------------------------------
+   The read side.
+
+   Refusing to generate was only half of the panic exit. Whoever holds the
+   phone could no longer get answers, but GET /api/chatrestore/conversations
+   and /[id], and every page that resumes a thread, still handed back the
+   history and the titles -- which are auto-generated from the member's first
+   message, so a title is itself a disclosure.
+
+   Reads use the same member-wide rule as generation, for the same reasons:
+   the panic control on the chat screen suspends only the thread on screen,
+   but the person fleeing is hiding her counseling, not one thread, and an
+   active sibling's history or title says as much as the one she fled. The
+   way back is unchanged -- the passkey step-up, then /api/chatrestore/unlock,
+   which reopens every closed thread at once -- so there is one notion of
+   "closed" and one key for it, and a member past that step is never caught
+   here.
+   --------------------------------------------------------------------------- */
+
+/**
+ * Whether this member's counseling is closed to reading.
+ *
+ * Scoped to the caller's own userId, so it can only ever answer a question
+ * about the person asking. It never takes a conversation id: whether some
+ * other member's thread is closed is not something any caller can learn.
+ */
+export async function isCounselingClosed(userId: string): Promise<boolean> {
+  return (await findClosedConversation(userId)) !== null
+}
+
+/** Machine-readable code both clients use to raise the crisis screen. */
+export const CONVERSATION_CLOSED_CODE = 'CONVERSATION_CLOSED'
+
+/**
+ * HTTP status of a refused read.
+ *
+ * 423 Locked, not 200: a read has no turn shape to smuggle the lock through
+ * (that trick is for the chat route's streaming clients), and a success
+ * status on a body with no data would be read as "this thread is empty".
+ * Not 403 or 404 either, because the member owns the thing and the answer is
+ * "unlock it", not "you may not" or "it is gone".
+ */
+export const CONVERSATION_CLOSED_HTTP_STATUS = 423
+
+/**
+ * Body of a refused read. Identical for a safety lock and a panic, and for
+ * every id -- the member's own, a missing one, someone else's -- so the
+ * response says nothing about which threads exist or why they are closed.
+ * A function so no caller can mutate the body another request will send.
+ */
+export function closedConversationReadBody() {
+  return {
+    error: 'Your conversations are paused. Unlock them with your passkey to continue.',
+    code: CONVERSATION_CLOSED_CODE,
+  }
+}
+
+/**
+ * Checks the caller's counseling and, when it is closed, records the refusal
+ * and returns the one response every read route sends. Null means go on.
+ *
+ * The audit row carries the status and the route, never an id or any content:
+ * the id a phone-holder probed is not the member's data to keep.
+ */
+export async function refuseIfCounselingClosed(
+  user: { id: string; subjectId: string | null },
+  route: string
+): Promise<{ status: number; body: ReturnType<typeof closedConversationReadBody> } | null> {
+  const closed = await findClosedConversation(user.id)
+  if (!closed) return null
+  // Not closedConversationRuleId: a read names no thread of its own, so its
+  // "this_thread / other_thread" split would always say other_thread. The
+  // read prefix keeps these apart from refused turns in the same table.
+  recordFirewallEvent({
+    subjectId: user.subjectId,
+    verdictKind: CONVERSATION_CLOSED_VERDICT,
+    ruleId: `read.${closed.status.toLowerCase()}`,
+    route,
+  })
+  return { status: CONVERSATION_CLOSED_HTTP_STATUS, body: closedConversationReadBody() }
+}

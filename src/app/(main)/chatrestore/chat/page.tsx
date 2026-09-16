@@ -68,7 +68,12 @@ export default async function MyVowAISessionPage() {
     })
   }
 
-  const { id: conversationId, messages } = await resumeConversation(
+  // A safety lock is not gated above, and a panic that is still inside a
+  // fresh passkey window has just been lifted -- so what reaches here may
+  // still be closed. resumeConversation then returns no id and no history,
+  // and the container opens on the crisis screen, whose passkey is the way
+  // back. Before, this loaded a locked thread's history into the page.
+  const resumed = await resumeConversation(
     user.id,
     user.role,
     defaultContextClassFor(user.role)
@@ -76,8 +81,10 @@ export default async function MyVowAISessionPage() {
 
   return (
     <ChatSessionContainer
-      conversationId={conversationId}
-      initialMessages={messages}
+      key={resumed.id ?? 'closed'}
+      conversationId={resumed.id ?? undefined}
+      initialMessages={resumed.messages}
+      locked={resumed.closed}
     />
   )
 }

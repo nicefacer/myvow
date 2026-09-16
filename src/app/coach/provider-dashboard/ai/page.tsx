@@ -20,7 +20,7 @@ export default async function CoachAIPage() {
   // writes nothing, so there is never anything to come back to. A coach's
   // default class is the provider workbench, so this never resumes a personal
   // thread into their professional screen.
-  const { id: conversationId, messages } = await resumeConversation(
+  const resumed = await resumeConversation(
     user.id,
     user.role,
     defaultContextClassFor(user.role)
@@ -100,7 +100,14 @@ export default async function CoachAIPage() {
         </p>
       </div>
 
-      <ChatInterface conversationId={conversationId} initialMessages={messages} />
+      {/* Keyed on the thread, so the refresh after a passkey unlock remounts
+          the chat with the history the closed state withheld. */}
+      <ChatInterface
+        key={resumed.id ?? 'closed'}
+        conversationId={resumed.id ?? undefined}
+        initialMessages={resumed.messages}
+        locked={resumed.closed}
+      />
     </div>
   )
 }
