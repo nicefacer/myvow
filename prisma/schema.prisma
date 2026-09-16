@@ -3150,7 +3150,12 @@ model Church {
 
   isActive Boolean @default(true)
 
+  subscriptionTier  String @default("Standard") @db.VarChar(30)
+  maxMemberLicenses Int    @default(50)
+
   memberships        ChurchMembership[]
+  memberProxies      ChurchMemberProxy[]
+  dashboardMetrics   ChurchDashboardMetric[]
   discountCodes      DiscountCode[]
   pastoralExtensions PastoralExtension[]
   sermons            Sermon[]
@@ -3511,7 +3516,6 @@ model ContentAccessGrant {
   @@map("content_access_grants")
 }
 
-
 /// What a couple has reached, as distinct from what they have ticked.
 enum MarriageMilestoneKind {
   PREMARITAL_COURSE_COMPLETED
@@ -3536,13 +3540,13 @@ model MarriageMilestone {
   id String @id @default(uuid()) @db.Uuid
 
   /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
-  subjectId String @db.Uuid
+  subjectId        String  @db.Uuid
   /// The other spouse, when the milestone belongs to both of them.
   partnerSubjectId String? @db.Uuid
 
   kind  MarriageMilestoneKind
   /// Human-readable, for the timeline. Never contains clinical detail.
-  label String @db.VarChar(200)
+  label String                @db.VarChar(200)
 
   /// What produced this milestone, e.g. "CourseEnrollment".
   sourceType String? @db.VarChar(60)
@@ -3578,4 +3582,59 @@ model ScriptureVerse {
   @@unique([translation, book, chapter, verse])
   @@index([translation, book, chapter])
   @@map("scripture_verses")
+}
+
+/// Multi-Tenant Church Users Mapping (Anonymized Proxy IDs): a church's
+/// members, named only by their pseudonymous subject token.
+///
+/// Keyed on subjectId, never User.id. The specification describes this table
+/// as anonymized and isolated from the chat tables, and it sits beside a
+/// churchId: holding the real user id here would re-link identity to church
+/// engagement, which is exactly what keying the analytic and clinical tables
+/// on subjectId exists to prevent. It was first created with the real id in
+/// a column called globalUserId; 20260916000000_pseudonymous_church_member_proxy
+/// renamed it so the column name says what it holds.
+///
+/// No foreign key to User, by design, matching every other subjectId column.
+///
+/// One row per church and member, not one per member: a person can belong to
+/// more than one congregation, and the original global unique on the member
+/// column would have made a second church's enrolment fail.
+///
+/// ChurchMembership is the named roster and the lifecycle (role, invitation,
+/// acceptance, removal); this table carries none of that and nothing writes it
+/// yet. Anything that fills it must follow ChurchMembership's status, or a
+/// removed member keeps being counted as the church's.
+model ChurchMemberProxy {
+  proxyId    String   @id @default(uuid()) @db.Uuid
+  churchId   String   @db.Uuid
+  church     Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId  String   @db.Uuid
+  joinedDate DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([churchId, subjectId])
+  // Every church a subject belongs to, for erasure and for moving a person's
+  // rows between regions. The composite unique leads with churchId and cannot
+  // answer that.
+  @@index([subjectId])
+  @@map("church_member_proxies")
+}
+
+/// Real-Time Aggregate Metrics (Populates the Pastor's Web Dashboard)
+model ChurchDashboardMetric {
+  metricId     String   @id @default(uuid()) @db.Uuid
+  churchId     String   @db.Uuid
+  church       Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  trackingDate DateTime @db.Date
+
+  activeUsersCount                 Int @default(0)
+  preMaritalSessionsCount          Int @default(0)
+  marriageRestorationSessionsCount Int @default(0)
+  conflictResolutionSessionsCount  Int @default(0)
+  escalationsToHumanCount          Int @default(0)
+
+  @@unique([churchId, trackingDate])
+  @@index([churchId, trackingDate], map: "idx_metrics_church_date")
+  @@map("church_dashboard_metrics")
 }

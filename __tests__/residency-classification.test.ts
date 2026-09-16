@@ -51,6 +51,11 @@ describe('classifyModel', () => {
       'CourseEnrollment',
       'Certificate',
       'ChurchMembership',
+      // A pseudonym beside a church is still a row about a resolvable person.
+      'ChurchMemberProxy',
+      // Unsuppressed per-church counts: in a small congregation a count of one
+      // describes somebody.
+      'ChurchDashboardMetric',
       // Carries a named signer, their title, their email and the address they
       // signed from. A business contact is still a natural person.
       'BusinessAssociateAgreement',

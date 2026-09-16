@@ -118,6 +118,17 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Church: 'GLOBAL',
   // Links a named person to an affiliation inside their own congregation.
   ChurchMembership: 'REGIONAL',
+  // A pseudonym, but one the User table resolves, beside the church the person
+  // belongs to -- a row about an identifiable person, the same reasoning as
+  // CaseAccessEvent. It moves with the member.
+  ChurchMemberProxy: 'REGIONAL',
+  // Per-church daily counts, no subject column. Arguable, so REGIONAL per the
+  // rule above: the counts are stored before small-cell suppression is
+  // applied (suppression happens when they are shown), so in a small
+  // congregation "one escalation to a human today" describes an identifiable
+  // person. And like Sermon, it is a congregation's own data and moves with
+  // the congregation.
+  ChurchDashboardMetric: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',
