@@ -7,22 +7,31 @@ export default function CoupleLinkPage() {
   const [email, setEmail] = useState('')
   const [invited, setInvited] = useState(false)
   const [copied, setCopied] = useState(false)
+  // The server's own wording when nothing was sent. This page used to show
+  // "Invitation Sent!" whatever happened, including when the request failed.
+  const [inviteError, setInviteError] = useState<string | null>(null)
   
   const inviteLink = "https://app.healinghomes.global/invite/cpl_8f92js9"
 
   async function handleInvite(e: React.FormEvent) {
     e.preventDefault()
     
+    setInviteError(null)
     try {
-      await fetch('/api/coach/couples/invite', {
+      const res = await fetch('/api/coach/couples/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
       })
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null)
+        setInviteError(payload?.error ?? 'The invitation was not sent. Please try again.')
+        return
+      }
       setInvited(true)
     } catch (error) {
       console.error('Failed to send invite', error)
-      setInvited(true) // Still show success for UI demonstration
+      setInviteError('The invitation was not sent. Please try again.')
     }
   }
 
@@ -78,6 +87,9 @@ export default function CoupleLinkPage() {
                     placeholder="spouse@example.com"
                   />
                 </div>
+                {inviteError && (
+                  <p role="alert" className="mb-4 text-sm text-red-600">{inviteError}</p>
+                )}
                 <button 
                   type="submit"
                   className="w-full bg-mv-plum text-mv-mist py-3 rounded-xl font-bold hover:bg-mv-plum/90 transition-colors"

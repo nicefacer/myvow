@@ -41,3 +41,23 @@ export async function requireCoachProfile(loginPath = '/auth/o/login') {
     },
   })
 }
+
+/**
+ * The signed-in user's coach profile for an API route, or null.
+ *
+ * The route-side counterpart of requireCoachProfile: no redirect, because an
+ * API caller needs a status code, and no provisioning, because a POST is not
+ * the place to create a profile the caller never opened. The coach pages
+ * provision it on first visit, so a real user reaching these routes from the
+ * UI always has one.
+ *
+ * Exists so the coach routes stop falling back to the literal id
+ * 'dummy-user-id' when there is no session: the identity comes from the
+ * session and nowhere else, never from a literal or the request body.
+ */
+export async function sessionCoachUser(): Promise<{ id: string } | null> {
+  const session = await getServerSession(authOptions)
+  const email = session?.user?.email
+  if (!email) return null
+  return prisma.coachUser.findUnique({ where: { email }, select: { id: true } })
+}
