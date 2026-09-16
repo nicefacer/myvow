@@ -18,6 +18,11 @@ import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
 import { verifyAndSanitiseTurn } from '@/lib/scripture/turn';
 import { covenantResponseSchema, covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
 import { recordFirewallEvent } from '@/lib/firewall-events';
+import {
+  closedConversationTurn,
+  findClosedConversation,
+  recordClosedConversationRefusal,
+} from '@/lib/closed-conversation';
 import { prisma } from '@/lib/prisma';
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
@@ -155,6 +160,28 @@ export async function POST(req: Request) {
     // subject instead of collapsing every signed-out person into one bucket.
     if (!userId) {
       return NextResponse.json({ error: 'Please sign in to use the companion.', code: 'AUTH_REQUIRED' }, { status: 401 });
+    }
+
+    // A closed conversation is closed on the server, not only on the screen.
+    //
+    // Placed before anything is written or read on the member's behalf: the
+    // user message is not stored, the quota is not spent, the safety pipeline
+    // and the case profile are not touched, and the model is never called. A
+    // refusal that ran after any of those would still leave a trace of what
+    // the person holding the phone typed, or put the member's case facts into
+    // a prompt. See findClosedConversation for why this is member-wide rather
+    // than per-thread.
+    const closed = await findClosedConversation(
+      userId,
+      typeof conversationId === 'string' ? conversationId : null
+    );
+    if (closed) {
+      recordClosedConversationRefusal({
+        subjectId: sessionUser?.subjectId ?? null,
+        closed,
+        route: 'chatrestore/chat',
+      });
+      return NextResponse.json(closedConversationTurn());
     }
 
     // Threads are optional -- the unauthenticated marketing chat has none -- but

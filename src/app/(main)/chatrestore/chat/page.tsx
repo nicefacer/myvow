@@ -49,13 +49,21 @@ export default async function MyVowAISessionPage() {
     redirect('/auth/passkey?callbackUrl=/chatrestore/chat')
   }
 
-  // Past the gate the user has proved it is them, so the thread is theirs
-  // again. Without this the row stays SUSPENDED_BY_USER forever and the
+  // Past the gate the user has proved it is them, so the threads are theirs
+  // again. Without this the rows stay SUSPENDED_BY_USER forever and the
   // passkey ceremony fires on every visit once the window lapses. Reactivated
   // before resolving what to resume, so the thread they fled is a candidate.
+  //
+  // Every suspended thread, not only the newest: a panic with no thread id
+  // suspends all of them, one passkey proves the same thing for all of them,
+  // and the chat route refuses to answer while ANY thread is still closed
+  // (src/lib/closed-conversation.ts). Reopening only one would send a member
+  // who has just re-authenticated straight into the crisis screen. Safety
+  // locks are left alone -- this page does not gate them, so it has not
+  // earned the right to lift them; /api/chatrestore/unlock does that.
   if (suspended) {
     await prisma.aiConversation.updateMany({
-      where: { id: suspended.id, userId: user.id, status: 'SUSPENDED_BY_USER' },
+      where: { userId: user.id, status: 'SUSPENDED_BY_USER' },
       data: { status: 'ACTIVE', suspendedAt: null },
     })
   }
