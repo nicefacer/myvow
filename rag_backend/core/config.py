@@ -1,0 +1,185 @@
+"""
+Service configuration, read from RAG_-prefixed environment variables only.
+
+Why a prefix, and why no defaults for anything that decides where data goes:
+this service can be started from the same shell or host as the MyVow app. The
+app's DATABASE_URL points at the app's database and the app's OPENAI_API_KEY
+sits under the app's data terms. Picking either up by accident would let this
+service create tables in the app's database, or send counseling text to a
+provider under terms nobody reviewed for it. So every such value must be set
+under its own RAG_ name, and a missing one stops the service before it serves a
+single request.
+
+There is deliberately no .env file loading. A .env in the working directory
+could be the app's own, which is exactly the file this module refuses to read.
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from urllib.parse import urlparse
+
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ENV_PREFIX = "RAG_"
+
+# Hosts where plain http is acceptable for the LLM endpoint: a self-hosted
+# model on the same machine never puts the text on a network.
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+# Long enough that guessing is not a strategy; short enough to paste.
+MIN_API_KEY_LENGTH = 32
+
+
+class ConfigError(RuntimeError):
+    """Raised when the service is not configured well enough to start."""
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix=ENV_PREFIX,
+        case_sensitive=False,
+        extra="ignore",
+        str_strip_whitespace=True,
+    )
+
+    # --- LLM provider. Every field is required: there is no default provider,
+    # because a default is a decision about where counseling text goes, and
+    # that decision needs a BAA and no-training terms behind it.
+    llm_provider: str = Field(min_length=1)
+    llm_base_url: str = Field(min_length=1)
+    llm_model: str = Field(min_length=1)
+    llm_api_key: SecretStr
+    # The operator's statement that the provider above is under a BAA and
+    # contract terms forbidding training on the text. The AI-companion
+    # disclosure promises members their conversations are not used to train
+    # models; without this, nothing here would make that promise true.
+    llm_data_terms_confirmed: bool
+
+    # --- This service's own database. Never the app's.
+    database_url: str = Field(min_length=1)
+
+    # --- Inbound auth and bind address.
+    api_key: SecretStr
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+
+    # --- Optional vector retrieval. Without it, the service grounds answers
+    # in its seeded verses only.
+    pinecone_api_key: SecretStr | None = None
+    pinecone_index_name: str | None = None
+
+    # --- Optional sermon retrieval. Reads the app's sermon_chunks, so it is
+    # off unless every one of these is set on purpose.
+    sermon_database_url: str | None = None
+    sermon_embedding_api_key: SecretStr | None = None
+    sermon_embedding_data_terms_confirmed: bool = False
+
+    max_retries: int = Field(default=2, ge=0, le=5)
+
+    @field_validator("llm_base_url")
+    @classmethod
+    def _base_url_is_encrypted(cls, value: str) -> str:
+        parsed = urlparse(value)
+        if parsed.scheme == "https" and parsed.hostname:
+            return value
+        if parsed.scheme == "http" and parsed.hostname in LOCAL_HOSTS:
+            return value
+        raise ValueError(
+            "must be an https URL, or http only for a model served on this machine"
+        )
+
+    @field_validator("llm_data_terms_confirmed")
+    @classmethod
+    def _terms_confirmed(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError(
+                "must be true, and may only be set once the provider is under a BAA "
+                "and terms that forbid training on submitted text"
+            )
+        return value
+
+    @field_validator("api_key")
+    @classmethod
+    def _api_key_is_long(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value().strip()) < MIN_API_KEY_LENGTH:
+            raise ValueError(f"must be at least {MIN_API_KEY_LENGTH} characters")
+        return value
+
+    @model_validator(mode="after")
+    def _contained(self) -> "Settings":
+        app_db = os.environ.get("DATABASE_URL", "").strip()
+        if app_db and self.database_url == app_db:
+            raise ValueError(
+                f"{ENV_PREFIX}DATABASE_URL must not be the app's DATABASE_URL; this "
+                "service creates and seeds its own table and needs its own database"
+            )
+        if self.sermon_database_url and self.database_url == self.sermon_database_url:
+            raise ValueError(
+                f"{ENV_PREFIX}DATABASE_URL must not equal {ENV_PREFIX}SERMON_DATABASE_URL; "
+                "the sermon connection is the app's database and is read-only"
+            )
+
+        if bool(self.pinecone_api_key) != bool(self.pinecone_index_name):
+            raise ValueError(
+                f"set both {ENV_PREFIX}PINECONE_API_KEY and {ENV_PREFIX}PINECONE_INDEX_NAME, or neither"
+            )
+
+        sermon_parts = (self.sermon_database_url, self.sermon_embedding_api_key)
+        if any(sermon_parts) and not all(sermon_parts):
+            raise ValueError(
+                f"set both {ENV_PREFIX}SERMON_DATABASE_URL and "
+                f"{ENV_PREFIX}SERMON_EMBEDDING_API_KEY, or neither"
+            )
+        if all(sermon_parts) and not self.sermon_embedding_data_terms_confirmed:
+            raise ValueError(
+                f"{ENV_PREFIX}SERMON_EMBEDDING_DATA_TERMS_CONFIRMED must be true to enable "
+                "sermon retrieval, because the member's message is sent for embedding"
+            )
+        return self
+
+    @property
+    def pinecone_enabled(self) -> bool:
+        return bool(self.pinecone_api_key and self.pinecone_index_name)
+
+    @property
+    def sermon_retrieval_enabled(self) -> bool:
+        return bool(
+            self.sermon_database_url
+            and self.sermon_embedding_api_key
+            and self.sermon_embedding_data_terms_confirmed
+        )
+
+
+def _describe(error: ValidationError) -> str:
+    """One line per problem, named by the environment variable to set."""
+    lines = []
+    for item in error.errors():
+        loc = [str(part) for part in item.get("loc", ()) if part]
+        name = f"{ENV_PREFIX}{loc[0].upper()}" if loc else "configuration"
+        if item.get("type") == "missing":
+            lines.append(f"  {name}: required and not set")
+        else:
+            message = str(item.get("msg", "invalid")).removeprefix("Value error, ")
+            lines.append(f"  {name}: {message}")
+    return "\n".join(lines)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """
+    The validated settings, built once.
+
+    Lazy rather than module-level so that importing this package (as the tests
+    do) never requires a configured environment, while starting the service
+    always does.
+    """
+    try:
+        return Settings()
+    except ValidationError as error:
+        raise ConfigError(
+            "rag_backend refuses to start: its configuration is incomplete or unsafe.\n"
+            + _describe(error)
+            + "\nSee rag_backend/README.md for every variable."
+        ) from None

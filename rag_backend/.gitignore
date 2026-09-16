@@ -1,0 +1,5 @@
+# The virtual environment is local to each machine; requirements*.txt define it.
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
