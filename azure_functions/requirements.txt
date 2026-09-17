@@ -1,0 +1,10 @@
+# Runtime dependencies of the sermon ingestion Function, pinned exactly so a
+# redeploy installs what was tested. Transitive dependencies resolve from these;
+# to change a version, update it here, recreate .venv, and rerun the tests
+# (see docs/sermon-ingestion.md).
+azure-functions==2.3.0
+azure-identity==1.25.3
+azure-storage-blob==12.30.2
+openai==3.14.1
+psycopg2-binary==2.9.13
+requests==2.34.2

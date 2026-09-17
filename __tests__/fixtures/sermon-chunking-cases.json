@@ -1,0 +1,478 @@
+{
+ "note": "Generated from src/lib/sermons/chunking.ts. Both implementations must produce expected.",
+ "cases": [
+  {
+   "name": "empty",
+   "text": "",
+   "opts": {},
+   "expected": []
+  },
+  {
+   "name": "whitespace only",
+   "text": "   \n\t",
+   "opts": {},
+   "expected": []
+  },
+  {
+   "name": "short",
+   "text": "  Love is patient.  Love is kind. ",
+   "opts": {},
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "Love is patient. Love is kind."
+    }
+   ]
+  },
+  {
+   "name": "long default",
+   "text": "Sentence number 0 speaks of covenant, patience and forgiveness in marriage. Sentence number 1 speaks of covenant, patience and forgiveness in marriage. Sentence number 2 speaks of covenant, patience and forgiveness in marriage. Sentence number 3 speaks of covenant, patience and forgiveness in marriage. Sentence number 4 speaks of covenant, patience and forgiveness in marriage. Sentence number 5 speaks of covenant, patience and forgiveness in marriage. Sentence number 6 speaks of covenant, patience and forgiveness in marriage. Sentence number 7 speaks of covenant, patience and forgiveness in marriage. Sentence number 8 speaks of covenant, patience and forgiveness in marriage. Sentence number 9 speaks of covenant, patience and forgiveness in marriage. Sentence number 10 speaks of covenant, patience and forgiveness in marriage. Sentence number 11 speaks of covenant, patience and forgiveness in marriage. Sentence number 12 speaks of covenant, patience and forgiveness in marriage. Sentence number 13 speaks of covenant, patience and forgiveness in marriage. Sentence number 14 speaks of covenant, patience and forgiveness in marriage. Sentence number 15 speaks of covenant, patience and forgiveness in marriage. Sentence number 16 speaks of covenant, patience and forgiveness in marriage. Sentence number 17 speaks of covenant, patience and forgiveness in marriage. Sentence number 18 speaks of covenant, patience and forgiveness in marriage. Sentence number 19 speaks of covenant, patience and forgiveness in marriage. Sentence number 20 speaks of covenant, patience and forgiveness in marriage. Sentence number 21 speaks of covenant, patience and forgiveness in marriage. Sentence number 22 speaks of covenant, patience and forgiveness in marriage. Sentence number 23 speaks of covenant, patience and forgiveness in marriage. Sentence number 24 speaks of covenant, patience and forgiveness in marriage. Sentence number 25 speaks of covenant, patience and forgiveness in marriage. Sentence number 26 speaks of covenant, patience and forgiveness in marriage. Sentence number 27 speaks of covenant, patience and forgiveness in marriage. Sentence number 28 speaks of covenant, patience and forgiveness in marriage. Sentence number 29 speaks of covenant, patience and forgiveness in marriage. Sentence number 30 speaks of covenant, patience and forgiveness in marriage. Sentence number 31 speaks of covenant, patience and forgiveness in marriage. Sentence number 32 speaks of covenant, patience and forgiveness in marriage. Sentence number 33 speaks of covenant, patience and forgiveness in marriage. Sentence number 34 speaks of covenant, patience and forgiveness in marriage. Sentence number 35 speaks of covenant, patience and forgiveness in marriage. Sentence number 36 speaks of covenant, patience and forgiveness in marriage. Sentence number 37 speaks of covenant, patience and forgiveness in marriage. Sentence number 38 speaks of covenant, patience and forgiveness in marriage. Sentence number 39 speaks of covenant, patience and forgiveness in marriage. Sentence number 40 speaks of covenant, patience and forgiveness in marriage. Sentence number 41 speaks of covenant, patience and forgiveness in marriage. Sentence number 42 speaks of covenant, patience and forgiveness in marriage. Sentence number 43 speaks of covenant, patience and forgiveness in marriage. Sentence number 44 speaks of covenant, patience and forgiveness in marriage. Sentence number 45 speaks of covenant, patience and forgiveness in marriage. Sentence number 46 speaks of covenant, patience and forgiveness in marriage. Sentence number 47 speaks of covenant, patience and forgiveness in marriage. Sentence number 48 speaks of covenant, patience and forgiveness in marriage. Sentence number 49 speaks of covenant, patience and forgiveness in marriage. Sentence number 50 speaks of covenant, patience and forgiveness in marriage. Sentence number 51 speaks of covenant, patience and forgiveness in marriage. Sentence number 52 speaks of covenant, patience and forgiveness in marriage. Sentence number 53 speaks of covenant, patience and forgiveness in marriage. Sentence number 54 speaks of covenant, patience and forgiveness in marriage. Sentence number 55 speaks of covenant, patience and forgiveness in marriage. Sentence number 56 speaks of covenant, patience and forgiveness in marriage. Sentence number 57 speaks of covenant, patience and forgiveness in marriage. Sentence number 58 speaks of covenant, patience and forgiveness in marriage. Sentence number 59 speaks of covenant, patience and forgiveness in marriage.",
+   "opts": {},
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "Sentence number 0 speaks of covenant, patience and forgiveness in marriage. Sentence number 1 speaks of covenant, patience and forgiveness in marriage. Sentence number 2 speaks of covenant, patience and forgiveness in marriage. Sentence number 3 speaks of covenant, patience and forgiveness in marriage. Sentence number 4 speaks of covenant, patience and forgiveness in marriage. Sentence number 5 speaks of covenant, patience and forgiveness in marriage. Sentence number 6 speaks of covenant, patience and forgiveness in marriage. Sentence number 7 speaks of covenant, patience and forgiveness in marriage. Sentence number 8 speaks of covenant, patience and forgiveness in marriage. Sentence number 9 speaks of covenant, patience and forgiveness in marriage. Sentence number 10 speaks of covenant, patience and forgiveness in marriage. Sentence number 11 speaks of covenant, patience and forgiveness in marriage. Sentence number 12 speaks of covenant, patience and forgiveness in marriage. Sentence"
+    },
+    {
+     "ordinal": 1,
+     "content": "11 speaks of covenant, patience and forgiveness in marriage. Sentence number 12 speaks of covenant, patience and forgiveness in marriage. Sentence number 13 speaks of covenant, patience and forgiveness in marriage. Sentence number 14 speaks of covenant, patience and forgiveness in marriage. Sentence number 15 speaks of covenant, patience and forgiveness in marriage. Sentence number 16 speaks of covenant, patience and forgiveness in marriage. Sentence number 17 speaks of covenant, patience and forgiveness in marriage. Sentence number 18 speaks of covenant, patience and forgiveness in marriage. Sentence number 19 speaks of covenant, patience and forgiveness in marriage. Sentence number 20 speaks of covenant, patience and forgiveness in marriage. Sentence number 21 speaks of covenant, patience and forgiveness in marriage. Sentence number 22 speaks of covenant, patience and forgiveness in marriage. Sentence number 23 speaks of covenant, patience and forgiveness in marriage. Sentence number"
+    },
+    {
+     "ordinal": 2,
+     "content": "of covenant, patience and forgiveness in marriage. Sentence number 23 speaks of covenant, patience and forgiveness in marriage. Sentence number 24 speaks of covenant, patience and forgiveness in marriage. Sentence number 25 speaks of covenant, patience and forgiveness in marriage. Sentence number 26 speaks of covenant, patience and forgiveness in marriage. Sentence number 27 speaks of covenant, patience and forgiveness in marriage. Sentence number 28 speaks of covenant, patience and forgiveness in marriage. Sentence number 29 speaks of covenant, patience and forgiveness in marriage. Sentence number 30 speaks of covenant, patience and forgiveness in marriage. Sentence number 31 speaks of covenant, patience and forgiveness in marriage. Sentence number 32 speaks of covenant, patience and forgiveness in marriage. Sentence number 33 speaks of covenant, patience and forgiveness in marriage. Sentence number 34 speaks of covenant, patience and forgiveness in marriage. Sentence number 35 speaks"
+    },
+    {
+     "ordinal": 3,
+     "content": "patience and forgiveness in marriage. Sentence number 34 speaks of covenant, patience and forgiveness in marriage. Sentence number 35 speaks of covenant, patience and forgiveness in marriage. Sentence number 36 speaks of covenant, patience and forgiveness in marriage. Sentence number 37 speaks of covenant, patience and forgiveness in marriage. Sentence number 38 speaks of covenant, patience and forgiveness in marriage. Sentence number 39 speaks of covenant, patience and forgiveness in marriage. Sentence number 40 speaks of covenant, patience and forgiveness in marriage. Sentence number 41 speaks of covenant, patience and forgiveness in marriage. Sentence number 42 speaks of covenant, patience and forgiveness in marriage. Sentence number 43 speaks of covenant, patience and forgiveness in marriage. Sentence number 44 speaks of covenant, patience and forgiveness in marriage. Sentence number 45 speaks of covenant, patience and forgiveness in marriage. Sentence number 46 speaks of covenant,"
+    },
+    {
+     "ordinal": 4,
+     "content": "and forgiveness in marriage. Sentence number 45 speaks of covenant, patience and forgiveness in marriage. Sentence number 46 speaks of covenant, patience and forgiveness in marriage. Sentence number 47 speaks of covenant, patience and forgiveness in marriage. Sentence number 48 speaks of covenant, patience and forgiveness in marriage. Sentence number 49 speaks of covenant, patience and forgiveness in marriage. Sentence number 50 speaks of covenant, patience and forgiveness in marriage. Sentence number 51 speaks of covenant, patience and forgiveness in marriage. Sentence number 52 speaks of covenant, patience and forgiveness in marriage. Sentence number 53 speaks of covenant, patience and forgiveness in marriage. Sentence number 54 speaks of covenant, patience and forgiveness in marriage. Sentence number 55 speaks of covenant, patience and forgiveness in marriage. Sentence number 56 speaks of covenant, patience and forgiveness in marriage. Sentence number 57 speaks of covenant, patience"
+    },
+    {
+     "ordinal": 5,
+     "content": "forgiveness in marriage. Sentence number 56 speaks of covenant, patience and forgiveness in marriage. Sentence number 57 speaks of covenant, patience and forgiveness in marriage. Sentence number 58 speaks of covenant, patience and forgiveness in marriage. Sentence number 59 speaks of covenant, patience and forgiveness in marriage."
+    }
+   ]
+  },
+  {
+   "name": "long small target",
+   "text": "Sentence number 0 speaks of covenant, patience and forgiveness in marriage. Sentence number 1 speaks of covenant, patience and forgiveness in marriage. Sentence number 2 speaks of covenant, patience and forgiveness in marriage. Sentence number 3 speaks of covenant, patience and forgiveness in marriage. Sentence number 4 speaks of covenant, patience and forgiveness in marriage. Sentence number 5 speaks of covenant, patience and forgiveness in marriage. Sentence number 6 speaks of covenant, patience and forgiveness in marriage. Sentence number 7 speaks of covenant, patience and forgiveness in marriage. Sentence number 8 speaks of covenant, patience and forgiveness in marriage. Sentence number ",
+   "opts": {
+    "targetChars": 120,
+    "overlapChars": 30
+   },
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "Sentence number 0 speaks of covenant, patience and forgiveness in marriage. Sentence number 1 speaks of covenant,"
+    },
+    {
+     "ordinal": 1,
+     "content": "number 1 speaks of covenant, patience and forgiveness in marriage. Sentence number 2 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 2,
+     "content": "of covenant, patience and forgiveness in marriage. Sentence number 3 speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 3,
+     "content": "patience and forgiveness in marriage. Sentence number 4 speaks of covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 4,
+     "content": "and forgiveness in marriage. Sentence number 5 speaks of covenant, patience and forgiveness in marriage. Sentence number"
+    },
+    {
+     "ordinal": 5,
+     "content": "in marriage. Sentence number 6 speaks of covenant, patience and forgiveness in marriage. Sentence number 7 speaks of"
+    },
+    {
+     "ordinal": 6,
+     "content": "Sentence number 7 speaks of covenant, patience and forgiveness in marriage. Sentence number 8 speaks of covenant,"
+    },
+    {
+     "ordinal": 7,
+     "content": "number 8 speaks of covenant, patience and forgiveness in marriage. Sentence number"
+    }
+   ]
+  },
+  {
+   "name": "unbroken word",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx tail words here",
+   "opts": {},
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "ordinal": 1,
+     "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "ordinal": 2,
+     "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx tail words here"
+    }
+   ]
+  },
+  {
+   "name": "mixed whitespace",
+   "text": "Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend Grace\tand\n\ntruth\u00a0together\u2003always\u3000amen\ufeffend ",
+   "opts": {
+    "targetChars": 100,
+    "overlapChars": 20
+   },
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "Grace and truth together always amen end Grace and truth together always amen end Grace and truth"
+    },
+    {
+     "ordinal": 1,
+     "content": "end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 2,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 3,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 4,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 5,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 6,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 7,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 8,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 9,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 10,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 11,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 12,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 13,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 14,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 15,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 16,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 17,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 18,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end Grace and"
+    },
+    {
+     "ordinal": 19,
+     "content": "amen end Grace and truth together always amen end Grace and truth together always amen end"
+    }
+   ]
+  },
+  {
+   "name": "characters JS does not treat as whitespace",
+   "text": "alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma ",
+   "opts": {
+    "targetChars": 80,
+    "overlapChars": 15
+   },
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 1,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 2,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 3,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 4,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 5,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 6,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 7,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 8,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    },
+    {
+     "ordinal": 9,
+     "content": "lpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma alpha\u0085beta\u001cgamma"
+    }
+   ]
+  },
+  {
+   "name": "overlap larger than target",
+   "text": "Sentence number 0 speaks of covenant, patience and forgiveness in marriage. Sentence number 1 speaks of covenant, patience and forgiveness in marriage. Sentence number 2 speaks of covenant, patience and forgiveness in marriage. Sentence number 3 speaks of covenant, patience and forgiveness in marriage. Sentence number 4 speaks of covenant, patience and forgiveness in marriage. Sentence number 5 sp",
+   "opts": {
+    "targetChars": 50,
+    "overlapChars": 80
+   },
+   "expected": [
+    {
+     "ordinal": 0,
+     "content": "Sentence number 0 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 1,
+     "content": "number 0 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 2,
+     "content": "0 speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 3,
+     "content": "speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 4,
+     "content": "of covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 5,
+     "content": "covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 6,
+     "content": "patience and forgiveness in marriage. Sentence"
+    },
+    {
+     "ordinal": 7,
+     "content": "and forgiveness in marriage. Sentence number 1"
+    },
+    {
+     "ordinal": 8,
+     "content": "forgiveness in marriage. Sentence number 1 speaks"
+    },
+    {
+     "ordinal": 9,
+     "content": "in marriage. Sentence number 1 speaks of covenant,"
+    },
+    {
+     "ordinal": 10,
+     "content": "marriage. Sentence number 1 speaks of covenant,"
+    },
+    {
+     "ordinal": 11,
+     "content": "Sentence number 1 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 12,
+     "content": "number 1 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 13,
+     "content": "1 speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 14,
+     "content": "speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 15,
+     "content": "of covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 16,
+     "content": "covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 17,
+     "content": "patience and forgiveness in marriage. Sentence"
+    },
+    {
+     "ordinal": 18,
+     "content": "and forgiveness in marriage. Sentence number 2"
+    },
+    {
+     "ordinal": 19,
+     "content": "forgiveness in marriage. Sentence number 2 speaks"
+    },
+    {
+     "ordinal": 20,
+     "content": "in marriage. Sentence number 2 speaks of covenant,"
+    },
+    {
+     "ordinal": 21,
+     "content": "marriage. Sentence number 2 speaks of covenant,"
+    },
+    {
+     "ordinal": 22,
+     "content": "Sentence number 2 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 23,
+     "content": "number 2 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 24,
+     "content": "2 speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 25,
+     "content": "speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 26,
+     "content": "of covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 27,
+     "content": "covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 28,
+     "content": "patience and forgiveness in marriage. Sentence"
+    },
+    {
+     "ordinal": 29,
+     "content": "and forgiveness in marriage. Sentence number 3"
+    },
+    {
+     "ordinal": 30,
+     "content": "forgiveness in marriage. Sentence number 3 speaks"
+    },
+    {
+     "ordinal": 31,
+     "content": "in marriage. Sentence number 3 speaks of covenant,"
+    },
+    {
+     "ordinal": 32,
+     "content": "marriage. Sentence number 3 speaks of covenant,"
+    },
+    {
+     "ordinal": 33,
+     "content": "Sentence number 3 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 34,
+     "content": "number 3 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 35,
+     "content": "3 speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 36,
+     "content": "speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 37,
+     "content": "of covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 38,
+     "content": "covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 39,
+     "content": "patience and forgiveness in marriage. Sentence"
+    },
+    {
+     "ordinal": 40,
+     "content": "and forgiveness in marriage. Sentence number 4"
+    },
+    {
+     "ordinal": 41,
+     "content": "forgiveness in marriage. Sentence number 4 speaks"
+    },
+    {
+     "ordinal": 42,
+     "content": "in marriage. Sentence number 4 speaks of covenant,"
+    },
+    {
+     "ordinal": 43,
+     "content": "marriage. Sentence number 4 speaks of covenant,"
+    },
+    {
+     "ordinal": 44,
+     "content": "Sentence number 4 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 45,
+     "content": "number 4 speaks of covenant, patience and"
+    },
+    {
+     "ordinal": 46,
+     "content": "4 speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 47,
+     "content": "speaks of covenant, patience and forgiveness in"
+    },
+    {
+     "ordinal": 48,
+     "content": "of covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 49,
+     "content": "covenant, patience and forgiveness in marriage."
+    },
+    {
+     "ordinal": 50,
+     "content": "patience and forgiveness in marriage. Sentence"
+    },
+    {
+     "ordinal": 51,
+     "content": "and forgiveness in marriage. Sentence number 5 sp"
+    }
+   ]
+  }
+ ]
+}
