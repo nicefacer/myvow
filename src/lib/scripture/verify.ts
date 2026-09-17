@@ -17,6 +17,7 @@ import {
   extractQuotes,
   sentenceRange,
   quoteMatchesVerse,
+  normaliseApostrophes,
   MIN_CONTIGUOUS_TOKENS,
 } from '@/lib/scripture/quotes'
 
@@ -84,7 +85,10 @@ function citationsInRange(hits: ScanHit[], start: number, end: number): ScanHit[
 
 export function verifyResponse(input: VerifyInput): VerifyResult {
   const permitted = new Set(input.allowlist)
-  const sermon = (input.sermonText ?? '').toLowerCase()
+  // Apostrophes are normalised on both sides: a transcript typed with one form
+  // and a model quoting it with the other is still the pastor's own sentence,
+  // and failing to see that cut real pastoral guidance as bad scripture.
+  const sermon = normaliseApostrophes(input.sermonText ?? '').toLowerCase()
   const violations: Violation[] = []
 
   for (const { path, value } of walkStrings(input.response)) {
@@ -125,7 +129,7 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
       if (
         sermon &&
         wordCount(quote.text) >= MIN_CONTIGUOUS_TOKENS &&
-        sermon.includes(quote.text.toLowerCase())
+        sermon.includes(normaliseApostrophes(quote.text).toLowerCase())
       ) {
         continue
       }
@@ -172,8 +176,16 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
  * The terminator sits inside the closing mark -- `He said "run."` ends its
  * sentence at the period, one character before the `"`. Cutting only up to
  * the terminator leaves that quote mark stranded in the sanitised text.
+ *
+ * Every closing mark extractQuotes accepts is here, built from codepoints
+ * (right double, right single, fullwidth double, fullwidth single, right
+ * guillemet) because literal and escaped non-ASCII are both transliterated
+ * when files are written in this repository.
  */
-const TRAILING_CLOSERS = new Set(['"', "'", '\u201D', '\u2019', ')', ']', '}', '`', '\u00BB'])
+const TRAILING_CLOSERS = new Set([
+  '"', "'", ')', ']', '}', '`',
+  ...[0x201d, 0x2019, 0xff02, 0xff07, 0x00bb].map((code) => String.fromCharCode(code)),
+])
 
 /** `end`, advanced past any closing quote/bracket characters sitting right after it. */
 function extendPastClosers(text: string, end: number): number {
