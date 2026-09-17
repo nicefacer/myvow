@@ -58,6 +58,7 @@ function fakeGateway() {
   }
 
   const gateway: PaymentGatewayAdapter = {
+    gatewayId: 'STRIPE_CONNECT',
     async createCheckout(req) {
       calls.checkouts.push(req)
       // Unique per call. gatewayPaymentRef is unique in the schema -- a real
@@ -81,6 +82,19 @@ function fakeGateway() {
     },
     async isPayoutReady() {
       return true
+    },
+    // Stripe's standard 2.9% + 30 cents on the $100 bookings these tests use.
+    // The release tests here are about ordering and races, not the fee; the
+    // fee's own rules are pinned in escrow-fee-settlement.integration.test.ts.
+    async settledProcessorFee() {
+      return {
+        status: 'settled' as const,
+        feeCents: 320,
+        feeCurrency: 'usd',
+        chargeAmountCents: 10_000,
+        chargeCurrency: 'usd',
+        feeRef: 'txn_test',
+      }
     },
     async createSubscriptionCheckout() {
       return { checkoutUrl: 'https://checkout.test/sub' }
@@ -260,8 +274,8 @@ describe('release', () => {
 
     expect(calls.transfers).toHaveLength(1)
     const transfer = calls.transfers[0] as { amountCents: number; escrowId: string }
-    // 17% platform fee on 10000 leaves 8300 for the counselor.
-    expect(transfer.amountCents).toBe(8_300)
+    // 17% platform fee on 10000 leaves 8300; Stripe's 320 fee leaves 7980.
+    expect(transfer.amountCents).toBe(7_980)
     expect(transfer.escrowId).toBe(escrowId)
 
     const escrow = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
@@ -294,7 +308,7 @@ describe('release', () => {
     ).rejects.toThrow(/RELEASED -> RELEASED/)
 
     // The assertion that matters. Before the guard in releaseEscrow, this was
-    // 1, and a 10000 booking paid out 16600 in total.
+    // 1, and a 10000 booking paid the counselor twice.
     expect(second.calls.transfers).toHaveLength(0)
   })
 
@@ -352,7 +366,7 @@ describe('concurrency', () => {
 
     // The assertion that matters: the money moved once.
     expect(calls.transfers).toHaveLength(1)
-    expect((calls.transfers[0] as { amountCents: number }).amountCents).toBe(8_300)
+    expect((calls.transfers[0] as { amountCents: number }).amountCents).toBe(7_980)
 
     // Exactly one caller wins; the loser fails rather than silently no-opping,
     // so a caller is never told a payout happened when it did not.

@@ -15,6 +15,57 @@ function open(sealed: Uint8Array | null): string {
   }
 }
 
+function money(cents: number): string {
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+}
+
+/**
+ * The money a decision here moves, as the ledger holds it.
+ *
+ * The counselor is paid their share less the processor's actual fee, and a
+ * refund changes who bears that fee, so the person deciding sees the recorded
+ * fee -- or plainly that it is not recorded yet, in which case a partial
+ * refund or a release will be refused until it is.
+ */
+function EscrowSplit({
+  escrow,
+}: {
+  escrow: {
+    sourceCurrency: string
+    platformFeeBps: number
+    platformTakeCents: number
+    counselorPayoutCents: number
+    processorFeeCents: number | null
+    processorFeeCurrency: string | null
+  }
+}) {
+  const fee = escrow.processorFeeCents
+  const counselorNet = fee === null ? null : Math.max(0, escrow.counselorPayoutCents - fee)
+  return (
+    <div>
+      <p className="font-medium">Split</p>
+      <p className="text-slate-700">
+        Platform ({(escrow.platformFeeBps / 100).toFixed(2)}%) {escrow.sourceCurrency}{' '}
+        {money(escrow.platformTakeCents)} &middot; processor fee{' '}
+        {fee === null ? (
+          <span className="font-medium text-amber-700">not recorded yet</span>
+        ) : (
+          <>
+            {escrow.processorFeeCurrency} {money(fee)}
+          </>
+        )}{' '}
+        &middot; counselor share {escrow.sourceCurrency} {money(escrow.counselorPayoutCents)}
+        {counselorNet !== null && (
+          <>
+            {' '}
+            (paid {escrow.sourceCurrency} {money(counselorNet)} on release with no refund)
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
+
 export default async function DisputesPage() {
   const claims = await prisma.disputeClaim.findMany({
     where: { status: { in: ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] } },
@@ -26,6 +77,11 @@ export default async function DisputesPage() {
           grossAmountSourceCents: true,
           sourceCurrency: true,
           scopeContentHash: true,
+          platformFeeBps: true,
+          platformTakeCents: true,
+          counselorPayoutCents: true,
+          processorFeeCents: true,
+          processorFeeCurrency: true,
           counselor: { select: { firstName: true, lastName: true, providerType: true } },
         },
       },
@@ -66,6 +122,7 @@ export default async function DisputesPage() {
                   </span>
                 )}
               </p>
+              <EscrowSplit escrow={claim.escrow} />
               <div>
                 <p className="font-medium">Client</p>
                 <p className="text-slate-700">{open(claim.encryptedClientStatement)}</p>

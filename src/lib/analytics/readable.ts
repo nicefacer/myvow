@@ -72,6 +72,12 @@ export const READABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'platformFeeBps',
     'platformTakeCents',
     'counselorPayoutCents',
+    // The processor's actual fee and who bore it: integer money, so the
+    // platform can see what processing cost it. processorFeeRef is a gateway
+    // identifier and deliberately not listed.
+    'processorFeeCents',
+    'counselorProcessorFeeCents',
+    'counselorTransferCents',
     'refundedCents',
     'counselorCompletedAt',
     'clientCompletedAt',

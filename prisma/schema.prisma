@@ -1669,6 +1669,12 @@ model CoachApplication {
   /// The take-rate on screen when this applicant accepted, so later changes to
   /// the platform rate never rewrite what someone already agreed to.
   acceptedTakeRate       Int?
+  /// Which version of the fee terms (FEE_TERMS_VERSION in
+  /// src/lib/coach-marketplace.ts) was accepted, and when. The rate alone
+  /// does not say how the processor fee is treated; the version does, so a
+  /// future change to the terms can tell who agreed to what.
+  acceptedFeeTermsVersion String?   @db.VarChar(60)
+  acceptedFeeTermsAt      DateTime?
 
   status        CoachApplicationStatus @default(PENDING)
   reviewerId    String?
@@ -2457,7 +2463,32 @@ model EscrowTransaction {
   /// what a past booking charged.
   platformFeeBps       Int
   platformTakeCents    Int
+  /// The counselor's share BEFORE the payment processor's fee: always
+  /// grossAmountSourceCents - platformTakeCents. The processor fee is not
+  /// known at booking, so it cannot be netted off here; what is actually
+  /// transferred is counselorTransferCents, settled at release.
   counselorPayoutCents Int
+
+  /// The fee the payment processor actually charged for this escrow's share
+  /// of the charge, read from the gateway once the charge settles (Stripe:
+  /// the charge's balance transaction). Null until then. Never estimated:
+  /// release refuses to pay while this is null, because the counselor's
+  /// payout is net of it.
+  processorFeeCents      Int?
+  /// The currency the processor charged its fee in. Recorded so a fee in a
+  /// different currency from the payout can never be subtracted as if it
+  /// were the same unit.
+  processorFeeCurrency   String?   @db.VarChar(3)
+  /// The gateway's own record of the fee (Stripe: txn_...), for reconciliation.
+  processorFeeRef        String?   @db.VarChar(100)
+  processorFeeRecordedAt DateTime? @db.Timestamptz(6)
+  /// How much of processorFeeCents was deducted from the counselor, settled
+  /// at release or partial refund. The rest was borne by the platform.
+  counselorProcessorFeeCents Int?
+  /// What the counselor is paid: counselorPayoutCents, less any refund
+  /// giveback, less counselorProcessorFeeCents. Written when the payout is
+  /// claimed, before the transfer, so a stranded payout states its amount.
+  counselorTransferCents     Int?
 
   paymentGateway     PaymentGateway @default(STRIPE_CONNECT)
   gatewayPaymentRef  String         @unique @db.VarChar(100)

@@ -1,6 +1,8 @@
 import Stripe from 'stripe'
 import { prisma } from '@/lib/prisma'
 import { transitionEscrow } from '@/lib/escrow/ledger'
+import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
+import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { materializePackageSessions } from '@/lib/pricing/package-ledger'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
 import { kindFromMetadataType, type PaymentKind } from '@/lib/escrow/payment-kinds'
@@ -48,6 +50,14 @@ export async function handleCheckoutCompleted(
       // Idempotent: materializePackageSessions returns 0 without writing if
       // the sessions already exist, so a redelivered event cannot double them.
       await materializePackageSessions(session.metadata.purchaseId)
+      // One charge funds every session, so one lookup records the fee on all
+      // of them, apportioned by amount. A redelivered event finds it recorded.
+      const first = await prisma.escrowTransaction.findFirst({
+        where: { packagePurchaseId: session.metadata.purchaseId },
+        orderBy: { packageSessionIndex: 'asc' },
+        select: { id: true },
+      })
+      if (first) await recordProcessorFeeQuietly(first.id, stripeGateway)
       return
     }
 
@@ -86,6 +96,10 @@ export async function handleCheckoutCompleted(
         action: 'PAYMENT_CONFIRMED',
         actorClass: 'SYSTEM',
       })
+      // The counselor's payout is net of Stripe's actual fee, read from the
+      // charge's balance transaction. Recorded now where possible; release
+      // reads it again if this could not.
+      await recordProcessorFeeQuietly(session.metadata.escrowId, stripeGateway)
       return
     }
 

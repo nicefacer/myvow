@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
 import { transitionEscrow } from '@/lib/escrow/ledger'
 import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
+import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
+import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
 import { dispatchCheckoutCompleted } from '@/lib/stripe-checkout'
 import {
@@ -48,6 +50,15 @@ export async function POST(request: NextRequest) {
           amountCents: invoice.amount_paid,
           invoiceRef: invoice.id,
         })
+        // Looked up by the invoice rather than taken from the call above, so a
+        // redelivered invoice (which opens nothing) still gets its fee
+        // recorded if the first delivery could not. The counselor's payout is
+        // net of this fee; release reads it again if this fails.
+        const periodEscrow = await prisma.escrowTransaction.findUnique({
+          where: { gatewayPaymentRef: invoice.id },
+          select: { id: true },
+        })
+        if (periodEscrow) await recordProcessorFeeQuietly(periodEscrow.id, stripeGateway)
       }
       break
     }
