@@ -129,6 +129,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // person. And like Sermon, it is a congregation's own data and moves with
   // the congregation.
   ChurchDashboardMetric: 'REGIONAL',
+  // A named church leader's name and email, sent from the public /church
+  // page. A row about an identifiable person, so it moves with them.
+  ChurchBriefingRequest: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',

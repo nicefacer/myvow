@@ -3839,3 +3839,32 @@ model ChurchDashboardMetric {
   @@unique([churchId, trackingDate])
   @@map("church_dashboard_metrics")
 }
+
+/// A church leader's request for a briefing, sent from the public /church page.
+///
+/// Churches arrive through a conversation with platform staff (see Church), so
+/// this is where that conversation starts. It exists because the page's form
+/// used to submit nowhere: a pastor's name and email were collected and lost.
+///
+/// Holds only what the form asks for, plus the version of the privacy notice
+/// shown beside it, so what the person was told at collection is on record.
+/// No IP address or user agent: rate limiting does not need them stored, and
+/// data the notice does not mention should not be kept.
+model ChurchBriefingRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  leaderName       String  @db.VarChar(120)
+  /// Stored lower-cased and trimmed, so the per-address limit cannot be
+  /// sidestepped by changing case.
+  email            String  @db.VarChar(254)
+  churchName       String? @db.VarChar(200)
+  weeklyAttendance Int
+
+  privacyNoticeVersion String @db.VarChar(40)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([email, createdAt])
+  @@index([createdAt])
+  @@map("church_briefing_requests")
+}

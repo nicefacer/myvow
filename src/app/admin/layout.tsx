@@ -59,6 +59,9 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/chatrestore-moderation', icon: Users, label: 'ChatRestore: Moderation' },
   { href: '/admin/chatrestore-revenue', icon: Wallet, label: 'ChatRestore: Revenue' },
   { href: '/admin/chatrestore-milestones', icon: Milestone, label: 'ChatRestore: Milestones' },
+  // Leads from the public /church form. Nothing emails them anywhere, so this
+  // is the only place they surface.
+  { href: '/admin/church-briefings', icon: HeartHandshake, label: 'Church Briefing Requests' },
   { href: '/admin/access-grants', icon: ShieldCheck, label: 'Access Grants' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
