@@ -80,7 +80,9 @@ export async function verifyAndSanitiseTurn(input: TurnInput): Promise<TurnResul
       violations: verdict.violations,
       events: verdict.violations.map((v) => ({
         verdictKind: 'scripture_integrity',
-        ruleId: `scripture.${v.kind}`,
+        // A misquote the model repeated from the church's own sermon is named
+        // apart, because the fix is a corrected transcript, not a prompt.
+        ruleId: v.echoesSermon ? `scripture.sermon_${v.kind}` : `scripture.${v.kind}`,
       })),
     }
   } catch {

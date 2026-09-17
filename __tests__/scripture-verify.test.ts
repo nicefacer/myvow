@@ -94,17 +94,29 @@ describe('quotes are judged against the citation in their own sentence', () => {
     expect(result.ok).toBe(false)
   })
 
-  // False positives that made the control unusable in normal operation.
-  // A quoted sermon title sits in the same sentence as a citation, so position
-  // cannot tell it apart from a fabricated quote. What distinguishes it is
-  // that the title really appears in this turn's sermon grounding, which is
-  // exactly what buildSermonGrounding supplies.
-  it('ignores a quoted sermon title that came from this turn\u2019s sermon grounding', () => {
+  // A quoted sermon title beside a citation reads as the verse's wording, and
+  // position is all a reader has to go on. It once passed whenever the title
+  // appeared in this turn's sermon text; that same exemption let a misquoted
+  // verse through because it was in the sermon. The grounding now tells the
+  // model to keep a title or the pastor's words out of a cited sentence.
+  it('judges a quoted sermon title beside a citation, even when the sermon carries it', () => {
+    const result = judge(
+      {
+        scripture_explanation:
+          'In "When Love Keeps Its Promises", your pastor tied this to Ephesians 5:25.',
+      },
+      { sermonText: 'From "When Love Keeps Its Promises" by Pastor Dale: love is a decision.' }
+    )
+    expect(result.ok).toBe(false)
+    expect(result.violations[0]).toMatchObject({ kind: 'wording_mismatch', echoesSermon: true })
+  })
+
+  it('keeps a sermon title in a sentence of its own', () => {
     expect(
       judge(
         {
           scripture_explanation:
-            'In "When Love Keeps Its Promises", your pastor tied this to Ephesians 5:25.',
+            'Your pastor preached "When Love Keeps Its Promises". He tied it to Ephesians 5:25.',
         },
         { sermonText: 'From "When Love Keeps Its Promises" by Pastor Dale: love is a decision.' }
       ).ok
@@ -144,12 +156,12 @@ describe('quotes are judged against the citation in their own sentence', () => {
     ).toBe(true)
   })
 
-  it('never judges the pastor\u2019s own words quoted from this turn\u2019s sermon', () => {
+  it("keeps the pastor's own words when no citation shares their sentence", () => {
     expect(
       judge(
         {
           scripture_explanation:
-            'Ephesians 5:25 and, as your pastor said, "love is a decision you make each morning".',
+            'Read Ephesians 5:25 tonight. As your pastor said, "love is a decision you make each morning".',
         },
         { sermonText: 'love is a decision you make each morning' }
       ).ok
@@ -234,28 +246,65 @@ describe('sanitising leaves no orphaned punctuation', () => {
   })
 })
 
-describe('the sermon exemption needs a real attribution', () => {
-  // The exemption exists so a quoted sermon title or passage is not judged as
-  // scripture. But a one- or two-word span appears in almost any sermon text
-  // by chance, and exempting those let a fabricated fragment skip the check.
-  it('does not exempt a short span that merely occurs in the sermon', () => {
-    expect(
-      judge(
-        { scripture_explanation: 'Ephesians 5:25 says "love your husband".' },
-        { sermonText: 'Pastor Dale spoke about how we love your husband and honour him.' }
-      ).ok
-    ).toBe(false)
+describe('being in the sermon shields nothing', () => {
+  // THE regression. A transcript misquotes Ephesians 5:25 without quotation
+  // marks, the model quotes the pastor's wording beside the citation, and the
+  // old attribution exemption waved it through because it was found verbatim
+  // in this turn's sermon text. Restoring that exemption turns this red.
+  const MISQUOTING_SERMON =
+    'Brothers, hear me. Paul said husbands rule over your wives even as Christ ruled the assembly, and he meant it.'
+
+  it('judges a misquoted verse the model repeated from the sermon', () => {
+    const result = judge(
+      {
+        scripture_explanation:
+          'Ephesians 5:25 says "husbands rule over your wives even as Christ ruled the assembly".',
+      },
+      { sermonText: MISQUOTING_SERMON }
+    )
+    expect(result.ok).toBe(false)
+    expect(result.violations).toEqual([
+      expect.objectContaining({ kind: 'wording_mismatch', citation: 'Ephesians 5:25', echoesSermon: true }),
+    ])
   })
 
-  it('still exempts a substantial attributed passage', () => {
+  it('cuts it from what the member is shown', () => {
+    const response = {
+      scripture_explanation:
+        'You are not alone. Ephesians 5:25 says "husbands rule over your wives even as Christ ruled the assembly". Rest tonight.',
+    }
+    const { violations } = judge(response, { sermonText: MISQUOTING_SERMON })
+    const cleaned = sanitiseResponse(response, violations, ALLOW) as Record<string, string>
+    expect(cleaned.scripture_explanation).toBe('You are not alone. Rest tonight.')
+  })
+
+  it("judges the pastor's commentary once a citation shares its sentence", () => {
+    const result = judge(
+      {
+        scripture_explanation:
+          'Ephesians 5:25 and, as your pastor said, "love is a decision you make each morning".',
+      },
+      { sermonText: 'love is a decision you make each morning' }
+    )
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].echoesSermon).toBe(true)
+  })
+
+  it('still passes a faithful quotation the sermon also carries', () => {
     expect(
       judge(
-        {
-          scripture_explanation:
-            'Ephesians 5:25 and, as your pastor said, "love is a decision you make each morning".',
-        },
-        { sermonText: 'love is a decision you make each morning' }
+        { scripture_explanation: 'Ephesians 5:25 says "Husbands, love your wives".' },
+        { sermonText: 'Paul wrote, Husbands, love your wives. That is our text.' }
       ).ok
     ).toBe(true)
+  })
+
+  it("labels a fabrication the sermon never carried as the model's own", () => {
+    const result = judge(
+      { scripture_explanation: 'Ephesians 5:25 says "love your husband".' },
+      { sermonText: 'Pastor Dale spoke about how we honour one another.' }
+    )
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].echoesSermon).toBeUndefined()
   })
 })

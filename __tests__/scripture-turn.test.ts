@@ -41,6 +41,27 @@ describe('a turn with a violation', () => {
   })
 })
 
+describe("a misquote repeated from the church's sermon", () => {
+  // Cut like any other, and named apart so the event points at the
+  // transcript that needs correcting rather than at the model.
+  it('is cut and recorded as the sermon\'s', async () => {
+    const object = {
+      scripture_explanation:
+        'Hold on. Ephesians 5:25 says "husbands rule over your wives even as Christ ruled the assembly". Rest.',
+    }
+    const result = await verifyAndSanitiseTurn({
+      object,
+      allowlist: ALLOW,
+      lookupVerses: lookupOk,
+      sermonText: 'Paul said husbands rule over your wives even as Christ ruled the assembly.',
+    })
+    expect(result.persisted).toEqual({ scripture_explanation: 'Hold on. Rest.' })
+    expect(result.events).toEqual([
+      { verdictKind: 'scripture_integrity', ruleId: 'scripture.sermon_wording_mismatch' },
+    ])
+  })
+})
+
 describe('the verse lookup fails', () => {
   // The wording check needs the database. The allowlist check does not, and a
   // database outage must not become an open door.

@@ -18,7 +18,6 @@ import {
   sentenceRange,
   quoteMatchesVerse,
   normaliseApostrophes,
-  MIN_CONTIGUOUS_TOKENS,
 } from '@/lib/scripture/quotes'
 
 export type ViolationKind = 'unlisted_citation' | 'wording_mismatch' | 'unresolved_citation'
@@ -31,6 +30,13 @@ export interface Violation {
   field: string
   start: number
   end: number
+  /**
+   * True when a mismatched quotation repeats this turn's sermon text word for
+   * word: the misquote is the church's, not the model's. It is cut all the
+   * same -- this only tells whoever reads the event where the bad wording came
+   * from, so a transcript can be corrected rather than a prompt.
+   */
+  echoesSermon?: boolean
 }
 
 export interface VerifyInput {
@@ -38,9 +44,18 @@ export interface VerifyInput {
   allowlist: string[]
   verses: Map<string, string>
   /**
-   * This turn's retrieved sermon text. A quote found verbatim in it is the
-   * pastor's own words, attributed on purpose -- never judged as scripture and
-   * never removed.
+   * This turn's retrieved sermon text, after screening.
+   *
+   * It grants no exemption. It once did: a quote found verbatim in it was
+   * taken as the pastor's own words and never judged, so a misquoted verse
+   * inside a sermon passed precisely because it was in the sermon. What
+   * separates the pastor's commentary from scripture is now the same rule for
+   * everyone -- a quotation with no citation in its sentence is not a claim
+   * about scripture and is not judged; one that shares a sentence with a
+   * citation is judged against that verse, whoever first said it.
+   *
+   * It is used only to label a mismatch as echoing the sermon (see
+   * Violation.echoesSermon).
    */
   sermonText?: string
 }
@@ -55,11 +70,6 @@ export interface VerifyResult {
  * would flag a woman for the verse her husband quoted at her.
  */
 const SKIP_PATH = /^extracted_facts\.[^.]+\.sourceMessage$/
-
-/** Words in a span, for deciding whether a sermon match is real or chance. */
-function wordCount(text: string): number {
-  return text.split(/\s+/).filter(Boolean).length
-}
 
 function* walkStrings(node: unknown, path: string[] = []): Generator<{ path: string; value: string }> {
   if (typeof node === 'string') {
@@ -85,9 +95,6 @@ function citationsInRange(hits: ScanHit[], start: number, end: number): ScanHit[
 
 export function verifyResponse(input: VerifyInput): VerifyResult {
   const permitted = new Set(input.allowlist)
-  // Apostrophes are normalised on both sides: a transcript typed with one form
-  // and a model quoting it with the other is still the pastor's own sentence,
-  // and failing to see that cut real pastoral guidance as bad scripture.
   const sermon = normaliseApostrophes(input.sermonText ?? '').toLowerCase()
   const violations: Violation[] = []
 
@@ -120,27 +127,17 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
     }
 
     for (const quote of extractQuotes(value)) {
-      // The pastor's words, quoted and attributed. Not ours to judge -- but
-      // only when the span is long enough to be a real attribution rather than
-      // a coincidence. A one- or two-word span turns up in almost any sermon
-      // text by chance, and exempting those let a fabricated fragment skip the
-      // wording check purely because its words appear somewhere in this turn's
-      // grounding.
-      if (
-        sermon &&
-        wordCount(quote.text) >= MIN_CONTIGUOUS_TOKENS &&
-        sermon.includes(normaliseApostrophes(quote.text).toLowerCase())
-      ) {
-        continue
-      }
-
       const sentence = sentenceRange(value, quote.start)
       const nearby = citationsInRange(hits, sentence.start, sentence.end)
       // A quote with no citation anywhere in its sentence is a suggested
-      // script or an aside, not a claim about scripture. A quoted sermon
-      // title beside a citation is handled by the sermonText exemption
-      // above, not by position: requiring the citation to come first would
-      // mean reversing the word order defeated the whole check.
+      // script, an aside, or the pastor's own words -- not a claim about
+      // scripture. That is the whole of the pastor's exemption. A quotation
+      // beside a citation is judged even when it is a sermon title or the
+      // pastor's commentary, because position is all a reader has to go on
+      // and it reads as the verse; the sermon grounding tells the model to
+      // give the pastor's words a sentence of their own for that reason.
+      // Requiring the citation to come first instead would mean reversing
+      // the word order defeated the whole check.
       if (nearby.length === 0) continue
 
       const nearest = nearby.reduce((best, h) =>
@@ -156,12 +153,17 @@ export function verifyResponse(input: VerifyInput): VerifyResult {
         quoteMatchesVerse(quote.text, input.verses.get(formatCitation(c)) as string)
       )
       if (!matches) {
+        // Apostrophes normalised on both sides: a transcript typed with one
+        // form and a model quoting it with the other is still the same words.
+        const echoesSermon =
+          sermon.length > 0 && sermon.includes(normaliseApostrophes(quote.text).toLowerCase())
         violations.push({
           kind: 'wording_mismatch',
           citation: formatCitation(known[0]),
           field: path,
           start: quote.start,
           end: quote.end,
+          ...(echoesSermon ? { echoesSermon: true } : {}),
         })
       }
     }
@@ -196,9 +198,20 @@ function extendPastClosers(text: string, end: number): number {
 
 /** Cuts the sentences containing each violation out of one string. */
 function cutSentences(text: string, vios: Violation[]): string {
-  const ranges = vios
-    .map((v) => {
-      const r = sentenceRange(text, v.start)
+  return cutSentencesAt(text, vios.map((v) => v.start))
+}
+
+/**
+ * Cuts the sentence containing each offset out of `text`.
+ *
+ * Shared with sermon screening so a misquote in a sermon is removed by the
+ * same surgery as a misquote in a model answer, closing quote mark and all.
+ */
+export function cutSentencesAt(text: string, offsets: number[]): string {
+  if (offsets.length === 0) return text
+  const ranges = offsets
+    .map((offset) => {
+      const r = sentenceRange(text, offset)
       return { start: r.start, end: extendPastClosers(text, r.end) }
     })
     .sort((a, b) => a.start - b.start)

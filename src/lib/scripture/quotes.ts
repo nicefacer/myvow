@@ -194,14 +194,44 @@ export function sentenceRange(text: string, index: number): { start: number; end
  * double quotes of every form included -- becomes a word break.
  */
 function tokens(text: string): string[] {
-  let joined = ''
-  for (const c of text.toLowerCase()) {
-    if (!APOSTROPHES.has(c)) joined += c
+  return tokenSpans(text).map((t) => t.token)
+}
+
+interface TokenSpan {
+  token: string
+  /** Offsets into the original text, so a caller can quote what was written. */
+  start: number
+  end: number
+}
+
+/**
+ * tokens(), with where each token sits in the original text.
+ *
+ * One tokenizer for both, so a recitation found in a sermon is judged on
+ * exactly the tokens quoteMatchesVerse would produce from it. Each character
+ * is lowercased on its own because lowercasing the whole string can change
+ * its length and so every offset after it.
+ */
+function tokenSpans(text: string): TokenSpan[] {
+  const out: TokenSpan[] = []
+  let current = ''
+  let start = -1
+  let end = -1
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (APOSTROPHES.has(c)) continue
+    const lower = c.toLowerCase()
+    if (/^[a-z0-9]+$/.test(lower)) {
+      if (!current) start = i
+      current += lower
+      end = i + 1
+    } else if (current) {
+      out.push({ token: current, start, end })
+      current = ''
+    }
   }
-  return joined
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
+  if (current) out.push({ token: current, start, end })
+  return out
 }
 
 /**
@@ -326,4 +356,90 @@ export function quoteMatchesVerse(quote: string, verse: string): boolean {
   }
 
   return true
+}
+
+/**
+ * Unmatched words allowed between two recited words before the recitation is
+ * treated as having ended. Two absorbs a substituted phrase ("just as" for
+ * "even as") without letting stray common words far apart stitch commentary
+ * into something that looks recited.
+ */
+export const RECITATION_MAX_GAP = 2
+
+/**
+ * Share of a candidate stretch that must line up with the verse for it to
+ * count as recited rather than talked about. Commentary that echoes a few of
+ * a verse's words ("tells husbands to love their wives the way Christ loves
+ * the church") sits near a half; a recitation in another translation or with
+ * a word slipped sits well above three quarters.
+ */
+export const RECITATION_MIN_DENSITY = 0.75
+
+export interface Recitation {
+  /** The recited stretch exactly as written, for judging and for reporting. */
+  text: string
+  start: number
+  end: number
+}
+
+/**
+ * The stretch of `text` that recites `verse` without quotation marks, if any.
+ *
+ * Sermon transcripts rarely mark a quotation: speech-to-text writes "Paul
+ * says husbands love your wives like Christ loved the church" with no marks
+ * at all, so extractQuotes never sees it and a misquote would pass as the
+ * pastor's commentary. This finds the densest run of words that line up, in
+ * order, with the verse, and returns it only when it is long and dense enough
+ * to be a recitation. Deciding whether the recitation is faithful stays with
+ * quoteMatchesVerse.
+ *
+ * A negation within RECITATION_MAX_GAP words of either end is pulled into the
+ * stretch. Without that, "do not love your wives as Christ loved the
+ * assembly" is judged on its faithful tail alone and passes, reversed.
+ */
+export function findRecitation(text: string, verse: string): Recitation | null {
+  const spans = tokenSpans(text)
+  const q = spans.map((s) => s.token)
+  const v = tokens(verse)
+  if (q.length === 0 || v.length === 0) return null
+
+  const pairs = lcsPairs(q, v)
+  if (pairs.length < MIN_CONTIGUOUS_TOKENS) return null
+
+  // Split the alignment wherever the text runs on too long without matching,
+  // and keep the cluster with the most matched words.
+  let best: Array<[number, number]> = []
+  let current: Array<[number, number]> = [pairs[0]]
+  for (let k = 1; k < pairs.length; k++) {
+    if (pairs[k][0] - pairs[k - 1][0] - 1 > RECITATION_MAX_GAP) {
+      if (current.length > best.length) best = current
+      current = []
+    }
+    current.push(pairs[k])
+  }
+  if (current.length > best.length) best = current
+
+  if (best.length < MIN_CONTIGUOUS_TOKENS) return null
+  let lo = best[0][0]
+  let hi = best[best.length - 1][0]
+  // Density is decided before the negation pull below, so a reversing word
+  // can never be what disqualifies a stretch from being judged at all.
+  if (best.length / (hi - lo + 1) < RECITATION_MIN_DENSITY) return null
+
+  for (let i = Math.max(0, lo - RECITATION_MAX_GAP); i < lo; i++) {
+    if (NEGATORS.has(q[i])) {
+      lo = i
+      break
+    }
+  }
+  for (let i = Math.min(q.length - 1, hi + RECITATION_MAX_GAP); i > hi; i--) {
+    if (NEGATORS.has(q[i])) {
+      hi = i
+      break
+    }
+  }
+
+  const start = spans[lo].start
+  const end = spans[hi].end
+  return { text: text.slice(start, end), start, end }
 }

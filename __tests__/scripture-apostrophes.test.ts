@@ -213,10 +213,11 @@ describe('single-quoted quotations containing an apostrophe', () => {
   })
 })
 
-describe('the sermon exemption ignores apostrophe form', () => {
-  // The pastor's words are exempt only when they appear verbatim in this
-  // turn's sermon text. A transcript typed with one apostrophe and a model
-  // quoting it with the other is still the pastor's own sentence.
+describe('recognising the sermon ignores apostrophe form', () => {
+  // A quotation beside a citation is judged whether or not the sermon carries
+  // it; what apostrophe form must not change is whether the mismatch is
+  // recognised as the church's wording. A transcript typed with one form and
+  // a model quoting it with the other is still the same words.
   it.each([
     ['straight sermon, curly quote', STRAIGHT, CURLY],
     ['curly sermon, straight quote', CURLY, STRAIGHT],
@@ -228,9 +229,9 @@ describe('the sermon exemption ignores apostrophe form', () => {
       )}".`,
     }
     const sermonText = sermonForm("Remember that love doesn't keep a ledger of yesterday's wrongs.")
-    expect(
-      verifyResponse({ response, allowlist: ['1 Corinthians 13:4'], verses, sermonText }).ok
-    ).toBe(true)
+    const verdict = verifyResponse({ response, allowlist: ['1 Corinthians 13:4'], verses, sermonText })
+    expect(verdict.ok).toBe(false)
+    expect(verdict.violations[0]).toMatchObject({ kind: 'wording_mismatch', echoesSermon: true })
   })
 })
 
