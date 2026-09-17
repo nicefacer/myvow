@@ -57,6 +57,9 @@ const { POST: withdraw } = require('@/app/api/chatrestore/request-review/[review
 const prisma = new PrismaClient()
 
 const RUN = Date.now()
+
+/** A release now needs a stated reason of at least ten characters. */
+const RELEASE_REASON = 'Reviewer is on leave; case must move.'
 const DUE_AT = new Date('2026-05-06T00:00:00Z')
 
 let caseProfileId: string
@@ -137,16 +140,13 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await prisma.auditLog.deleteMany({
-    where: { entity: 'HumanReview', userId: { in: [...reviewerIds, supervisorId, memberId] } },
-  })
-  // human_reviews holds a Restrict foreign key on the case profile, and the
-  // profile one on the user, so the order here is not cosmetic.
-  await prisma.humanReview.deleteMany({ where: { caseProfileId } })
-  await prisma.covenantCaseProfile.deleteMany({ where: { id: caseProfileId } })
-  await prisma.user.deleteMany({
-    where: { id: { in: [memberId, otherMemberId, supervisorId, ...reviewerIds] } },
-  })
+  // No row cleanup. Every claim, completion, cancellation and release now
+  // writes a review_claim_events row in the same transaction, and that table is
+  // append-only by trigger with Restrict foreign keys on the review and on the
+  // staff users it names -- so neither the reviews nor the users here can be
+  // deleted, which is the guarantee working. Fixture emails are keyed on RUN,
+  // so reruns accumulate rather than collide; `npm run test:db:reset` clears
+  // them.
   await prisma.$disconnect()
 })
 
@@ -245,7 +245,7 @@ describe('the shapes these transitions write, against human_reviews_status_field
    * Nulling only one of the two columns, or neither, is the obvious shortcut --
    * "put it back in the queue but keep who had it" is what anybody would want.
    * The database refuses it, which is why `releaseReview` has to destroy that
-   * record and why the audit row exists to carry it instead.
+   * record on the row and why review_claim_events exists to carry it instead.
    */
   it('refuses a released case that still names its reviewer', async () => {
     await expect(
@@ -316,7 +316,7 @@ describe('staff cancelling a case', () => {
     expect(row.claimedAt).toEqual(claimedAt)
   })
 
-  it('writes the reason to the audit log and not onto the case', async () => {
+  it('writes the reason to the event and the audit log, and not onto the case', async () => {
     const reviewId = await waitingReview()
 
     await asStaff(reviewerIds[0], () =>
@@ -335,6 +335,11 @@ describe('staff cancelling a case', () => {
     // logAudit wrote rather than an object.
     expect(entry.userId).toBe(reviewerIds[0])
     expect(JSON.parse(entry.changes).cancelReason.new).toBe('Superseded by a later request.')
+
+    // The durable record, which the audit line is now only a mirror of.
+    const event = await prisma.reviewClaimEvent.findFirst({ where: { reviewId, kind: 'CANCEL' } })
+    expect(event.reason).toBe('Superseded by a later request.')
+    expect(event.staffUserId).toBe(reviewerIds[0])
   })
 
   it('refuses to cancel a case that was already answered', async () => {
@@ -418,7 +423,7 @@ describe('releasing an abandoned claim', () => {
     await asStaff(abandoner, () => claim(request(), context(reviewId)))
 
     const released = await asSupervisor(supervisorId, () =>
-      release(request(), context(reviewId))
+      release(request({ reason: RELEASE_REASON }), context(reviewId))
     )
     expect(released.status).toBe(200)
 
@@ -433,16 +438,17 @@ describe('releasing an abandoned claim', () => {
   })
 
   /**
-   * The columns the release nulls are the only record that a named reviewer had
-   * this member's case open. The audit row is what carries that fact afterwards,
-   * and it has to name both people or the release is unaccountable.
+   * The columns the release nulls are the row's only record that a named
+   * reviewer had this member's case open. The durable carrier of that fact is
+   * the RELEASE event (asserted in review-claim-events.integration.test.ts);
+   * the audit line mirrors it, and it too has to name both people.
    */
   it('records the released holder and the supervisor who released them', async () => {
     const reviewId = await waitingReview()
     const [holder] = reviewerIds
 
     await asStaff(holder, () => claim(request(), context(reviewId)))
-    await asSupervisor(supervisorId, () => release(request(), context(reviewId)))
+    await asSupervisor(supervisorId, () => release(request({ reason: RELEASE_REASON }), context(reviewId)))
 
     const entry = await prisma.auditLog.findFirst({
       where: { entity: 'HumanReview', entityId: reviewId },
@@ -458,7 +464,7 @@ describe('releasing an abandoned claim', () => {
 
     await asStaff(holder, () => claim(request(), context(reviewId)))
 
-    const res = await asStaff(holder, () => release(request(), context(reviewId)))
+    const res = await asStaff(holder, () => release(request({ reason: RELEASE_REASON }), context(reviewId)))
     expect(res.status).toBe(401)
 
     const row = await prisma.humanReview.findUnique({ where: { id: reviewId } })
@@ -476,7 +482,7 @@ describe('releasing an abandoned claim', () => {
       completed.POST(request({ reviewerFeedback: 'Answered.' }), context(reviewId))
     )
 
-    const res = await asSupervisor(supervisorId, () => release(request(), context(reviewId)))
+    const res = await asSupervisor(supervisorId, () => release(request({ reason: RELEASE_REASON }), context(reviewId)))
     expect(res.status).toBe(409)
 
     const row = await prisma.humanReview.findUnique({ where: { id: reviewId } })
@@ -541,8 +547,8 @@ describe('a cancellation racing a claim', () => {
     const reviewId = await waitingReview()
 
     const responses = await Promise.all([
-      asStaff(reviewerIds[0], () => cancel(request({ reason: 'One.' }), context(reviewId))),
-      asStaff(reviewerIds[1], () => cancel(request({ reason: 'Two.' }), context(reviewId))),
+      asStaff(reviewerIds[0], () => cancel(request({ reason: 'First cancellation.' }), context(reviewId))),
+      asStaff(reviewerIds[1], () => cancel(request({ reason: 'Second cancellation.' }), context(reviewId))),
     ])
 
     expect(responses.filter((res: Response) => res.status === 200)).toHaveLength(1)
@@ -556,8 +562,8 @@ describe('a cancellation racing a claim', () => {
     await asStaff(holder, () => claim(request(), context(reviewId)))
 
     const responses = await Promise.all([
-      asSupervisor(supervisorId, () => release(request(), context(reviewId))),
-      asSupervisor(supervisorId, () => release(request(), context(reviewId))),
+      asSupervisor(supervisorId, () => release(request({ reason: RELEASE_REASON }), context(reviewId))),
+      asSupervisor(supervisorId, () => release(request({ reason: RELEASE_REASON }), context(reviewId))),
     ])
 
     expect(responses.filter((res: Response) => res.status === 200)).toHaveLength(1)

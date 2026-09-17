@@ -135,11 +135,13 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  // human_reviews holds a Restrict foreign key on the case profile, and the
-  // profile one on the user, so the order here is not cosmetic.
-  await prisma.humanReview.deleteMany({ where: { caseProfileId } })
-  await prisma.covenantCaseProfile.deleteMany({ where: { id: caseProfileId } })
-  await prisma.user.deleteMany({ where: { id: { in: [memberId, ...reviewerIds] } } })
+  // No row cleanup. Every claim, completion, cancellation and release now
+  // writes a review_claim_events row in the same transaction, and that table is
+  // append-only by trigger with Restrict foreign keys on the review and on the
+  // staff users it names -- so neither the reviews nor the users here can be
+  // deleted, which is the guarantee working. Fixture emails are keyed on RUN,
+  // so reruns accumulate rather than collide; `npm run test:db:reset` clears
+  // them.
   await prisma.$disconnect()
 })
 

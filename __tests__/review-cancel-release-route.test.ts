@@ -25,12 +25,24 @@
  */
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
-jest.mock('@/lib/prisma', () => ({
-  prisma: {
+/*
+ * The transitions now run inside `prisma.$transaction(fn)`. The mock hands the
+ * callback this same object as its transaction client, so the existing
+ * assertions on findUnique/updateMany still describe the queries sent -- and
+ * `reviewClaimEvent.create` is where the event each move writes is observed.
+ * Whether that write really shares the UPDATE's transaction is not something a
+ * mock can show; review-claim-events.integration.test.ts proves it against
+ * Postgres.
+ */
+jest.mock('@/lib/prisma', () => {
+  const prisma: Record<string, unknown> = {
     humanReview: { findUnique: jest.fn(), updateMany: jest.fn() },
+    reviewClaimEvent: { create: jest.fn() },
     user: { findUnique: jest.fn() },
-  },
-}))
+  }
+  prisma.$transaction = jest.fn(async (fn: (tx: unknown) => unknown) => fn(prisma))
+  return { prisma }
+})
 jest.mock('@/lib/audit', () => ({ logAudit: jest.fn(async () => undefined) }))
 
 import { getServerSession } from 'next-auth'
@@ -44,6 +56,11 @@ const REVIEW_ID = 'rev-1'
 const HOLDER = 'staff-holder'
 const MEMBER = 'member-1'
 const MEMBER_EMAIL = 'member@test.invalid'
+const SUBJECT = '0f0f0f0f-1111-2222-3333-444444444444'
+const RELEASE_REASON = 'Reviewer on sick leave; case is urgent.'
+
+/** Tab, no-break space, ideographic space: whitespace to JS trim, built at runtime. */
+const PAD = [9, 160, 12288].map((code) => String.fromCharCode(code)).join('').repeat(4)
 
 const findUnique = () => prisma.humanReview.findUnique as jest.Mock
 const updateMany = () => prisma.humanReview.updateMany as jest.Mock
@@ -87,7 +104,7 @@ function row(overrides: Record<string, unknown> = {}) {
     claimedAt: null as Date | null,
     completedAt: null as Date | null,
     cancelledAt: null as Date | null,
-    caseProfile: { userId: MEMBER },
+    caseProfile: { userId: MEMBER, user: { subjectId: SUBJECT } },
     ...overrides,
   }
 }
@@ -98,6 +115,9 @@ const claimed = (by = HOLDER) =>
 beforeEach(() => {
   jest.clearAllMocks()
   updateMany().mockResolvedValue({ count: 1 })
+  // Reset, not just cleared: a test that makes the insert fail must not leak
+  // that failure into the next one.
+  ;(prisma.reviewClaimEvent.create as jest.Mock).mockReset().mockResolvedValue({})
 })
 
 describe('POST /api/admin/reviews/[reviewId]/cancel', () => {
@@ -130,8 +150,12 @@ describe('POST /api/admin/reviews/[reviewId]/cancel', () => {
     expect((await cancel(request({}), params())).status).toBe(400)
     expect((await cancel(request({ reason: '   ' }), params())).status).toBe(400)
     expect((await cancel(request(), params())).status).toBe(400)
+    // Below the ten-character floor, and padding that only looks long enough.
+    expect((await cancel(request({ reason: 'too short' }), params())).status).toBe(400)
+    expect((await cancel(request({ reason: `${PAD}short${PAD}` }), params())).status).toBe(400)
 
     expect(updateMany()).not.toHaveBeenCalled()
+    expect(prisma.reviewClaimEvent.create).not.toHaveBeenCalled()
   })
 
   it('pins the expected status in the where of the update', async () => {
@@ -203,7 +227,7 @@ describe('POST /api/admin/reviews/[reviewId]/cancel', () => {
       row({ status: 'COMPLETED', reviewerId: HOLDER, claimedAt: new Date(), completedAt: new Date() })
     )
 
-    const res = await cancel(request({ reason: 'Too late.' }), params())
+    const res = await cancel(request({ reason: 'Too late to withdraw it.' }), params())
 
     expect(res.status).toBe(409)
     expect(updateMany()).not.toHaveBeenCalled()
@@ -236,7 +260,7 @@ describe('POST /api/admin/reviews/[reviewId]/cancel', () => {
     signedInAs(HOLDER, 'STAFF')
     findUnique().mockResolvedValue(null)
 
-    const res = await cancel(request({ reason: 'Gone.' }), params())
+    const res = await cancel(request({ reason: 'Gone from the queue.' }), params())
 
     expect(res.status).toBe(404)
     expect(updateMany()).not.toHaveBeenCalled()
@@ -379,18 +403,38 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
   it('refuses a STAFF reviewer, including the holder, before reading anything', async () => {
     signedInAs(HOLDER, 'STAFF')
 
-    const res = await release(request(), params())
+    const res = await release(request({ reason: RELEASE_REASON }), params())
 
     expect(res.status).toBe(401)
     expect(findUnique()).not.toHaveBeenCalled()
     expect(updateMany()).not.toHaveBeenCalled()
   })
 
+  /**
+   * The route took no body until now. Releasing erases evidence from the row,
+   * so the supervisor has to say why -- and the floor is measured on the
+   * trimmed string, as the event table's CHECK measures it.
+   */
+  it('refuses a release with no reason, a short one, or padding, without writing', async () => {
+    signedInAs('supervisor-1', 'ADMIN')
+    findUnique().mockResolvedValue(claimed())
+
+    expect((await release(request(), params())).status).toBe(400)
+    expect((await release(request({}), params())).status).toBe(400)
+    expect((await release(request({ reason: 'sick' }), params())).status).toBe(400)
+    expect((await release(request({ reason: PAD }), params())).status).toBe(400)
+    expect((await release(request({ reason: 'x'.repeat(1001) }), params())).status).toBe(400)
+
+    expect(updateMany()).not.toHaveBeenCalled()
+    expect(prisma.reviewClaimEvent.create).not.toHaveBeenCalled()
+    expect(audited()).not.toHaveBeenCalled()
+  })
+
   it.each(['ADMIN', 'SUPER_ADMIN'])('lets a %s release a claim', async (role) => {
     signedInAs('supervisor-1', role)
     findUnique().mockResolvedValue(claimed())
 
-    const res = await release(request(), params())
+    const res = await release(request({ reason: RELEASE_REASON }), params())
 
     expect(res.status).toBe(200)
   })
@@ -404,7 +448,7 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
     signedInAs('supervisor-1', 'ADMIN')
     findUnique().mockResolvedValue(claimed())
 
-    await release(request(), params())
+    await release(request({ reason: RELEASE_REASON }), params())
 
     const call = updateMany().mock.calls[0][0]
     expect(call.where).toMatchObject({ id: REVIEW_ID, status: 'CLAIMED', reviewerId: HOLDER })
@@ -420,7 +464,7 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
     signedInAs('supervisor-1', 'ADMIN')
     findUnique().mockResolvedValue(claimed())
 
-    await release(request(), params())
+    await release(request({ reason: RELEASE_REASON }), params())
 
     const entry = audited().mock.calls[0][0]
     expect(entry).toMatchObject({ userId: 'supervisor-1', entity: 'HumanReview', entityId: REVIEW_ID })
@@ -438,7 +482,7 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
     signedInAs('supervisor-1', 'ADMIN')
     findUnique().mockResolvedValue(current)
 
-    const res = await release(request(), params())
+    const res = await release(request({ reason: RELEASE_REASON }), params())
 
     expect(res.status).toBe(409)
     expect(updateMany()).not.toHaveBeenCalled()
@@ -449,7 +493,7 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
     signedInAs('supervisor-1', 'ADMIN')
     findUnique().mockResolvedValue(null)
 
-    const res = await release(request(), params())
+    const res = await release(request({ reason: RELEASE_REASON }), params())
 
     expect(res.status).toBe(404)
   })
@@ -461,7 +505,7 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
       .mockResolvedValueOnce({ status: 'COMPLETED' })
     updateMany().mockResolvedValue({ count: 0 })
 
-    const res = await release(request(), params())
+    const res = await release(request({ reason: RELEASE_REASON }), params())
 
     expect(res.status).toBe(409)
     await expect(res.json()).resolves.toMatchObject({ status: 'COMPLETED' })
@@ -474,10 +518,134 @@ describe('POST /api/admin/reviews/[reviewId]/release', () => {
     updateMany().mockRejectedValue(new Error('pool exhausted'))
     const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
 
-    const res = await release(request(), params())
+    const res = await release(request({ reason: RELEASE_REASON }), params())
 
     expect(res.status).toBe(500)
     await expect(res.json()).resolves.toHaveProperty('error')
+    logged.mockRestore()
+  })
+})
+
+/**
+ * The durable record each move writes, as the mocked transaction client sees
+ * it. Exactly one event per landed move, none for a refused or lost one, and
+ * the reason on the event rather than on the case.
+ */
+describe('the ReviewClaimEvent each route writes', () => {
+  const events = () => (prisma.reviewClaimEvent.create as jest.Mock).mock.calls.map((c) => c[0].data)
+
+  it('writes one CANCEL event naming the staff actor and the reason', async () => {
+    signedInAs(HOLDER, 'STAFF')
+    findUnique().mockResolvedValue(row())
+
+    await cancel(request({ reason: '  Member reconciled on their own.  ' }), params())
+
+    expect(events()).toEqual([
+      {
+        reviewId: REVIEW_ID,
+        subjectId: SUBJECT,
+        kind: 'CANCEL',
+        fromStatus: 'PENDING',
+        actorKind: 'STAFF',
+        staffUserId: HOLDER,
+        previousHolderId: null,
+        reason: 'Member reconciled on their own.',
+      },
+    ])
+  })
+
+  it('records the holder of a claimed case that staff cancel', async () => {
+    signedInAs('staff-supervisor', 'ADMIN')
+    findUnique().mockResolvedValue(claimed())
+
+    await cancel(request({ reason: 'Duplicate of a later request.' }), params())
+
+    expect(events()).toHaveLength(1)
+    expect(events()[0]).toMatchObject({
+      fromStatus: 'CLAIMED',
+      staffUserId: 'staff-supervisor',
+      previousHolderId: HOLDER,
+    })
+  })
+
+  it('writes a MEMBER event with no user id for a withdrawal', async () => {
+    signedInAsMember()
+    findUnique().mockResolvedValue(row())
+
+    await withdraw(request({ reason: 'We talked it through.' }), params())
+
+    expect(events()).toEqual([
+      expect.objectContaining({
+        kind: 'CANCEL',
+        actorKind: 'MEMBER',
+        staffUserId: null,
+        subjectId: SUBJECT,
+        reason: 'We talked it through.',
+      }),
+    ])
+    // The member's User.id appears nowhere in the event.
+    expect(JSON.stringify(events())).not.toContain(MEMBER)
+  })
+
+  it('stores a bare withdrawal with no reason', async () => {
+    signedInAsMember()
+    findUnique().mockResolvedValue(row())
+
+    await withdraw(request(), params())
+
+    expect(events()[0].reason).toBeNull()
+  })
+
+  it('writes one RELEASE event carrying the holder the release erased', async () => {
+    signedInAs('supervisor-1', 'ADMIN')
+    findUnique().mockResolvedValue(claimed())
+
+    await release(request({ reason: RELEASE_REASON }), params())
+
+    expect(events()).toEqual([
+      {
+        reviewId: REVIEW_ID,
+        subjectId: SUBJECT,
+        kind: 'RELEASE',
+        fromStatus: 'CLAIMED',
+        actorKind: 'STAFF',
+        staffUserId: 'supervisor-1',
+        previousHolderId: HOLDER,
+        reason: RELEASE_REASON,
+      },
+    ])
+  })
+
+  it('writes nothing for a move that was refused or lost', async () => {
+    signedInAs('supervisor-1', 'ADMIN')
+    findUnique().mockResolvedValue(row())
+    await release(request({ reason: RELEASE_REASON }), params())
+
+    findUnique().mockResolvedValueOnce(claimed()).mockResolvedValueOnce({ status: 'PENDING' })
+    updateMany().mockResolvedValue({ count: 0 })
+    await release(request({ reason: RELEASE_REASON }), params())
+
+    expect(events()).toHaveLength(0)
+  })
+
+  /**
+   * A failed event write is a failed move. The route answers 500 and writes no
+   * audit line claiming the move happened; the real rollback is proved against
+   * Postgres in the integration suite.
+   */
+  it.each([
+    ['cancel', () => cancel(request({ reason: 'Superseded by a later request.' }), params()), () => row()],
+    ['release', () => release(request({ reason: RELEASE_REASON }), params()), () => claimed()],
+  ])('answers 500 and logs no audit line when the %s event cannot be written', async (_label, send, current) => {
+    signedInAs('supervisor-1', 'ADMIN')
+    findUnique().mockResolvedValue(current())
+    ;(prisma.reviewClaimEvent.create as jest.Mock).mockRejectedValue(new Error('insert refused'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await send()
+
+    expect(res.status).toBe(500)
+    expect(audited()).not.toHaveBeenCalled()
     logged.mockRestore()
   })
 })

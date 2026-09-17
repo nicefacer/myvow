@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
-import { CANCEL_REASON_MAX_LENGTH, cancelReview } from '@/lib/reviews/transitions'
+import { TRANSITION_REASON_MAX_LENGTH, cancelReview } from '@/lib/reviews/transitions'
 import { transitionFailed, transitionResponse } from '@/lib/reviews/transition-response'
 
 /**
@@ -37,7 +37,7 @@ const BodySchema = z.object({
    * required field here would be one more thing between a person in distress
    * and the thing they are trying to stop.
    */
-  reason: z.string().trim().max(CANCEL_REASON_MAX_LENGTH).optional(),
+  reason: z.string().trim().max(TRANSITION_REASON_MAX_LENGTH).optional(),
 })
 
 export async function POST(
@@ -59,7 +59,7 @@ export async function POST(
     const parsed = BodySchema.safeParse((await req.json().catch(() => null)) ?? {})
     if (!parsed.success) {
       return NextResponse.json(
-        { error: `A note about withdrawing is at most ${CANCEL_REASON_MAX_LENGTH} characters.` },
+        { error: `A note about withdrawing is at most ${TRANSITION_REASON_MAX_LENGTH} characters.` },
         { status: 400 }
       )
     }
@@ -67,14 +67,17 @@ export async function POST(
     const result = await cancelReview({
       reviewId,
       actor: { kind: 'MEMBER', userId: user.id },
+      // Not into `reviewerFeedback`: that column is what a reviewer concluded,
+      // and a member's own words in it would read to staff as an answer that
+      // was never given. The transition writes it to the ReviewClaimEvent for
+      // this withdrawal instead, in the same transaction.
+      reason: parsed.data.reason ?? null,
     })
 
     if (!result.ok) return transitionResponse(result)
 
-    // Not into `reviewerFeedback`: that column is what a reviewer concluded, and
-    // a member's own words in it would read to staff as an answer that was never
-    // given. `logAudit` is the interim home -- it swallows its own failures, so
-    // a durable row beside the review is the real answer.
+    // An additional line in the general audit log. The durable record is the
+    // event row the transition wrote; logAudit swallows its own failures.
     await logAudit({
       userId: user.id,
       action: 'UPDATE',

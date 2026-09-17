@@ -231,6 +231,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // GLOBAL, an EU member's access request could not be answered with the one
   // record that says who read their identity.
   CaseAccessEvent: 'REGIONAL',
+  // Carries the member's subjectId beside a named staff account and the
+  // reviewer whose claim was released: a row about two identifiable people,
+  // the same reasoning as CaseAccessEvent. It moves with the member.
+  ReviewClaimEvent: 'REGIONAL',
   // A couple's milestones, keyed on their pseudonymous subject token.
   MarriageMilestone: 'REGIONAL',
 }

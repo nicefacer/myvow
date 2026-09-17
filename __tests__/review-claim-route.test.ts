@@ -22,11 +22,20 @@
  */
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
-jest.mock('@/lib/prisma', () => ({
-  prisma: {
+/*
+ * The transitions run inside `prisma.$transaction(fn)`; the mock hands the
+ * callback this same object as its transaction client. Whether the event write
+ * really shares the UPDATE's transaction is proved against Postgres in
+ * review-claim-events.integration.test.ts, not here.
+ */
+jest.mock('@/lib/prisma', () => {
+  const prisma: Record<string, unknown> = {
     humanReview: { findUnique: jest.fn(), updateMany: jest.fn() },
-  },
-}))
+    reviewClaimEvent: { create: jest.fn() },
+  }
+  prisma.$transaction = jest.fn(async (fn: (tx: unknown) => unknown) => fn(prisma))
+  return { prisma }
+})
 
 import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'
@@ -37,6 +46,7 @@ import { POST as complete } from '@/app/api/admin/reviews/[reviewId]/complete/ro
 const REVIEW_ID = 'rev-1'
 const HOLDER = 'staff-holder'
 const OTHER = 'staff-other'
+const SUBJECT = '0f0f0f0f-1111-2222-3333-444444444444'
 
 const findUnique = () => prisma.humanReview.findUnique as jest.Mock
 const updateMany = () => prisma.humanReview.updateMany as jest.Mock
@@ -72,6 +82,7 @@ function row(overrides: Record<string, unknown> = {}) {
     claimedAt: null as Date | null,
     completedAt: null as Date | null,
     cancelledAt: null as Date | null,
+    caseProfile: { userId: 'member-1', user: { subjectId: SUBJECT } },
     ...overrides,
   }
 }
@@ -79,6 +90,9 @@ function row(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   jest.clearAllMocks()
   updateMany().mockResolvedValue({ count: 1 })
+  // Reset, not just cleared: a test that makes the insert fail must not leak
+  // that failure into the next one.
+  ;(prisma.reviewClaimEvent.create as jest.Mock).mockReset().mockResolvedValue({})
 })
 
 describe('POST /api/admin/reviews/[reviewId]/claim', () => {
@@ -387,6 +401,77 @@ describe('POST /api/admin/reviews/[reviewId]/complete', () => {
     await complete(request({ reviewerFeedback: 'Answered.' }), params())
 
     expect(JSON.stringify(logged.mock.calls)).not.toContain(clinical)
+    logged.mockRestore()
+  })
+})
+
+describe('the ReviewClaimEvent claim and complete write', () => {
+  const events = () => (prisma.reviewClaimEvent.create as jest.Mock).mock.calls.map((c) => c[0].data)
+
+  it('writes one CLAIM event with no previous holder and no reason', async () => {
+    signedInAs(HOLDER)
+    findUnique().mockResolvedValue(row())
+
+    await claim(request(), params())
+
+    expect(events()).toEqual([
+      {
+        reviewId: REVIEW_ID,
+        subjectId: SUBJECT,
+        kind: 'CLAIM',
+        fromStatus: 'PENDING',
+        actorKind: 'STAFF',
+        staffUserId: HOLDER,
+        previousHolderId: null,
+        reason: null,
+      },
+    ])
+  })
+
+  /**
+   * The answer is clinical text addressed to the member. It stays in
+   * reviewerFeedback, where it can be corrected or erased with the case, and is
+   * never copied into an append-only table.
+   */
+  it('writes one COMPLETE event that does not carry the answer', async () => {
+    signedInAs(HOLDER)
+    findUnique().mockResolvedValue(
+      row({ status: 'CLAIMED', reviewerId: HOLDER, claimedAt: new Date('2026-09-01T00:00:00Z') })
+    )
+
+    await complete(request({ reviewerFeedback: 'We spoke by phone.' }), params())
+
+    expect(events()).toEqual([
+      expect.objectContaining({
+        kind: 'COMPLETE',
+        fromStatus: 'CLAIMED',
+        staffUserId: HOLDER,
+        previousHolderId: HOLDER,
+        reason: null,
+      }),
+    ])
+    expect(JSON.stringify(events())).not.toContain('We spoke by phone.')
+  })
+
+  it('writes nothing for a claim that lost its race', async () => {
+    signedInAs(OTHER)
+    findUnique().mockResolvedValueOnce(row()).mockResolvedValueOnce({ status: 'CLAIMED' })
+    updateMany().mockResolvedValue({ count: 0 })
+
+    await claim(request(), params())
+
+    expect(events()).toHaveLength(0)
+  })
+
+  it('answers 500 when the event cannot be written', async () => {
+    signedInAs(HOLDER)
+    findUnique().mockResolvedValue(row())
+    ;(prisma.reviewClaimEvent.create as jest.Mock).mockRejectedValue(new Error('insert refused'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await claim(request(), params())
+
+    expect(res.status).toBe(500)
     logged.mockRestore()
   })
 })

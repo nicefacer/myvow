@@ -121,6 +121,13 @@ export function transitionResponse(result: TransitionResult): NextResponse {
         { status: 409 }
       )
 
+    // 400, unlike everything above: this one IS a problem with the request, and
+    // the caller's next step is to write a better reason, not to re-read the
+    // queue. The routes check the same bounds first; this is the answer when a
+    // caller reached the library some other way.
+    case 'REASON_INVALID':
+      return NextResponse.json({ error: result.message }, { status: 400 })
+
     case 'LOST_RACE':
       // The state is returned with the refusal so the client can redraw the row
       // instead of showing a reviewer a case they have just been told they do

@@ -3,7 +3,11 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { logAudit } from '@/lib/audit'
-import { CANCEL_REASON_MAX_LENGTH, cancelReview } from '@/lib/reviews/transitions'
+import {
+  TRANSITION_REASON_MAX_LENGTH,
+  TRANSITION_REASON_MIN_LENGTH,
+  cancelReview,
+} from '@/lib/reviews/transitions'
 import {
   staffUserIdFrom,
   transitionFailed,
@@ -23,19 +27,27 @@ import {
  *
  * Legal from PENDING and from CLAIMED. A cancelled row keeps `reviewerId` and
  * `claimedAt` -- the CHECK is written to permit exactly that -- so cancelling a
- * case somebody had opened loses no evidence that they opened it.
+ * case somebody had opened loses no evidence that they opened it, and the
+ * ReviewClaimEvent written with the cancellation records the holder as well.
  */
 
 const BodySchema = z.object({
   /**
    * Why this case is being withdrawn.
    *
-   * Required of staff, and not of the member (see the withdraw route). A member
+   * Required of staff, with the same floor the library and the event table's
+   * CHECK enforce, and not of the member (see the withdraw route). A member
    * withdrawing their own request owes nobody an explanation; a staff member
-   * closing somebody else's request is making a decision about another person's
-   * clinical case, and the record of it should say why.
+   * closing somebody else's request is making a decision about another
+   * person's clinical case, and the record of it should say why. It was
+   * `min(1)` here before, which let "x" stand as the whole account of that
+   * decision.
    */
-  reason: z.string().trim().min(1).max(CANCEL_REASON_MAX_LENGTH),
+  reason: z
+    .string()
+    .trim()
+    .min(TRANSITION_REASON_MIN_LENGTH)
+    .max(TRANSITION_REASON_MAX_LENGTH),
 })
 
 export async function POST(
@@ -53,26 +65,28 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: `Cancelling a case needs a stated reason of 1 to ${CANCEL_REASON_MAX_LENGTH} characters.`,
+          error: `Cancelling a case needs a stated reason of ${TRANSITION_REASON_MIN_LENGTH} to ${TRANSITION_REASON_MAX_LENGTH} characters.`,
         },
         { status: 400 }
       )
     }
 
+    // The reason travels into the transition, which writes it to the
+    // ReviewClaimEvent in the same transaction as the cancellation. It never
+    // reaches `reviewerFeedback`: that column is what the member is told a
+    // reviewer concluded, and "superseded by a later request" sitting in it is
+    // the same false clinical record the complete route's holder check exists
+    // to prevent.
     const result = await cancelReview({
       reviewId,
       actor: { kind: 'STAFF', staffUserId },
+      reason: parsed.data.reason,
     })
 
     if (result.ok) {
-      // The reason goes here and not into `reviewerFeedback`. That column is
-      // what the member is told a reviewer concluded, and "superseded by a later
-      // request" sitting in it is the same false clinical record the complete
-      // route's holder check exists to prevent.
-      //
-      // This is an interim home. `logAudit` swallows its own failures, so a
-      // cancellation whose audit write fails still succeeds silently; a durable
-      // row alongside the review is the real answer and is a separate task.
+      // An additional line in the general audit log, so this cancellation
+      // appears beside everything else a staff account did. It is not the
+      // evidence -- logAudit swallows its own failures -- the event row is.
       await logAudit({
         userId: staffUserId,
         action: 'UPDATE',
@@ -80,9 +94,6 @@ export async function POST(
         entityId: reviewId,
         changes: {
           status: { old: null, new: 'CANCELLED' },
-          // The reason is recorded as a change to nothing rather than to a
-          // column, because there is no column for it -- which is the point of
-          // the note above.
           cancelReason: { new: parsed.data.reason },
           cancelledBy: { new: 'STAFF' },
         },

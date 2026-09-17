@@ -69,6 +69,13 @@ model User {
   humanReviews         HumanReview[]
   /// Reveals this person performed as staff, not reveals performed about them.
   caseAccessEvents     CaseAccessEvent[]
+  /// Queue moves this person made as staff: claims, answers, withdrawals and
+  /// releases they performed.
+  claimMoves           ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
+  /// Releases that took a case away from this person. Kept apart from the
+  /// relation above because the two answer different questions: what did this
+  /// reviewer do, and what was undone to them.
+  claimsReleased       ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
   // Community + journal + payments + gamification
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
@@ -937,6 +944,7 @@ model HumanReview {
   updatedAt        DateTime            @updatedAt
 
   accessEvents CaseAccessEvent[]
+  claimEvents  ReviewClaimEvent[]
 
   @@index([status, createdAt])
   @@index([status, priority, dueAt])
@@ -1000,6 +1008,95 @@ model CaseAccessEvent {
   // foreign key, which Postgres does not index on its own.
   @@index([reviewId, createdAt])
   @@map("case_access_events")
+}
+
+/// Which queue move a ReviewClaimEvent records. The status each one leads to is
+/// fixed by the kind, so it is not stored twice.
+enum ReviewClaimEventKind {
+  /// PENDING -> CLAIMED
+  CLAIM
+  /// CLAIMED -> COMPLETED
+  COMPLETE
+  /// PENDING or CLAIMED -> CANCELLED
+  CANCEL
+  /// CLAIMED -> PENDING, by a supervisor
+  RELEASE
+}
+
+/// Who performed a queue move. A member may only ever withdraw their own
+/// request; every other move is staff.
+enum ReviewClaimEventActor {
+  STAFF
+  MEMBER
+}
+
+/// The durable history of who held a member's case, and who moved it.
+///
+/// `human_reviews` can only say what a case is now. Its CHECK forces a release
+/// to null `reviewerId` and `claimedAt`, so a released row is bit-identical to
+/// one nobody ever opened, and the fact that a named reviewer held a member's
+/// clinical case is gone from it. Before this table the only other record was
+/// a logAudit line, and logAudit swallows its own write failures -- a release
+/// could succeed while its only evidence was silently lost.
+///
+/// So every transition writes one row here inside the same transaction as the
+/// UPDATE it describes, and the transition fails if the row cannot be written.
+/// A move that cannot be accounted for does not happen.
+///
+/// Append-only by trigger with no exception, the same as CaseAccessEvent:
+/// "this person released that reviewer's claim at that time" has no later
+/// revision, and the people able to reach the table are the people it records.
+model ReviewClaimEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  reviewId String
+  review   HumanReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+  /// The member's pseudonym, read off User.subjectId and never off the
+  /// nullable CovenantCaseProfile mirror, for the reason CaseAccessEvent gives:
+  /// a null here drops the row out of the per-person accounting index without
+  /// anything failing.
+  subjectId String @db.Uuid
+
+  kind ReviewClaimEventKind
+
+  /// The status the row held when the move was made. CANCEL can start from
+  /// PENDING or CLAIMED, and withdrawing a case nobody had opened is a
+  /// different fact from pulling one out from under a reviewer.
+  fromStatus ReviewStatus
+
+  actorKind ReviewClaimEventActor
+
+  /// The staff account that made the move. Null exactly when a member
+  /// withdrew their own request: the member is already named by `subjectId`,
+  /// and writing their User.id here would put an identity key beside a
+  /// clinical event for no gain. A CHECK ties the two columns together.
+  staffUserId String?
+  staffUser   User?   @relation("ReviewClaimEventActor", fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  /// The reviewer the row named immediately before the move. For RELEASE this
+  /// is the whole point of the table -- the one column that survives the
+  /// release nulling `human_reviews.reviewerId` -- and a CHECK requires it.
+  /// For CLAIM it is always null, since only a waiting case can be claimed.
+  previousHolderId String?
+  previousHolder   User?   @relation("ReviewClaimEventPreviousHolder", fields: [previousHolderId], references: [id], onDelete: Restrict)
+
+  /// Why, trimmed. Required, with a floor, for staff cancel and release: those
+  /// are decisions about somebody else's clinical case. Optional for a member
+  /// withdrawing their own request, who owes nobody an explanation. Always
+  /// null for claim and complete, which collect no reason -- a complete's
+  /// answer lives in reviewerFeedback and must not be copied here.
+  reason String? @db.VarChar(1000)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  @@index([reviewId, createdAt])
+  // "Every case taken away from this reviewer" -- and it also covers the
+  // foreign key, which Postgres does not index on its own.
+  @@index([previousHolderId, createdAt])
+  @@index([staffUserId, createdAt])
+  @@map("review_claim_events")
 }
 
 // === COMMUNITY (Safe Rooms) — covenathelp.md §community ===
@@ -3418,8 +3515,8 @@ model SermonChunk {
   /// ChunkFinding[] (src/lib/scripture/sermon-scan.ts). Read at answer time
   /// to cut those sentences, and listed to the church so the transcript can
   /// be corrected. The stored content itself is never altered.
-  scriptureFindings     Json?
-  scriptureFindingCount Int       @default(0)
+  scriptureFindings      Json?
+  scriptureFindingCount  Int       @default(0)
   /// Which revision of the check produced the findings; null means the
   /// passage has never been checked. A newer checker re-judges older rows.
   scriptureCheckRevision Int?
