@@ -11,12 +11,15 @@ import { chunkTranscript } from '@/lib/sermons/chunking'
 import { assertEmbeddingShape, type SermonAiAdapter } from '@/lib/sermons/ai'
 import type { BlobPort } from '@/lib/storage/blob'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { checkSermonScripture, type VerseLookup } from '@/lib/sermons/scripture-check'
 
 export const MAX_ATTEMPTS = 3
 
 export interface JobDeps {
   ai: SermonAiAdapter
   blob: BlobPort
+  /** Seam for tests. Defaults to the seeded corpus. */
+  lookupVerses?: VerseLookup
 }
 
 /**
@@ -169,6 +172,17 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
       `UPDATE sermon_chunks SET embedding = '[${vectors[i].join(',')}]'::vector WHERE id = $1::uuid`,
       created.id
     )
+  }
+
+  // Scripture checked on the whole transcript before the sermon is
+  // searchable, so the church's report is complete from the first answer.
+  // Not a gate: answer-time screening judges every passage regardless, and a
+  // corpus outage here must not keep a church's teaching offline. A failure
+  // leaves the passages unchecked for the sermon-jobs sweep to retry.
+  try {
+    await checkSermonScripture(sermon.id, { lookup: deps.lookupVerses, transcript })
+  } catch (err) {
+    console.error('[sermons] scripture check deferred to sweep', sermon.id, err)
   }
 
   // READY last. Until this line the sermon is invisible to search, so a

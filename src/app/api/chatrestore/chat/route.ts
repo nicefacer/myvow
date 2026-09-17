@@ -353,6 +353,10 @@ export async function POST(req: Request) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
         if (churchIds.length > 0) {
           const [queryEmbedding] = await openAiAdapter.embed([messageContent]);
+          // Hits arrive screened: any sentence carrying scripture the corpus
+          // cannot vouch for is already cut, so the grounding, the allowlist
+          // and the sermon text the verifier labels echoes against all see
+          // only what a member may be shown.
           const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });

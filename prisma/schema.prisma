@@ -3414,10 +3414,22 @@ model SermonChunk {
 
   startsAtSeconds Int?
 
+  /// Scripture in this passage the corpus could not vouch for, as
+  /// ChunkFinding[] (src/lib/scripture/sermon-scan.ts). Read at answer time
+  /// to cut those sentences, and listed to the church so the transcript can
+  /// be corrected. The stored content itself is never altered.
+  scriptureFindings     Json?
+  scriptureFindingCount Int       @default(0)
+  /// Which revision of the check produced the findings; null means the
+  /// passage has never been checked. A newer checker re-judges older rows.
+  scriptureCheckRevision Int?
+  scriptureCheckedAt     DateTime? @db.Timestamptz(6)
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   @@unique([sermonId, ordinal])
   @@index([churchId])
+  @@index([scriptureCheckRevision])
   @@map("sermon_chunks")
 }
 

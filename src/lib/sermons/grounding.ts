@@ -14,6 +14,11 @@
  * and pastoral lanes are kept apart everywhere else in this codebase;
  * scripture-derived content arriving as therapeutic advice would quietly undo
  * that separation at the one point a member is most vulnerable.
+ *
+ * The passages arrive already screened for scripture (searchSermons). The
+ * instruction about keeping the preacher's words apart from a reference
+ * exists because the verifier judges any quotation beside a citation as that
+ * verse, and a correctly attributed quotation should not be lost to that.
  */
 import type { SermonHit } from '@/lib/sermons/search'
 
@@ -38,6 +43,10 @@ export function buildSermonGrounding(hits: SermonHit[]): string | null {
     '  force a citation to seem responsive.',
     '- Always attribute what you take, by sermon title and preacher. Never',
     '  present this teaching as your own words or as an unattributed claim.',
+    "- Put the sermon title and any of the preacher's words you quote in a",
+    '  sentence of their own, with no Bible reference in it. A quotation that',
+    '  shares a sentence with a Bible reference is checked as that verse and',
+    '  removed if it is not the exact wording.',
     '- This is pastoral teaching from their congregation. It is not clinical',
     '  guidance, and it never replaces professional care where that is what',
     '  they need.',

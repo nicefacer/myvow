@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { claimNextJob, runJob } from '@/lib/sermons/jobs'
 import { openAiAdapter } from '@/lib/sermons/ai'
 import { s3Blob, blobConfigured } from '@/lib/storage/blob'
+import { checkPendingSermonScripture } from '@/lib/sermons/scripture-check'
 
 /**
  * Processes queued sermon work: transcription, then embedding.
@@ -15,6 +16,11 @@ import { s3Blob, blobConfigured } from '@/lib/storage/blob'
  * Fails safe: if this never runs, sermons stay in their processing state and
  * nothing is lost. But a sermon stuck forever is this subsystem's quiet
  * failure, so the response reports counts for monitoring.
+ *
+ * Each run also checks the scripture in any sermon passage not yet checked by
+ * the current checker -- passages indexed before the check existed, written by
+ * another pipeline, or judged by an older revision -- so a church's report of
+ * unverifiable scripture catches up without anyone asking.
  */
 
 /** Bounded so one invocation cannot run indefinitely. */
@@ -26,11 +32,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  // Needs only the database, so it runs even when storage is not configured.
+  const scripture: { checked: number; failed: number } | { error: string } =
+    await checkPendingSermonScripture().catch((err) => {
+      console.error('[cron] sermon scripture sweep failed', err)
+      return { error: 'Scripture sweep failed; see server logs.' }
+    })
+
   if (!blobConfigured()) {
     // Transcription reads audio from storage. Saying so is more useful than
     // burning three attempts per job discovering it.
     return NextResponse.json(
-      { error: 'Blob storage is not configured; sermon jobs cannot run.' },
+      { error: 'Blob storage is not configured; sermon jobs cannot run.', scripture },
       { status: 503 }
     )
   }
@@ -53,5 +66,5 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ processed, failed })
+  return NextResponse.json({ processed, failed, scripture })
 }

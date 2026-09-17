@@ -49,6 +49,43 @@ church B's chunk to be the **nearer** vector match to church A's query, so a
 leak would rank B first and unmistakably. Verified by mutation: removing the
 filters fails three tests immediately.
 
+The isolation is logical, not physical: every church's passages live in the one
+`sermon_chunks` table and index, and every search is filtered by church. The
+church panel says "Searched for your members only", which is what this
+guarantees; it does not claim a separate index.
+
+## Scripture in sermons
+
+A transcript can misquote a verse, and every retrieved passage is material the
+model may quote. So scripture in a sermon is judged against the WEB corpus like
+scripture anywhere (`src/lib/scripture/sermon-scan.ts`,
+`src/lib/sermons/scripture-check.ts`):
+
+- **At answer time**, `searchSermons` screens every passage it returns: a
+  sentence whose scripture cannot be vouched for is cut, the same surgery
+  `sanitiseResponse` applies to a model answer. The rest of the passage stays.
+  If the corpus cannot be read, every cited sentence is withheld. This is the
+  check a member depends on, and it covers passages indexed before it existed
+  or written by another pipeline.
+- **At ingestion**, the embed job scans the whole transcript and stores
+  findings on each passage (`scriptureFindings`), because a citation can end
+  one passage and its recitation begin the next. Answer-time screening applies
+  those too. `POST /api/cron/sermon-jobs` also sweeps any passage never
+  checked, or checked by an older `SCRIPTURE_CHECK_REVISION`; bump that
+  constant whenever the scanner changes.
+- **The church sees it**: the sermon panel lists each sermon's findings to the
+  church's admins so the transcript can be corrected (take down, re-upload).
+  Members are never told. Stored sermon text is never edited by MyVow.
+
+A quotation that shares a sentence with a citation is judged as that verse
+even when it is the pastor's own words; being found in the sermon no longer
+exempts it. The grounding tells the model to give the pastor's words a
+sentence of their own.
+
+Known limits: a reference spoken as words ("Ephesians chapter five, verse
+twenty-five") is not recognised as a citation, and an unmarked paraphrase that
+only talks about a verse is deliberately not judged.
+
 ## Rights and takedown
 
 The uploader ticks one box. What is stored is the evidentiary record: the exact
