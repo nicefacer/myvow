@@ -10,20 +10,28 @@ moves money only through the PaymentGatewayAdapter and changes status only
 through transitionEscrow, the state machine and its audit trail. This script
 calls Stripe directly and writes nothing to that ledger. Nothing imports or
 schedules it (verified 2026-09-16). Its TypeScript twin,
-src/lib/escrow/marketplace-distribution.ts, carries the same warning.
+src/lib/escrow/marketplace-distribution.ts, carries the same warning. The
+ledger is authoritative wherever the two differ.
 
 Kept consistent with the ledger so it cannot contradict it:
 
 - The fee is the one counselors formally accept (TAKE_RATE_TERMS in
-  src/lib/coach-marketplace.ts): a flat platform take-rate, 17% by default,
-  INCLUSIVE of merchant processing. The card fee is paid out of the platform's
-  share and is never deducted a second time from the counselor. $100.00 is
-  $17.00 to the platform and $83.00 to the counselor.
+  src/lib/coach-marketplace.ts): a 17% platform take (by default) PLUS the
+  payment processor's actual transaction fee, both deducted from the
+  counselor's payout. $100.00 with a $3.20 Stripe fee is $17.00 to the
+  platform, $3.20 to Stripe and $79.80 to the counselor.
+- The processor fee is never estimated. Release reads Stripe's actual fee from
+  the charge's balance transaction and refuses to pay if it is not settled.
+- If the fee exceeds the counselor's share, the payout is zero (never
+  negative) and the platform bears the excess, as money.ts settleProcessorFee
+  does.
 - Money is integer minor units and the rate is integer basis points, exactly
-  as money.ts splitFee: the platform share is floored and the counselor takes
-  the remainder, so the two always sum to the gross. No floats.
-- Release pays the split recorded at booking; it never recomputes the fee.
+  as money.ts splitFee: the platform share is floored and the counselor's
+  share is the remainder. No floats.
+- Release pays from the take recorded at booking; it never recomputes it.
 - The client window is the ledger's CLIENT_WINDOW_HOURS (72), not a second one.
+- A full refund before release pays the counselor nothing; Stripe keeps its
+  fee on the refunded charge and the platform bears it, as in the ledger.
 
 Run the unit tests with:  python -m unittest scripts/stripe_marketplace_escrow.py
 """
@@ -57,15 +65,16 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def calculate_marketplace_fees(
+def calculate_booking_split(
     total_amount_cents: int,
     platform_fee_bps: int = DEFAULT_PLATFORM_FEE_BPS,
 ) -> Dict[str, int]:
     """
-    The split counselors accepted: a flat take-rate, merchant fees included.
+    The split fixed at booking, before the processor fee is known.
 
-    Same rule as money.ts splitFee: platform share floored, counselor takes
-    the remainder. Integer division only, so no float ever touches the amount.
+    Same rule as money.ts splitFee: platform share floored, counselor's share
+    (before the processor fee) is the remainder. Integer division only, so no
+    float ever touches the amount.
     """
     if not _is_int(total_amount_cents) or total_amount_cents < 0:
         raise ValueError(
@@ -82,13 +91,106 @@ def calculate_marketplace_fees(
     return {
         "gross_amount_cents": total_amount_cents,
         "platform_fee_bps": platform_fee_bps,
-        # The platform's whole share; Stripe's fee is paid out of it.
         "platform_take_cents": platform_take_cents,
-        # Everything withheld from the counselor. Equal to the platform share
-        # by the accepted term -- there is no separate card-fee line.
-        "total_platform_deduction_cents": platform_take_cents,
-        "coach_payout_cents": total_amount_cents - platform_take_cents,
+        # NOT what is transferred: the processor fee still comes out of this.
+        "coach_share_before_processor_fee_cents": total_amount_cents - platform_take_cents,
     }
+
+
+def _settle(split: Dict[str, int], processor_fee_cents: int) -> Dict[str, int]:
+    """
+    money.ts settleProcessorFee at refund 0: the counselor bears the processor
+    fee up to their share; any excess is the platform's, so the payout is
+    never negative.
+    """
+    if not _is_int(processor_fee_cents) or processor_fee_cents < 0:
+        raise ValueError(
+            f"processor_fee_cents must be a non-negative integer, got {processor_fee_cents!r}"
+        )
+    share = split["coach_share_before_processor_fee_cents"]
+    coach_fee = min(processor_fee_cents, share)
+    return {
+        "gross_amount_cents": split["gross_amount_cents"],
+        "platform_fee_bps": split["platform_fee_bps"],
+        "platform_take_cents": split["platform_take_cents"],
+        "processor_fee_cents": processor_fee_cents,
+        "coach_processor_fee_cents": coach_fee,
+        "platform_processor_fee_cents": processor_fee_cents - coach_fee,
+        "total_coach_deduction_cents": split["platform_take_cents"] + coach_fee,
+        "coach_payout_cents": share - coach_fee,
+    }
+
+
+def calculate_marketplace_fees(
+    total_amount_cents: int,
+    processor_fee_cents: int,
+    platform_fee_bps: int = DEFAULT_PLATFORM_FEE_BPS,
+) -> Dict[str, int]:
+    """
+    The split counselors accepted: 17% platform take plus the processor's
+    ACTUAL fee, both deducted from the counselor. processor_fee_cents is
+    required; there is no default and no estimate.
+    """
+    return _settle(calculate_booking_split(total_amount_cents, platform_fee_bps), processor_fee_cents)
+
+
+# Fee types that are the processor's own charge. An application_fee is a
+# platform fee this integration never creates; it, and any unknown type, is
+# refused rather than deducted from a counselor.
+PROCESSOR_FEE_TYPES = ("stripe_fee", "tax", "payment_method_passthrough_fee")
+
+
+def _get(obj: Any, key: str) -> Any:
+    # Stripe objects support both attribute and item access; plain dicts in
+    # tests only item access.
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
+
+
+def fee_from_charge(charge: Any) -> Dict[str, Any]:
+    """
+    Stripe's actual fee from a charge whose balance_transaction is expanded.
+    Mirrors feeFromCharge in src/lib/escrow/stripe-gateway.ts. Raises unless
+    the fee is settled and made only of processor fee types.
+    """
+    if charge is None or isinstance(charge, str):
+        raise RuntimeError("Processor fee unknown: the charge is not expanded")
+    if _get(charge, "status") != "succeeded" or _get(charge, "paid") is not True:
+        raise RuntimeError(f"Processor fee unknown: charge {_get(charge, 'id')} is {_get(charge, 'status')}")
+    bt = _get(charge, "balance_transaction")
+    if bt is None:
+        raise RuntimeError(f"Processor fee unknown: charge {_get(charge, 'id')} has no balance transaction yet")
+    if isinstance(bt, str):
+        raise RuntimeError(f"Processor fee unknown: balance transaction {bt} was not expanded")
+    fee = _get(bt, "fee")
+    if not _is_int(fee) or fee < 0:
+        raise RuntimeError(f"Processor fee unknown: balance transaction fee is {fee!r}")
+    details = _get(bt, "fee_details") or []
+    for d in details:
+        if _get(d, "type") not in PROCESSOR_FEE_TYPES:
+            raise RuntimeError(f"Balance transaction carries a {_get(d, 'type')!r} fee, not a processor fee")
+    if details and sum(_get(d, "amount") for d in details) != fee:
+        raise RuntimeError("Balance transaction fee does not equal its itemised total")
+    return {
+        "fee_cents": fee,
+        "fee_currency": _get(bt, "currency"),
+        "charge_amount_cents": _get(charge, "amount_captured"),
+        "charge_currency": _get(charge, "currency"),
+        "fee_ref": _get(bt, "id"),
+    }
+
+
+def read_settled_processor_fee(payment_intent_id: str) -> Dict[str, Any]:
+    """Stripe's actual fee on a PaymentIntent's charge. Raises if not settled."""
+    if stripe is None:
+        raise RuntimeError("stripe package is not installed.")
+    intent = stripe.PaymentIntent.retrieve(
+        payment_intent_id, expand=["latest_charge.balance_transaction"]
+    )
+    if _get(intent, "status") != "succeeded":
+        raise RuntimeError(f"Processor fee unknown: PaymentIntent {payment_intent_id} is {_get(intent, 'status')}")
+    return fee_from_charge(_get(intent, "latest_charge"))
 
 
 def _validate_recorded_split(split: Dict[str, int]) -> None:
@@ -96,7 +198,7 @@ def _validate_recorded_split(split: Dict[str, int]) -> None:
         "gross_amount_cents",
         "platform_fee_bps",
         "platform_take_cents",
-        "coach_payout_cents",
+        "coach_share_before_processor_fee_cents",
     ):
         value = split.get(key)
         if not _is_int(value) or value < 0:
@@ -104,8 +206,13 @@ def _validate_recorded_split(split: Dict[str, int]) -> None:
     # The record is the authority; it is checked for internal consistency, not
     # re-derived from the rate, because re-deriving is the recomputation
     # release must not do.
-    if split["platform_take_cents"] + split["coach_payout_cents"] != split["gross_amount_cents"]:
-        raise ValueError("platform_take_cents + coach_payout_cents must equal gross_amount_cents")
+    if (
+        split["platform_take_cents"] + split["coach_share_before_processor_fee_cents"]
+        != split["gross_amount_cents"]
+    ):
+        raise ValueError(
+            "platform_take_cents + coach_share_before_processor_fee_cents must equal gross_amount_cents"
+        )
 
 
 def _normalise_currency(currency: str) -> str:
@@ -259,19 +366,37 @@ def charge_client_to_escrow(
 def release_escrow_to_coach(
     coach_stripe_id: str,
     session_id: str,
+    payment_intent_id: str,
     currency: str,
     recorded_split: Dict[str, int],
+    fee_reader: Any = None,
 ) -> Dict[str, Any]:
     """
     Step 3: Called when the client window has closed with no complaint.
-    Pays recorded_split["coach_payout_cents"], fixed at booking. Never
-    recomputes the fee, so a later rate change cannot alter what is owed.
+    Pays the take recorded at booking less Stripe's actual fee, read now from
+    the charge's balance transaction. Never recomputes the take, and never
+    pays on an unsettled fee.
+
+    fee_reader defaults to read_settled_processor_fee; tests pass their own.
     """
     _validate_recorded_split(recorded_split)
     currency = _normalise_currency(currency)
-    coach_payout_cents = recorded_split["coach_payout_cents"]
+    reader = fee_reader or read_settled_processor_fee
+    fee = reader(payment_intent_id)
+    if str(fee["fee_currency"]).lower() != currency or str(fee["charge_currency"]).lower() != currency:
+        raise ValueError(
+            f"Charge {payment_intent_id} is in {fee['charge_currency']} with its fee in "
+            f"{fee['fee_currency']}; this payout is in {currency}"
+        )
+    if fee["charge_amount_cents"] != recorded_split["gross_amount_cents"]:
+        raise ValueError(
+            f"Charge {payment_intent_id} captured {fee['charge_amount_cents']}, not the recorded "
+            f"{recorded_split['gross_amount_cents']}"
+        )
+    breakdown = _settle(recorded_split, fee["fee_cents"])
+    coach_payout_cents = breakdown["coach_payout_cents"]
     if coach_payout_cents <= 0:
-        raise ValueError(f"Recorded coach payout is 0 for session {session_id}")
+        raise ValueError(f"Coach payout is 0 for session {session_id}; nothing to transfer")
     if stripe is None:
         raise RuntimeError("stripe package is not installed.")
 
@@ -283,19 +408,23 @@ def release_escrow_to_coach(
             transfer_group=f"session_{session_id}",
             description=(
                 f"Payout for Session {session_id} "
-                f"(platform fee {recorded_split['platform_fee_bps']} bps, merchant fees included)"
+                f"(platform fee {recorded_split['platform_fee_bps']} bps plus processor fee)"
             ),
             metadata={
                 "session_id": session_id,
                 "gross_amount_cents": str(recorded_split["gross_amount_cents"]),
                 "platform_fee_bps": str(recorded_split["platform_fee_bps"]),
                 "platform_take_cents": str(recorded_split["platform_take_cents"]),
+                "processor_fee_cents": str(breakdown["processor_fee_cents"]),
+                "coach_processor_fee_cents": str(breakdown["coach_processor_fee_cents"]),
+                "processor_fee_ref": str(fee["fee_ref"]),
             },
             idempotency_key=f"marketplace-transfer-{session_id}",
         )
         return {
             "transfer_id": transfer.id,
             "amount_transferred_cents": coach_payout_cents,
+            "breakdown": breakdown,
         }
     except stripe.error.StripeError as e:
         raise RuntimeError(f"Transfer to coach failed: {str(e)}") from e
@@ -309,6 +438,8 @@ def refund_complained_session(
     """
     Step 4: If a complaint is filed during the client window, refund the
     customer in full from the platform balance. Safe only before release.
+    Stripe keeps its fee on the refunded charge; the counselor is paid nothing
+    and bears none of it, so it is the platform's cost.
     """
     if stripe is None:
         raise RuntimeError("stripe package is not installed.")
@@ -334,105 +465,217 @@ def refund_complained_session(
 # =====================================================================
 # Unit Tests
 # =====================================================================
+def _charge(amount, fee, currency="usd", fee_currency=None, fee_type="stripe_fee", bt_present=True):
+    """A charge as Stripe returns it with balance_transaction expanded."""
+    fee_currency = fee_currency or currency
+    bt = {
+        "id": "txn_1",
+        "object": "balance_transaction",
+        "type": "charge",
+        "status": "pending",
+        "amount": amount,
+        "currency": fee_currency,
+        "fee": fee,
+        "net": amount - fee,
+        "fee_details": [
+            {
+                "amount": fee,
+                "application": None,
+                "currency": fee_currency,
+                "description": "Stripe processing fees",
+                "type": fee_type,
+            }
+        ],
+    }
+    return {
+        "id": "ch_1",
+        "object": "charge",
+        "status": "succeeded",
+        "paid": True,
+        "captured": True,
+        "amount": amount,
+        "amount_captured": amount,
+        "amount_refunded": 0,
+        "currency": currency,
+        "balance_transaction": bt if bt_present else None,
+    }
+
+
 class TestMarketplaceEscrowLogic(unittest.TestCase):
     def test_fee_split_100_dollars(self):
-        """$100.00 session: $17.00 to the platform (card fee inside it), $83.00 to the coach."""
-        fees = calculate_marketplace_fees(10000)
+        """$100.00 with a $3.20 fee: $17.00 platform, $3.20 processor, $79.80 coach."""
+        fees = calculate_marketplace_fees(10000, 320)
         self.assertEqual(
             fees,
             {
                 "gross_amount_cents": 10000,
                 "platform_fee_bps": 1700,
                 "platform_take_cents": 1700,
-                "total_platform_deduction_cents": 1700,
-                "coach_payout_cents": 8300,
+                "processor_fee_cents": 320,
+                "coach_processor_fee_cents": 320,
+                "platform_processor_fee_cents": 0,
+                "total_coach_deduction_cents": 2020,
+                "coach_payout_cents": 7980,
             },
         )
         self.assertEqual(
-            fees["coach_payout_cents"] + fees["total_platform_deduction_cents"],
+            fees["coach_payout_cents"] + fees["total_coach_deduction_cents"],
             fees["gross_amount_cents"],
         )
 
     def test_fee_split_50_dollars(self):
-        """$50.00 session: $8.50 platform, $41.50 coach."""
-        fees = calculate_marketplace_fees(5000)
+        """$50.00 with a $1.75 fee: $8.50 platform, $39.75 coach."""
+        fees = calculate_marketplace_fees(5000, 175)
         self.assertEqual(fees["platform_take_cents"], 850)
-        self.assertEqual(fees["total_platform_deduction_cents"], 850)
-        self.assertEqual(fees["coach_payout_cents"], 4150)
+        self.assertEqual(fees["coach_processor_fee_cents"], 175)
+        self.assertEqual(fees["coach_payout_cents"], 3975)
 
     def test_odd_amounts_conserve_every_cent(self):
         # Same table as the TypeScript suite, so the two cannot drift apart.
-        for gross, platform, coach in [
-            (1, 0, 1),
-            (99, 16, 83),
-            (101, 17, 84),
-            (333, 56, 277),
-            (9999, 1699, 8300),
-            (10001, 1700, 8301),
-            (12345, 2098, 10247),
-            (1234567, 209876, 1024691),
+        for gross, fee, platform, coach in [
+            (1, 0, 0, 1),
+            (99, 33, 16, 50),
+            (101, 33, 17, 51),
+            (333, 40, 56, 237),
+            (9999, 320, 1699, 7980),
+            (10001, 320, 1700, 7981),
+            (12345, 388, 2098, 9859),
+            (1234567, 35833, 209876, 988858),
         ]:
             with self.subTest(gross=gross):
-                fees = calculate_marketplace_fees(gross)
+                fees = calculate_marketplace_fees(gross, fee)
                 self.assertEqual(fees["platform_take_cents"], platform)
                 self.assertEqual(fees["coach_payout_cents"], coach)
+                self.assertEqual(platform + fees["coach_processor_fee_cents"] + coach, gross)
 
         for bps in (0, 1, 1500, 1700, 2000, 9999, 10000):
-            for gross in range(0, 5001):
-                fees = calculate_marketplace_fees(gross, bps)
-                self.assertEqual(fees["platform_take_cents"] + fees["coach_payout_cents"], gross)
+            for fee in (0, 30, 320, 6000):
+                for gross in range(0, 5001):
+                    f = calculate_marketplace_fees(gross, fee, bps)
+                    self.assertEqual(
+                        f["platform_take_cents"] + f["coach_processor_fee_cents"] + f["coach_payout_cents"],
+                        gross,
+                    )
+                    self.assertEqual(f["coach_processor_fee_cents"] + f["platform_processor_fee_cents"], fee)
+                    self.assertGreaterEqual(f["coach_payout_cents"], 0)
+
+    def test_fee_larger_than_share(self):
+        fees = calculate_marketplace_fees(30, 31)
+        self.assertEqual(fees["coach_payout_cents"], 0)
+        self.assertEqual(fees["coach_processor_fee_cents"], 25)
+        self.assertEqual(fees["platform_processor_fee_cents"], 6)
 
     def test_negotiated_rate(self):
-        fees = calculate_marketplace_fees(10000, 1200)
+        fees = calculate_marketplace_fees(10000, 320, 1200)
         self.assertEqual(fees["platform_take_cents"], 1200)
-        self.assertEqual(fees["coach_payout_cents"], 8800)
+        self.assertEqual(fees["coach_payout_cents"], 8480)
 
     def test_zero_amount(self):
-        fees = calculate_marketplace_fees(0)
+        fees = calculate_marketplace_fees(0, 0)
         self.assertEqual(fees["coach_payout_cents"], 0)
         self.assertEqual(fees["platform_take_cents"], 0)
 
     def test_invalid_amount(self):
         with self.assertRaises(ValueError):
-            calculate_marketplace_fees(-500)
+            calculate_marketplace_fees(-500, 0)
         with self.assertRaises(ValueError):
-            calculate_marketplace_fees(100.5)
+            calculate_marketplace_fees(100.5, 0)
         with self.assertRaises(ValueError):
-            calculate_marketplace_fees(True)
+            calculate_marketplace_fees(True, 0)
+        with self.assertRaises(ValueError):
+            calculate_marketplace_fees(100, 3.2)
+        with self.assertRaises(ValueError):
+            calculate_marketplace_fees(100, -1)
 
     def test_float_rate_rejected(self):
         with self.assertRaises(ValueError):
-            calculate_marketplace_fees(10000, 0.2)
+            calculate_marketplace_fees(10000, 320, 0.2)
         with self.assertRaises(ValueError):
-            calculate_marketplace_fees(10000, 10001)
+            calculate_marketplace_fees(10000, 320, 10001)
+
+    def test_booking_split(self):
+        self.assertEqual(
+            calculate_booking_split(10000),
+            {
+                "gross_amount_cents": 10000,
+                "platform_fee_bps": 1700,
+                "platform_take_cents": 1700,
+                "coach_share_before_processor_fee_cents": 8300,
+            },
+        )
+
+    def test_fee_read_from_balance_transaction(self):
+        fee = fee_from_charge(_charge(10000, 320))
+        self.assertEqual(
+            fee,
+            {
+                "fee_cents": 320,
+                "fee_currency": "usd",
+                "charge_amount_cents": 10000,
+                "charge_currency": "usd",
+                "fee_ref": "txn_1",
+            },
+        )
+        with self.assertRaises(RuntimeError):
+            fee_from_charge(_charge(10000, 320, bt_present=False))
+        with self.assertRaises(RuntimeError):
+            fee_from_charge(_charge(10000, 320, fee_type="application_fee"))
+        with self.assertRaises(RuntimeError):
+            fee_from_charge("ch_unexpanded")
 
     def test_recorded_split_validation(self):
         good = {
             "gross_amount_cents": 10000,
             "platform_fee_bps": 1200,
             "platform_take_cents": 1200,
-            "coach_payout_cents": 8800,
+            "coach_share_before_processor_fee_cents": 8800,
         }
         _validate_recorded_split(good)
         with self.assertRaises(ValueError):
-            _validate_recorded_split({**good, "coach_payout_cents": 8801})
+            _validate_recorded_split({**good, "coach_share_before_processor_fee_cents": 8801})
         with self.assertRaises(ValueError):
-            _validate_recorded_split({**good, "platform_take_cents": 1199.5, "coach_payout_cents": 8800.5})
+            _validate_recorded_split(
+                {**good, "platform_take_cents": 1199.5, "coach_share_before_processor_fee_cents": 8800.5}
+            )
 
     def test_release_refuses_bad_split_before_stripe(self):
-        # Validation runs before the stripe-installed check, so this holds
-        # with or without the stripe package present, and calls nothing.
+        # Validation runs before the fee is read and before the
+        # stripe-installed check, so this calls nothing.
+        def reader(_):
+            raise AssertionError("fee must not be read for an invalid split")
+
         with self.assertRaises(ValueError):
             release_escrow_to_coach(
                 "acct_1",
                 "s-1",
+                "pi_1",
                 "usd",
                 {
                     "gross_amount_cents": 10000,
                     "platform_fee_bps": 1700,
                     "platform_take_cents": 1700,
-                    "coach_payout_cents": 8400,
+                    "coach_share_before_processor_fee_cents": 8400,
                 },
+                fee_reader=reader,
+            )
+
+    def test_release_refuses_unsettled_or_mismatched_fee(self):
+        split = calculate_booking_split(10000)
+
+        def unsettled(_):
+            return fee_from_charge(_charge(10000, 320, bt_present=False))
+
+        with self.assertRaises(RuntimeError):
+            release_escrow_to_coach("acct_1", "s-2", "pi_1", "usd", split, fee_reader=unsettled)
+        with self.assertRaises(ValueError):
+            release_escrow_to_coach(
+                "acct_1", "s-2", "pi_1", "eur", split,
+                fee_reader=lambda _: fee_from_charge(_charge(10000, 320, currency="eur", fee_currency="usd")),
+            )
+        with self.assertRaises(ValueError):
+            release_escrow_to_coach(
+                "acct_1", "s-2", "pi_1", "usd", split,
+                fee_reader=lambda _: fee_from_charge(_charge(9000, 320)),
             )
 
     def test_currency(self):

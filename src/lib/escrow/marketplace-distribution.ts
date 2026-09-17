@@ -1,8 +1,9 @@
 import { stripe } from '@/lib/stripe'
 import Stripe from 'stripe'
 import type { ProviderType } from '@prisma/client'
-import { splitFee, DEFAULT_PLATFORM_FEE_BPS } from '@/lib/escrow/money'
+import { splitFee, settleProcessorFee, DEFAULT_PLATFORM_FEE_BPS } from '@/lib/escrow/money'
 import { activePlatformFeeBps, CLIENT_WINDOW_HOURS } from '@/lib/escrow/ledger'
+import { feeFromCharge } from '@/lib/escrow/stripe-gateway'
 
 /**
  * Stripe Connect helpers: separate charges and transfers, called directly.
@@ -18,106 +19,161 @@ import { activePlatformFeeBps, CLIENT_WINDOW_HOURS } from '@/lib/escrow/ledger'
  * write nothing to that ledger: a charge or transfer made here leaves no
  * EscrowTransaction row, no state transition and no audit record. Nothing in
  * the application imports this module (verified 2026-09-16). Before anything
- * does, route it through `transitionEscrow`, or use the ledger instead.
+ * does, route it through `transitionEscrow`, or use the ledger instead. The
+ * ledger is authoritative wherever the two differ.
  *
  * What this module does keep consistent with the ledger, so that it cannot
  * contradict it if it is ever wired:
  *
  *  - The fee is the one counselors formally accept (`TAKE_RATE_TERMS` in
- *    `coach-marketplace.ts`): a flat platform take-rate, 17% by default,
- *    INCLUSIVE of merchant processing. The card fee is paid out of the
- *    platform's share; it is never deducted a second time from the counselor.
- *    Arithmetic is `money.ts` `splitFee`: integer minor units, integer basis
- *    points, no floats anywhere.
- *  - The rate is resolved per counselor exactly as the ledger resolves it
- *    (`activePlatformFeeBps`), and the split is fixed at booking. Release pays
- *    the split recorded then; it never recomputes from today's constants, so a
- *    later rate change cannot rewrite what a booked counselor is owed.
+ *    `coach-marketplace.ts`): a 17% platform take (by default) PLUS the
+ *    payment processor's actual transaction fee, both deducted from the
+ *    counselor's payout. $100.00 with a $3.20 Stripe fee is $17.00 to the
+ *    platform, $3.20 to Stripe and $79.80 to the counselor. Arithmetic is
+ *    `money.ts` `splitFee` and `settleProcessorFee`: integer minor units,
+ *    integer basis points, no floats anywhere.
+ *  - The processor fee is never estimated. Release reads Stripe's actual fee
+ *    from the charge's balance transaction and refuses to pay if Stripe has
+ *    not settled it.
+ *  - The take is resolved per counselor exactly as the ledger resolves it
+ *    (`activePlatformFeeBps`) and fixed at booking. Release pays from the
+ *    split recorded then; it never recomputes the take from today's
+ *    constants, so a later rate change cannot rewrite what is owed.
+ *  - If the processor fee exceeds the counselor's share, the payout is zero
+ *    (never negative) and the platform bears the excess, as in the ledger.
  *  - The client window is the ledger's `CLIENT_WINDOW_HOURS`. There is one
  *    window on this platform, not two.
  *
  * A full refund here is safe only BEFORE release (the funds are still in the
- * platform balance). Partial or post-dispute refunds belong to the ledger's
- * `refundEscrow`, which splits the giveback with `splitRefund`.
+ * platform balance). Stripe keeps its fee on a refunded charge; on a full
+ * refund the counselor is paid nothing and bears none of it, so the platform
+ * bears the whole fee, as in the ledger. Partial or post-dispute refunds
+ * belong to the ledger's `refundEscrow`.
  */
 
 /** The client window after delivery. Deliberately the ledger's, not a second value. */
 export const COOLDOWN_WINDOW_HOURS = CLIENT_WINDOW_HOURS
 
-export interface PayoutBreakdown {
+/**
+ * The split fixed at booking, before the processor fee is known. This is what
+ * a caller records; release takes it back.
+ */
+export interface BookingSplit {
   grossAmountCents: number
   /** The rate this split was computed at, so it can be recorded beside it. */
   platformFeeBps: number
-  /**
-   * The platform's whole share. Merchant processing fees are paid OUT of this
-   * amount -- the accepted term is "merchant fees included" -- so the
-   * platform's net after Stripe is less than this, and that is the platform's
-   * cost, not the counselor's.
-   */
   platformTakeCents: number
   /**
-   * Everything withheld from the counselor. Equal to `platformTakeCents` by the
-   * accepted term; kept as its own field so a caller reading "what did the
-   * counselor lose" cannot mistake a missing card-fee line for an oversight.
+   * The counselor's share BEFORE the processor fee. Not what is transferred:
+   * the processor fee still comes out of this at release.
    */
-  totalPlatformDeductionCents: number
+  coachShareBeforeProcessorFeeCents: number
+}
+
+/** The full settlement once the processor's actual fee is known. */
+export interface PayoutBreakdown {
+  grossAmountCents: number
+  platformFeeBps: number
+  platformTakeCents: number
+  /** What the processor actually charged on this payment. */
+  processorFeeCents: number
+  /** The part of the processor fee deducted from the counselor. */
+  coachProcessorFeeCents: number
+  /** The part the platform bore: non-zero only if the fee exceeded the counselor's share. */
+  platformProcessorFeeCents: number
+  /** Everything withheld from the counselor: the take plus their part of the fee. */
+  totalCoachDeductionCents: number
   coachPayoutCents: number
 }
 
 /**
- * The split counselors accepted: a flat take-rate, merchant fees included.
- *
- * $100.00 at the default 1700 bps is $17.00 to the platform and $83.00 to the
- * counselor. The platform share is floored and the counselor takes the
- * remainder (`splitFee`), so the two always sum to the gross exactly.
+ * The booking-time split: the platform take, floored, and the counselor's
+ * share before the processor fee (`splitFee`). The two sum to the gross.
  *
  * @param totalAmountCents integer minor units, non-negative
  * @param platformFeeBps integer basis points, 0..10000. A float rate such as
  *   0.17 is rejected rather than silently read as 0 bps.
  */
-export function calculateMarketplaceFeeBreakdown(
+export function calculateBookingSplit(
   totalAmountCents: number,
   platformFeeBps: number = DEFAULT_PLATFORM_FEE_BPS
-): PayoutBreakdown {
+): BookingSplit {
   const { platformTakeCents, counselorPayoutCents } = splitFee(totalAmountCents, platformFeeBps)
   return {
     grossAmountCents: totalAmountCents,
     platformFeeBps,
     platformTakeCents,
-    totalPlatformDeductionCents: platformTakeCents,
-    coachPayoutCents: counselorPayoutCents,
+    coachShareBeforeProcessorFeeCents: counselorPayoutCents,
   }
 }
 
 /**
- * The split for a specific counselor, at the rate the ledger would book them
- * at: their negotiated override, else the active platform setting, else the
- * compiled-in default. Call this at BOOKING and store the result; release
- * takes that stored result.
+ * The split counselors accepted: 17% platform take plus the processor's
+ * actual fee, both deducted from the counselor.
+ *
+ * $100.00 at the default 1700 bps with a $3.20 processor fee is $17.00
+ * platform, $3.20 processor, $79.80 counselor. The three always sum to the
+ * gross exactly (when the fee exceeds the counselor's share, the counselor
+ * gets zero and `platformProcessorFeeCents` carries the excess).
+ *
+ * @param processorFeeCents the processor's ACTUAL fee on this payment, in the
+ *   same currency's minor units. Required: there is no default and no
+ *   estimate.
  */
-export async function calculateMarketplaceFeeBreakdownForCounselor(
+export function calculateMarketplaceFeeBreakdown(
+  totalAmountCents: number,
+  processorFeeCents: number,
+  platformFeeBps: number = DEFAULT_PLATFORM_FEE_BPS
+): PayoutBreakdown {
+  const booking = calculateBookingSplit(totalAmountCents, platformFeeBps)
+  return settleBookingSplit(booking, processorFeeCents)
+}
+
+function settleBookingSplit(booking: BookingSplit, processorFeeCents: number): PayoutBreakdown {
+  const settled = settleProcessorFee({
+    counselorRetainedCents: booking.coachShareBeforeProcessorFeeCents,
+    processorFeeCents,
+    refundBps: 0,
+  })
+  return {
+    grossAmountCents: booking.grossAmountCents,
+    platformFeeBps: booking.platformFeeBps,
+    platformTakeCents: booking.platformTakeCents,
+    processorFeeCents,
+    coachProcessorFeeCents: settled.counselorProcessorFeeCents,
+    platformProcessorFeeCents: settled.platformProcessorFeeCents,
+    totalCoachDeductionCents: booking.platformTakeCents + settled.counselorProcessorFeeCents,
+    coachPayoutCents: settled.counselorPayoutCents,
+  }
+}
+
+/**
+ * The booking split for a specific counselor, at the rate the ledger would
+ * book them at: their negotiated override, else the active platform setting,
+ * else the compiled-in default. Call this at BOOKING and store the result;
+ * release takes that stored result and the processor's actual fee.
+ */
+export async function calculateBookingSplitForCounselor(
   counselorId: string,
   totalAmountCents: number
-): Promise<PayoutBreakdown> {
+): Promise<BookingSplit> {
   const feeBps = await activePlatformFeeBps(counselorId)
-  return calculateMarketplaceFeeBreakdown(totalAmountCents, feeBps)
+  return calculateBookingSplit(totalAmountCents, feeBps)
 }
 
 /**
  * The split as recorded at booking. Release accepts only this, never a gross
- * to recompute from, so the payout is what was agreed when the client paid.
+ * to recompute the take from, so the take is what was agreed when the client
+ * paid.
  */
-export type RecordedSplit = Pick<
-  PayoutBreakdown,
-  'grossAmountCents' | 'platformFeeBps' | 'platformTakeCents' | 'coachPayoutCents'
->
+export type RecordedSplit = BookingSplit
 
 function assertRecordedSplit(split: RecordedSplit): void {
   const fields: (keyof RecordedSplit)[] = [
     'grossAmountCents',
     'platformFeeBps',
     'platformTakeCents',
-    'coachPayoutCents',
+    'coachShareBeforeProcessorFeeCents',
   ]
   for (const field of fields) {
     const value = split[field]
@@ -128,8 +184,44 @@ function assertRecordedSplit(split: RecordedSplit): void {
   // The only invariant a recorded split must satisfy on its own. It is not
   // re-derived from the rate: the record is the authority, and re-deriving it
   // is exactly the recomputation release must not do.
-  if (split.platformTakeCents + split.coachPayoutCents !== split.grossAmountCents) {
-    throw new Error('recordedSplit.platformTakeCents + coachPayoutCents must equal grossAmountCents')
+  if (
+    split.platformTakeCents + split.coachShareBeforeProcessorFeeCents !==
+    split.grossAmountCents
+  ) {
+    throw new Error(
+      'recordedSplit.platformTakeCents + coachShareBeforeProcessorFeeCents must equal grossAmountCents'
+    )
+  }
+}
+
+/**
+ * Stripe's actual fee on a PaymentIntent's charge, read from the charge's
+ * balance transaction. Throws unless Stripe has settled it: a release must
+ * never proceed on an unknown fee.
+ */
+export async function readSettledProcessorFee(paymentIntentId: string): Promise<{
+  feeCents: number
+  feeCurrency: string
+  chargeAmountCents: number
+  chargeCurrency: string
+  feeRef: string
+}> {
+  const intent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge.balance_transaction'],
+  })
+  if (intent.status !== 'succeeded') {
+    throw new Error(`Processor fee unknown: PaymentIntent ${paymentIntentId} is ${intent.status}`)
+  }
+  const fee = feeFromCharge(intent.latest_charge)
+  if (fee.status !== 'settled') {
+    throw new Error(`Processor fee unknown for PaymentIntent ${paymentIntentId}: ${fee.reason}`)
+  }
+  return {
+    feeCents: fee.feeCents,
+    feeCurrency: fee.feeCurrency,
+    chargeAmountCents: fee.chargeAmountCents,
+    chargeCurrency: fee.chargeCurrency,
+    feeRef: fee.feeRef,
   }
 }
 
@@ -351,40 +443,61 @@ export function calculateCooldownExpiration(deliveredAt: Date = new Date()): Dat
 }
 
 /**
- * Step 4: Transfers the counselor's share once the client window has closed
- * with no complaint.
+ * Step 4: When the client window closes with no complaint, pays the counselor
+ * the recorded booking split less Stripe's actual fee on the charge.
  *
- * Pays `recordedSplit.coachPayoutCents` -- the amount fixed at booking --
- * and never recomputes it. If the platform rate has changed since booking,
- * the counselor is still paid what they were booked at.
+ * The take comes from `recordedSplit`, fixed at booking, and is never
+ * recomputed. The fee is read from Stripe now (`readSettledProcessorFee`);
+ * if Stripe has not settled it, nothing is transferred.
  */
 export async function releaseEscrowToCoach(params: {
   coachStripeAccountId: string
   sessionId: string
+  paymentIntentId: string
   currency: string
   recordedSplit: RecordedSplit
-}): Promise<{ transferId: string; amountTransferredCents: number }> {
+}): Promise<{ transferId: string; amountTransferredCents: number; breakdown: PayoutBreakdown }> {
   const split = params.recordedSplit
   assertRecordedSplit(split)
   const currency = normaliseCurrency(params.currency)
 
-  if (split.coachPayoutCents <= 0) {
-    throw new Error(`Recorded coach payout is 0 for session ${params.sessionId}`)
+  const fee = await readSettledProcessorFee(params.paymentIntentId)
+  // A fee in another currency cannot be subtracted from this payout, and a
+  // charge of a different amount is not the one this split describes.
+  if (fee.feeCurrency.toLowerCase() !== currency || fee.chargeCurrency.toLowerCase() !== currency) {
+    throw new Error(
+      `Charge ${params.paymentIntentId} is in ${fee.chargeCurrency} with its fee in ` +
+        `${fee.feeCurrency}; this payout is in ${currency}`
+    )
+  }
+  if (fee.chargeAmountCents !== split.grossAmountCents) {
+    throw new Error(
+      `Charge ${params.paymentIntentId} captured ${fee.chargeAmountCents}, not the recorded ` +
+        `${split.grossAmountCents}`
+    )
+  }
+
+  const breakdown = settleBookingSplit(split, fee.feeCents)
+  if (breakdown.coachPayoutCents <= 0) {
+    throw new Error(`Coach payout is 0 for session ${params.sessionId}; nothing to transfer`)
   }
 
   try {
     const transfer = await stripe.transfers.create(
       {
-        amount: split.coachPayoutCents,
+        amount: breakdown.coachPayoutCents,
         currency,
         destination: params.coachStripeAccountId,
         transfer_group: `session_${params.sessionId}`,
-        description: `Payout for session ${params.sessionId} (platform fee ${split.platformFeeBps} bps, merchant fees included)`,
+        description: `Payout for session ${params.sessionId} (platform fee ${split.platformFeeBps} bps plus processor fee)`,
         metadata: {
           sessionId: params.sessionId,
           grossAmountCents: String(split.grossAmountCents),
           platformFeeBps: String(split.platformFeeBps),
           platformTakeCents: String(split.platformTakeCents),
+          processorFeeCents: String(breakdown.processorFeeCents),
+          coachProcessorFeeCents: String(breakdown.coachProcessorFeeCents),
+          processorFeeRef: fee.feeRef,
         },
       },
       { idempotencyKey: `marketplace-release-${params.sessionId}` }
@@ -392,7 +505,8 @@ export async function releaseEscrowToCoach(params: {
 
     return {
       transferId: transfer.id,
-      amountTransferredCents: split.coachPayoutCents,
+      amountTransferredCents: breakdown.coachPayoutCents,
+      breakdown,
     }
   } catch (error) {
     const message = error instanceof Stripe.errors.StripeError ? error.message : String(error)
@@ -404,6 +518,8 @@ export async function releaseEscrowToCoach(params: {
  * Step 5: Handles a client complaint during the client window.
  * Refunds the client in full from the platform balance. Safe only before
  * release: nothing has reached the counselor, so there is nothing to claw back.
+ * Stripe keeps its fee on the refunded charge; the counselor, who is paid
+ * nothing, bears none of it, so it is the platform's cost.
  */
 export async function refundComplainedEscrow(params: {
   paymentIntentId: string

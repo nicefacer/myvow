@@ -13,7 +13,7 @@ import Stripe from 'stripe'
 const mockStripe = {
   accounts: { create: jest.fn() },
   accountLinks: { create: jest.fn() },
-  paymentIntents: { create: jest.fn() },
+  paymentIntents: { create: jest.fn(), retrieve: jest.fn() },
   transfers: { create: jest.fn() },
   refunds: { create: jest.fn() },
 }
@@ -34,8 +34,9 @@ jest.mock('@/lib/prisma', () => ({
 }))
 
 import {
+  calculateBookingSplit,
+  calculateBookingSplitForCounselor,
   calculateMarketplaceFeeBreakdown,
-  calculateMarketplaceFeeBreakdownForCounselor,
   calculateCooldownExpiration,
   chargeClientToPlatformEscrow,
   createCoachConnectedAccount,
@@ -52,91 +53,167 @@ beforeEach(() => {
   jest.resetAllMocks()
 })
 
+/**
+ * A PaymentIntent as Stripe returns it with
+ * `expand: ['latest_charge.balance_transaction']`: the charge and its balance
+ * transaction are full objects, and the fee is on the balance transaction,
+ * itemised in fee_details.
+ */
+function settledIntent(opts: {
+  amount: number
+  fee: number
+  currency?: string
+  feeCurrency?: string
+}) {
+  const currency = opts.currency ?? 'usd'
+  const feeCurrency = opts.feeCurrency ?? currency
+  return {
+    id: 'pi_1',
+    object: 'payment_intent',
+    status: 'succeeded',
+    amount: opts.amount,
+    currency,
+    latest_charge: {
+      id: 'ch_1',
+      object: 'charge',
+      status: 'succeeded',
+      paid: true,
+      captured: true,
+      amount: opts.amount,
+      amount_captured: opts.amount,
+      amount_refunded: 0,
+      currency,
+      balance_transaction: {
+        id: 'txn_1',
+        object: 'balance_transaction',
+        type: 'charge',
+        status: 'pending',
+        amount: opts.amount,
+        currency: feeCurrency,
+        fee: opts.fee,
+        net: opts.amount - opts.fee,
+        fee_details: [
+          {
+            amount: opts.fee,
+            application: null,
+            currency: feeCurrency,
+            description: 'Stripe processing fees',
+            type: 'stripe_fee',
+          },
+        ],
+      } as Record<string, unknown> | null,
+    },
+  }
+}
+
 describe('Marketplace Distribution Logic', () => {
-  describe('calculateMarketplaceFeeBreakdown (flat 17%, merchant fees included)', () => {
+  describe('calculateMarketplaceFeeBreakdown (17% take plus the actual processor fee)', () => {
     it('matches the rate counselors formally accept', () => {
       // TAKE_RATE_TERMS is built from PLATFORM_TAKE_RATE; the escrow default
       // must be the same figure, in basis points.
       expect(DEFAULT_PLATFORM_FEE_BPS).toBe(PLATFORM_TAKE_RATE * 100)
     })
 
-    it('splits a $100.00 session into $17.00 platform and $83.00 counselor', () => {
-      const breakdown = calculateMarketplaceFeeBreakdown(10000)
+    it('splits a $100.00 session with a $3.20 fee into $17.00 / $3.20 / $79.80', () => {
+      const breakdown = calculateMarketplaceFeeBreakdown(10000, 320)
 
       expect(breakdown).toEqual({
         grossAmountCents: 10000,
         platformFeeBps: 1700,
         platformTakeCents: 1700,
-        // Nothing beyond the platform share: the card fee is inside it.
-        totalPlatformDeductionCents: 1700,
-        coachPayoutCents: 8300,
+        processorFeeCents: 320,
+        coachProcessorFeeCents: 320,
+        platformProcessorFeeCents: 0,
+        totalCoachDeductionCents: 2020,
+        coachPayoutCents: 7980,
       })
-      expect(breakdown.coachPayoutCents + breakdown.totalPlatformDeductionCents).toBe(
-        breakdown.grossAmountCents
-      )
+      expect(
+        breakdown.platformTakeCents + breakdown.coachProcessorFeeCents + breakdown.coachPayoutCents
+      ).toBe(breakdown.grossAmountCents)
     })
 
-    it('splits a $50.00 session into $8.50 and $41.50', () => {
-      const breakdown = calculateMarketplaceFeeBreakdown(5000)
-
-      expect(breakdown.grossAmountCents).toBe(5000)
+    it('splits a $50.00 session with a $1.75 fee into $8.50 / $1.75 / $39.75', () => {
+      const breakdown = calculateMarketplaceFeeBreakdown(5000, 175)
       expect(breakdown.platformTakeCents).toBe(850)
-      expect(breakdown.totalPlatformDeductionCents).toBe(850)
-      expect(breakdown.coachPayoutCents).toBe(4150)
+      expect(breakdown.coachProcessorFeeCents).toBe(175)
+      expect(breakdown.coachPayoutCents).toBe(3975)
     })
 
     it.each([
-      // gross, platform (floored), counselor (remainder)
-      [1, 0, 1],
-      [99, 16, 83],
-      [101, 17, 84],
-      [333, 56, 277],
-      [9999, 1699, 8300],
-      [10001, 1700, 8301],
-      [12345, 2098, 10247],
-      [1234567, 209876, 1024691],
-    ])('splits %i cents exactly: no cent created or lost', (gross, platform, counselor) => {
-      const breakdown = calculateMarketplaceFeeBreakdown(gross)
+      // gross, fee, platform (floored), counselor (remainder)
+      [1, 0, 0, 1],
+      [99, 33, 16, 50],
+      [101, 33, 17, 51],
+      [333, 40, 56, 237],
+      [9999, 320, 1699, 7980],
+      [10001, 320, 1700, 7981],
+      [12345, 388, 2098, 9859],
+      [1234567, 35833, 209876, 988858],
+    ])('splits %i cents with fee %i exactly', (gross, fee, platform, counselor) => {
+      const breakdown = calculateMarketplaceFeeBreakdown(gross, fee)
       expect(breakdown.platformTakeCents).toBe(platform)
       expect(breakdown.coachPayoutCents).toBe(counselor)
-      expect(breakdown.platformTakeCents + breakdown.coachPayoutCents).toBe(gross)
+      expect(breakdown.platformTakeCents + breakdown.coachProcessorFeeCents + counselor).toBe(gross)
     })
 
-    it('conserves every amount from 0 to 5000 cents at several rates', () => {
-      // Collected rather than asserted per amount: 35,000 expect() calls take
-      // seconds, and one list of offenders is the more useful failure anyway.
+    it('conserves every amount from 0 to 5000 cents at several rates and fees', () => {
+      // Collected rather than asserted per amount: one list of offenders is the
+      // more useful failure, and a million expect() calls would take minutes.
       const broken: string[] = []
       for (const bps of [0, 1, 1500, 1700, 2000, 9999, 10000]) {
-        for (let gross = 0; gross <= 5000; gross += 1) {
-          const b = calculateMarketplaceFeeBreakdown(gross, bps)
-          if (
-            b.platformTakeCents + b.coachPayoutCents !== gross ||
-            !Number.isInteger(b.platformTakeCents) ||
-            b.platformTakeCents < 0 ||
-            b.coachPayoutCents < 0
-          ) {
-            broken.push(`${gross}@${bps}`)
+        for (const fee of [0, 1, 30, 320, 6000]) {
+          for (let gross = 0; gross <= 5000; gross += 1) {
+            const b = calculateMarketplaceFeeBreakdown(gross, fee, bps)
+            if (
+              b.platformTakeCents + b.coachProcessorFeeCents + b.coachPayoutCents !== gross ||
+              b.coachProcessorFeeCents + b.platformProcessorFeeCents !== fee ||
+              b.coachPayoutCents < 0 ||
+              b.coachProcessorFeeCents < 0 ||
+              b.platformProcessorFeeCents < 0
+            ) {
+              broken.push(`${gross}@${bps}/${fee}`)
+            }
           }
         }
       }
       expect(broken).toEqual([])
     })
 
+    it('never pays a negative amount when the fee exceeds the counselor share', () => {
+      // 30 cents: 5 to the platform, 25 left; a 31-cent fee cannot all come
+      // out of 25. The counselor gets 0 and the platform bears the other 6.
+      const breakdown = calculateMarketplaceFeeBreakdown(30, 31)
+      expect(breakdown.coachPayoutCents).toBe(0)
+      expect(breakdown.coachProcessorFeeCents).toBe(25)
+      expect(breakdown.platformProcessorFeeCents).toBe(6)
+    })
+
     it('handles zero amount safely', () => {
-      const breakdown = calculateMarketplaceFeeBreakdown(0)
+      const breakdown = calculateMarketplaceFeeBreakdown(0, 0)
       expect(breakdown.coachPayoutCents).toBe(0)
       expect(breakdown.platformTakeCents).toBe(0)
     })
 
-    it('rejects negative or fractional amounts', () => {
-      expect(() => calculateMarketplaceFeeBreakdown(-100)).toThrow()
-      expect(() => calculateMarketplaceFeeBreakdown(100.5)).toThrow()
+    it('rejects negative or fractional amounts and fees', () => {
+      expect(() => calculateMarketplaceFeeBreakdown(-100, 0)).toThrow()
+      expect(() => calculateMarketplaceFeeBreakdown(100.5, 0)).toThrow()
+      expect(() => calculateMarketplaceFeeBreakdown(100, -1)).toThrow()
+      expect(() => calculateMarketplaceFeeBreakdown(100, 3.2)).toThrow()
     })
 
     it('rejects a float rate instead of reading 0.2 as a rate', () => {
-      expect(() => calculateMarketplaceFeeBreakdown(10000, 0.2)).toThrow()
-      expect(() => calculateMarketplaceFeeBreakdown(10000, 10001)).toThrow()
-      expect(() => calculateMarketplaceFeeBreakdown(10000, -1)).toThrow()
+      expect(() => calculateMarketplaceFeeBreakdown(10000, 320, 0.2)).toThrow()
+      expect(() => calculateMarketplaceFeeBreakdown(10000, 320, 10001)).toThrow()
+      expect(() => calculateMarketplaceFeeBreakdown(10000, 320, -1)).toThrow()
+    })
+
+    it('fixes only the take at booking; the counselor share there is before the fee', () => {
+      expect(calculateBookingSplit(10000)).toEqual({
+        grossAmountCents: 10000,
+        platformFeeBps: 1700,
+        platformTakeCents: 1700,
+        coachShareBeforeProcessorFeeCents: 8300,
+      })
     })
   })
 
@@ -144,11 +221,11 @@ describe('Marketplace Distribution Logic', () => {
     it("uses the counselor's negotiated override", async () => {
       mockPrisma.counselor.findUnique.mockResolvedValue({ platformFeeBpsOverride: 1200 })
 
-      const breakdown = await calculateMarketplaceFeeBreakdownForCounselor('c-1', 10000)
+      const split = await calculateBookingSplitForCounselor('c-1', 10000)
 
-      expect(breakdown.platformFeeBps).toBe(1200)
-      expect(breakdown.platformTakeCents).toBe(1200)
-      expect(breakdown.coachPayoutCents).toBe(8800)
+      expect(split.platformFeeBps).toBe(1200)
+      expect(split.platformTakeCents).toBe(1200)
+      expect(split.coachShareBeforeProcessorFeeCents).toBe(8800)
       expect(mockPrisma.platformFeeSetting.findFirst).not.toHaveBeenCalled()
     })
 
@@ -156,59 +233,120 @@ describe('Marketplace Distribution Logic', () => {
       mockPrisma.counselor.findUnique.mockResolvedValue({ platformFeeBpsOverride: null })
       mockPrisma.platformFeeSetting.findFirst.mockResolvedValue({ feeBps: 1500 })
 
-      const breakdown = await calculateMarketplaceFeeBreakdownForCounselor('c-1', 10000)
-      expect(breakdown.platformFeeBps).toBe(1500)
-      expect(breakdown.coachPayoutCents).toBe(8500)
+      const split = await calculateBookingSplitForCounselor('c-1', 10000)
+      expect(split.platformFeeBps).toBe(1500)
+      expect(split.coachShareBeforeProcessorFeeCents).toBe(8500)
     })
 
     it('falls back to the compiled-in 17% when nothing is configured', async () => {
       mockPrisma.counselor.findUnique.mockResolvedValue({ platformFeeBpsOverride: null })
       mockPrisma.platformFeeSetting.findFirst.mockResolvedValue(null)
 
-      const breakdown = await calculateMarketplaceFeeBreakdownForCounselor('c-1', 10000)
-      expect(breakdown.platformFeeBps).toBe(1700)
-      expect(breakdown.coachPayoutCents).toBe(8300)
+      const split = await calculateBookingSplitForCounselor('c-1', 10000)
+      expect(split.platformFeeBps).toBe(1700)
+      expect(split.coachShareBeforeProcessorFeeCents).toBe(8300)
     })
   })
 
   describe('releaseEscrowToCoach', () => {
     // Booked at a negotiated 12% when the platform default was, and still is,
-    // 17%. A release that recomputed from constants would pay 8300, not 8800.
+    // 17%. A release that recomputed the take from constants would pay 7980,
+    // not 8480.
     const bookedAt12Percent = {
       grossAmountCents: 10000,
       platformFeeBps: 1200,
       platformTakeCents: 1200,
-      coachPayoutCents: 8800,
+      coachShareBeforeProcessorFeeCents: 8800,
     }
 
-    it('pays the split recorded at booking, not one recomputed from constants', async () => {
+    it('pays the recorded split less the fee Stripe actually charged', async () => {
+      mockStripe.paymentIntents.retrieve.mockResolvedValue(settledIntent({ amount: 10000, fee: 320 }))
       mockStripe.transfers.create.mockResolvedValue({ id: 'tr_1' })
 
       const result = await releaseEscrowToCoach({
         coachStripeAccountId: 'acct_1',
         sessionId: 's-1',
+        paymentIntentId: 'pi_1',
         currency: 'USD',
         recordedSplit: bookedAt12Percent,
       })
 
-      expect(result).toEqual({ transferId: 'tr_1', amountTransferredCents: 8800 })
+      expect(result.transferId).toBe('tr_1')
+      expect(result.amountTransferredCents).toBe(8480)
+      expect(result.breakdown.processorFeeCents).toBe(320)
+
+      // The fee was read from the balance transaction, expanded in one call.
+      expect(mockStripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_1', {
+        expand: ['latest_charge.balance_transaction'],
+      })
       const [body, options] = mockStripe.transfers.create.mock.calls[0]
-      expect(body.amount).toBe(8800)
+      expect(body.amount).toBe(8480)
       expect(body.currency).toBe('usd')
       expect(body.destination).toBe('acct_1')
       expect(body.metadata.platformFeeBps).toBe('1200')
+      expect(body.metadata.processorFeeCents).toBe('320')
+      expect(body.metadata.processorFeeRef).toBe('txn_1')
       expect(options).toEqual({ idempotencyKey: 'marketplace-release-s-1' })
     })
 
     it('honours the recorded currency', async () => {
+      mockStripe.paymentIntents.retrieve.mockResolvedValue(
+        settledIntent({ amount: 10000, fee: 150, currency: 'ngn' })
+      )
       mockStripe.transfers.create.mockResolvedValue({ id: 'tr_2' })
       await releaseEscrowToCoach({
         coachStripeAccountId: 'acct_1',
         sessionId: 's-2',
+        paymentIntentId: 'pi_1',
         currency: 'NGN',
         recordedSplit: bookedAt12Percent,
       })
       expect(mockStripe.transfers.create.mock.calls[0][0].currency).toBe('ngn')
+      expect(mockStripe.transfers.create.mock.calls[0][0].amount).toBe(8650)
+    })
+
+    it('pays nothing while Stripe has not settled the fee', async () => {
+      const unsettled = settledIntent({ amount: 10000, fee: 320 })
+      unsettled.latest_charge.balance_transaction = null
+      mockStripe.paymentIntents.retrieve.mockResolvedValue(unsettled)
+
+      await expect(
+        releaseEscrowToCoach({
+          coachStripeAccountId: 'acct_1',
+          sessionId: 's-5',
+          paymentIntentId: 'pi_1',
+          currency: 'usd',
+          recordedSplit: bookedAt12Percent,
+        })
+      ).rejects.toThrow('Processor fee unknown')
+      expect(mockStripe.transfers.create).not.toHaveBeenCalled()
+    })
+
+    it('pays nothing when the fee is in another currency or the charge differs', async () => {
+      mockStripe.paymentIntents.retrieve.mockResolvedValue(
+        settledIntent({ amount: 10000, fee: 320, currency: 'eur', feeCurrency: 'usd' })
+      )
+      await expect(
+        releaseEscrowToCoach({
+          coachStripeAccountId: 'acct_1',
+          sessionId: 's-6',
+          paymentIntentId: 'pi_1',
+          currency: 'eur',
+          recordedSplit: bookedAt12Percent,
+        })
+      ).rejects.toThrow('its fee in usd')
+
+      mockStripe.paymentIntents.retrieve.mockResolvedValue(settledIntent({ amount: 9000, fee: 320 }))
+      await expect(
+        releaseEscrowToCoach({
+          coachStripeAccountId: 'acct_1',
+          sessionId: 's-6',
+          paymentIntentId: 'pi_1',
+          currency: 'usd',
+          recordedSplit: bookedAt12Percent,
+        })
+      ).rejects.toThrow('captured 9000')
+      expect(mockStripe.transfers.create).not.toHaveBeenCalled()
     })
 
     it('refuses a recorded split that does not sum to its gross', async () => {
@@ -216,10 +354,12 @@ describe('Marketplace Distribution Logic', () => {
         releaseEscrowToCoach({
           coachStripeAccountId: 'acct_1',
           sessionId: 's-3',
+          paymentIntentId: 'pi_1',
           currency: 'usd',
-          recordedSplit: { ...bookedAt12Percent, coachPayoutCents: 8801 },
+          recordedSplit: { ...bookedAt12Percent, coachShareBeforeProcessorFeeCents: 8801 },
         })
       ).rejects.toThrow('must equal grossAmountCents')
+      expect(mockStripe.paymentIntents.retrieve).not.toHaveBeenCalled()
       expect(mockStripe.transfers.create).not.toHaveBeenCalled()
     })
 
@@ -228,14 +368,20 @@ describe('Marketplace Distribution Logic', () => {
         releaseEscrowToCoach({
           coachStripeAccountId: 'acct_1',
           sessionId: 's-4',
+          paymentIntentId: 'pi_1',
           currency: 'usd',
-          recordedSplit: { ...bookedAt12Percent, platformTakeCents: 1199.5, coachPayoutCents: 8800.5 },
+          recordedSplit: {
+            ...bookedAt12Percent,
+            platformTakeCents: 1199.5,
+            coachShareBeforeProcessorFeeCents: 8800.5,
+          },
         })
       ).rejects.toThrow('non-negative integer')
       await expect(
         releaseEscrowToCoach({
           coachStripeAccountId: 'acct_1',
           sessionId: 's-4',
+          paymentIntentId: 'pi_1',
           currency: 'dollars',
           recordedSplit: bookedAt12Percent,
         })
