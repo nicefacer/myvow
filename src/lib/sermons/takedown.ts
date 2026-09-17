@@ -16,7 +16,7 @@
  * block the rest of the purge.
  */
 import { prisma } from '@/lib/prisma'
-import type { BlobPort } from '@/lib/storage/blob'
+import { keyBelongsTo, type BlobPort } from '@/lib/storage/blob'
 
 
 export async function takedownSermon(input: {
@@ -27,7 +27,7 @@ export async function takedownSermon(input: {
 }): Promise<void> {
   const sermon = await prisma.sermon.findUnique({
     where: { id: input.sermonId },
-    select: { id: true, storageKey: true, status: true },
+    select: { id: true, churchId: true, storageKey: true, status: true },
   })
   if (!sermon) throw new Error(`Unknown sermon ${input.sermonId}`)
 
@@ -56,14 +56,23 @@ export async function takedownSermon(input: {
     data: { encryptedTranscript: null, keyVersion: null },
   })
 
-  if (sermon.storageKey) {
+  if (sermon.storageKey && !keyBelongsTo(sermon.storageKey, { churchId: sermon.churchId, sermonId: sermon.id })) {
+    // The one storage credential reaches every church's objects. A key naming
+    // someone else's sermon is never deleted on this one's behalf; it is left
+    // for a person to look at.
+    console.error('[takedown] storage key does not belong to this sermon; object left in place', sermon.id)
+  } else if (sermon.storageKey) {
     try {
       await input.blob.deleteObject(sermon.storageKey)
     } catch (err) {
       // Logged, not thrown. The transcript and index -- the searchable
       // derivatives -- are already gone; an orphaned object is a smaller
       // problem than a takedown that half-completed and reported failure.
-      console.error('[takedown] blob delete failed', sermon.storageKey, err)
+      console.error(
+        '[takedown] blob delete failed',
+        sermon.storageKey,
+        err instanceof Error ? err.message : 'unknown error'
+      )
     }
   }
 }

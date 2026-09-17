@@ -6,10 +6,10 @@
  * restart. Neither is true of an in-memory queue.
  */
 import { prisma } from '@/lib/prisma'
-import type { SermonJob } from '@prisma/client'
+import { Prisma, type SermonJob, type SermonJobKind } from '@prisma/client'
 import { chunkTranscript } from '@/lib/sermons/chunking'
 import { assertEmbeddingShape, type SermonAiAdapter } from '@/lib/sermons/ai'
-import type { BlobPort } from '@/lib/storage/blob'
+import { keyBelongsTo, type BlobPort } from '@/lib/storage/blob'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { checkSermonScripture, type VerseLookup } from '@/lib/sermons/scripture-check'
 
@@ -31,7 +31,11 @@ export interface JobDeps {
  * duplicate chunk set that retrieval would then return twice. updateMany with
  * a status guard lets exactly one win.
  */
-export async function claimNextJob(): Promise<SermonJob | null> {
+export async function claimNextJob(
+  opts: { kinds?: SermonJobKind[] } = {}
+): Promise<SermonJob | null> {
+  const kinds = opts.kinds ?? (['TRANSCRIBE', 'EMBED'] as SermonJobKind[])
+  if (kinds.length === 0) return null
   // runAfter is compared against the DATABASE clock, not the application's.
   //
   // runAfter defaults to now() in the database. Comparing it to a JS Date
@@ -44,6 +48,7 @@ export async function claimNextJob(): Promise<SermonJob | null> {
     WHERE "status" = 'QUEUED'::"SermonJobStatus"
       AND "runAfter" <= NOW()
       AND "attempts" < ${MAX_ATTEMPTS}
+      AND "kind"::text IN (${Prisma.join(kinds)})
     ORDER BY "runAfter" ASC
     LIMIT 1
   `
@@ -99,11 +104,16 @@ async function failJob(job: SermonJob, error: unknown): Promise<void> {
 async function runTranscribe(job: SermonJob, deps: JobDeps): Promise<void> {
   const sermon = await prisma.sermon.findUnique({
     where: { id: job.sermonId },
-    select: { id: true, storageKey: true, status: true },
+    select: { id: true, churchId: true, storageKey: true, status: true },
   })
   if (!sermon) throw new Error(`Unknown sermon ${job.sermonId}`)
   if (sermon.status === 'TAKEN_DOWN') return
   if (!sermon.storageKey) throw new Error('Audio sermon has no storage key.')
+  // One credential reads every church's audio; this check is what keeps a
+  // corrupted key from transcribing another church's sermon into this one.
+  if (!keyBelongsTo(sermon.storageKey, { churchId: sermon.churchId, sermonId: sermon.id })) {
+    throw new Error('Storage key does not belong to this sermon.')
+  }
 
   await prisma.sermon.update({ where: { id: sermon.id }, data: { status: 'TRANSCRIBING' } })
 

@@ -3610,6 +3610,24 @@ model SermonJob {
   @@map("sermon_jobs")
 }
 
+/// A signed webhook request already accepted (src/lib/webhooks/signed-request.ts).
+///
+/// A signature alone does not stop a captured request being sent again inside
+/// its time window; refusing a nonce seen before does. The unique index makes
+/// that hold under concurrent deliveries. Rows expire after the window.
+model WebhookNonce {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// Which caller, so two services can never collide on a nonce.
+  source     String   @db.VarChar(64)
+  nonce      String   @db.VarChar(128)
+  receivedAt DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt  DateTime @db.Timestamptz(6)
+
+  @@unique([source, nonce])
+  @@index([expiresAt])
+  @@map("webhook_nonces")
+}
+
 /// Who ran which named analytics query, and when.
 ///
 /// A de-identified aggregate is not a disclosure, so this is not a HIPAA

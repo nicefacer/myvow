@@ -215,6 +215,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   SermonAttestation: 'REGIONAL',
   // Points at one church's sermon and nothing else.
   SermonJob: 'REGIONAL',
+  // A caller name and a random nonce. Names, describes and belongs to nobody.
+  WebhookNonce: 'GLOBAL',
 
   // --- Operations ----------------------------------------------------------
   // Records actions taken by identifiable people.

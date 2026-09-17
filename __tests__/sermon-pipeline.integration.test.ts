@@ -35,6 +35,11 @@ const { decryptFromBytes } = require('@/lib/encryption')
 
 const prisma = new PrismaClient()
 
+/** Bytes that open like an MP3 (ID3 tag), which createSermon now checks. */
+function fakeMp3(tail: string): Buffer {
+  return Buffer.concat([Buffer.from('ID3'), Buffer.alloc(16, 0), Buffer.from(tail)])
+}
+
 const DIMENSIONS = 1536
 
 function fakeAi() {
@@ -263,17 +268,19 @@ describe('the audio pipeline', () => {
       attestedByUserId: 'user-1',
       title: 'Audio sermon',
       sourceType: 'AUDIO',
-      audio: { buffer: Buffer.from('fake audio bytes'), filename: 'sunday.mp3', mimeType: 'audio/mpeg' },
+      audio: { buffer: fakeMp3('fake audio bytes'), filename: 'sunday.mp3', mimeType: 'audio/mpeg' },
       attestation: attestation(),
       ipAddress: null,
       userAgent: null,
       blob: shared.blob,
     })
 
-    // The object is uploaded under the church's own prefix.
-    expect([...shared.stored.keys()]).toContain(
-      [...shared.stored.keys()].find((k) => k.startsWith(`sermons/${churchId}/${sermonId}/`))
-    )
+    // The object is uploaded under the church's own prefix, in the layout the
+    // Azure pipeline watches, and the row points at exactly that object.
+    const row = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    expect(row.storageKey).toBe(`churches/${churchId}/sermons/${sermonId}/sunday.mp3`)
+    expect(shared.stored.has(row.storageKey)).toBe(true)
+    expect(row.mimeType).toBe('audio/mpeg')
 
     const transcribedBefore = sharedAi.calls.transcribed
     await drainAll()
@@ -298,7 +305,7 @@ describe('takedown', () => {
       attestedByUserId: 'user-1',
       title: 'To be removed',
       sourceType: 'AUDIO',
-      audio: { buffer: Buffer.from('bytes'), filename: 'remove.mp3', mimeType: 'audio/mpeg' },
+      audio: { buffer: fakeMp3('bytes'), filename: 'remove.mp3', mimeType: 'audio/mpeg' },
       attestation: attestation(),
       ipAddress: null,
       userAgent: null,

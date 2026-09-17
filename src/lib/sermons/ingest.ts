@@ -11,6 +11,9 @@ import type { SermonSourceType } from '@prisma/client'
 import { validateSermonAttestation, SERMON_TERMS_VERSION } from '@/lib/sermons/attestation'
 import { objectKeyFor, type BlobPort } from '@/lib/storage/blob'
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { randomUUID } from 'crypto'
+import { validateAudioUpload } from '@/lib/sermons/audio-upload'
+import { audioPipeline } from '@/lib/sermons/pipeline-mode'
 
 export interface CreateSermonInput {
   churchId: string
@@ -43,17 +46,44 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
     throw new Error('An audio sermon needs a file.')
   }
 
+  // Checked here as well as in the route: this is what every caller goes
+  // through, and the Azure pipeline trusts whatever lands in storage.
+  let audio: { buffer: Buffer; contentType: string; filename: string } | null = null
+  if (input.sourceType === 'AUDIO' && input.audio) {
+    const verdict = validateAudioUpload({
+      buffer: input.audio.buffer,
+      declaredType: input.audio.mimeType,
+      filename: input.audio.filename,
+    })
+    if (!verdict.ok) throw new AudioRejectedError(verdict.status, verdict.error)
+    audio = { buffer: input.audio.buffer, contentType: verdict.contentType, filename: verdict.filename }
+  }
+
+  // Read before anything is written, so a misconfigured value fails the upload
+  // rather than leaving a sermon no pipeline owns.
+  const pipeline = audioPipeline()
+
+  // The id is chosen here so the storage key can be written with the row. The
+  // upload triggers the Azure pipeline immediately, and the webhook checks the
+  // key against the row; a key written only after the upload would race it.
+  const newId = randomUUID()
+  const storageKey = audio
+    ? objectKeyFor({ churchId: input.churchId, sermonId: newId, filename: audio.filename })
+    : null
+
   // The sermon and its attestation are created together. A sermon that existed
   // without one -- because a second insert failed -- would be undefendable.
   const sermonId = await prisma.$transaction(async (tx) => {
     const sermon = await tx.sermon.create({
       data: {
+        id: newId,
         churchId: input.churchId,
         title: input.title,
         preacher: input.preacher ?? null,
         preachedOn: input.preachedOn ?? null,
         sourceType: input.sourceType,
-        mimeType: input.audio?.mimeType ?? null,
+        mimeType: audio?.contentType ?? null,
+        storageKey,
         status: 'PENDING',
         ...(input.sourceType === 'TEXT' && input.transcript
           ? {
@@ -80,16 +110,21 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
     return sermon.id
   })
 
-  if (input.sourceType === 'AUDIO' && input.audio) {
-    const key = objectKeyFor({
-      churchId: input.churchId,
-      sermonId,
-      filename: input.audio.filename,
-    })
+  if (audio && storageKey) {
     // Upload before queueing: a job pointing at an object that was never
     // stored would burn all three attempts discovering that.
-    await input.blob.putObject(key, input.audio.buffer, input.audio.mimeType)
-    await prisma.sermon.update({ where: { id: sermonId }, data: { storageKey: key } })
+    try {
+      await input.blob.putObject(storageKey, audio.buffer, audio.contentType)
+    } catch (err) {
+      // Visibly failed rather than pending forever with no object and no job.
+      await prisma.sermon.update({
+        where: { id: sermonId },
+        data: { status: 'FAILED', lastError: 'The audio could not be stored. Upload it again.' },
+      })
+      throw err
+    }
+    // The Azure Function was triggered by the upload and owns the rest.
+    if (pipeline === 'azure-functions') return { sermonId }
   }
 
   await prisma.sermonJob.create({
@@ -97,4 +132,14 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
   })
 
   return { sermonId }
+}
+
+/** An upload refused for what the file is, with the HTTP status to return. */
+export class AudioRejectedError extends Error {
+  readonly status: 400 | 413 | 415
+  constructor(status: 400 | 413 | 415, message: string) {
+    super(message)
+    this.name = 'AudioRejectedError'
+    this.status = status
+  }
 }

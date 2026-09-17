@@ -3,26 +3,15 @@ import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { canAdminister, membershipFor } from '@/lib/church/membership'
-import { createSermon } from '@/lib/sermons/ingest'
+import { createSermon, AudioRejectedError } from '@/lib/sermons/ingest'
 import { sermonScriptureReport } from '@/lib/sermons/scripture-check'
-import { blobConfigured, s3Blob } from '@/lib/storage/blob'
+import { blobConfigured, azureBlob } from '@/lib/storage/blob'
+import { MAX_AUDIO_BYTES, isDeclaredAudioType, validateAudioUpload } from '@/lib/sermons/audio-upload'
 import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
-/** Whisper's ceiling. Rejected here rather than after a long upload. */
-const MAX_AUDIO_BYTES = 25 * 1024 * 1024
 const MAX_TRANSCRIPT_CHARS = 500_000
-
-const ALLOWED_AUDIO_TYPES = new Set([
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/mp4',
-  'audio/m4a',
-  'audio/x-m4a',
-  'audio/wav',
-  'audio/x-wav',
-  'audio/webm',
-  'audio/ogg',
-])
+/** The largest multipart body worth reading: the audio plus the form fields. */
+const MAX_BODY_BYTES = MAX_AUDIO_BYTES + 1024 * 1024 + MAX_TRANSCRIPT_CHARS * 4
 
 /**
  * Confirms the caller administers THIS church.
@@ -102,6 +91,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ churchI
   const auth = await requireChurchAdmin(churchId)
   if ('error' in auth) return auth.error
 
+  // Refused before the body is buffered: formData() reads all of it.
+  const declaredLength = Number(req.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: 'That upload is too large.' }, { status: 413 })
+  }
+
   let form: FormData
   try {
     form = await req.formData()
@@ -151,8 +146,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ churchI
         { status: 413 }
       )
     }
-    if (!ALLOWED_AUDIO_TYPES.has(f.type)) {
-      return NextResponse.json({ error: `Unsupported audio type ${f.type}.` }, { status: 415 })
+    if (!isDeclaredAudioType(f.type)) {
+      return NextResponse.json({ error: 'Unsupported audio type.' }, { status: 415 })
     }
     if (!blobConfigured()) {
       // Said plainly rather than failing deep inside the upload: without
@@ -162,11 +157,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ churchI
         { status: 503 }
       )
     }
-    audio = {
-      buffer: Buffer.from(await f.arrayBuffer()),
-      filename: f.name,
-      mimeType: f.type,
+    const buffer = Buffer.from(await f.arrayBuffer())
+    // The bytes, not just the declared type. createSermon checks again.
+    const verdict = validateAudioUpload({ buffer, declaredType: f.type, filename: f.name })
+    if (!verdict.ok) {
+      return NextResponse.json({ error: verdict.error }, { status: verdict.status })
     }
+    audio = { buffer, filename: f.name, mimeType: f.type }
   }
 
   try {
@@ -182,15 +179,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ churchI
       attestation: { termsText, termsHash, acknowledged },
       ipAddress: clientIpFrom(req.headers),
       userAgent: userAgentFrom(req.headers),
-      blob: s3Blob,
+      blob: azureBlob,
     })
     return NextResponse.json({ sermonId, status: 'PENDING' }, { status: 201 })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Upload failed.'
+    if (err instanceof AudioRejectedError) {
+      return NextResponse.json({ error: err.message }, { status: err.status })
+    }
+    const message = err instanceof Error ? err.message : ''
     // A rejected rights confirmation is the caller's problem to fix, so it is
-    // a 400 rather than a 500.
-    const status = /rights confirmation/i.test(message) ? 400 : 500
-    if (status === 500) console.error('[sermons] upload failed', err)
-    return NextResponse.json({ error: message }, { status })
+    // a 400 with its reason.
+    if (/^Rights confirmation rejected/.test(message)) {
+      return NextResponse.json({ error: message }, { status: 400 })
+    }
+    // Anything else is ours. Its message stays in the server log: a storage or
+    // database error has no business in a browser.
+    console.error('[sermons] upload failed', message || err)
+    return NextResponse.json({ error: 'Upload failed. Please try again.' }, { status: 500 })
   }
 }
