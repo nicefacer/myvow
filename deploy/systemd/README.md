@@ -71,8 +71,10 @@ systemctl --failed 'myvow-cron-*'
 What a failure in the journal usually means:
 
 - **HTTP 401**: `CRON_SECRET` in `/etc/myvow/cron.env` doesn't match the app's.
-- **HTTP 503 from sermon-jobs**: blob storage isn't configured in the app. The
-  route says so in its body.
+- **HTTP 503 from sermon-jobs**: Azure Blob Storage isn't configured in the
+  app (`AZURE_STORAGE_*`) and audio sermons are waiting to be transcribed; the
+  body gives the count as `transcriptionWaiting`. Without storage the route
+  still embeds pasted transcripts and answers 200 when no audio is waiting.
 - **HTTP 000 or a curl connect error**: `MYVOW_CRON_BASE_URL` is wrong, or the
   app is down.
 

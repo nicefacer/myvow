@@ -33,8 +33,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
 - [ ] Set the remaining production secrets in the secret manager:
   `DATABASE_URL` (production Postgres, not localhost:5433), `NEXTAUTH_SECRET`,
   `STRIPE_SECRET_KEY` (live key), `STRIPE_WEBHOOK_SECRET` (from the live
-  endpoint, see 3.x), `OPENAI_API_KEY`, `CRON_SECRET`, `CAP_SECRET`, the `S3_*`
-  Contabo storage keys, and SMTP.
+  endpoint, see 3.x), `OPENAI_API_KEY`, `CRON_SECRET`, `CAP_SECRET`, the Azure
+  Blob Storage settings (`AZURE_STORAGE_ACCOUNT_NAME`,
+  `AZURE_STORAGE_CONTAINER_NAME`, and `AZURE_STORAGE_ACCOUNT_KEY` unless the
+  service principal from 1.2 is used; see 1.3), and SMTP. The old `S3_*`
+  Contabo storage variables are no longer read; do not set them.
 
 ### 0.2 Legal / policy pages
 
@@ -73,7 +76,8 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   - `POST /api/cron/release-escrow`: hourly, on the hour. If it never runs,
     escrow is never auto-released and counselors go unpaid.
   - `POST /api/cron/sermon-jobs`: every 2 minutes. If it never runs, uploaded
-    sermons stay queued forever.
+    sermons stay queued forever, and Azure-pipeline sermons waiting on the
+    scripture check never become READY.
   - `POST /api/cron/church-metrics`: daily at 00:30 UTC. If it never runs,
     church dashboard history stops.
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
@@ -100,6 +104,34 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
 - [ ] **Re-wrap the DEK under the Azure KEK** and update `WRAPPED_DEK` (the
   env-provider envelope was wrapped by `PHI_KEK`, not the vault key). Verify the
   app boots and can decrypt a known row before proceeding.
+
+### 1.3 Azure Blob Storage (sermon audio)
+
+See `docs/sermon-ingestion.md`, "Storage". Not yet in `infra/`; created by hand
+until it is.
+
+- [ ] Create a StorageV2 account with `allowBlobPublicAccess = false`, HTTPS
+  only, minimum TLS 1.2. Create one container (for example `sermons`) with
+  public access **off**. The app refuses a public container at first use.
+- [ ] Credential for the Contabo app (Managed Identity does not work there):
+  preferably the 1.2 service principal, granted **Storage Blob Data
+  Contributor on that container** and **Storage Blob Delegator** on the
+  account (for signed URLs); then set `allowSharedKeyAccess = false`.
+  Otherwise set `AZURE_STORAGE_ACCOUNT_KEY` and keep it in the secret manager.
+- [ ] Set `AZURE_STORAGE_ACCOUNT_NAME` and `AZURE_STORAGE_CONTAINER_NAME` in the
+  app, run `sudo systemctl start myvow-cron-sermon-jobs.service`, and upload
+  one short audio sermon; it should reach READY.
+- [ ] Leave `SERMON_AUDIO_PIPELINE=in-app` unless the Azure Function is
+  deployed. To use it: deploy `azure_functions/` (pinned requirements), set
+  its settings, create the `sermon_ingest` database role and firewall rule,
+  create the Event Grid subscription (BlobCreated, subject prefix
+  `/blobServices/default/containers/<container>/blobs/churches/`), set the
+  same `AZURE_FUNCTION_WEBHOOK_SECRET` (32+ characters) in both, and only then
+  set `SERMON_AUDIO_PIPELINE=azure-functions` in the app. All of it is in
+  `docs/sermon-ingestion.md`, "The Azure Functions pipeline".
+- [ ] Run the migrations (`20260916230000_webhook_nonces`,
+  `20260916230100_sermon_storage_key_layout`) with the release. No sermon
+  object was ever stored in Contabo, so there is nothing to copy.
 
 ---
 
