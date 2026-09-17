@@ -568,7 +568,12 @@ describe('the ReviewClaimEvent each route writes', () => {
     })
   })
 
-  it('writes a MEMBER event with no user id for a withdrawal', async () => {
+  /**
+   * Neither the member's user id nor their own words reach the event. The
+   * table cannot be erased, so a member's note would outlive their account
+   * deletion; it stays in the general audit log, as it always did.
+   */
+  it('writes a MEMBER event with no user id and none of the member note', async () => {
     signedInAsMember()
     findUnique().mockResolvedValue(row())
 
@@ -580,11 +585,12 @@ describe('the ReviewClaimEvent each route writes', () => {
         actorKind: 'MEMBER',
         staffUserId: null,
         subjectId: SUBJECT,
-        reason: 'We talked it through.',
+        reason: null,
       }),
     ])
-    // The member's User.id appears nowhere in the event.
     expect(JSON.stringify(events())).not.toContain(MEMBER)
+    expect(JSON.stringify(events())).not.toContain('We talked it through.')
+    expect(audited().mock.calls[0][0].changes.cancelReason.new).toBe('We talked it through.')
   })
 
   it('stores a bare withdrawal with no reason', async () => {

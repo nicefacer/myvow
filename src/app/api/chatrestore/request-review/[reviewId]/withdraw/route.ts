@@ -67,17 +67,19 @@ export async function POST(
     const result = await cancelReview({
       reviewId,
       actor: { kind: 'MEMBER', userId: user.id },
-      // Not into `reviewerFeedback`: that column is what a reviewer concluded,
-      // and a member's own words in it would read to staff as an answer that
-      // was never given. The transition writes it to the ReviewClaimEvent for
-      // this withdrawal instead, in the same transaction.
+      // Passed for its bounds to be checked. The transition records the
+      // withdrawal itself durably, but deliberately not this note: the event
+      // table cannot be erased, and a member's own words must not outlive their
+      // account deletion.
       reason: parsed.data.reason ?? null,
     })
 
     if (!result.ok) return transitionResponse(result)
 
-    // An additional line in the general audit log. The durable record is the
-    // event row the transition wrote; logAudit swallows its own failures.
+    // The note lives here, in the general audit log, and never in
+    // `reviewerFeedback`: that column is what a reviewer concluded, and a
+    // member's own words in it would read to staff as an answer that was never
+    // given. The durable record of the withdrawal is the event row.
     await logAudit({
       userId: user.id,
       action: 'UPDATE',

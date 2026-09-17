@@ -514,12 +514,39 @@ describe('the constraints on an event row', () => {
     await expect(staffCancel({ kind: 'CLAIM' })).rejects.toThrow(reasonCheck)
   })
 
-  it('admits a member withdrawal with no reason, and refuses a blank one', async () => {
+  // A member's own words never enter a table that cannot be erased.
+  it('admits a member withdrawal with no reason, and refuses one with any', async () => {
     await expect(
       staffCancel({ actorKind: 'MEMBER', staffUserId: null, reason: null })
     ).resolves.toMatchObject({ actorKind: 'MEMBER' })
     await expect(
-      staffCancel({ actorKind: 'MEMBER', staffUserId: null, reason: `${NBSP}${TAB}` })
+      staffCancel({ actorKind: 'MEMBER', staffUserId: null, reason: 'We talked it through ourselves.' })
+    ).rejects.toThrow(reasonCheck)
+  })
+
+  it('admits an account-deletion withdrawal from a claimed case, and nothing else from it', async () => {
+    const claimedId = await claimedReview(reviewerA)
+    const base = {
+      reviewId: claimedId,
+      subjectId,
+      kind: 'CANCEL',
+      fromStatus: 'CLAIMED',
+      actorKind: 'ACCOUNT_DELETION',
+      staffUserId: null,
+      previousHolderId: reviewerA,
+      reason: null,
+    }
+    await expect(prisma.reviewClaimEvent.create({ data: base })).resolves.toMatchObject({
+      actorKind: 'ACCOUNT_DELETION',
+    })
+    await expect(
+      prisma.reviewClaimEvent.create({ data: { ...base, kind: 'RELEASE' } })
+    ).rejects.toThrow(/review_claim_events_actor_agrees/)
+    await expect(
+      prisma.reviewClaimEvent.create({ data: { ...base, staffUserId: reviewerB } })
+    ).rejects.toThrow(/review_claim_events_actor_agrees/)
+    await expect(
+      prisma.reviewClaimEvent.create({ data: { ...base, reason: REASON } })
     ).rejects.toThrow(reasonCheck)
   })
 

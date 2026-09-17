@@ -23,7 +23,7 @@
 CREATE TYPE "ReviewClaimEventKind" AS ENUM ('CLAIM', 'COMPLETE', 'CANCEL', 'RELEASE');
 
 -- CreateEnum
-CREATE TYPE "ReviewClaimEventActor" AS ENUM ('STAFF', 'MEMBER');
+CREATE TYPE "ReviewClaimEventActor" AS ENUM ('STAFF', 'MEMBER', 'ACCOUNT_DELETION');
 
 -- CreateTable
 CREATE TABLE "review_claim_events" (
@@ -70,6 +70,13 @@ ALTER TABLE "review_claim_events" ADD CONSTRAINT "review_claim_events_previousHo
 -- A member move carries no user id at all: the member is already named by
 -- "subjectId", and their User.id beside a clinical event adds an identity key
 -- and no information.
+--
+-- ACCOUNT_DELETION is the withdrawal src/lib/account-deletion.ts makes when a
+-- member deletes their account with a case still open. This table holds a
+-- Restrict key on the review and cannot be erased, so a case that has any
+-- history can no longer be deleted with the account; it is withdrawn and
+-- de-identified instead, from whichever open state it was in, and the row says
+-- that is what happened rather than attributing it to a person.
 ALTER TABLE "review_claim_events"
   ADD CONSTRAINT "review_claim_events_actor_agrees"
   CHECK (
@@ -77,6 +84,10 @@ ALTER TABLE "review_claim_events"
     OR (
       "actorKind" = 'MEMBER' AND "staffUserId" IS NULL
       AND "kind" = 'CANCEL' AND "fromStatus" = 'PENDING'
+    )
+    OR (
+      "actorKind" = 'ACCOUNT_DELETION' AND "staffUserId" IS NULL
+      AND "kind" = 'CANCEL'
     )
   );
 
@@ -120,10 +131,12 @@ ALTER TABLE "review_claim_events"
 -- Staff cancelling or releasing are deciding about somebody else's clinical
 -- case, so the reason is required with the same ten-character floor the reveal
 -- log uses: a log of one-word entries accounts for nothing while looking like it
--- accounts for everything. A member withdrawing their own request owes nobody
--- an explanation, so theirs is optional -- but if present it is not blank.
--- Claim and complete collect no reason; a completion's answer is in
--- "reviewerFeedback" and is never copied here.
+-- accounts for everything. Every other row carries no reason. A member owes
+-- nobody an explanation for withdrawing, and whatever they did write is kept
+-- out of this table on purpose: it cannot be erased, and a member's own words
+-- must not outlive their account deletion. Claim and complete collect no
+-- reason; a completion's answer is in "reviewerFeedback" and is never copied
+-- here.
 --
 -- The trim set is the one String.prototype.trim removes, spelled out by
 -- codepoint exactly as case_access_events_reason_stated spells it (see
@@ -136,10 +149,11 @@ ALTER TABLE "review_claim_events"
   CHECK (
     CASE
       WHEN "kind" IN ('CLAIM', 'COMPLETE') THEN "reason" IS NULL
-      -- A null reason is decided here and not by the comparison below:
+      WHEN "actorKind" <> 'STAFF' THEN "reason" IS NULL
+      -- A null staff reason is refused here and not by the comparison below:
       -- length(NULL) is NULL, and a CHECK that evaluates to NULL passes, so a
       -- staff release with no reason at all would otherwise be admitted.
-      WHEN "reason" IS NULL THEN "actorKind" = 'MEMBER'
+      WHEN "reason" IS NULL THEN false
       ELSE
         length(
           btrim(
@@ -152,7 +166,7 @@ ALTER TABLE "review_claim_events"
             chr(8232) || chr(8233) || chr(8239) || chr(8287) ||
             chr(12288) || chr(65279)
           )
-        ) >= CASE WHEN "actorKind" = 'STAFF' THEN 10 ELSE 1 END
+        ) >= 10
     END
   );
 

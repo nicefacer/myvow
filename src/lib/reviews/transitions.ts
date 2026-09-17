@@ -441,8 +441,9 @@ export type CancelActor =
  * The reason is deliberately NOT written to `reviewerFeedback`. That column is
  * what the member is told a reviewer concluded, and putting "superseded by a
  * later request" into it recreates the exact ambiguity this function exists to
- * remove. It goes on the event row instead. Required of staff; optional for a
- * member, who owes nobody an explanation.
+ * remove. A staff reason is required and goes on the event row. A member's is
+ * optional -- they owe nobody an explanation -- and is not written to the event
+ * (see below).
  */
 export async function cancelReview(input: {
   reviewId: string
@@ -515,7 +516,11 @@ export async function cancelReview(input: {
       // named by subjectId, and the CHECK refuses a member row with an actor id.
       staffUserId: input.actor.kind === 'STAFF' ? input.actor.staffUserId : null,
       previousHolderId: current.reviewerId,
-      reason: stated.reason,
+      // Only a staff reason is written. A member's note is validated above but
+      // kept out of this table: it cannot be erased, and a member's own words
+      // must not outlive their account deletion. The withdraw route keeps the
+      // note in the general audit log, as it did before this table existed.
+      reason: input.actor.kind === 'STAFF' ? stated.reason : null,
     })
 
     return {
@@ -631,4 +636,111 @@ export async function releaseReview(input: {
       },
     }
   })
+}
+
+/**
+ * What a member's clinical request is replaced with when it has to outlive
+ * their account. Plain words rather than an empty string, so a reviewer who
+ * opens the Withdrawn filter sees why the case says nothing.
+ */
+export const ERASED_SUMMARY = 'Removed when the member deleted their account.'
+
+/**
+ * A member's cases, dealt with as part of deleting their account.
+ *
+ * Deleting every review outright used to be the whole of this step. It cannot
+ * be any more: review_claim_events and case_access_events are append-only and
+ * hold Restrict keys on the reviews they describe, so a case that anybody ever
+ * claimed, withdrew, released or revealed can no longer be deleted -- and the
+ * record that a named reviewer held it, or was told who it belonged to, is
+ * precisely what must survive. Left alone, that would make an erasure request
+ * fail outright for nearly every member who ever asked for a reviewer.
+ *
+ * So the cases split in two, inside the caller's transaction:
+ *
+ *  - a case with no history is deleted, as before;
+ *  - a case with history is kept, de-identified and closed. Its free text --
+ *    the member's own request, the drafted brief, the reviewer's answer -- is
+ *    removed, and if it was still open it is withdrawn with an
+ *    ACCOUNT_DELETION event, so it leaves the live queue and the history says
+ *    why. What remains is keyed on the pseudonym alone, which once the User row
+ *    is anonymised and users_phi is gone names nobody -- the same reasoning
+ *    account-deletion.ts gives for counselling history.
+ *
+ * The member's reviews are locked first. Without that a reviewer's claim could
+ * land between the history check and the delete, write an event, and turn the
+ * delete into a foreign-key failure; with it the claim waits, then finds the
+ * row gone or withdrawn and is told it lost.
+ *
+ * Returns how many cases were kept, so the caller knows whether the case
+ * profile they hang off can be deleted too.
+ */
+export async function retireReviewsForDeletedAccount(
+  tx: Prisma.TransactionClient,
+  caseProfileId: string
+): Promise<{ deleted: number; retained: number }> {
+  await tx.$queryRaw`SELECT "id" FROM "human_reviews" WHERE "caseProfileId" = ${caseProfileId} FOR UPDATE`
+
+  const reviews = await tx.humanReview.findMany({
+    where: { caseProfileId },
+    select: {
+      ...STATE_COLUMNS,
+      caseProfile: { select: { user: { select: { subjectId: true } } } },
+      _count: { select: { claimEvents: true, accessEvents: true } },
+    },
+  })
+
+  const withoutHistory = reviews
+    .filter((r) => r._count.claimEvents === 0 && r._count.accessEvents === 0)
+    .map((r) => r.id)
+  const withHistory = reviews.filter((r) => !withoutHistory.includes(r.id))
+
+  if (withoutHistory.length > 0) {
+    await tx.humanReview.deleteMany({ where: { id: { in: withoutHistory } } })
+  }
+
+  for (const review of withHistory) {
+    if (review.status === 'PENDING' || review.status === 'CLAIMED') {
+      const refused = refusedTransition(review.status, 'CANCELLED')
+      if (refused) throw new Error(refused.message)
+
+      // The same guarded shape as every other move, although the lock above
+      // means nothing can have changed the row since it was read.
+      const moved = await tx.humanReview.updateMany({
+        where: { id: review.id, status: review.status },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      })
+      if (moved.count !== 1) {
+        throw new Error(`Review ${review.id} moved while its account was being deleted.`)
+      }
+
+      await recordMove(tx, {
+        reviewId: review.id,
+        subjectId: review.caseProfile.user.subjectId,
+        kind: 'CANCEL',
+        fromStatus: review.status,
+        actorKind: 'ACCOUNT_DELETION',
+        staffUserId: null,
+        // The reviewer stays named on the row -- the CHECK's CANCELLED branch
+        // keeps them -- and on the event, which is the account of who held it.
+        previousHolderId: review.reviewerId,
+        reason: null,
+      })
+    }
+  }
+
+  if (withHistory.length > 0) {
+    await tx.humanReview.updateMany({
+      where: { id: { in: withHistory.map((r) => r.id) } },
+      data: {
+        submittedSummary: ERASED_SUMMARY,
+        briefText: null,
+        briefModel: null,
+        briefGeneratedAt: null,
+        reviewerFeedback: null,
+      },
+    })
+  }
+
+  return { deleted: withoutHistory.length, retained: withHistory.length }
 }

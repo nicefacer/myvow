@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { retireReviewsForDeletedAccount } from '@/lib/reviews/transitions'
 
 /**
  * Account deletion — one implementation, used by every "delete my account"
@@ -20,8 +21,37 @@ export async function deleteAccount(userId: string) {
     })
     if (profile) {
       await tx.restorationPlan.deleteMany({ where: { caseProfileId: profile.id } })
-      await tx.humanReview.deleteMany({ where: { caseProfileId: profile.id } })
-      await tx.covenantCaseProfile.delete({ where: { id: profile.id } })
+
+      // Reviews are no longer simply deleted. A review with any history --
+      // a claim, a withdrawal, a release, a reveal -- is referenced by an
+      // append-only log that cannot be erased, so deleting it would fail and
+      // take this whole erasure request with it. retireReviewsForDeletedAccount
+      // deletes the reviews it can and closes and de-identifies the rest.
+      const { retained } = await retireReviewsForDeletedAccount(tx, profile.id)
+
+      if (retained === 0) {
+        await tx.covenantCaseProfile.delete({ where: { id: profile.id } })
+      } else {
+        // The kept reviews hold a Restrict key on the profile, so it stays --
+        // emptied of everything clinical and marked as belonging to a deleted
+        // account, which also keeps it out of the ACTIVE and RESTORED counts.
+        // What is left is a row id, the pseudonym mirror and timestamps.
+        await tx.covenantCaseProfile.update({
+          where: { id: profile.id },
+          data: {
+            status: 'DELETED',
+            assessmentData: {},
+            activePathway: null,
+            pathwayStartDate: null,
+            denominationalPreference: null,
+            riskLevel: null,
+            knownFacts: null,
+            crisisClassification: null,
+            escalationStatus: null,
+            escalationReason: null,
+          },
+        })
+      }
     }
 
     // Assistant threads. These were previously missed: the `User` row is

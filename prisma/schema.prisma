@@ -1024,10 +1024,17 @@ enum ReviewClaimEventKind {
 }
 
 /// Who performed a queue move. A member may only ever withdraw their own
-/// request; every other move is staff.
+/// request; every other move is staff, except the one the system makes when a
+/// member deletes their account.
 enum ReviewClaimEventActor {
   STAFF
   MEMBER
+  /// The member's account was deleted while the case was still open. The case
+  /// cannot be deleted with the account -- this table holds a Restrict key on
+  /// it and is append-only -- so it is withdrawn and de-identified instead,
+  /// and the withdrawal is recorded as what it was rather than as a member or
+  /// staff decision. See src/lib/account-deletion.ts.
+  ACCOUNT_DELETION
 }
 
 /// The durable history of who held a member's case, and who moved it.
@@ -1067,10 +1074,10 @@ model ReviewClaimEvent {
 
   actorKind ReviewClaimEventActor
 
-  /// The staff account that made the move. Null exactly when a member
-  /// withdrew their own request: the member is already named by `subjectId`,
-  /// and writing their User.id here would put an identity key beside a
-  /// clinical event for no gain. A CHECK ties the two columns together.
+  /// The staff account that made the move. Null exactly when the actor is not
+  /// staff: the member is already named by `subjectId`, and writing their
+  /// User.id here would put an identity key beside a clinical event for no
+  /// gain. A CHECK ties the two columns together.
   staffUserId String?
   staffUser   User?   @relation("ReviewClaimEventActor", fields: [staffUserId], references: [id], onDelete: Restrict)
 
@@ -1082,10 +1089,11 @@ model ReviewClaimEvent {
   previousHolder   User?   @relation("ReviewClaimEventPreviousHolder", fields: [previousHolderId], references: [id], onDelete: Restrict)
 
   /// Why, trimmed. Required, with a floor, for staff cancel and release: those
-  /// are decisions about somebody else's clinical case. Optional for a member
-  /// withdrawing their own request, who owes nobody an explanation. Always
-  /// null for claim and complete, which collect no reason -- a complete's
-  /// answer lives in reviewerFeedback and must not be copied here.
+  /// are decisions about somebody else's clinical case. Always null otherwise.
+  /// A member's own note about withdrawing is never written here: this table
+  /// cannot be erased, and a member's words must not outlive their account
+  /// deletion. Claim and complete collect no reason -- a completion's answer
+  /// lives in reviewerFeedback and must not be copied here either.
   reason String? @db.VarChar(1000)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
