@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { canAdminister, membershipFor } from '@/lib/church/membership'
 import { createSermon } from '@/lib/sermons/ingest'
+import { sermonScriptureReport } from '@/lib/sermons/scripture-check'
 import { blobConfigured, s3Blob } from '@/lib/storage/blob'
 import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
@@ -76,7 +77,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ churchI
     },
   })
 
-  return NextResponse.json({ sermons })
+  // Which sermons carry scripture the system could not verify, so the church
+  // can correct the transcript. For this church's admins only; a member is
+  // never shown it.
+  const report = await sermonScriptureReport(
+    churchId,
+    sermons.map((s) => s.id)
+  )
+
+  return NextResponse.json({
+    sermons: sermons.map((s) => ({ ...s, scripture: report.get(s.id) ?? null })),
+  })
 }
 
 /**

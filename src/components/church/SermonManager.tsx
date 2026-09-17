@@ -13,7 +13,9 @@ import {
   Trash2,
   RefreshCw,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-react'
+import type { SermonScriptureReport } from '@/lib/sermons/scripture-check'
 
 export interface SermonRow {
   id: string
@@ -25,6 +27,14 @@ export interface SermonRow {
   takedownAt: string | null
   createdAt: string
   lastError: string | null
+  /** Null when the sermon has no indexed passages to report on. */
+  scripture: SermonScriptureReport | null
+}
+
+const FINDING_LABELS: Record<SermonScriptureReport['findings'][number]['kind'], string> = {
+  WORDING_MISMATCH: 'Wording does not match the World English Bible',
+  NONEXISTENT_REFERENCE: 'This verse reference does not exist',
+  UNRESOLVED_CITATION: 'Not a recognised Bible reference',
 }
 
 interface SermonManagerProps {
@@ -47,6 +57,7 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
   const [transcript, setTranscript] = useState('')
   const [audioFile, setAudioFile] = useState<File | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState<string | null>(null)
 
   // Terms Attestation State
   const [terms, setTerms] = useState<{
@@ -156,7 +167,7 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
   }
 
   async function handleTakedown(sermonId: string) {
-    if (!confirm('Are you sure you want to take down this sermon? It will delete all embeddings and transcripts.')) {
+    if (!confirm('Take down this sermon? This deletes its transcript, its search index and any stored recording.')) {
       return
     }
 
@@ -164,7 +175,13 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
       const res = await fetch(`/api/church/${churchId}/sermons/${sermonId}/takedown`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Admin requested removal from dashboard' }),
+        // The route requires a requester. This is the church removing its own
+        // sermon, not a rights-holder claim, so it records no strike.
+        body: JSON.stringify({
+          reason: 'Admin requested removal from dashboard',
+          requester: 'Church administrator (dashboard)',
+          isInfringementClaim: false,
+        }),
       })
       if (!res.ok) {
         const json = await res.json().catch(() => ({}))
@@ -188,11 +205,14 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                 Church Sermon-to-Data Pipeline
               </CardTitle>
               <CardDescription className="text-xs">
-                Upload your pastor&apos;s marriage sermons. Our system automatically indexes them into an isolated vector sub-index, allowing the AI to quote your pastor&apos;s teachings directly to your congregation.
+                Upload your pastor&apos;s marriage sermons. They are indexed for your church only. When one of your members asks ChatRestore something a passage speaks to, it may quote or cite that passage, naming the sermon and preacher. Scripture in a sermon is checked against the World English Bible first, and any sentence we cannot verify is left out.
               </CardDescription>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full font-medium">
-              <ShieldCheck className="h-3.5 w-3.5" /> Tenant Isolated
+            <div
+              className="flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full font-medium"
+              title="Every search is filtered to your church, so your sermons are only used in answers to your own members."
+            >
+              <ShieldCheck className="h-3.5 w-3.5" /> Searched for your members only
             </div>
           </div>
         </CardHeader>
@@ -303,7 +323,7 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                 />
                 <span className="text-slate-700 leading-relaxed">
-                  <strong>Rights &amp; Privacy Confirmation:</strong> I confirm our church holds the necessary rights to upload this sermon material. I understand it will be indexed into our church&apos;s isolated vector index and quoted only to our registered congregation members.
+                  <strong>Rights &amp; Privacy Confirmation:</strong> I confirm our church holds the necessary rights to upload this sermon material. I understand it will be indexed for our church only and quoted only in answers to people with an active membership in our church.
                 </span>
               </label>
             </div>
@@ -326,7 +346,7 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
             <div>
               <CardTitle className="text-base">Church Sermon Library</CardTitle>
               <CardDescription className="text-xs">
-                Active indexed sermons available for congregational AI guidance.
+                Every sermon your church has uploaded, whether ChatRestore can draw on it, and whether its scripture checked out.
               </CardDescription>
             </div>
             <Button
@@ -342,6 +362,17 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
           </div>
         </CardHeader>
         <CardContent>
+          {sermons.some((s) => s.scripture?.status === 'NEEDS_REVIEW') && (
+            <div className="mb-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 border border-amber-200">
+              <p className="font-medium">Some sermons contain scripture we could not verify.</p>
+              <p className="mt-1 leading-relaxed">
+                We check every Bible quotation and reference against the World English Bible. Where one does not
+                match, that sentence is left out when ChatRestore draws on the sermon; the rest of the sermon is still
+                used. Your members are not told. To restore a sentence, take the sermon down and upload a corrected
+                transcript.
+              </p>
+            </div>
+          )}
           {sermons.length === 0 ? (
             <p className="text-xs text-slate-500 italic py-4 text-center">
               No sermons uploaded yet. Upload a sermon above to ground ChatRestore in your pastor&apos;s teachings.
@@ -355,15 +386,17 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                     <th className="py-2.5 px-3">Preacher</th>
                     <th className="py-2.5 px-3">Format</th>
                     <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Scripture check</th>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {sermons.map((sermon) => (
-                    <tr key={sermon.id} className="hover:bg-slate-50/75">
+                    <React.Fragment key={sermon.id}>
+                    <tr className="hover:bg-slate-50/75">
                       <td className="py-3 px-3 font-medium text-slate-900">{sermon.title}</td>
-                      <td className="py-3 px-3 text-slate-600">{sermon.preacher || '—'}</td>
+                      <td className="py-3 px-3 text-slate-600">{sermon.preacher || 'Not given'}</td>
                       <td className="py-3 px-3 text-slate-600 font-mono text-[11px]">{sermon.sourceType}</td>
                       <td className="py-3 px-3">
                         {sermon.takedownAt ? (
@@ -384,6 +417,25 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                           </span>
                         )}
                       </td>
+                      <td className="py-3 px-3">
+                        {!sermon.scripture || sermon.takedownAt ? (
+                          <span className="text-slate-400">Not indexed</span>
+                        ) : sermon.scripture.status === 'NEEDS_REVIEW' ? (
+                          <button
+                            type="button"
+                            onClick={() => setReviewOpen(reviewOpen === sermon.id ? null : sermon.id)}
+                            aria-expanded={reviewOpen === sermon.id}
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 hover:bg-amber-100"
+                          >
+                            <BookOpen className="h-3 w-3" />
+                            {sermon.scripture.totalFindings} to review
+                          </button>
+                        ) : sermon.scripture.status === 'PENDING' ? (
+                          <span className="text-[10px] text-slate-500">Not checked yet</span>
+                        ) : (
+                          <span className="text-[10px] text-emerald-700">No problems found</span>
+                        )}
+                      </td>
                       <td className="py-3 px-3 text-slate-500">
                         {new Date(sermon.createdAt).toLocaleDateString()}
                       </td>
@@ -399,6 +451,30 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                         )}
                       </td>
                     </tr>
+                    {reviewOpen === sermon.id && sermon.scripture?.status === 'NEEDS_REVIEW' && (
+                      <tr className="bg-amber-50/40">
+                        <td colSpan={7} className="px-3 pb-3 pt-1">
+                          <ul className="space-y-2">
+                            {sermon.scripture.findings.map((f) => (
+                              <li key={`${f.kind}|${f.citation}|${f.excerpt}`} className="text-[11px] text-slate-700">
+                                <span className="font-medium text-slate-900">{f.citation}</span>
+                                {' - '}
+                                {FINDING_LABELS[f.kind]}
+                                <blockquote className="mt-0.5 border-l-2 border-amber-300 pl-2 text-slate-600">
+                                  {f.excerpt}
+                                </blockquote>
+                              </li>
+                            ))}
+                          </ul>
+                          {sermon.scripture.totalFindings > sermon.scripture.findings.length && (
+                            <p className="mt-2 text-[11px] text-slate-500">
+                              Showing {sermon.scripture.findings.length} of {sermon.scripture.totalFindings}.
+                            </p>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   ))}
                 </tbody>
               </table>

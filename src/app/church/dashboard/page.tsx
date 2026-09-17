@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { churchMemberView } from '@/lib/church/member-view'
 import { canAdminister } from '@/lib/church/membership'
 import { churchEngagementView } from '@/lib/church/analytics'
+import { sermonScriptureReport } from '@/lib/sermons/scripture-check'
 import { churchBillingView } from '@/lib/church/billing'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
 import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
@@ -101,6 +102,10 @@ export default async function ChurchDashboardPage() {
   // Computed live and suppressed on every render. ChurchDashboardMetric is
   // not read here: its counts are stored before suppression.
   const engagement = await churchEngagementView(membership.churchId)
+  const scriptureReport = await sermonScriptureReport(
+    membership.churchId,
+    sermonRows.map((s) => s.id)
+  )
   const billing = churchBillingView(membership.church)
 
   const initialSermons: SermonRow[] = sermonRows.map((s) => ({
@@ -113,6 +118,7 @@ export default async function ChurchDashboardPage() {
     takedownAt: s.takedownAt ? s.takedownAt.toISOString() : null,
     createdAt: s.createdAt.toISOString(),
     lastError: s.lastError,
+    scripture: scriptureReport.get(s.id) ?? null,
   }))
 
   return (
@@ -120,7 +126,7 @@ export default async function ChurchDashboardPage() {
       <div>
         <h1 className="font-serif text-2xl">{membership.church.name}</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Your congregation on MyVow. Manage congregational members and your isolated sermon teaching corpus.
+          Your congregation on MyVow. Manage congregational members and the sermons ChatRestore can draw on for them.
         </p>
       </div>
 
