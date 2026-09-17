@@ -154,3 +154,37 @@ A member types on a phone keyboard, and the model emits either form, so this is 
 - [ ] Check every other place the scripture code handles apostrophes or quote marks (`citations.ts`, `verify.ts`, `quotes.ts` extraction) for the same asymmetry.
 - [ ] Add a conformance test for both reported cases, in both apostrophe forms, and mutation-test it.
 - [ ] Run the whole scripture suite; the Slice 1 adversarial cases must all still hold.
+
+---
+
+## Revision 2026-09-16 (evening): user decisions
+
+The user decided:
+1. **Marketplace fee = 17% platform take PLUS the payment processor's transaction fee, both deducted from the counselor's payout.** Not "17% inclusive" (Task 6 implemented that) and not the paused agent's 20% + fee. $100 on Stripe: platform $17.00, processor fee $3.20, counselor $79.80.
+2. **Storage is moving to Azure Blob. Keep the other writer's switch; verify and strengthen it.**
+3. **Task 10: report every false claim to the user, and strengthen the page in place. Do not delete it.**
+4. **rag_backend: bring its quote checker in line with the TypeScript guardrail, and strengthen the paused agent's guardrails. Delete none of them.**
+
+### Task 6b: Apply "17% + transaction fee" everywhere, without rewriting accepted terms
+
+- [ ] Today the production ledger (`src/lib/escrow/ledger.ts`) splits 17/83 and records NO processor fee; the platform silently absorbs it. Change the payout to: counselor = net - platform take (17%) - processor fee.
+- [ ] The processor fee is not known exactly at booking (it varies by card type, country and gateway -- Stripe, Flutterwave and Paystack all differ). Record the ACTUAL fee from the gateway once the charge settles (Stripe: the charge's balance transaction), store it on the escrow in integer minor units, and compute the payout at release from the recorded take and the recorded fee. Never estimate silently; if the actual fee is not yet known, release must wait or fail closed, not guess. Money stays integer minor units and integer basis points.
+- [ ] Update `TAKE_RATE_TERMS`, `MARKETPLACE_BENEFITS` and every other place that says "merchant fees included" to state the new formula plainly, with a worked example.
+- [ ] **Do not silently rewrite what existing counselors agreed to.** `acceptedTakeRate` stores only the integer 17, not the basis. Add a terms version (or basis) to the acceptance record. Counselors who accepted the fee-inclusive terms stay on them until they re-accept the new terms; new applicants accept the new ones. The ledger must pick the formula from the counselor's accepted terms. Surface a re-acceptance prompt to existing counselors.
+- [ ] Update `src/lib/escrow/marketplace-distribution.ts` and `scripts/stripe_marketplace_escrow.py` to the new formula (they currently implement "17% inclusive" from Task 6). Keep them unwired.
+- [ ] Tests: $100 -> 17.00 / 3.20 / 79.80; odd amounts sum exactly; an inclusive-terms counselor still gets 83.00; release with an unknown fee does not pay; a refund returns the processor fee handling correctly (decide and state who bears a refunded charge's fee).
+
+### Task 14: Verify and strengthen the move to Azure Blob storage
+
+- [ ] The other writer rewrote `src/lib/storage/blob.ts` (Contabo S3 -> Azure Blob), added `@azure/storage-blob` to `package.json`, and added `azure_functions/` and `src/app/api/webhooks/azure-functions/`. Keep all of it. Read it in full and verify it.
+- [ ] Fix the 5 suite failures it causes (4 in `storage-blob.test.ts`, 1 in `sermon-pipeline.integration.test.ts`) by bringing the tests and callers in line with Azure, not by reverting. The sermon storage key moved from `sermons/...` to `churches/.../sermons/...`; check every reader and writer of stored keys, and existing stored keys.
+- [ ] Verify: credentials never logged or sent to the client; SAS/URLs short-lived and scoped; containers private; uploads size- and type-limited; tenant (church) isolation in key paths holds; no public read of member or sermon content.
+- [ ] The Azure Functions sermon pipeline marks sermons READY WITHOUT the ingestion scripture scan added in Task 8, and writes chunks directly. Route it through the same scan, or have the webhook refuse to mark READY until the scan has run.
+- [ ] The webhook must authenticate its caller (shared secret or signature, constant-time) and be idempotent.
+- [ ] Update env examples, `docs/PRE-LAUNCH-CHECKLIST.md`, and anything still describing Contabo S3 as the store.
+
+### Task 15: rag_backend conformance, keeping every guardrail
+
+- [ ] Task 13 hardened the TypeScript guardrail; `rag_backend/services/quotes.py` has fallen behind (both negation-position holes, fewer apostrophe forms, cannot extract 'Love doesn't envy', stale description of the TS code). Bring it to the same verdicts.
+- [ ] Keep and strengthen every guardrail the paused agent built (input screening, retrieval, deterministic scripture validation, retry loop, tone/safety check, and the rest). Delete none.
+- [ ] Add a conformance test that runs the same case table through both implementations (TS via node, Python via pytest) so they cannot drift again.
