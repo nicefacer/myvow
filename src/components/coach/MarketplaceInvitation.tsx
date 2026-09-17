@@ -4,6 +4,7 @@ import {
   MARKETPLACE_BENEFITS,
   MARKETPLACE_STANDARDS,
   TAKE_RATE_LABEL,
+  TAKE_RATE_SHORT_TERMS,
 } from '@/lib/coach-marketplace'
 
 /**
@@ -81,8 +82,8 @@ export function MarketplaceInvitation() {
           <div className="rounded-2xl bg-white/[0.07] p-7 text-center">
             <p className="font-serif text-4xl font-bold text-white">{TAKE_RATE_LABEL}</p>
             <p className="mt-2 text-sm text-white/60">
-              Flat platform take-rate, merchant fees included. No listing fee, no monthly fee, no
-              charge until a milestone completes.
+              Flat {TAKE_RATE_SHORT_TERMS}, both deducted from each payment. No listing fee, no
+              monthly fee, no charge until a milestone completes.
             </p>
 
             <Link

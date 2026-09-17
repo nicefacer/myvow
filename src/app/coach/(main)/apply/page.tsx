@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
 import {
   CLINICAL_SPECIALTIES,
+  FEE_TERMS_VERSION,
   GRIDLOCK_PROMPT,
   PROFESSIONAL_DESIGNATIONS,
   PROFESSIONAL_NETWORKS,
@@ -73,7 +74,7 @@ export default function CoachApplicationPage() {
     }
 
     if (!escrowAccepted) {
-      setError('You must accept the escrow routing and platform take-rate terms to apply.')
+      setError('You must accept the escrow routing and fee terms to apply.')
       return
     }
 
@@ -98,6 +99,9 @@ export default function CoachApplicationPage() {
           networks,
           privateOfficeCertified: privateOffice === 'yes',
           escrowAccepted,
+          // The terms version this page showed, so the server records what was
+          // actually on screen and refuses a page loaded before a terms change.
+          feeTermsVersion: FEE_TERMS_VERSION,
           captchaToken,
         }),
       })
@@ -454,14 +458,14 @@ export default function CoachApplicationPage() {
 
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-mv-ink/80">
-                Escrow routing and platform take-rate
+                Escrow routing and fee terms
               </legend>
               <div className="rounded-2xl border border-mv-plum/15 bg-mv-mist/60 p-5">
                 <p className="text-sm leading-relaxed text-mv-ink/70">{TAKE_RATE_TERMS}</p>
                 <p className="mt-3 text-3xl font-bold text-mv-plum">{TAKE_RATE_LABEL}</p>
               </div>
               <CheckOption
-                label={`I explicitly accept and agree to the automated electronic escrow routing engine for platform transaction management, and to the ${TAKE_RATE_LABEL} platform processing take-rate on confirmed client milestones.`}
+                label={`I explicitly accept and agree to the automated electronic escrow routing engine for platform transaction management, and to the fee terms above: a ${TAKE_RATE_LABEL} platform fee plus the payment processor's actual transaction fee, both deducted from my payout on confirmed client milestones.`}
                 checked={escrowAccepted}
                 onChange={() => setEscrowAccepted((v) => !v)}
               />

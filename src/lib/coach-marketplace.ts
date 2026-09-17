@@ -17,30 +17,83 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
+import { settleProcessorFee, splitFee } from '@/lib/escrow/money'
 
 /* ===========================================================================
    Commercial terms
    =========================================================================== */
 
 /**
- * Platform take-rate, as a percentage of each completed milestone.
+ * Platform take-rate, as a percentage of each client payment.
  *
- * Flat, and inclusive of merchant processing — the counsellor is never billed
- * a separate card fee on top. It applies the same way to monthly retainers and
- * to per-session engagements.
+ * The counsellor is paid the client's payment less this take AND less the
+ * payment processor's actual transaction fee for that payment; both come out
+ * of the counsellor's side. The ledger settles it that way at release
+ * (`src/lib/escrow/ledger.ts`, `settleProcessorFee` in `money.ts`). It applies
+ * the same way to monthly retainers and to per-session engagements.
  *
- * Applications store the rate that was on screen when they accepted
- * (`acceptedTakeRate`), so changing this figure never silently rewrites what
- * an existing counsellor agreed to.
+ * Applications store the rate on screen (`acceptedTakeRate`) and the version
+ * of these terms (`acceptedFeeTermsVersion`, with `acceptedFeeTermsAt`) when
+ * they accepted, so a later change to either can tell who agreed to what.
  */
 export const PLATFORM_TAKE_RATE = 17
 
 export const TAKE_RATE_LABEL = `${PLATFORM_TAKE_RATE}%`
 
+/**
+ * The version of the fee terms stated below. Change it whenever the wording
+ * or the formula changes: applications record the version they accepted, and
+ * the apply route refuses a submission made against a different version.
+ */
+export const FEE_TERMS_VERSION = '2026-09-16.take-17-plus-processor-fee'
+
+/** Integer cents as dollars, without a float ever touching the amount. */
+function dollars(cents: number): string {
+  return `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+}
+
+/**
+ * The worked example in the terms, computed with the ledger's own arithmetic
+ * so the words a counsellor accepts cannot disagree with what they are paid.
+ *
+ * The processor fee is Stripe's standard US card rate, 2.9% + 30 cents,
+ * which is exactly 320 cents on a $100.00 charge. It is an example only: the
+ * real fee is read from the processor for each payment.
+ */
+const EXAMPLE_GROSS_CENTS = 10_000
+const EXAMPLE_PROCESSOR_FEE_CENTS = Math.floor((EXAMPLE_GROSS_CENTS * 290) / 10_000) + 30
+const exampleTake = splitFee(EXAMPLE_GROSS_CENTS, PLATFORM_TAKE_RATE * 100)
+const exampleSettled = settleProcessorFee({
+  counselorRetainedCents: exampleTake.counselorPayoutCents,
+  processorFeeCents: EXAMPLE_PROCESSOR_FEE_CENTS,
+  refundBps: 0,
+})
+
+export const FEE_EXAMPLE = {
+  grossCents: EXAMPLE_GROSS_CENTS,
+  platformTakeCents: exampleTake.platformTakeCents,
+  processorFeeCents: exampleSettled.counselorProcessorFeeCents,
+  counselorPayoutCents: exampleSettled.counselorPayoutCents,
+} as const
+
+/** The short form, for cards that show the rate large beside it. */
+export const TAKE_RATE_SHORT_TERMS = "platform fee, plus the payment processor's actual transaction fee"
+
 export const TAKE_RATE_TERMS =
-  `A flat ${TAKE_RATE_LABEL} platform take-rate is applied on successful confirmation of completed ` +
-  `client milestones. It is inclusive of merchant processing fees — there is no separate card ` +
-  `charge — and applies identically whether you bill monthly or per engagement.`
+  `A ${TAKE_RATE_LABEL} platform fee is deducted from each client payment, and the payment ` +
+  `processor's actual transaction fee for that payment is deducted as well. Both come out of ` +
+  `your payout, which is released on successful confirmation of completed client milestones. ` +
+  `Example: on a ${dollars(FEE_EXAMPLE.grossCents)} session the platform fee is ` +
+  `${dollars(FEE_EXAMPLE.platformTakeCents)}; at Stripe's standard US card rate of 2.9% + 30 ` +
+  `cents the processor fee is ${dollars(FEE_EXAMPLE.processorFeeCents)}, and you receive ` +
+  `${dollars(FEE_EXAMPLE.counselorPayoutCents)}. ` +
+  `The processor fee is whatever the processor actually charged for that payment. It varies ` +
+  `with the card, the country, the currency and the processor, so it is not fixed in advance; ` +
+  `it is recorded against each payment before you are paid. ` +
+  `If a client is partly refunded, you bear the processor fee only on the part of the payment ` +
+  `you keep, and on a full refund you bear none of it. Your payout is never less than zero: if ` +
+  `a processor fee would exceed your share, the platform pays the difference. ` +
+  `These terms apply identically whether you bill monthly or per engagement.`
 
 /* ===========================================================================
    Why a clinician would want to be listed
@@ -71,7 +124,7 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
   {
     icon: Landmark,
     title: 'Escrow that pays on milestones, not on hope',
-    body: `Funds are held and released automatically as milestones are confirmed. A flat ${TAKE_RATE_LABEL}, merchant fees included — no chasing invoices, no reconciling card statements.`,
+    body: `Funds are held and released automatically as milestones are confirmed. A flat ${TAKE_RATE_LABEL} platform fee and the payment processor's actual transaction fee are both deducted from each payment, and the rest is yours. No chasing invoices, no reconciling card statements.`,
   },
   {
     icon: BookOpenText,

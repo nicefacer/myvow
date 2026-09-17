@@ -233,6 +233,10 @@ export default async function CoachApplicationsPage() {
                               application.acceptedTakeRate != null
                                 ? ` at ${application.acceptedTakeRate}%`
                                 : ''
+                            }${
+                              application.acceptedFeeTermsVersion
+                                ? ` (terms ${application.acceptedFeeTermsVersion})`
+                                : ' (terms version not recorded)'
                             }`
                           : 'Escrow not accepted'}
                       </span>

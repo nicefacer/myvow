@@ -1,6 +1,10 @@
 import Link from 'next/link'
 import { ArrowRight, Check, Lock } from 'lucide-react'
-import { MARKETPLACE_BENEFITS, TAKE_RATE_LABEL } from '@/lib/coach-marketplace'
+import {
+  MARKETPLACE_BENEFITS,
+  TAKE_RATE_LABEL,
+  TAKE_RATE_SHORT_TERMS,
+} from '@/lib/coach-marketplace'
 
 /**
  * Condensed clinician CTA for the directory page.
@@ -50,8 +54,7 @@ export function MarketplaceSummaryCard() {
         <div className="mt-3 flex items-baseline gap-2">
           <span className="font-serif text-3xl font-bold text-mv-plum">{TAKE_RATE_LABEL}</span>
           <span className="text-xs leading-tight text-mv-ink/55">
-            flat take-rate,
-            <br className="hidden sm:inline lg:hidden" /> merchant fees included
+            {TAKE_RATE_SHORT_TERMS}
           </span>
         </div>
 
