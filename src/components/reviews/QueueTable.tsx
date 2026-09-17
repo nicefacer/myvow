@@ -6,6 +6,7 @@ import { format, formatDistanceStrict } from 'date-fns'
 import type { ReviewPriority, ReviewStatus } from '@prisma/client'
 import { Badge } from '@/components/ui/badge'
 import { RevealIdentityButton } from '@/components/reviews/RevealIdentityButton'
+import { ReasonedTransitionButton } from '@/components/reviews/ReasonedTransitionButton'
 
 /**
  * The queue, as a person works it.
@@ -23,8 +24,8 @@ import { RevealIdentityButton } from '@/components/reviews/RevealIdentityButton'
  * the rows that matter most. Fixing the clock at the render makes the page
  * deterministic, and re-reading the queue is what advances it.
  *
- * `reasonMinLength` and `feedbackMaxLength` arrive as props for a related
- * reason. @/lib/reviews/reveal and @/lib/reviews/transitions own those bounds
+ * `reasonMinLength`, `feedbackMaxLength` and the transition-reason bounds
+ * arrive as props for a related reason. @/lib/reviews/reveal and @/lib/reviews/transitions own those bounds
  * and both import PrismaClient, so importing the values here would drag the
  * database client into the browser bundle. The server component imports them
  * and passes them down, which keeps one source of truth without that cost.
@@ -57,6 +58,26 @@ export interface QueueTableRow {
    */
   briefSource: 'BRIEF' | 'MEMBER_NOTE'
   plan: { pathway: string; completedDays: number; totalDays: number } | null
+}
+
+/**
+ * Which moves the viewer may make, decided on the server from their role.
+ *
+ * Carried as data rather than inferred here, so the table never renders a
+ * control whose route would refuse the person looking at it. A button that
+ * answers 401 for most of its audience is a dead button.
+ */
+export interface QueuePermissions {
+  /** Staff cancel, from PENDING or CLAIMED. Every STAFF_ROLES viewer. */
+  cancel: boolean
+  /** Supervisor release, from CLAIMED only. SUPERVISOR_ROLES only. */
+  release: boolean
+}
+
+/** A claim holder's name as the server resolved it; null when it could not be read. */
+export interface QueueHolderLabel {
+  name: string | null
+  email: string | null
 }
 
 const PRIORITY_STYLE: Record<ReviewPriority, string> = {
@@ -128,13 +149,16 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
 /**
  * The controls on one row.
  *
- * Claim and complete only. Release is deliberately absent: it is gated on
- * ADMIN/SUPER_ADMIN by /api/admin/reviews/[reviewId]/release, precisely so that
- * a reviewer cannot erase the record of their own abandoned claim, and a button
- * that 403s for most of the people looking at this page is worse than no
- * button. Cancelling is likewise a decision about somebody else's case that
- * wants its own surface with its own stated reason, not a row action a
- * mis-aimed click can reach.
+ * Claim and complete for the person doing the work; withdraw and release for
+ * the moves that take a case out of somebody's hands. Each is rendered only
+ * when `permissions` says the viewer's role may make it and the row's state
+ * says the move is legal, so nothing here is a button that can only fail.
+ *
+ * Release is supervisor-only because it erases the row's record of who held
+ * the case; the reviewer holding it must not be able to erase that themselves.
+ * Its control shows who holds the case, so the supervisor can see whose work
+ * they are undoing. Withdraw and release both collect a reason and confirm
+ * before sending -- see ReasonedTransitionButton.
  *
  * The answer box is held to the same standard, which is why `viewerId` is here.
  * completeReview refuses anybody but the holder of the claim, so on a claimed
@@ -147,12 +171,20 @@ function RowActions({
   viewerId,
   feedbackMaxLength,
   reasonMinLength,
+  permissions,
+  transitionReasonMinLength,
+  transitionReasonMaxLength,
+  holderLabel,
 }: {
   row: QueueTableRow
   /** The signed-in staff account, as the server resolved it. */
   viewerId: string
   feedbackMaxLength: number
   reasonMinLength: number
+  permissions: QueuePermissions
+  transitionReasonMinLength: number
+  transitionReasonMaxLength: number
+  holderLabel: QueueHolderLabel | undefined
 }) {
   const router = useRouter()
   const [feedback, setFeedback] = useState('')
@@ -264,8 +296,8 @@ function RowActions({
           resolve it -- it is the same value the complete endpoint already
           returns as `heldBy` on its 409, to the same audience -- and because
           "another reviewer" with no way to find out which one leaves a
-          supervisor nothing to act on. Releasing an abandoned claim is a
-          supervisor's action on its own surface, not a button here.
+          supervisor nothing to act on. A supervisor gets the release control
+          below as well; everyone else gets this.
         */
         <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600">
           Another reviewer holds this case, so it is not yours to answer.
@@ -273,6 +305,38 @@ function RowActions({
             {row.reviewerId}
           </span>
         </p>
+      )}
+
+      {permissions.release && row.status === 'CLAIMED' && row.reviewerId !== null && (
+        <ReasonedTransitionButton
+          reviewId={row.id}
+          action="release"
+          label="Release claim to the queue"
+          reasonLabel="Why this claim is being released"
+          consequence="The holder loses this case and it goes back to waiting for any reviewer."
+          confirmLabel="Yes, release the claim"
+          reasonMinLength={transitionReasonMinLength}
+          reasonMaxLength={transitionReasonMaxLength}
+          holder={{
+            id: row.reviewerId,
+            name: holderLabel?.name ?? null,
+            email: holderLabel?.email ?? null,
+            claimedAt: row.claimedAt ? format(new Date(row.claimedAt), 'MMM d, HH:mm') : null,
+          }}
+        />
+      )}
+
+      {permissions.cancel && isOpen(row.status) && (
+        <ReasonedTransitionButton
+          reviewId={row.id}
+          action="cancel"
+          label="Withdraw case from the queue"
+          reasonLabel="Why this case is being withdrawn (not shown to the member)"
+          consequence="The case is closed without an answer and leaves the queue for good."
+          confirmLabel="Yes, withdraw the case"
+          reasonMinLength={transitionReasonMinLength}
+          reasonMaxLength={transitionReasonMaxLength}
+        />
       )}
 
       <RevealIdentityButton reviewId={row.id} reasonMinLength={reasonMinLength} />
@@ -287,6 +351,10 @@ export function QueueTable({
   reasonMinLength,
   feedbackMaxLength,
   emptyMessage,
+  permissions,
+  transitionReasonMinLength,
+  transitionReasonMaxLength,
+  holderLabels = {},
 }: {
   rows: QueueTableRow[]
   now: number
@@ -305,6 +373,15 @@ export function QueueTable({
    * filter is that one fixed sentence is wrong under at least one tab.
    */
   emptyMessage: string
+  /** Resolved from the viewer's role on the server. Required, with no default. */
+  permissions: QueuePermissions
+  transitionReasonMinLength: number
+  transitionReasonMaxLength: number
+  /**
+   * Names for the staff holding claimed rows, keyed by staff id. Supplied only
+   * to supervisors, for the release control; anyone else sees the id.
+   */
+  holderLabels?: Record<string, QueueHolderLabel>
 }) {
   return (
     <div className="overflow-x-auto">
@@ -470,6 +547,10 @@ export function QueueTable({
                       viewerId={viewerId}
                       feedbackMaxLength={feedbackMaxLength}
                       reasonMinLength={reasonMinLength}
+                      permissions={permissions}
+                      transitionReasonMinLength={transitionReasonMinLength}
+                      transitionReasonMaxLength={transitionReasonMaxLength}
+                      holderLabel={row.reviewerId ? holderLabels[row.reviewerId] : undefined}
                     />
                   </td>
                 </tr>

@@ -1,6 +1,10 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import { format } from 'date-fns'
-import { QueueTable, type QueueTableRow } from '@/components/reviews/QueueTable'
+import {
+  QueueTable,
+  type QueuePermissions,
+  type QueueTableRow,
+} from '@/components/reviews/QueueTable'
 import { formatDeterministicBrief, type CaseProfileForBrief } from '@/lib/reviews/brief'
 
 /**
@@ -95,7 +99,20 @@ const heldByColleague = row({
   reviewerId: OTHER_REVIEWER,
 })
 
-function draw(rows: QueueTableRow[]) {
+/** What the page hands a STAFF viewer, and what it hands ADMIN / SUPER_ADMIN. */
+const STAFF_PERMISSIONS: QueuePermissions = { cancel: true, release: false }
+const SUPERVISOR_PERMISSIONS: QueuePermissions = { cancel: true, release: true }
+
+const TRANSITION_REASON_MIN_LENGTH = 10
+const TRANSITION_REASON_MAX_LENGTH = 1_000
+
+function draw(
+  rows: QueueTableRow[],
+  options: {
+    permissions?: QueuePermissions
+    holderLabels?: Record<string, { name: string | null; email: string | null }>
+  } = {}
+) {
   render(
     <QueueTable
       rows={rows}
@@ -104,6 +121,10 @@ function draw(rows: QueueTableRow[]) {
       reasonMinLength={REASON_MIN_LENGTH}
       feedbackMaxLength={FEEDBACK_MAX_LENGTH}
       emptyMessage="No cases are currently awaiting review."
+      permissions={options.permissions ?? STAFF_PERMISSIONS}
+      transitionReasonMinLength={TRANSITION_REASON_MIN_LENGTH}
+      transitionReasonMaxLength={TRANSITION_REASON_MAX_LENGTH}
+      holderLabels={options.holderLabels}
     />
   )
 }
@@ -590,5 +611,260 @@ describe('revealing who a case belongs to', () => {
 
     expect(window.location.search).toBe('')
     expect(window.location.hash).toBe('')
+  })
+})
+
+/**
+ * Who sees which of the two moves that take a case out of somebody's hands.
+ *
+ * The page decides permissions from the viewer's role and the table renders
+ * only what they allow, so a STAFF reviewer must never be shown a release
+ * control -- the release route answers them 401, and a button that can only
+ * fail is a dead button.
+ */
+describe('which withdraw and release controls a viewer is offered', () => {
+  const withdrawIn = (id: string) =>
+    within(rowFor(id)).queryByRole('button', { name: /withdraw case from the queue/i })
+  const releaseIn = (id: string) =>
+    within(rowFor(id)).queryByRole('button', { name: /release claim to the queue/i })
+
+  const done = row({
+    id: 'rev-done',
+    status: 'COMPLETED',
+    claimedAt: '2026-09-15T09:30:00.000Z',
+    reviewerId: OTHER_REVIEWER,
+  })
+  const withdrawn = row({ id: 'rev-withdrawn', status: 'CANCELLED' })
+
+  it('offers a STAFF viewer withdraw on open cases and release on none', () => {
+    draw([row(), claimed, heldByColleague, done, withdrawn], { permissions: STAFF_PERMISSIONS })
+
+    expect(withdrawIn('rev-normal')).toBeInTheDocument()
+    expect(withdrawIn('rev-claimed')).toBeInTheDocument()
+    expect(withdrawIn('rev-theirs')).toBeInTheDocument()
+
+    expect(screen.queryByRole('button', { name: /release/i })).toBeNull()
+  })
+
+  it('offers a supervisor both, with release only where there is a claim', () => {
+    draw([row(), heldByColleague, done, withdrawn], { permissions: SUPERVISOR_PERMISSIONS })
+
+    expect(withdrawIn('rev-normal')).toBeInTheDocument()
+    expect(withdrawIn('rev-theirs')).toBeInTheDocument()
+    expect(releaseIn('rev-theirs')).toBeInTheDocument()
+
+    // Nobody holds a waiting case, so there is nothing to release.
+    expect(releaseIn('rev-normal')).toBeNull()
+  })
+
+  it('offers neither on a case that is already finished', () => {
+    draw([done, withdrawn], { permissions: SUPERVISOR_PERMISSIONS })
+
+    for (const id of ['rev-done', 'rev-withdrawn']) {
+      expect(withdrawIn(id)).toBeNull()
+      expect(releaseIn(id)).toBeNull()
+    }
+  })
+
+  it('offers neither when the page grants neither', () => {
+    draw([row(), heldByColleague], { permissions: { cancel: false, release: false } })
+
+    expect(screen.queryByRole('button', { name: /withdraw/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /release/i })).toBeNull()
+  })
+
+  it('keeps an overdue urgent case marked in words beside the new controls', () => {
+    draw([urgentOverdue], { permissions: SUPERVISOR_PERMISSIONS })
+
+    expect(within(rowFor('rev-urgent')).getByText(/OVERDUE/)).toBeInTheDocument()
+    expect(rowFor('rev-urgent')).toHaveAttribute('data-overdue', 'true')
+    expect(withdrawIn('rev-urgent')).toBeInTheDocument()
+  })
+})
+
+describe('withdrawing a case', () => {
+  const open = () => screen.getByRole('button', { name: /withdraw case from the queue/i })
+  const proceed = () => screen.getByRole('button', { name: /^continue$/i })
+  const confirm = () => screen.getByRole('button', { name: /yes, withdraw the case/i })
+
+  function stateReason(text: string) {
+    fireEvent.change(screen.getByLabelText(/why this case is being withdrawn/i), {
+      target: { value: text },
+    })
+  }
+
+  it('will not go further until a reason of the required length is stated', async () => {
+    draw([row()])
+    await press(open())
+
+    expect(proceed()).toBeDisabled()
+    stateReason('too short')
+    expect(proceed()).toBeDisabled()
+    stateReason('Duplicate of a later request')
+    expect(proceed()).toBeEnabled()
+
+    expect(global.fetch).not.toHaveBeenCalled()
+  })
+
+  /**
+   * Tabs, no-break spaces and an ideographic space are whitespace to JS trim,
+   * to the route and to the review_claim_events CHECK. Built from char codes
+   * because this repository transliterates non-ASCII in source.
+   */
+  it('counts padding of any kind as nothing', async () => {
+    const pad = [9, 160, 12288, 32].map((code) => String.fromCharCode(code)).join('').repeat(4)
+    expect(Array.from(pad)).toHaveLength(16)
+
+    draw([row()])
+    await press(open())
+    stateReason(pad)
+    expect(proceed()).toBeDisabled()
+    stateReason(`${pad}short${pad}`)
+    expect(proceed()).toBeDisabled()
+  })
+
+  it('confirms before sending, and sends nothing if the viewer goes back', async () => {
+    draw([row()])
+    await press(open())
+    stateReason('Member called; already resolved.')
+    await press(proceed())
+
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/cannot be undone/i)
+    expect(global.fetch).not.toHaveBeenCalled()
+
+    await press(screen.getByRole('button', { name: /go back/i }))
+    expect(global.fetch).not.toHaveBeenCalled()
+    // The reason survives going back, so the viewer can amend it.
+    expect(screen.getByLabelText(/why this case is being withdrawn/i)).toHaveValue(
+      'Member called; already resolved.'
+    )
+  })
+
+  it('posts only the trimmed reason to the cancel route and re-reads the queue', async () => {
+    replyWith(200, { id: 'rev-normal', status: 'CANCELLED' })
+    draw([row()])
+    await press(open())
+    stateReason('   Member called; already resolved.  ')
+    await press(proceed())
+    await press(confirm())
+
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(url).toBe('/api/admin/reviews/rev-normal/cancel')
+    const body = JSON.parse(init.body)
+    expect(body).toEqual({ reason: 'Member called; already resolved.' })
+    // The reason is never offered as the member's answer.
+    expect(body).not.toHaveProperty('reviewerFeedback')
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows the refusal in the words of the route and does not re-read the queue", async () => {
+    replyWith(409, { error: 'That case moved before this request landed. Reload the queue.' })
+    draw([row()])
+    await press(open())
+    stateReason('Superseded by a later request')
+    await press(proceed())
+    await press(confirm())
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'That case moved before this request landed. Reload the queue.'
+    )
+    expect(mockRefresh).not.toHaveBeenCalled()
+  })
+
+  it('cannot be sent twice while the first request is in flight', async () => {
+    let settle: (value: unknown) => void = () => undefined
+    global.fetch = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve
+        })
+    ) as unknown as typeof fetch
+
+    draw([row()])
+    await press(open())
+    stateReason('Superseded by a later request')
+    await press(proceed())
+    await press(confirm())
+
+    const sending = screen.getByRole('button', { name: /recording/i })
+    expect(sending).toBeDisabled()
+    await press(sending)
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      settle({ ok: true, status: 200, json: async () => ({}) })
+    })
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('releasing a claim', () => {
+  const open = () => screen.getByRole('button', { name: /release claim to the queue/i })
+  const proceed = () => screen.getByRole('button', { name: /^continue$/i })
+  const confirm = () => screen.getByRole('button', { name: /yes, release the claim/i })
+
+  function stateReason(text: string) {
+    fireEvent.change(screen.getByLabelText(/why this claim is being released/i), {
+      target: { value: text },
+    })
+  }
+
+  const holders = {
+    [OTHER_REVIEWER]: { name: 'Grace Hopper', email: 'grace@example.invalid' },
+  }
+
+  it('shows the supervisor who holds the case, before and at confirmation', async () => {
+    draw([heldByColleague], { permissions: SUPERVISOR_PERMISSIONS, holderLabels: holders })
+    await press(open())
+
+    expect(screen.getByTestId('release-holder')).toHaveTextContent('Grace Hopper')
+    expect(screen.getByTestId('release-holder')).toHaveTextContent(OTHER_REVIEWER)
+
+    stateReason('Reviewer on sick leave; case is urgent')
+    await press(proceed())
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByTestId('release-holder')).toHaveTextContent('Grace Hopper')
+    expect(dialog).toHaveTextContent(/cannot be undone/i)
+  })
+
+  it('says plainly when the holder name could not be read, and still shows the account', async () => {
+    draw([heldByColleague], { permissions: SUPERVISOR_PERMISSIONS })
+    await press(open())
+
+    const holder = screen.getByTestId('release-holder')
+    expect(holder).toHaveTextContent(/could not be read/i)
+    expect(holder).toHaveTextContent(OTHER_REVIEWER)
+  })
+
+  it('requires a reason, confirms, then posts it to the release route', async () => {
+    replyWith(200, { id: 'rev-theirs', status: 'PENDING' })
+    draw([heldByColleague], { permissions: SUPERVISOR_PERMISSIONS, holderLabels: holders })
+    await press(open())
+
+    expect(proceed()).toBeDisabled()
+    stateReason('sick')
+    expect(proceed()).toBeDisabled()
+    stateReason('Reviewer on sick leave; case is urgent')
+    await press(proceed())
+    expect(global.fetch).not.toHaveBeenCalled()
+    await press(confirm())
+
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(url).toBe('/api/admin/reviews/rev-theirs/release')
+    expect(JSON.parse(init.body)).toEqual({ reason: 'Reviewer on sick leave; case is urgent' })
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows a refused release in the words of the route", async () => {
+    replyWith(401, { error: 'Unauthorized' })
+    draw([heldByColleague], { permissions: SUPERVISOR_PERMISSIONS })
+    await press(open())
+    stateReason('Reviewer on sick leave; case is urgent')
+    await press(proceed())
+    await press(confirm())
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Unauthorized')
+    expect(mockRefresh).not.toHaveBeenCalled()
   })
 })

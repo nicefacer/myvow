@@ -5,11 +5,16 @@ import { ReviewStatus } from '@prisma/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { listQueue, type QueueRow } from '@/lib/reviews/queue'
 import { REASON_MIN_LENGTH } from '@/lib/reviews/reveal'
-import { FEEDBACK_MAX_LENGTH } from '@/lib/reviews/transitions'
+import {
+  FEEDBACK_MAX_LENGTH,
+  TRANSITION_REASON_MAX_LENGTH,
+  TRANSITION_REASON_MIN_LENGTH,
+} from '@/lib/reviews/transitions'
 import { SLA_MINUTES } from '@/lib/reviews/priority'
 import { QueueTable, type QueueTableRow } from '@/components/reviews/QueueTable'
 import { requireUser } from '@/lib/session'
-import { STAFF_ROLES } from '@/lib/reviews/transition-response'
+import { STAFF_ROLES, SUPERVISOR_ROLES } from '@/lib/reviews/transition-response'
+import { describeHolders } from '@/lib/reviews/holders'
 
 /**
  * The review queue, where the people who work it can reach it.
@@ -153,6 +158,29 @@ export default async function StaffReviewQueuePage({
 
   const reviews = selected ? all.filter((r) => r.status === selected) : all
 
+  /*
+   * What this viewer may do, from the same role lists the routes check. The
+   * table renders a control only when this says so, so a STAFF reviewer is
+   * never shown a release button that the release route would answer 401.
+   * Cancel is every STAFF_ROLES viewer, which is everyone past the gate above;
+   * it is still computed rather than assumed, so a change to that gate cannot
+   * silently hand the control to somebody the route refuses.
+   */
+  const permissions = {
+    cancel: STAFF_ROLES.includes(user.role),
+    release: SUPERVISOR_ROLES.includes(user.role),
+  }
+
+  // Holder names only for a supervisor, and only for the claimed rows they
+  // can actually release -- see describeHolders for why not for everybody.
+  const holderLabels = permissions.release
+    ? await describeHolders(
+        reviews
+          .filter((r) => r.status === 'CLAIMED' && r.reviewerId !== null)
+          .map((r) => r.reviewerId as string)
+      )
+    : {}
+
   return (
     <div className="space-y-6">
       <div>
@@ -228,6 +256,10 @@ export default async function StaffReviewQueuePage({
             viewerId={user.id}
             reasonMinLength={REASON_MIN_LENGTH}
             feedbackMaxLength={FEEDBACK_MAX_LENGTH}
+            permissions={permissions}
+            transitionReasonMinLength={TRANSITION_REASON_MIN_LENGTH}
+            transitionReasonMaxLength={TRANSITION_REASON_MAX_LENGTH}
+            holderLabels={holderLabels}
             /*
               Worded off the filter rather than fixed. "No cases are awaiting
               review" printed under the Withdrawn tab would state something
@@ -241,7 +273,9 @@ export default async function StaffReviewQueuePage({
           <p className="mt-4 text-xs text-gray-500">
             This queue is worked under pseudonyms. Revealing a member&apos;s name needs a stated
             reason of at least {REASON_MIN_LENGTH} characters and is recorded against your account
-            in an append-only log.
+            in an append-only log. Withdrawing a case
+            {permissions.release ? ' or releasing a claim' : ''} needs a stated reason of at least{' '}
+            {TRANSITION_REASON_MIN_LENGTH} characters and is recorded the same way.
           </p>
         </CardContent>
       </Card>

@@ -8,7 +8,7 @@
  * staff dashboard's tile counts what it claims to count, and whether the old
  * address still leads anywhere.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 /**
  * `redirect` throws in Next -- it is how a server component stops rendering --
@@ -25,6 +25,9 @@ jest.mock('next/navigation', () => ({
 }))
 jest.mock('@/lib/session', () => ({ requireUser: jest.fn() }))
 jest.mock('@/lib/reviews/queue', () => ({ listQueue: jest.fn() }))
+// The one place the page reads a staff name. Mocked so the assertions below can
+// say exactly who it was asked about -- and that a STAFF viewer asks nothing.
+jest.mock('@/lib/reviews/holders', () => ({ describeHolders: jest.fn() }))
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 jest.mock('@/lib/prisma', () => ({
@@ -40,6 +43,7 @@ import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { listQueue, type QueueRow } from '@/lib/reviews/queue'
+import { describeHolders } from '@/lib/reviews/holders'
 import StaffReviewQueuePage from '@/app/staff/dashboard/reviews/page'
 import StaffDashboardPage from '@/app/staff/dashboard/page'
 import ChatRestoreCasesRedirect from '@/app/admin/chatrestore-cases/page'
@@ -96,9 +100,12 @@ async function openQueue(status?: string): Promise<string | null> {
   }
 }
 
+const asDescribeHolders = () => describeHolders as unknown as jest.Mock
+
 beforeEach(() => {
   jest.clearAllMocks()
   asListQueue().mockResolvedValue([])
+  asDescribeHolders().mockResolvedValue({})
   signedInAs('STAFF')
 })
 
@@ -335,4 +342,53 @@ describe('/admin/chatrestore-cases', () => {
     }
     throw new Error('the old address rendered instead of redirecting')
   })
+})
+
+/**
+ * The page is what knows the viewer's role, so it is what decides which of the
+ * two new controls a person is offered. Asserted through the rendered page
+ * rather than the table alone, because a table that is handed the wrong
+ * permissions renders the wrong buttons perfectly.
+ */
+describe('which queue moves the page offers each role', () => {
+  const rows = () => [
+    queueRow(),
+    queueRow({
+      id: 'rev-held',
+      status: 'CLAIMED',
+      claimedAt: new Date('2026-09-15T09:00:00.000Z'),
+      reviewerId: 'staff-holder',
+    }),
+  ]
+
+  it('gives a STAFF reviewer withdraw and never release, and reads no staff names', async () => {
+    signedInAs('STAFF')
+    asListQueue().mockResolvedValue(rows())
+    await openQueue()
+
+    expect(screen.getAllByRole('button', { name: /withdraw case from the queue/i })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /release/i })).not.toBeInTheDocument()
+    expect(asDescribeHolders()).not.toHaveBeenCalled()
+  })
+
+  it.each(['ADMIN', 'SUPER_ADMIN'])(
+    'gives %s withdraw on every open case and release on the claimed one',
+    async (role) => {
+      signedInAs(role)
+      asListQueue().mockResolvedValue(rows())
+      asDescribeHolders().mockResolvedValue({
+        'staff-holder': { name: 'Grace Hopper', email: 'grace@example.invalid' },
+      })
+      await openQueue()
+
+      expect(screen.getAllByRole('button', { name: /withdraw case from the queue/i })).toHaveLength(2)
+      const releases = screen.getAllByRole('button', { name: /release claim to the queue/i })
+      expect(releases).toHaveLength(1)
+      // Only the holders of claimed rows are looked up.
+      expect(asDescribeHolders()).toHaveBeenCalledWith(['staff-holder'])
+
+      fireEvent.click(releases[0])
+      expect(await screen.findByTestId('release-holder')).toHaveTextContent('Grace Hopper')
+    }
+  )
 })
