@@ -131,7 +131,7 @@ def validate_scripture(
     # A quotation in the same sentence as a citation is a claim about that
     # verse's wording, so it is checked against it. A quotation with no
     # citation nearby is a suggested phrase or an aside, as in verify.ts.
-    for text, position in extract_quotes(advice):
+    for text, position, _end in extract_quotes(advice):
         start, end = sentence_range(advice, position)
         nearby = [h for h in hits if h.resolved and start <= h.start < end]
         if not nearby:

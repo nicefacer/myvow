@@ -68,10 +68,33 @@ def test_empty_quote_fails():
 
 def test_extract_quotes_finds_double_and_guarded_single_quotes():
     text = "It says \"love your wives\" and 'bear with one another' but Christ's love stands."
-    assert [q for q, _ in extract_quotes(text)] == ["love your wives", "bear with one another"]
+    assert [hit.text for hit in extract_quotes(text)] == ["love your wives", "bear with one another"]
+
+
+def test_extract_quotes_reports_where_each_quotation_ends():
+    text = 'He said "love your wives" once.'
+    (hit,) = extract_quotes(text)
+    assert text[hit.start : hit.end] == '"love your wives"'
+
+
+def test_a_wall_of_text_is_refused_without_aligning_it():
+    # Far longer than the verse, so the 0.9 bar is out of reach; the port
+    # decides it before building the alignment table.
+    assert not quote_matches_verse("love your wives " * 2000, EPH_5_25)
 
 
 def test_sentence_range():
     text = "First one. Second one here. Third."
     start, end = sentence_range(text, text.index("Second"))
     assert text[start:end].strip() == "Second one here."
+
+
+def test_the_apostrophe_set_is_really_nine_code_points():
+    # Built with chr() because literal and escaped characters are both
+    # flattened to U+0027 when files are written in this repository; a
+    # flattened set would collapse and still look right in an editor.
+    from services.quotes import APOSTROPHE_CODEPOINTS, APOSTROPHES
+
+    assert len(APOSTROPHES) == len(APOSTROPHE_CODEPOINTS) == 9
+    assert sorted(ord(c) for c in APOSTROPHES) == sorted(APOSTROPHE_CODEPOINTS)
+    assert {0x0027, 0x2019, 0x02BC, 0xFF07} <= set(APOSTROPHE_CODEPOINTS)

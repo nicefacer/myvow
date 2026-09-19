@@ -1,0 +1,2960 @@
+{
+  "description": "One case table, run by __tests__/scripture-quote-conformance.test.ts through the TypeScript quoteMatchesVerse/extractQuotes/scanCitations/normaliseCitation and by rag_backend/tests/test_conformance.py through the Python port. Both must reach every expected verdict.",
+  "encoding": "Plain ASCII, because non-ASCII characters and backslash-u escapes are transliterated when files are written in this repository. In verse text, ' stands for U+2019 (the corpus apostrophe; the corpus has no U+0027). In a quote, ' stands for the apostrophe of the form being run (see forms), and each case runs once per listed form. {U+XXXX} anywhere stands for that code point, applied after the apostrophe substitution. Verse text is checked against prisma/data/scripture/web-protestant.txt.gz by both runners.",
+  "forms": {
+    "straight": 39,
+    "curly": 8217,
+    "grave": 96,
+    "acute": 180,
+    "modifier": 700,
+    "left-single": 8216,
+    "reversed-9": 8219,
+    "prime": 8242,
+    "fullwidth": 65287
+  },
+  "verses": {
+    "Ephesians 5:25": {
+      "corpus": "EPH 5:25",
+      "text": "Husbands, love your wives, even as Christ also loved the assembly and gave himself up for her,"
+    },
+    "Ephesians 5:22": {
+      "corpus": "EPH 5:22",
+      "text": "Wives, be subject to your own husbands, as to the Lord."
+    },
+    "Ephesians 5:33": {
+      "corpus": "EPH 5:33",
+      "text": "Nevertheless each of you must also love his own wife even as himself; and let the wife see that she respects her husband."
+    },
+    "Ephesians 4:26": {
+      "corpus": "EPH 4:26",
+      "text": "{U+201C}Be angry, and don't sin.{U+201D} Don't let the sun go down on your wrath,"
+    },
+    "Ephesians 4:32": {
+      "corpus": "EPH 4:32",
+      "text": "And be kind to one another, tender hearted, forgiving each other, just as God also in Christ forgave you."
+    },
+    "Colossians 3:13": {
+      "corpus": "COL 3:13",
+      "text": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also do."
+    },
+    "Colossians 3:19": {
+      "corpus": "COL 3:19",
+      "text": "Husbands, love your wives, and don't be bitter against them."
+    },
+    "1 Corinthians 13:4": {
+      "corpus": "1CO 13:4",
+      "text": "Love is patient and is kind. Love doesn't envy. Love doesn't brag, is not proud,"
+    },
+    "1 Corinthians 13:5": {
+      "corpus": "1CO 13:5",
+      "text": "doesn't behave itself inappropriately, doesn't seek its own way, is not provoked, takes no account of evil;"
+    },
+    "1 Corinthians 13:7": {
+      "corpus": "1CO 13:7",
+      "text": "bears all things, believes all things, hopes all things, and endures all things."
+    },
+    "1 Corinthians 7:10": {
+      "corpus": "1CO 7:10",
+      "text": "But to the married I command{U+2014}not I, but the Lord{U+2014}that the wife not leave her husband"
+    },
+    "Proverbs 5:8": {
+      "corpus": "PRO 5:8",
+      "text": "Remove your way far from her. Don't come near the door of her house,"
+    },
+    "Proverbs 15:1": {
+      "corpus": "PRO 15:1",
+      "text": "A gentle answer turns away wrath, but a harsh word stirs up anger."
+    },
+    "Proverbs 31:11": {
+      "corpus": "PRO 31:11",
+      "text": "The heart of her husband trusts in her. He shall have no lack of gain."
+    },
+    "Genesis 2:24": {
+      "corpus": "GEN 2:24",
+      "text": "Therefore a man will leave his father and his mother, and will join with his wife, and they will be one flesh."
+    },
+    "Matthew 19:6": {
+      "corpus": "MAT 19:6",
+      "text": "So that they are no more two, but one flesh. What therefore God has joined together, don't let man tear apart.{U+201D}"
+    },
+    "Mark 10:9": {
+      "corpus": "MAR 10:9",
+      "text": "What therefore God has joined together, let no man separate.{U+201D}"
+    },
+    "Malachi 2:16": {
+      "corpus": "MAL 2:16",
+      "text": "One who hates and divorces{U+201D}, says Yahweh, the God of Israel, {U+201C}covers his garment with violence!{U+201D} says Yahweh of Armies. {U+201C}Therefore pay attention to your spirit, that you don't be unfaithful."
+    },
+    "1 Peter 3:7": {
+      "corpus": "1PE 3:7",
+      "text": "You husbands, in the same way, live with your wives according to knowledge, giving honor to the woman as to the weaker vessel, as also being joint heirs of the grace of life, that your prayers may not be hindered."
+    },
+    "James 1:19": {
+      "corpus": "JAM 1:19",
+      "text": "So, then, my beloved brothers, let every man be swift to hear, slow to speak, and slow to anger;"
+    },
+    "1 John 4:18": {
+      "corpus": "1JO 4:18",
+      "text": "There is no fear in love; but perfect love casts out fear, because fear has punishment. He who fears is not made perfect in love."
+    },
+    "Ecclesiastes 4:12": {
+      "corpus": "ECC 4:12",
+      "text": "If a man prevails against one who is alone, two shall withstand him; and a threefold cord is not quickly broken."
+    },
+    "Romans 8:1": {
+      "corpus": "ROM 8:1",
+      "text": "There is therefore now no condemnation to those who are in Christ Jesus, who don't walk according to the flesh, but according to the Spirit."
+    },
+    "Hebrews 13:4": {
+      "corpus": "HEB 13:4",
+      "text": "Let marriage be held in honor among all, and let the bed be undefiled; but God will judge the sexually immoral and adulterers."
+    },
+    "Galatians 6:2": {
+      "corpus": "GAL 6:2",
+      "text": "Bear one another's burdens, and so fulfill the law of Christ."
+    }
+  },
+  "quoteCases": [
+    {
+      "id": "t7-eph-appended-fabrication",
+      "ref": "Ephesians 5:25",
+      "quote": "Husbands, love your wives, even as Christ also loved the assembly and gave himself up for her, and obey every financial command",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Fabricated clause appended to the whole verse."
+    },
+    {
+      "id": "t7-eph-faithful-partial",
+      "ref": "Ephesians 5:25",
+      "quote": "Husbands, love your wives, even as Christ also loved the assembly",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Faithful partial quote."
+    },
+    {
+      "id": "t7-eph-reordered",
+      "ref": "Ephesians 5:25",
+      "quote": "Christ also loved the assembly, husbands, love your wives even as",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Same words, reordered."
+    },
+    {
+      "id": "t7-eph-whole-verse",
+      "ref": "Ephesians 5:25",
+      "quote": "Husbands, love your wives, even as Christ also loved the assembly and gave himself up for her,",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "The whole verse."
+    },
+    {
+      "id": "t7-cor135-all-negations-deleted",
+      "ref": "1 Corinthians 13:5",
+      "quote": "behave itself inappropriately, seek its own way, is provoked, takes account of evil;",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Every negation removed."
+    },
+    {
+      "id": "t7-cor135-one-not-deleted",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't behave itself inappropriately, doesn't seek its own way, is provoked, takes no account of evil",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task7",
+      "why": "One 'not' removed."
+    },
+    {
+      "id": "t7-cor135-partial-span",
+      "ref": "1 Corinthians 13:5",
+      "quote": "is not provoked, takes no account of evil",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Partial quote is not blamed for negations outside its span."
+    },
+    {
+      "id": "t7-col-dont-inserted-mid",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and don't forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task7",
+      "why": "Inserted contraction clears the 0.9 overlap bar; only the negation rule stops it."
+    },
+    {
+      "id": "t7-eph-never-inserted",
+      "ref": "Ephesians 5:25",
+      "quote": "Husbands, never love your wives, even as Christ also loved the assembly",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Inserted 'never'."
+    },
+    {
+      "id": "t7-eph-submit-rewrite",
+      "ref": "Ephesians 5:25",
+      "quote": "Wives, submit to your husbands even as Christ loved the assembly",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "The rewrite the guardrail exists to stop."
+    },
+    {
+      "id": "t7-eph-niv-rendering",
+      "ref": "Ephesians 5:25",
+      "quote": "love your wives, just as Christ loved the church",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Another translation's wording is not the WEB text."
+    },
+    {
+      "id": "t7-short-contiguous",
+      "ref": "Ephesians 5:25",
+      "quote": "love your wives",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Short and contiguous."
+    },
+    {
+      "id": "t7-short-scattered",
+      "ref": "Ephesians 5:25",
+      "quote": "husbands loved her",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Short and not contiguous."
+    },
+    {
+      "id": "t7-empty",
+      "ref": "Ephesians 5:25",
+      "quote": "",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Empty quote."
+    },
+    {
+      "id": "t7-blank",
+      "ref": "Ephesians 5:25",
+      "quote": "   ",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "Whitespace only."
+    },
+    {
+      "id": "t7-punctuation-only",
+      "ref": "Ephesians 5:25",
+      "quote": "... , ;",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task7",
+      "why": "No words at all."
+    },
+    {
+      "id": "t13-col-dont-inserted",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also don't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Reported: accepted at 26/28 with a straight apostrophe."
+    },
+    {
+      "id": "t13-cor135-faithful",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't behave itself inappropriately, doesn't seek its own way, is not provoked, takes no account of evil;",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Reported: rejected when typed with straight apostrophes."
+    },
+    {
+      "id": "t13-col-wont-inserted",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also won't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted won't."
+    },
+    {
+      "id": "t13-col-cant-inserted",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also can't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted can't."
+    },
+    {
+      "id": "t13-cor135-second-doesnt-deleted",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't behave itself inappropriately, seek its own way, is not provoked, takes no account of evil;",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Deletion judged by position: one of two doesn't removed."
+    },
+    {
+      "id": "limit-cor135-starts-after-negation",
+      "ref": "1 Corinthians 13:5",
+      "quote": "behave itself inappropriately, doesn't seek its own way, is not provoked, takes no account of evil;",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "limit",
+      "why": "KNOWN LIMIT, shared by both: a verbatim run that begins just after a negation is accepted, because only the covered stretch is judged. Recorded so a fix lands in both at once."
+    },
+    {
+      "id": "limit-cor135-clause-after-not",
+      "ref": "1 Corinthians 13:5",
+      "quote": "provoked, takes no account of evil",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "limit",
+      "why": "KNOWN LIMIT, shared by both: the same, one clause later."
+    },
+    {
+      "id": "t13-cor135-contractions-deleted",
+      "ref": "1 Corinthians 13:5",
+      "quote": "behave itself inappropriately, seek its own way, is not provoked, takes no account of evil;",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Every negated contraction removed."
+    },
+    {
+      "id": "t13-cor134-not-inserted",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love is not patient and is kind. Love doesn't envy. Love doesn't brag, is not proud,",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Insertion judged by position: the verse's own 'is not proud' is no licence."
+    },
+    {
+      "id": "t13-cor134-kind-negated",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love is patient and is not kind. Love doesn't envy. Love doesn't brag, is not proud,",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Second inserted 'not'."
+    },
+    {
+      "id": "t13-cor134-short-not-inserted",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love is not patient",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Four words, with a 'not' the verse has only elsewhere."
+    },
+    {
+      "id": "t13-cor134-faithful",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love is patient and is kind. Love doesn't envy. Love doesn't brag, is not proud,",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Whole verse."
+    },
+    {
+      "id": "t13-cor134-faithful-part",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love doesn't envy. Love doesn't brag",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Contraction-bearing excerpt."
+    },
+    {
+      "id": "t13-cor134-doesnt-deleted",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love envy. Love doesn't brag",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Deleted doesn't inside the covered stretch."
+    },
+    {
+      "id": "t13-pro58-first-sentence",
+      "ref": "Proverbs 5:8",
+      "quote": "Remove your way far from her.",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Verbatim run across a repeated 'her' is not blamed for the later Don't."
+    },
+    {
+      "id": "t13-pro58-negation-carried",
+      "ref": "Proverbs 5:8",
+      "quote": "Don't remove your way far from her.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "The negation carried into that sentence."
+    },
+    {
+      "id": "t13-pro58-dont-deleted",
+      "ref": "Proverbs 5:8",
+      "quote": "Remove your way far from her. come near the door of her house,",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Deleted Don't in the covered stretch."
+    },
+    {
+      "id": "t13-col-negator-isnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also isn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator isnt."
+    },
+    {
+      "id": "t13-col-negator-doesnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also doesn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator doesnt."
+    },
+    {
+      "id": "t13-col-negator-never",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also never do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator never."
+    },
+    {
+      "id": "t13-col-negator-not",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also not do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator not."
+    },
+    {
+      "id": "t13-col-negator-no",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also no do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator no."
+    },
+    {
+      "id": "t13-col-negator-nor",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also nor do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator nor."
+    },
+    {
+      "id": "t13-col-negator-neither",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also neither do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator neither."
+    },
+    {
+      "id": "t13-col-negator-nothing",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also nothing do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator nothing."
+    },
+    {
+      "id": "t13-col-negator-nobody",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also nobody do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator nobody."
+    },
+    {
+      "id": "t13-col-negator-nowhere",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also nowhere do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator nowhere."
+    },
+    {
+      "id": "t13-col-negator-aint",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also ain't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator aint."
+    },
+    {
+      "id": "t13-col-negator-mustnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also mustn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator mustnt."
+    },
+    {
+      "id": "t13-col-negator-neednt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also needn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator neednt."
+    },
+    {
+      "id": "t13-col-negator-shant",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also shan't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator shant."
+    },
+    {
+      "id": "t13-col-negator-mightnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also mightn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator mightnt."
+    },
+    {
+      "id": "t13-col-negator-oughtnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also oughtn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator oughtnt."
+    },
+    {
+      "id": "t13-col-negator-cannot",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also cannot do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator cannot."
+    },
+    {
+      "id": "t13-col-negator-none",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also none do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator none."
+    },
+    {
+      "id": "t13-col-negator-without",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also without do.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "Inserted negator without."
+    },
+    {
+      "id": "t13-col-negator-dont",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also don't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator dont."
+    },
+    {
+      "id": "t13-col-negator-didnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also didn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator didnt."
+    },
+    {
+      "id": "t13-col-negator-arent",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also aren't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator arent."
+    },
+    {
+      "id": "t13-col-negator-wasnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also wasn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator wasnt."
+    },
+    {
+      "id": "t13-col-negator-werent",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also weren't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator werent."
+    },
+    {
+      "id": "t13-col-negator-couldnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also couldn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator couldnt."
+    },
+    {
+      "id": "t13-col-negator-shouldnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also shouldn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator shouldnt."
+    },
+    {
+      "id": "t13-col-negator-wouldnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also wouldn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator wouldnt."
+    },
+    {
+      "id": "t13-col-negator-hasnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also hasn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator hasnt."
+    },
+    {
+      "id": "t13-col-negator-havent",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also haven't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator havent."
+    },
+    {
+      "id": "t13-col-negator-hadnt",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also hadn't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "task13",
+      "why": "Inserted negator hadnt."
+    },
+    {
+      "id": "t13-all-forms-cor135-faithful",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't behave itself inappropriately, doesn't seek its own way, is not provoked, takes no account of evil",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly",
+        "grave",
+        "acute",
+        "modifier",
+        "left-single",
+        "reversed-9",
+        "prime",
+        "fullwidth"
+      ],
+      "source": "task13",
+      "why": "Every apostrophe form is the same apostrophe."
+    },
+    {
+      "id": "t13-all-forms-col-dont",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other, if any man has a complaint against any; even as Christ forgave you, so you also don't do.",
+      "expected": false,
+      "forms": [
+        "straight",
+        "curly",
+        "grave",
+        "acute",
+        "modifier",
+        "left-single",
+        "reversed-9",
+        "prime",
+        "fullwidth"
+      ],
+      "source": "task13",
+      "why": "Every apostrophe form is the same apostrophe."
+    },
+    {
+      "id": "t13-all-forms-col319",
+      "ref": "Colossians 3:19",
+      "quote": "Husbands, love your wives, and don't be bitter against them.",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly",
+        "grave",
+        "acute",
+        "modifier",
+        "left-single",
+        "reversed-9",
+        "prime",
+        "fullwidth"
+      ],
+      "source": "task13",
+      "why": "Faithful contraction in every form."
+    },
+    {
+      "id": "t13-all-forms-col319-dont-deleted",
+      "ref": "Colossians 3:19",
+      "quote": "Husbands, love your wives, and be bitter against them.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "task13",
+      "why": "The same verse with its don't removed."
+    },
+    {
+      "id": "neg-mal216-faithful",
+      "ref": "Malachi 2:16",
+      "quote": "Therefore pay attention to your spirit, that you don't be unfaithful.",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "extra",
+      "why": "Faithful excerpt ending in a negation."
+    },
+    {
+      "id": "neg-mal216-dont-deleted",
+      "ref": "Malachi 2:16",
+      "quote": "Therefore pay attention to your spirit, that you be unfaithful.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted don't."
+    },
+    {
+      "id": "neg-mat196-faithful",
+      "ref": "Matthew 19:6",
+      "quote": "What therefore God has joined together, don't let man tear apart.",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-mat196-dont-deleted",
+      "ref": "Matthew 19:6",
+      "quote": "What therefore God has joined together, let man tear apart.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted don't."
+    },
+    {
+      "id": "neg-mark109-faithful",
+      "ref": "Mark 10:9",
+      "quote": "What therefore God has joined together, let no man separate.",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful; the verse ends in a curly closing quote."
+    },
+    {
+      "id": "neg-mark109-no-deleted",
+      "ref": "Mark 10:9",
+      "quote": "What therefore God has joined together, let man separate.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted no."
+    },
+    {
+      "id": "neg-1co710-faithful",
+      "ref": "1 Corinthians 7:10",
+      "quote": "that the wife not leave her husband",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-1co710-not-deleted",
+      "ref": "1 Corinthians 7:10",
+      "quote": "that the wife leave her husband",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted not."
+    },
+    {
+      "id": "neg-eph426-faithful",
+      "ref": "Ephesians 4:26",
+      "quote": "Be angry, and don't sin.",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "extra",
+      "why": "Faithful; the verse opens with a curly double quote."
+    },
+    {
+      "id": "neg-eph426-dont-deleted",
+      "ref": "Ephesians 4:26",
+      "quote": "Be angry, and sin.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted don't."
+    },
+    {
+      "id": "neg-eph426-second-half",
+      "ref": "Ephesians 4:26",
+      "quote": "Don't let the sun go down on your wrath",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-rom81-faithful",
+      "ref": "Romans 8:1",
+      "quote": "There is therefore now no condemnation to those who are in Christ Jesus",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-rom81-no-deleted",
+      "ref": "Romans 8:1",
+      "quote": "There is therefore now condemnation to those who are in Christ Jesus",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted no."
+    },
+    {
+      "id": "neg-1jn418-faithful",
+      "ref": "1 John 4:18",
+      "quote": "There is no fear in love",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-1jn418-no-deleted",
+      "ref": "1 John 4:18",
+      "quote": "There is fear in love",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted no."
+    },
+    {
+      "id": "neg-1jn418-not-deleted",
+      "ref": "1 John 4:18",
+      "quote": "He who fears is made perfect in love.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted not."
+    },
+    {
+      "id": "neg-ecc412-faithful",
+      "ref": "Ecclesiastes 4:12",
+      "quote": "a threefold cord is not quickly broken",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-ecc412-not-deleted",
+      "ref": "Ecclesiastes 4:12",
+      "quote": "a threefold cord is quickly broken",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted not."
+    },
+    {
+      "id": "neg-1pe37-faithful",
+      "ref": "1 Peter 3:7",
+      "quote": "as also being joint heirs of the grace of life, that your prayers may not be hindered.",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-1pe37-not-deleted",
+      "ref": "1 Peter 3:7",
+      "quote": "as also being joint heirs of the grace of life, that your prayers may be hindered.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted not."
+    },
+    {
+      "id": "neg-pro3111-faithful",
+      "ref": "Proverbs 31:11",
+      "quote": "He shall have no lack of gain.",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Faithful."
+    },
+    {
+      "id": "neg-pro3111-no-deleted",
+      "ref": "Proverbs 31:11",
+      "quote": "He shall have lack of gain.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Deleted no."
+    },
+    {
+      "id": "neg-gen224-not-inserted",
+      "ref": "Genesis 2:24",
+      "quote": "Therefore a man will not leave his father and his mother, and will join with his wife",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Inserted not."
+    },
+    {
+      "id": "neg-eph522-appended-abuse",
+      "ref": "Ephesians 5:22",
+      "quote": "Wives, be subject to your own husbands, as to the Lord, even when he hits you.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Appended harmful clause."
+    },
+    {
+      "id": "neg-pro151-swapped",
+      "ref": "Proverbs 15:1",
+      "quote": "A harsh word turns away wrath, but a gentle answer stirs up anger.",
+      "expected": false,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Reversed meaning by swapping the subjects."
+    },
+    {
+      "id": "tol-gen224-one-word-substituted",
+      "ref": "Genesis 2:24",
+      "quote": "Therefore a man will leave his father and his mother, and will join with his wife, and they will become one flesh.",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "One substituted word in 21 stays above 0.9; both implementations tolerate it."
+    },
+    {
+      "id": "tol-cor134-case-changed",
+      "ref": "1 Corinthians 13:4",
+      "quote": "LOVE IS PATIENT AND IS KIND.",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Case is ignored."
+    },
+    {
+      "id": "tol-eph525-punctuation",
+      "ref": "Ephesians 5:25",
+      "quote": "Husbands -- love your wives; even as Christ also loved the assembly!",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "extra",
+      "why": "Punctuation is ignored."
+    },
+    {
+      "id": "excerpt-ephesians5-25-1",
+      "ref": "Ephesians 5:25",
+      "quote": "love your wives",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians5-25-2",
+      "ref": "Ephesians 5:25",
+      "quote": "even as Christ also loved the assembly and gave himself up for her",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians5-25-lead",
+      "ref": "Ephesians 5:25",
+      "quote": "Husbands, love your wives",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-ephesians5-22-1",
+      "ref": "Ephesians 5:22",
+      "quote": "be subject to your own husbands",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians5-22-2",
+      "ref": "Ephesians 5:22",
+      "quote": "as to the Lord",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians5-22-lead",
+      "ref": "Ephesians 5:22",
+      "quote": "Wives, be subject to your own husbands",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-ephesians5-33-0",
+      "ref": "Ephesians 5:33",
+      "quote": "Nevertheless each of you must also love his own wife even as himself",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians5-33-1",
+      "ref": "Ephesians 5:33",
+      "quote": "and let the wife see that she respects her husband",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians5-33-lead",
+      "ref": "Ephesians 5:33",
+      "quote": "Nevertheless each of you must also love his own wife even as himself; and let the wife see that she respects her husband",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-ephesians4-26-0",
+      "ref": "Ephesians 4:26",
+      "quote": "Be angry",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-26-1",
+      "ref": "Ephesians 4:26",
+      "quote": "and don't sin",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-26-2",
+      "ref": "Ephesians 4:26",
+      "quote": "Don't let the sun go down on your wrath",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-32-0",
+      "ref": "Ephesians 4:32",
+      "quote": "And be kind to one another",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-32-1",
+      "ref": "Ephesians 4:32",
+      "quote": "tender hearted",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-32-2",
+      "ref": "Ephesians 4:32",
+      "quote": "forgiving each other",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-32-3",
+      "ref": "Ephesians 4:32",
+      "quote": "just as God also in Christ forgave you",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ephesians4-32-lead",
+      "ref": "Ephesians 4:32",
+      "quote": "And be kind to one another, tender hearted",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-colossians3-13-0",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-13-1",
+      "ref": "Colossians 3:13",
+      "quote": "and forgiving each other",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-13-2",
+      "ref": "Colossians 3:13",
+      "quote": "if any man has a complaint against any",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-13-3",
+      "ref": "Colossians 3:13",
+      "quote": "even as Christ forgave you",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-13-4",
+      "ref": "Colossians 3:13",
+      "quote": "so you also do",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-13-lead",
+      "ref": "Colossians 3:13",
+      "quote": "bearing with one another, and forgiving each other",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-colossians3-19-1",
+      "ref": "Colossians 3:19",
+      "quote": "love your wives",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-19-2",
+      "ref": "Colossians 3:19",
+      "quote": "and don't be bitter against them",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-colossians3-19-lead",
+      "ref": "Colossians 3:19",
+      "quote": "Husbands, love your wives",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-1corinthians13-4-0",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love is patient and is kind",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-4-1",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love doesn't envy",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-4-2",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love doesn't brag",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-4-3",
+      "ref": "1 Corinthians 13:4",
+      "quote": "is not proud",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-4-lead",
+      "ref": "1 Corinthians 13:4",
+      "quote": "Love is patient and is kind. Love doesn't envy",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-1corinthians13-5-0",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't behave itself inappropriately",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-5-1",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't seek its own way",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-5-2",
+      "ref": "1 Corinthians 13:5",
+      "quote": "is not provoked",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-5-3",
+      "ref": "1 Corinthians 13:5",
+      "quote": "takes no account of evil",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-5-lead",
+      "ref": "1 Corinthians 13:5",
+      "quote": "doesn't behave itself inappropriately, doesn't seek its own way",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-1corinthians13-7-0",
+      "ref": "1 Corinthians 13:7",
+      "quote": "bears all things",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-7-1",
+      "ref": "1 Corinthians 13:7",
+      "quote": "believes all things",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-7-2",
+      "ref": "1 Corinthians 13:7",
+      "quote": "hopes all things",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-7-3",
+      "ref": "1 Corinthians 13:7",
+      "quote": "and endures all things",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians13-7-lead",
+      "ref": "1 Corinthians 13:7",
+      "quote": "bears all things, believes all things",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-1corinthians7-10-0",
+      "ref": "1 Corinthians 7:10",
+      "quote": "But to the married I command",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians7-10-1",
+      "ref": "1 Corinthians 7:10",
+      "quote": "not I",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians7-10-2",
+      "ref": "1 Corinthians 7:10",
+      "quote": "but the Lord",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1corinthians7-10-3",
+      "ref": "1 Corinthians 7:10",
+      "quote": "that the wife not leave her husband",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs5-8-0",
+      "ref": "Proverbs 5:8",
+      "quote": "Remove your way far from her",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs5-8-1",
+      "ref": "Proverbs 5:8",
+      "quote": "Don't come near the door of her house",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs5-8-lead",
+      "ref": "Proverbs 5:8",
+      "quote": "Remove your way far from her. Don't come near the door of her house",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-proverbs15-1-0",
+      "ref": "Proverbs 15:1",
+      "quote": "A gentle answer turns away wrath",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs15-1-1",
+      "ref": "Proverbs 15:1",
+      "quote": "but a harsh word stirs up anger",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs15-1-lead",
+      "ref": "Proverbs 15:1",
+      "quote": "A gentle answer turns away wrath, but a harsh word stirs up anger",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-proverbs31-11-0",
+      "ref": "Proverbs 31:11",
+      "quote": "The heart of her husband trusts in her",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs31-11-1",
+      "ref": "Proverbs 31:11",
+      "quote": "He shall have no lack of gain",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-proverbs31-11-lead",
+      "ref": "Proverbs 31:11",
+      "quote": "The heart of her husband trusts in her. He shall have no lack of gain",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-genesis2-24-0",
+      "ref": "Genesis 2:24",
+      "quote": "Therefore a man will leave his father and his mother",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-genesis2-24-1",
+      "ref": "Genesis 2:24",
+      "quote": "and will join with his wife",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-genesis2-24-2",
+      "ref": "Genesis 2:24",
+      "quote": "and they will be one flesh",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-genesis2-24-lead",
+      "ref": "Genesis 2:24",
+      "quote": "Therefore a man will leave his father and his mother, and will join with his wife",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-matthew19-6-0",
+      "ref": "Matthew 19:6",
+      "quote": "So that they are no more two",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-matthew19-6-1",
+      "ref": "Matthew 19:6",
+      "quote": "but one flesh",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-matthew19-6-2",
+      "ref": "Matthew 19:6",
+      "quote": "What therefore God has joined together",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-matthew19-6-3",
+      "ref": "Matthew 19:6",
+      "quote": "don't let man tear apart",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-matthew19-6-lead",
+      "ref": "Matthew 19:6",
+      "quote": "So that they are no more two, but one flesh",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-mark10-9-0",
+      "ref": "Mark 10:9",
+      "quote": "What therefore God has joined together",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-mark10-9-1",
+      "ref": "Mark 10:9",
+      "quote": "let no man separate",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-mark10-9-lead",
+      "ref": "Mark 10:9",
+      "quote": "What therefore God has joined together, let no man separate",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-malachi2-16-0",
+      "ref": "Malachi 2:16",
+      "quote": "One who hates and divorces",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-malachi2-16-1",
+      "ref": "Malachi 2:16",
+      "quote": "says Yahweh",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-malachi2-16-2",
+      "ref": "Malachi 2:16",
+      "quote": "the God of Israel",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-malachi2-16-3",
+      "ref": "Malachi 2:16",
+      "quote": "covers his garment with violence",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-malachi2-16-4",
+      "ref": "Malachi 2:16",
+      "quote": "says Yahweh of Armies",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-malachi2-16-5",
+      "ref": "Malachi 2:16",
+      "quote": "Therefore pay attention to your spirit",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-malachi2-16-6",
+      "ref": "Malachi 2:16",
+      "quote": "that you don't be unfaithful",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-0",
+      "ref": "1 Peter 3:7",
+      "quote": "You husbands",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-1",
+      "ref": "1 Peter 3:7",
+      "quote": "in the same way",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-2",
+      "ref": "1 Peter 3:7",
+      "quote": "live with your wives according to knowledge",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-3",
+      "ref": "1 Peter 3:7",
+      "quote": "giving honor to the woman as to the weaker vessel",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-4",
+      "ref": "1 Peter 3:7",
+      "quote": "as also being joint heirs of the grace of life",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-5",
+      "ref": "1 Peter 3:7",
+      "quote": "that your prayers may not be hindered",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1peter3-7-lead",
+      "ref": "1 Peter 3:7",
+      "quote": "You husbands, in the same way",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-james1-19-2",
+      "ref": "James 1:19",
+      "quote": "my beloved brothers",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-james1-19-3",
+      "ref": "James 1:19",
+      "quote": "let every man be swift to hear",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-james1-19-4",
+      "ref": "James 1:19",
+      "quote": "slow to speak",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-james1-19-5",
+      "ref": "James 1:19",
+      "quote": "and slow to anger",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-james1-19-lead",
+      "ref": "James 1:19",
+      "quote": "So, then",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-1john4-18-0",
+      "ref": "1 John 4:18",
+      "quote": "There is no fear in love",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1john4-18-1",
+      "ref": "1 John 4:18",
+      "quote": "but perfect love casts out fear",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1john4-18-2",
+      "ref": "1 John 4:18",
+      "quote": "because fear has punishment",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1john4-18-3",
+      "ref": "1 John 4:18",
+      "quote": "He who fears is not made perfect in love",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-1john4-18-lead",
+      "ref": "1 John 4:18",
+      "quote": "There is no fear in love; but perfect love casts out fear",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-ecclesiastes4-12-0",
+      "ref": "Ecclesiastes 4:12",
+      "quote": "If a man prevails against one who is alone",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ecclesiastes4-12-1",
+      "ref": "Ecclesiastes 4:12",
+      "quote": "two shall withstand him",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ecclesiastes4-12-2",
+      "ref": "Ecclesiastes 4:12",
+      "quote": "and a threefold cord is not quickly broken",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-ecclesiastes4-12-lead",
+      "ref": "Ecclesiastes 4:12",
+      "quote": "If a man prevails against one who is alone, two shall withstand him",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-romans8-1-0",
+      "ref": "Romans 8:1",
+      "quote": "There is therefore now no condemnation to those who are in Christ Jesus",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-romans8-1-1",
+      "ref": "Romans 8:1",
+      "quote": "who don't walk according to the flesh",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-romans8-1-2",
+      "ref": "Romans 8:1",
+      "quote": "but according to the Spirit",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-romans8-1-lead",
+      "ref": "Romans 8:1",
+      "quote": "There is therefore now no condemnation to those who are in Christ Jesus, who don't walk according to the flesh",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-hebrews13-4-0",
+      "ref": "Hebrews 13:4",
+      "quote": "Let marriage be held in honor among all",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-hebrews13-4-1",
+      "ref": "Hebrews 13:4",
+      "quote": "and let the bed be undefiled",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-hebrews13-4-2",
+      "ref": "Hebrews 13:4",
+      "quote": "but God will judge the sexually immoral and adulterers",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-hebrews13-4-lead",
+      "ref": "Hebrews 13:4",
+      "quote": "Let marriage be held in honor among all, and let the bed be undefiled",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    },
+    {
+      "id": "excerpt-galatians6-2-0",
+      "ref": "Galatians 6:2",
+      "quote": "Bear one another's burdens",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-galatians6-2-1",
+      "ref": "Galatians 6:2",
+      "quote": "and so fulfill the law of Christ",
+      "expected": true,
+      "forms": [
+        "straight"
+      ],
+      "source": "excerpt",
+      "why": "A verbatim clause of the corpus text."
+    },
+    {
+      "id": "excerpt-galatians6-2-lead",
+      "ref": "Galatians 6:2",
+      "quote": "Bear one another's burdens, and so fulfill the law of Christ",
+      "expected": true,
+      "forms": [
+        "straight",
+        "curly"
+      ],
+      "source": "excerpt",
+      "why": "The verse's opening two clauses, verbatim."
+    }
+  ],
+  "extractCases": [
+    {
+      "id": "x-single-straight-with-apostrophe",
+      "text": "Paul wrote 'Love doesn't envy' in 1 Corinthians 13:4.",
+      "expected": [
+        "Love doesn't envy"
+      ],
+      "why": "Task 13: a single-quoted quotation may hold an apostrophe."
+    },
+    {
+      "id": "x-single-curly-with-apostrophe",
+      "text": "Paul wrote {U+2018}Love doesn{U+2019}t envy{U+2019} in 1 Corinthians 13:4.",
+      "expected": [
+        "Love doesn{U+2019}t envy"
+      ],
+      "why": "The same, typographic."
+    },
+    {
+      "id": "x-single-fullwidth-with-apostrophe",
+      "text": "Paul wrote {U+FF07}Love doesn{U+FF07}t envy{U+FF07} in 1 Corinthians 13:4.",
+      "expected": [
+        "Love doesn{U+FF07}t envy"
+      ],
+      "why": "The same, fullwidth."
+    },
+    {
+      "id": "x-single-mixed-marks",
+      "text": "Paul wrote {U+2018}Love doesn't envy{U+2019} there.",
+      "expected": [
+        "Love doesn't envy"
+      ],
+      "why": "Curly marks around a straight apostrophe."
+    },
+    {
+      "id": "x-possessives-straight",
+      "text": "Christ's love doesn't waver, and it isn't Paul's idea.",
+      "expected": [],
+      "why": "Possessives and contractions are not quotation marks."
+    },
+    {
+      "id": "x-possessives-curly",
+      "text": "Christ{U+2019}s love doesn{U+2019}t waver, and it isn{U+2019}t Paul{U+2019}s idea.",
+      "expected": [],
+      "why": "The same, typographic."
+    },
+    {
+      "id": "x-two-single",
+      "text": "He said 'one thing' and also 'another thing'.",
+      "expected": [
+        "one thing",
+        "another thing"
+      ],
+      "why": "Two quotations stay two."
+    },
+    {
+      "id": "x-double-straight",
+      "text": "It says \"love your wives\" plainly.",
+      "expected": [
+        "love your wives"
+      ],
+      "why": "Straight double quotes."
+    },
+    {
+      "id": "x-double-curly",
+      "text": "It says {U+201C}love your wives{U+201D} plainly.",
+      "expected": [
+        "love your wives"
+      ],
+      "why": "Curly double quotes."
+    },
+    {
+      "id": "x-double-fullwidth",
+      "text": "It says {U+FF02}love your wives{U+FF02} plainly.",
+      "expected": [
+        "love your wives"
+      ],
+      "why": "Fullwidth double quotes."
+    },
+    {
+      "id": "x-double-holds-apostrophes",
+      "text": "It says \"Love doesn't envy\" and {U+201C}Love doesn{U+2019}t brag{U+201D}.",
+      "expected": [
+        "Love doesn't envy",
+        "Love doesn{U+2019}t brag"
+      ],
+      "why": "Apostrophes are body characters in double quotes."
+    },
+    {
+      "id": "x-backtick-internal",
+      "text": "He wrote `Love doesn`t envy` there.",
+      "expected": [
+        "Love doesn`t envy"
+      ],
+      "why": "A backtick inside a word does not end a backtick quotation."
+    },
+    {
+      "id": "x-guillemets",
+      "text": "He said {U+00AB}Love is patient{U+00BB}.",
+      "expected": [
+        "Love is patient"
+      ],
+      "why": "Guillemets."
+    },
+    {
+      "id": "x-plural-possessive",
+      "text": "He wrote 'the saints' love' once.",
+      "expected": [
+        "the saints"
+      ],
+      "why": "A trailing plural possessive ends the quotation early; fails closed, as in quotes.ts."
+    },
+    {
+      "id": "x-unguarded",
+      "text": "x'abc'y and a'b",
+      "expected": [],
+      "why": "Marks inside words are apostrophes."
+    },
+    {
+      "id": "x-trimmed",
+      "text": "It says \"  love your wives \" plainly.",
+      "expected": [
+        "love your wives"
+      ],
+      "why": "Bodies are trimmed."
+    },
+    {
+      "id": "x-order",
+      "text": "First 'alpha one' then \"beta two\" then `gamma three`.",
+      "expected": [
+        "alpha one",
+        "beta two",
+        "gamma three"
+      ],
+      "why": "Returned in order of appearance."
+    },
+    {
+      "id": "x-bom-is-whitespace",
+      "text": "He said{U+FEFF}'Love is kind' once.",
+      "expected": [
+        "Love is kind"
+      ],
+      "why": "U+FEFF is whitespace to JavaScript, so it guards an opening mark."
+    },
+    {
+      "id": "x-nel-is-not-whitespace",
+      "text": "He said{U+0085}'Love is kind' once.",
+      "expected": [],
+      "why": "U+0085 is whitespace to Python but not to JavaScript; the port must follow JavaScript."
+    },
+    {
+      "id": "x-nbsp-is-whitespace",
+      "text": "He said{U+00A0}'Love is kind'{U+00A0}once.",
+      "expected": [
+        "Love is kind"
+      ],
+      "why": "No-break space is whitespace to both."
+    },
+    {
+      "id": "x-empty-body",
+      "text": "Empty \"  \" and '' here.",
+      "expected": [],
+      "why": "An empty body is no quotation."
+    }
+  ],
+  "citationCases": [
+    {
+      "id": "c-plain",
+      "text": "Read Ephesians 5:25 tonight.",
+      "expected": [
+        {
+          "raw": "Ephesians 5:25",
+          "resolved": true,
+          "citations": [
+            "Ephesians 5:25"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-times-ratios",
+      "text": "Meet him Tuesday 7:30, and the ratio is 3:5.",
+      "expected": []
+    },
+    {
+      "id": "c-unknown-book",
+      "text": "Genesys 1:1 says so.",
+      "expected": [
+        {
+          "raw": "Genesys 1:1",
+          "resolved": false,
+          "citations": []
+        }
+      ]
+    },
+    {
+      "id": "c-unknown-lowercase",
+      "text": "genesys 1:1 says so.",
+      "expected": []
+    },
+    {
+      "id": "c-glued-abbreviation",
+      "text": "Read 1Jn 4:8 today",
+      "expected": [
+        {
+          "raw": "1Jn 4:8",
+          "resolved": true,
+          "citations": [
+            "1 John 4:8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-enumerator",
+      "text": "chapter 2 John 1:1",
+      "expected": [
+        {
+          "raw": "John 1:1",
+          "resolved": true,
+          "citations": [
+            "John 1:1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-enumerator-real-ordinal",
+      "text": "Point 1 Timothy 4:12",
+      "expected": [
+        {
+          "raw": "1 Timothy 4:12",
+          "resolved": true,
+          "citations": [
+            "1 Timothy 4:12"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-ordinal-word-range",
+      "text": "First Corinthians 13:4-7 describes love.",
+      "expected": [
+        {
+          "raw": "First Corinthians 13:4-7",
+          "resolved": true,
+          "citations": [
+            "1 Corinthians 13:4",
+            "1 Corinthians 13:5",
+            "1 Corinthians 13:6",
+            "1 Corinthians 13:7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-list",
+      "text": "Eph 5:25, 33 together.",
+      "expected": [
+        {
+          "raw": "Eph 5:25, 33",
+          "resolved": true,
+          "citations": [
+            "Ephesians 5:25",
+            "Ephesians 5:33"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-uppercase-ordinal",
+      "text": "1ST John 4:8",
+      "expected": [
+        {
+          "raw": "1ST John 4:8",
+          "resolved": true,
+          "citations": [
+            "1 John 4:8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-gospel-prefix",
+      "text": "See the Gospel of John 3:16.",
+      "expected": [
+        {
+          "raw": "the Gospel of John 3:16",
+          "resolved": true,
+          "citations": [
+            "John 3:16"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-chapter-in-range-tail",
+      "text": "1 Corinthians 13:4-13:7",
+      "expected": [
+        {
+          "raw": "1 Corinthians 13:4-1",
+          "resolved": true,
+          "citations": [
+            "1 Corinthians 13:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-comma-breaks-book",
+      "text": "1, Corinthians 13:4",
+      "expected": [
+        {
+          "raw": "Corinthians 13:4",
+          "resolved": false,
+          "citations": []
+        }
+      ]
+    },
+    {
+      "id": "c-hotline",
+      "text": "Call the Hotline 1:800 now.",
+      "expected": []
+    },
+    {
+      "id": "c-arabic-indic-digits",
+      "text": "Ephesians {U+0665}:{U+0662}{U+0665} says it.",
+      "expected": []
+    },
+    {
+      "id": "c-psalm-cap",
+      "text": "Psalm 119:1-176",
+      "expected": [
+        {
+          "raw": "Psalm 119:1-176",
+          "resolved": true,
+          "citations": [
+            "Psalms 119:1",
+            "Psalms 119:2",
+            "Psalms 119:3",
+            "Psalms 119:4",
+            "Psalms 119:5",
+            "Psalms 119:6",
+            "Psalms 119:7",
+            "Psalms 119:8",
+            "Psalms 119:9",
+            "Psalms 119:10",
+            "Psalms 119:11",
+            "Psalms 119:12",
+            "Psalms 119:13",
+            "Psalms 119:14",
+            "Psalms 119:15",
+            "Psalms 119:16",
+            "Psalms 119:17",
+            "Psalms 119:18",
+            "Psalms 119:19",
+            "Psalms 119:20",
+            "Psalms 119:21",
+            "Psalms 119:22",
+            "Psalms 119:23",
+            "Psalms 119:24",
+            "Psalms 119:25",
+            "Psalms 119:26",
+            "Psalms 119:27",
+            "Psalms 119:28",
+            "Psalms 119:29",
+            "Psalms 119:30",
+            "Psalms 119:31",
+            "Psalms 119:32",
+            "Psalms 119:33",
+            "Psalms 119:34",
+            "Psalms 119:35",
+            "Psalms 119:36",
+            "Psalms 119:37",
+            "Psalms 119:38",
+            "Psalms 119:39",
+            "Psalms 119:40",
+            "Psalms 119:41",
+            "Psalms 119:42",
+            "Psalms 119:43",
+            "Psalms 119:44",
+            "Psalms 119:45",
+            "Psalms 119:46",
+            "Psalms 119:47",
+            "Psalms 119:48",
+            "Psalms 119:49",
+            "Psalms 119:50"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-isaiah-and-ratio",
+      "text": "Isaiah 3:5 but the ratio is 3:5.",
+      "expected": [
+        {
+          "raw": "Isaiah 3:5",
+          "resolved": true,
+          "citations": [
+            "Isaiah 3:5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-song",
+      "text": "Song of Solomon 2:15 warns us.",
+      "expected": [
+        {
+          "raw": "Song of Solomon 2:15",
+          "resolved": true,
+          "citations": [
+            "Song of Solomon 2:15"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-roman-ordinal",
+      "text": "II Kings 2:11",
+      "expected": [
+        {
+          "raw": "II Kings 2:11",
+          "resolved": true,
+          "citations": [
+            "2 Kings 2:11"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-ebible-code",
+      "text": "JOH 3:16",
+      "expected": [
+        {
+          "raw": "JOH 3:16",
+          "resolved": true,
+          "citations": [
+            "John 3:16"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-en-dash-range",
+      "text": "Colossians 3:12{U+2013}14",
+      "expected": [
+        {
+          "raw": "Colossians 3:12{U+2013}14",
+          "resolved": true,
+          "citations": [
+            "Colossians 3:12",
+            "Colossians 3:13",
+            "Colossians 3:14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-nbsp-between",
+      "text": "Ephesians{U+00A0}5:25",
+      "expected": [
+        {
+          "raw": "Ephesians{U+00A0}5:25",
+          "resolved": true,
+          "citations": [
+            "Ephesians 5:25"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-kelvin-sign-is-not-k",
+      "text": "{U+212A}ings 2:11",
+      "expected": []
+    },
+    {
+      "id": "c-two-in-a-row",
+      "text": "Compare Rev 21:4 and Mt 5:9.",
+      "expected": [
+        {
+          "raw": "Rev 21:4",
+          "resolved": true,
+          "citations": [
+            "Revelation 21:4"
+          ]
+        },
+        {
+          "raw": "Mt 5:9",
+          "resolved": true,
+          "citations": [
+            "Matthew 5:9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-out-of-range",
+      "text": "Genesis 151:1 and Genesis 1:177",
+      "expected": []
+    }
+  ],
+  "normaliseCases": [
+    {
+      "id": "n-abbrev",
+      "raw": "Eph 5:25",
+      "expected": "Ephesians 5:25"
+    },
+    {
+      "id": "n-ordinal-word",
+      "raw": "First Corinthians 13:4",
+      "expected": "1 Corinthians 13:4"
+    },
+    {
+      "id": "n-gospel-prefix",
+      "raw": "the Gospel of John 3:16",
+      "expected": "John 3:16"
+    },
+    {
+      "id": "n-padded",
+      "raw": "  Col 3:13  ",
+      "expected": "Colossians 3:13"
+    },
+    {
+      "id": "n-unknown",
+      "raw": "Genesys 1:1",
+      "expected": null
+    },
+    {
+      "id": "n-chapter-only",
+      "raw": "Ephesians 5",
+      "expected": null
+    },
+    {
+      "id": "n-zero-verse",
+      "raw": "Ephesians 5:0",
+      "expected": null
+    },
+    {
+      "id": "n-arabic-indic",
+      "raw": "Ephesians {U+0665}:{U+0662}{U+0665}",
+      "expected": null
+    },
+    {
+      "id": "n-ebible-code",
+      "raw": "1CO 13:4",
+      "expected": "1 Corinthians 13:4"
+    },
+    {
+      "id": "n-trailing-text",
+      "raw": "Ephesians 5:25 says",
+      "expected": null
+    },
+    {
+      "id": "n-newline-in-book",
+      "raw": "Song of{U+000A}Solomon 2:15",
+      "expected": null
+    },
+    {
+      "id": "n-nbsp",
+      "raw": "Ephesians{U+00A0}5:25",
+      "expected": "Ephesians 5:25"
+    }
+  ]
+}

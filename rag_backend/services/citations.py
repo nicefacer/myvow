@@ -7,8 +7,18 @@ back for the book phrase, and let one resolver decide what a book is called,
 so the scanner and the normaliser can never disagree.
 
 What this port does NOT cover is listed in rag_backend/README.md. In short: it
-only sees references written as chapter:verse, and it has no conformance test
-holding it to the TypeScript scanner.
+only sees references written as chapter:verse, as the TypeScript does. A shared
+case table (__tests__/fixtures/scripture-quote-conformance.json, "citations"
+and "normalise") is run through both scanners, by Jest and by pytest, so the
+two cannot silently disagree.
+
+The regular expressions are JavaScript's, translated where Python's dialect
+differs. JavaScript's digit class is ASCII only and Python's is every Unicode
+digit, so "Ephesians" followed by Arabic-Indic digits was a citation here and
+nothing there; digits are spelt [0-9]. The two whitespace classes differ at a
+handful of code points; whitespace is spelt out from quotes.JS_WHITESPACE.
+Case-insensitive patterns carry re.ASCII, because without it Python folds the
+Kelvin sign into "k" and the long s into "s", which JavaScript's /i does not.
 
 Pure: no database, no network, no clock.
 """
@@ -16,6 +26,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+
+from services.quotes import JS_WHITESPACE
+
+# JavaScript's whitespace class, as a character-class body.
+_S = re.escape(JS_WHITESPACE)
+# JavaScript's "." without the s flag: anything but a line terminator.
+_DOT = "[^" + re.escape(chr(0x0A) + chr(0x0D) + chr(0x2028) + chr(0x2029)) + "]"
 
 # Canonical name and accepted abbreviations, as in books.ts. Words that are
 # also ordinary English ("is", "am") and genuinely ambiguous forms ("hb") are
@@ -90,15 +107,15 @@ _BOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 _ORDINAL_PREFIXES = (
-    (re.compile(r"^1st\s+"), "1 "),
-    (re.compile(r"^2nd\s+"), "2 "),
-    (re.compile(r"^3rd\s+"), "3 "),
-    (re.compile(r"^first\s+"), "1 "),
-    (re.compile(r"^second\s+"), "2 "),
-    (re.compile(r"^third\s+"), "3 "),
-    (re.compile(r"^iii\s+"), "3 "),
-    (re.compile(r"^ii\s+"), "2 "),
-    (re.compile(r"^i\s+"), "1 "),
+    (re.compile(rf"^1st[{_S}]+"), "1 "),
+    (re.compile(rf"^2nd[{_S}]+"), "2 "),
+    (re.compile(rf"^3rd[{_S}]+"), "3 "),
+    (re.compile(rf"^first[{_S}]+"), "1 "),
+    (re.compile(rf"^second[{_S}]+"), "2 "),
+    (re.compile(rf"^third[{_S}]+"), "3 "),
+    (re.compile(rf"^iii[{_S}]+"), "3 "),
+    (re.compile(rf"^ii[{_S}]+"), "2 "),
+    (re.compile(rf"^i[{_S}]+"), "1 "),
 )
 
 
@@ -106,7 +123,7 @@ def _key(text: str) -> str:
     k = text.lower()
     for pattern, replacement in _ORDINAL_PREFIXES:
         k = pattern.sub(replacement, k)
-    return re.sub(r"[.\s]", "", k)
+    return re.sub(rf"[.{_S}]", "", k)
 
 
 def _build_lookup() -> dict[str, str]:
@@ -130,13 +147,16 @@ def resolve_book(text: str) -> str | None:
     return _LOOKUP.get(_key(text)) if text else None
 
 
-_PREFIX_RE = re.compile(r"^(?:the\s+)?(?:gospel|book|epistle|letter)\s+of\s+", re.I)
+_PREFIX_RE = re.compile(
+    rf"^(?:the[{_S}]+)?(?:gospel|book|epistle|letter)[{_S}]+of[{_S}]+", re.I | re.A
+)
 _EN_DASH = chr(0x2013)
 _ANCHOR_RE = re.compile(
-    rf"(\d{{1,3}}):(\d{{1,3}})((?:\s*[-{_EN_DASH}]\s*\d{{1,3}}(?!\s*:)|\s*,\s*\d{{1,3}}(?!\s*:))*)"
+    rf"([0-9]{{1,3}}):([0-9]{{1,3}})((?:[{_S}]*[-{_EN_DASH}][{_S}]*[0-9]{{1,3}}(?![{_S}]*:)"
+    rf"|[{_S}]*,[{_S}]*[0-9]{{1,3}}(?![{_S}]*:))*)"
 )
-_TAIL_RE = re.compile(rf"([-{_EN_DASH},])\s*(\d{{1,3}})(?!\s*:)")
-_TOKEN_RE = re.compile(r"\d{1,3}(?:st|nd|rd)?|[A-Za-z][A-Za-z.]*", re.I)
+_TAIL_RE = re.compile(rf"([-{_EN_DASH},])[{_S}]*([0-9]{{1,3}})(?![{_S}]*:)")
+_TOKEN_RE = re.compile(r"[0-9]{1,3}(?:st|nd|rd)?|[A-Za-z][A-Za-z.]*", re.I | re.A)
 
 MAX_BOOK_TOKENS = 4
 MAX_VERSES_PER_CITATION = 50
@@ -189,8 +209,13 @@ def _expand(book: str, chapter_raw: str, first_raw: str, tail: str) -> list[str]
     return [f"{book} {chapter}:{v}" for v in sorted(verses)[:MAX_VERSES_PER_CITATION]]
 
 
+def _blank(text: str) -> bool:
+    """True when `text` is empty or JavaScript whitespace only, as citations.ts tests it."""
+    return not text.strip(JS_WHITESPACE)
+
+
 def _contiguous(text: str, toks: list[re.Match]) -> bool:
-    return all(not text[a.end() : b.start()].strip() for a, b in zip(toks, toks[1:]))
+    return all(_blank(text[a.end() : b.start()]) for a, b in zip(toks, toks[1:]))
 
 
 def _scan_one(text: str, anchor: re.Match) -> ScanHit | None:
@@ -200,7 +225,7 @@ def _scan_one(text: str, anchor: re.Match) -> ScanHit | None:
     if not toks:
         return None
     last = toks[-1]
-    if text[last.end() : anchor_start].strip():
+    if not _blank(text[last.end() : anchor_start]):
         return None
 
     first_index = max(0, len(toks) - MAX_BOOK_TOKENS)
@@ -215,7 +240,7 @@ def _scan_one(text: str, anchor: re.Match) -> ScanHit | None:
         # "chapter 2 John 1:1" numbers a list item; "Point 1 Timothy 4:12" does
         # not, because plain "Timothy" is no book. Skip only when the shorter
         # reading resolves.
-        if len(phrase_toks) > 1 and re.fullmatch(r"[1-3](?:st|nd|rd)?", phrase_toks[0].group(0), re.I):
+        if len(phrase_toks) > 1 and re.fullmatch(r"[1-3](?:st|nd|rd)?", phrase_toks[0].group(0), re.I | re.A):
             before = toks[i - 1] if i > 0 else None
             if before is not None and before.group(0).lower() in _ENUMERATORS:
                 shorter = " ".join(t.group(0) for t in phrase_toks[1:])
@@ -247,12 +272,12 @@ def scan_citations(text: str) -> list[ScanHit]:
     return [hit for m in _ANCHOR_RE.finditer(text) if (hit := _scan_one(text, m))]
 
 
-_SINGLE_RE = re.compile(r"^\s*(.+?)\s+(\d{1,3}):(\d{1,3})\s*$")
+_SINGLE_RE = re.compile(rf"[{_S}]*({_DOT}+?)[{_S}]+([0-9]{{1,3}}):([0-9]{{1,3}})[{_S}]*")
 
 
 def normalise_citation(raw: str) -> str | None:
     """One citation on its own, as 'Book C:V', or None."""
-    m = _SINGLE_RE.match(raw or "")
+    m = _SINGLE_RE.fullmatch(raw or "")
     if not m:
         return None
     book = resolve_book(_PREFIX_RE.sub("", m.group(1)))
