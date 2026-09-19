@@ -23,6 +23,8 @@ from services.db import create_schema, dispose_engine, get_db, init_engine, open
 from services.guardrails import (
     CRISIS_RESOURCES,
     GENTLE_INPUT_MESSAGE,
+    prepare_query,
+    retry_feedback,
     run_input_guardrails,
     run_tone_check,
     unsafe_advice_classes,
@@ -95,14 +97,15 @@ async def counsel(
 ) -> QueryResponse:
     if not run_input_guardrails(request.query):
         raise HTTPException(status_code=400, detail=GENTLE_INPUT_MESSAGE)
+    query = prepare_query(request.query)
 
-    context = get_hybrid_context(request.query, settings, db)
+    context = get_hybrid_context(query, settings, db)
 
     feedback: str | None = None
     for attempt in range(1, settings.max_retries + 2):
         try:
             response = await generate_counseling_response(
-                settings, request.query, context.render(), feedback
+                settings, query, context.render(), feedback
             )
         except Exception as exc:
             # Logged by type only; the message could carry the member's words.
@@ -111,8 +114,12 @@ async def counsel(
 
         result = validate_scripture(response, context.citations, db)
         if not result.valid:
-            feedback = result.error
-            logger.info("Scripture check rejected attempt %d: %s", attempt, feedback)
+            # The feedback is fixed text naming canonical citations only, never
+            # the model's own words (see guardrails.retry_feedback), and it
+            # replaces rather than accumulates: each retry is told about the
+            # attempt just made. The log carries the code alone.
+            feedback = retry_feedback(result)
+            logger.info("Scripture check rejected attempt %d: %s", attempt, result.code)
             continue
 
         if not run_tone_check(response.pastoral_advice):

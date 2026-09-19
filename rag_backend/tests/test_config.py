@@ -129,3 +129,79 @@ def test_openai_api_key_of_the_app_is_not_read(rag_env):
     settings = get_settings()
     assert settings.sermon_embedding_api_key is None
     assert not settings.sermon_retrieval_enabled
+
+
+# --- Strengthened in Task 15 -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rag_url",
+    [
+        # The app's database under another spelling is still the app's database.
+        "postgres://svc:other@127.0.0.1/byhigm",
+        "postgresql+psycopg2://svc:pw@LOCALHOST:5432/BYHIGM",
+        "postgresql://app:app@localhost:5432/byhigm?sslmode=disable",
+    ],
+)
+def test_the_apps_database_is_refused_however_it_is_spelt(rag_env, rag_url):
+    rag_env.setenv("DATABASE_URL", "postgresql://app:app@localhost:5432/byhigm?schema=public")
+    rag_env.setenv("RAG_DATABASE_URL", rag_url)
+    with pytest.raises(ConfigError, match="app's DATABASE_URL"):
+        get_settings()
+
+
+def test_a_different_database_on_the_same_server_is_allowed(rag_env):
+    rag_env.setenv("DATABASE_URL", "postgresql://app:app@localhost:5433/byhigm")
+    rag_env.setenv("RAG_DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag_backend")
+    assert get_settings().database_url.endswith("/rag_backend")
+
+
+def test_the_sermon_database_is_refused_as_this_services_own(rag_env):
+    rag_env.setenv("RAG_DATABASE_URL", "postgresql://rw:rw@127.0.0.1:5433/sermons")
+    rag_env.setenv("RAG_SERMON_DATABASE_URL", "postgresql://ro:ro@localhost:5433/sermons")
+    rag_env.setenv("RAG_SERMON_EMBEDDING_API_KEY", "emb")
+    rag_env.setenv("RAG_SERMON_EMBEDDING_DATA_TERMS_CONFIRMED", "true")
+    with pytest.raises(ConfigError, match="SERMON_DATABASE_URL"):
+        get_settings()
+
+
+def test_a_long_but_patterned_api_key_is_refused(rag_env):
+    rag_env.setenv("RAG_API_KEY", "k" * 40)
+    with pytest.raises(ConfigError, match="RAG_API_KEY"):
+        get_settings()
+    get_settings.cache_clear()
+    rag_env.setenv("RAG_API_KEY", "changeme" * 5)
+    with pytest.raises(ConfigError, match="different characters"):
+        get_settings()
+
+
+def test_the_inbound_key_may_not_be_an_outbound_key(rag_env):
+    from tests.conftest import VALID_API_KEY
+
+    rag_env.setenv("RAG_LLM_API_KEY", VALID_API_KEY)
+    with pytest.raises(ConfigError, match="RAG_LLM_API_KEY"):
+        get_settings()
+
+
+@pytest.mark.parametrize(
+    "url,problem",
+    [
+        ("https://user:secret@llm.example.test/v1", "credentials"),
+        ("https://llm.example.test/v1?key=secret", "query"),
+        ("https://llm.example.test/v1#frag", "query"),
+    ],
+)
+def test_the_llm_url_carries_no_secrets_or_extras(rag_env, url, problem):
+    rag_env.setenv("RAG_LLM_BASE_URL", url)
+    with pytest.raises(ConfigError, match=problem):
+        get_settings()
+
+
+def test_database_identity_ignores_credentials_and_parameters():
+    from core.config import database_identity
+
+    assert database_identity("postgresql://a:b@localhost/x?schema=public") == database_identity(
+        "postgres://c:d@127.0.0.1:5432/x"
+    )
+    assert database_identity("postgresql://a@localhost/x") != database_identity("postgresql://a@localhost/y")
+    assert database_identity("postgresql://a@localhost:5433/x") != database_identity("postgresql://a@localhost/x")

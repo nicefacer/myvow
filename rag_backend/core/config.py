@@ -30,6 +30,45 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # Long enough that guessing is not a strategy; short enough to paste.
 MIN_API_KEY_LENGTH = 32
+# A generated key of 32 characters uses far more distinct characters than
+# this (32 random hex digits use about 14). Fewer means a typed placeholder --
+# "aaaa...", "changeme" repeated -- that length alone would have let through.
+MIN_API_KEY_DISTINCT_CHARS = 10
+
+# Spellings of this machine, which all reach the same database server.
+_LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
+_DEFAULT_PORTS = {"postgresql": 5432, "mysql": 3306}
+
+
+def database_identity(url: str) -> tuple[str, ...]:
+    """
+    What a database URL points at: engine, server, port and database name.
+
+    Credentials, driver suffixes, query parameters and the spelling of
+    localhost are not part of it. Comparing raw strings let
+    "postgres://svc:pw@127.0.0.1/byhigm" pass as different from the app's
+    "postgresql://app:pw@localhost:5432/byhigm?schema=public" -- which is the
+    same database.
+    """
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+
+    try:
+        parsed = make_url(url)
+    except (ArgumentError, ValueError):
+        return ("unparsed", url.strip())
+    engine = parsed.drivername.split("+", 1)[0].lower()
+    if engine == "postgres":
+        engine = "postgresql"
+    if engine == "sqlite":
+        database = parsed.database or ""
+        resolved = os.path.normcase(os.path.abspath(database)) if database and database != ":memory:" else database
+        return (engine, resolved)
+    host = (parsed.host or "localhost").lower()
+    if host in _LOOPBACK:
+        host = "localhost"
+    port = parsed.port or _DEFAULT_PORTS.get(engine, 0)
+    return (engine, host, str(port), (parsed.database or "").lower())
 
 
 class ConfigError(RuntimeError):
@@ -82,6 +121,13 @@ class Settings(BaseSettings):
     @classmethod
     def _base_url_is_encrypted(cls, value: str) -> str:
         parsed = urlparse(value)
+        # A key in the URL is logged by every proxy and error message that
+        # prints it; the key belongs in RAG_LLM_API_KEY. A query or fragment
+        # has no place in a base URL the SDK appends paths to.
+        if parsed.username or parsed.password:
+            raise ValueError("must not contain credentials; set RAG_LLM_API_KEY instead")
+        if parsed.query or parsed.fragment:
+            raise ValueError("must not contain a query string or fragment")
         if parsed.scheme == "https" and parsed.hostname:
             return value
         if parsed.scheme == "http" and parsed.hostname in LOCAL_HOSTS:
@@ -103,23 +149,41 @@ class Settings(BaseSettings):
     @field_validator("api_key")
     @classmethod
     def _api_key_is_long(cls, value: SecretStr) -> SecretStr:
-        if len(value.get_secret_value().strip()) < MIN_API_KEY_LENGTH:
+        key = value.get_secret_value().strip()
+        if len(key) < MIN_API_KEY_LENGTH:
             raise ValueError(f"must be at least {MIN_API_KEY_LENGTH} characters")
+        if len(set(key)) < MIN_API_KEY_DISTINCT_CHARS:
+            raise ValueError(
+                f"must be a generated secret using at least {MIN_API_KEY_DISTINCT_CHARS} different characters"
+            )
         return value
 
     @model_validator(mode="after")
     def _contained(self) -> "Settings":
+        own = database_identity(self.database_url)
         app_db = os.environ.get("DATABASE_URL", "").strip()
-        if app_db and self.database_url == app_db:
+        if app_db and own == database_identity(app_db):
             raise ValueError(
                 f"{ENV_PREFIX}DATABASE_URL must not be the app's DATABASE_URL; this "
                 "service creates and seeds its own table and needs its own database"
             )
-        if self.sermon_database_url and self.database_url == self.sermon_database_url:
+        if self.sermon_database_url and own == database_identity(self.sermon_database_url):
             raise ValueError(
                 f"{ENV_PREFIX}DATABASE_URL must not equal {ENV_PREFIX}SERMON_DATABASE_URL; "
                 "the sermon connection is the app's database and is read-only"
             )
+
+        # The inbound key is held by callers; a key this service sends
+        # outward is held by a provider. One secret doing both means either
+        # side can impersonate the other.
+        inbound = self.api_key.get_secret_value().strip()
+        for name, outward in (
+            ("LLM_API_KEY", self.llm_api_key),
+            ("PINECONE_API_KEY", self.pinecone_api_key),
+            ("SERMON_EMBEDDING_API_KEY", self.sermon_embedding_api_key),
+        ):
+            if outward is not None and outward.get_secret_value().strip() == inbound:
+                raise ValueError(f"{ENV_PREFIX}API_KEY must not be the same secret as {ENV_PREFIX}{name}")
 
         if bool(self.pinecone_api_key) != bool(self.pinecone_index_name):
             raise ValueError(

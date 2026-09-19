@@ -68,7 +68,10 @@ def test_structured_reply_is_parsed_from_the_configured_endpoint(endpoint):
     assert request.headers["authorization"] == "Bearer test-llm-key"
     body = json.loads(request.content)
     assert body["model"] == "test-model"
-    assert "ERROR ON PREVIOUS ATTEMPT: fix it" in body["messages"][0]["content"]
+    assert f"{llm.RETRY_HEADING}: fix it" in body["messages"][0]["content"]
+    # The feedback rides in the system message, and the member's words only
+    # ever in the user message.
+    assert "we keep fighting" not in body["messages"][0]["content"]
     assert body["messages"][-1] == {"role": "user", "content": "we keep fighting"}
 
 

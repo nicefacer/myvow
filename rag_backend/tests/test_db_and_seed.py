@@ -35,18 +35,18 @@ def test_every_seed_verse_is_the_exact_corpus_text():
         assert text == _corpus_text(citation), citation
 
 
-def test_no_esv_wording_is_seeded_or_used_as_fallback():
+def test_no_esv_wording_is_seeded_or_used_as_fallback(db):
     esv = "as christ loved the church"
     for _, text in SEED_VERSES:
         assert esv not in text.lower()
-    assert all(esv not in text.lower() for _, text in _fallback_context().passages)
+    assert all(esv not in text.lower() for _, text in _fallback_context(db).passages)
     for path in list(ROOT.glob("*.py")) + list(ROOT.glob("core/*.py")) + list(ROOT.glob("services/*.py")):
         source = path.read_text(encoding="utf-8")
         assert not re.search(r"""["']ESV["']""", source), path
 
 
-def test_fallback_context_is_the_seed_set():
-    assert _fallback_context().passages == list(SEED_VERSES)
+def test_fallback_context_is_the_seed_set(db):
+    assert _fallback_context(db).passages == list(SEED_VERSES)
 
 
 def test_translation_defaults_to_web(tmp_path):

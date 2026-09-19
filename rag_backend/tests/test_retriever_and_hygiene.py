@@ -74,6 +74,41 @@ def test_without_pinecone_the_seed_set_grounds_answers(db):
     assert ctx.passages == list(SEED_VERSES)
 
 
+def test_the_fallback_offers_only_what_the_table_holds(db):
+    from services.db import Verse
+
+    db.delete(db.get(Verse, "Proverbs 15:1"))
+    db.commit()
+    ctx = retriever.get_hybrid_context("q", get_settings(), db)
+    assert "Proverbs 15:1" not in ctx.citations
+    assert len(ctx.passages) == len(SEED_VERSES) - 1
+
+
+def test_the_fallback_shows_the_text_quotes_are_checked_against(db):
+    from services.db import Verse
+
+    # Whatever the table holds is what validate_scripture compares with, so
+    # it is what the model must be shown.
+    row = db.get(Verse, "Proverbs 15:1")
+    row.text = row.text + " "
+    db.commit()
+    ctx = retriever.get_hybrid_context("q", get_settings(), db)
+    assert dict(ctx.passages)["Proverbs 15:1"] == row.text
+
+
+@pytest.mark.parametrize(
+    "passages",
+    [
+        [("Eph 5:25", VERSES["Ephesians 5:25"])],
+        [("Ephesians 5:25", "   ")],
+        [("Ephesians 5:25", VERSES["Ephesians 5:25"]), ("Ephesians 5:25", VERSES["Ephesians 5:25"])],
+    ],
+)
+def test_context_holds_only_canonical_distinct_nonempty_passages(passages):
+    with pytest.raises(ValueError):
+        retriever.RetrievedContext(passages=passages)
+
+
 def test_sermon_retrieval_is_off_by_default(rag_env, monkeypatch):
     monkeypatch.setattr(retriever, "_embed_for_sermons", lambda *a: pytest.fail("must not embed"))
     assert retriever.retrieve_localized_sermon_context("q", "7d0c8a5e-0000-4000-8000-000000000001", get_settings()) == ""
@@ -132,7 +167,8 @@ def test_sermon_query_is_read_only_and_filtered_to_the_church(sermon_env, monkey
 
     assert out == "passage one\n---\npassage two"
     assert log[0] == ("set_session", {"readonly": True})
-    _, sql, params = log[1]
+    assert log[1] == ("execute", "SET LOCAL statement_timeout = 5000", None)
+    _, sql, params = log[2]
     assert params["church"] == church
     assert 'c."churchId" = %(church)s::uuid' in sql
     assert 's."churchId" = %(church)s::uuid' in sql

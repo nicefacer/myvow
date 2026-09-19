@@ -16,7 +16,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = ROOT.parent
 
-VALID_API_KEY = "k" * 40
+# Shaped like a generated secret: config.py refuses a key of too few distinct
+# characters, however long.
+VALID_API_KEY = "rag-test-key-7f3a9c2e5b1d4f6a8c0e2b4d6f8a1c3e"
 
 # Guard: the embedding model must never load during tests. Replacing the
 # module with None makes any import of it raise immediately.

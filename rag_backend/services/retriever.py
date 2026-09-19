@@ -32,6 +32,22 @@ class RetrievedContext:
 
     passages: list[tuple[str, str]] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        # Everything the model is shown as scripture must be something the
+        # scripture check can hold it to: a canonical citation (the same
+        # string validate_scripture compares against) with real text. A
+        # passage that fails this is a bug upstream, so it is raised, not
+        # quietly dropped.
+        seen: set[str] = set()
+        for citation, text in self.passages:
+            if normalise_citation(citation) != citation:
+                raise ValueError(f"Non-canonical citation in retrieved context: {citation!r}")
+            if not text or not text.strip():
+                raise ValueError(f"Empty verse text in retrieved context for {citation}")
+            if citation in seen:
+                raise ValueError(f"Duplicate citation in retrieved context: {citation}")
+            seen.add(citation)
+
     @property
     def citations(self) -> set[str]:
         return {citation for citation, _ in self.passages}
@@ -55,10 +71,30 @@ def _pinecone_client(api_key: str) -> Any:
     return Pinecone(api_key=api_key)
 
 
-def _fallback_context() -> RetrievedContext:
-    # The seed set is the service's own WEB text, so a deployment without a
-    # vector index still grounds answers in corpus wording.
-    return RetrievedContext(passages=list(SEED_VERSES))
+def _table_text(db: Session, citation: str) -> str | None:
+    row = (
+        db.query(Verse)
+        .filter(Verse.citation == citation, Verse.translation == TRANSLATION)
+        .first()
+    )
+    return row.text if row is not None else None
+
+
+def _fallback_context(db: Session) -> RetrievedContext:
+    """
+    The seeded verses, as the verse table holds them.
+
+    Read from the table rather than from the seed constants, so the text the
+    model is shown and the text its quotes are checked against are one and the
+    same. A verse the table does not hold is not offered, since any answer
+    citing it would only fail the scripture check.
+    """
+    passages = []
+    for citation, _ in SEED_VERSES:
+        text = _table_text(db, citation)
+        if text is not None:
+            passages.append((citation, text))
+    return RetrievedContext(passages=passages)
 
 
 def get_hybrid_context(query: str, settings: Settings, db: Session, top_k: int = 5) -> RetrievedContext:
@@ -71,7 +107,7 @@ def get_hybrid_context(query: str, settings: Settings, db: Session, top_k: int =
     table does not hold is dropped rather than shown.
     """
     if not settings.pinecone_enabled:
-        return _fallback_context()
+        return _fallback_context(db)
 
     try:
         index = _pinecone_client(settings.pinecone_api_key.get_secret_value()).Index(
@@ -90,15 +126,11 @@ def get_hybrid_context(query: str, settings: Settings, db: Session, top_k: int =
         citation = normalise_citation(str(metadata.get("citation", "")))
         if citation is None or citation in seen:
             continue
-        row = (
-            db.query(Verse)
-            .filter(Verse.citation == citation, Verse.translation == TRANSLATION)
-            .first()
-        )
-        if row is None:
+        text = _table_text(db, citation)
+        if text is None:
             continue
         seen.add(citation)
-        passages.append((citation, row.text))
+        passages.append((citation, text))
     return RetrievedContext(passages=passages)
 
 
@@ -115,6 +147,9 @@ def get_hybrid_context(query: str, settings: Settings, db: Session, top_k: int =
 SERMON_EMBEDDING_MODEL = "text-embedding-3-small"
 SERMON_EMBEDDING_DIMENSIONS = 1536
 SERMON_MATCH_LIMIT = 3
+# A similarity search that runs longer than this is abandoned by the server,
+# so a slow query cannot hold a connection to the app's database open.
+SERMON_STATEMENT_TIMEOUT_MS = 5000
 
 SERMON_SQL = """
     SELECT c."content"
@@ -180,6 +215,9 @@ def retrieve_localized_sermon_context(query: str, user_church_id: str, settings:
             # this connection can change the app's database.
             conn.set_session(readonly=True)
             with conn.cursor() as cursor:
+                # LOCAL: the limit ends with this read-only transaction and is
+                # not left on a pooled connection.
+                cursor.execute(f"SET LOCAL statement_timeout = {int(SERMON_STATEMENT_TIMEOUT_MS)}", None)
                 cursor.execute(
                     SERMON_SQL,
                     {"church": church, "vector": "[" + ",".join(map(str, vector)) + "]", "limit": SERMON_MATCH_LIMIT},
