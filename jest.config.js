@@ -38,6 +38,9 @@ const customJestConfig = {
 /** ESM-only packages that only the test suite needs transpiled. */
 const TEST_ONLY_ESM = ['ai', '@ai-sdk', '@workflow']
 
+/** Editor-made worktrees inside the repository; see testPathIgnorePatterns below. */
+const EDITOR_WORKTREES = ['<rootDir>/.kilo/']
+
 const asyncConfig = createJestConfig(customJestConfig)
 
 module.exports = async () => {
@@ -60,5 +63,14 @@ module.exports = async () => {
         ? pattern.replace('(?!(', `(?!(${TEST_ONLY_ESM.join('|')}|`)
         : pattern
     ),
+    // .kilo/worktrees/ holds full checkouts of this repository made by the
+    // Kilo Code editor extension. Collected, every suite in them ran a second
+    // time against a second copy of the code (about 145 duplicate suites), and
+    // their package.json files collide with ours in the module map. Appended
+    // to what next/jest generated, never in place of it, for the reason given
+    // above transformIgnorePatterns.
+    testPathIgnorePatterns: [...(config.testPathIgnorePatterns ?? []), ...EDITOR_WORKTREES],
+    modulePathIgnorePatterns: [...(config.modulePathIgnorePatterns ?? []), ...EDITOR_WORKTREES],
+    watchPathIgnorePatterns: [...(config.watchPathIgnorePatterns ?? []), ...EDITOR_WORKTREES],
   }
 }
