@@ -188,3 +188,27 @@ The user decided:
 - [ ] Task 13 hardened the TypeScript guardrail; `rag_backend/services/quotes.py` has fallen behind (both negation-position holes, fewer apostrophe forms, cannot extract 'Love doesn't envy', stale description of the TS code). Bring it to the same verdicts.
 - [ ] Keep and strengthen every guardrail the paused agent built (input screening, retrieval, deterministic scripture validation, retry loop, tone/safety check, and the rest). Delete none.
 - [ ] Add a conformance test that runs the same case table through both implementations (TS via node, Python via pytest) so they cannot drift again.
+
+---
+
+## Revision 2026-09-19: the user's corrections to Task 10 and the other public pages
+
+The user reviewed the claims table and decided:
+- **PBC is true.** MyVow is owned by **MyVow Global Tech Corporation, a Delaware Public Benefit Corporation, mission-locked**, registered at **8 The Green, STE A, Dover, DE 19901**. Phone **+1 530 447 1922**. Enquiries **support@myvow.online**. Restore the PBC statement on `/church`, attributed to that entity.
+- **Two price lists, both real.** Church plans (a church giving its congregation access to the ChatRestore model): **Community $199/mo, Impact $399/mo, Enterprise $799+/mo**. Entrepreneur/practitioner plans: `ENTERPRISE_TIERS` ($25/seat, $40/seat, Custom). Restore the church tiers on `/church`; keep `ENTERPRISE_TIERS` for practitioners. **Keep the "Most Popular" badge.**
+- **Keep** "Pastors spend 15-20% of their week..." and "A Scripture-Grounded AI Companion".
+- **MVP launches in September 2026.** Launch wording may say so.
+- **Keep** the working lead form and `/admin/church-briefings`.
+- **Safety:** state that no automated filter catches every case, AND that the platform measures and tracks the cases it misses (the mission-critical safety-filter precision metrics).
+- **HIPAA:** every public page must state the scope accurately -- only licensed-therapist sessions fall under HIPAA; the AI companion and pastoral coaching do not.
+- **"Fix all these"** also covers: `/ai/pricing` enterprise features that do not exist, the dead `/contact` form with its fake 555 number and "123 Ministry Lane", and "we verify before we publish".
+
+### Task 16: Apply the user's corrections across the public pages
+
+- [ ] `/church`: restore the PBC statement naming MyVow Global Tech Corporation; restore the three church tiers with their prices and the "Most Popular" badge, sourced from ONE new constant (e.g. `CHURCH_TIERS` in `src/lib/pricing.ts`) rather than literals in the page; keep each tier feature that exists and mark any that does not as coming, never as present; restore the 15-20% statistic; say the MVP launches in September 2026; add the measured-misses sentence to the safety copy. Update the Task 10 tests that forbid these, so they instead pin the new truth.
+- [ ] Reconcile `Church.subscriptionTier` (default `'Standard'`) with the church tier ids, and the church dashboard's plan display, so a church's plan name matches the price list.
+- [ ] `/ai/pricing` (`ENTERPRISE_TIERS` feature lists): SSO via SAML/OIDC, SCIM, 99.9% uptime SLA, private VPC/on-prem deployment, fine-tuning, seat-management console, data residency choice, "HIPAA-aligned handling", "Your own Scripture Vault corpus". For each, check the code: if it exists, keep it; if not, keep it visibly marked as on the roadmap or coming soon, never as included. "Scripture Vault" must not contradict the WEB-only corpus. "HIPAA-aligned handling" must state the clinical-only scope.
+- [ ] `/contact`: replace the fake 555 number and "123 Ministry Lane" with the real company name, address, phone and support@myvow.online; wire the dead form to a real, validated, rate-limited, stored route (reuse the briefing-request pattern or an existing contact route), with a privacy notice at collection.
+- [ ] `coach-marketplace.ts` "we verify before we publish": describe what the admin review actually checks.
+- [ ] Put the company name, address and contact in ONE constant module and use it everywhere the site states them (footer, legal pages, contact, church page). Search for every other hardcoded company name, address, phone or email and route it through that module.
+- [ ] Sweep every public page for "HIPAA" and make each statement match the clinical-only scope.
