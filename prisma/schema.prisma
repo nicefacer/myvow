@@ -3295,7 +3295,10 @@ model Church {
 
   isActive Boolean @default(true)
 
-  subscriptionTier  String @default("Standard") @db.VarChar(30)
+  /// One of CHURCH_TIERS' ids in src/lib/pricing.ts (COMMUNITY, IMPACT,
+  /// ENTERPRISE). Defaults to the entry-level plan so a new church names a real
+  /// published plan; it used to default to 'Standard', which named none.
+  subscriptionTier  String @default("COMMUNITY") @db.VarChar(30)
   maxMemberLicenses Int    @default(50)
 
   memberships        ChurchMembership[]

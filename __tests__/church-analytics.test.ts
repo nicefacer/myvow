@@ -125,17 +125,24 @@ describe('ChurchDashboardMetric stays out of church-facing code', () => {
 
 describe('church billing', () => {
   it('reports the stored tier and licence limit, and that billing is not connected', () => {
-    expect(churchBillingView({ subscriptionTier: 'Standard', maxMemberLicenses: 50 })).toEqual({
+    expect(churchBillingView({ subscriptionTier: 'COMMUNITY', maxMemberLicenses: 50 })).toEqual({
       billingConnected: false,
-      planOnRecord: 'Standard',
+      planOnRecord: 'COMMUNITY',
       memberLicences: 50,
     })
   })
 
-  it('pins the mismatch: the default tier names no published church plan', () => {
+  it('resolves a stored tier to its published church plan, and legacy values to null', () => {
+    // The default is now COMMUNITY, a real church plan -- the mismatch the old
+    // 'Standard' default created is gone.
+    expect(publishedPlanFor('COMMUNITY')?.id).toBe('COMMUNITY')
+    expect(publishedPlanFor('impact')?.id).toBe('IMPACT')
+    expect(publishedPlanFor('Enterprise')?.id).toBe('ENTERPRISE')
+    // A legacy 'Standard' row still names no published plan, visibly.
     expect(publishedPlanFor('Standard')).toBeNull()
-    expect(publishedPlanFor('Team')?.id).toBe('TEAM')
-    expect(publishedPlanFor('ministry')?.id).toBe('MINISTRY')
+    // The per-seat practitioner tiers are a different list; a church tier query
+    // must not resolve to them.
+    expect(publishedPlanFor('Team')).toBeNull()
   })
 
   it('Church itself carries no billing field (no customer, subscription or card)', () => {

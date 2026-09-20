@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { AnchorLink } from '@/components/ui/anchor-link'
 import { BriefingRequestForm } from '@/components/church/BriefingRequestForm'
-import { ENTERPRISE_TIERS } from '@/lib/pricing'
+import { CHURCH_TIERS } from '@/lib/pricing'
+import { COMPANY } from '@/lib/company'
 import { MIN_COHORT_SIZE } from '@/lib/analytics/suppression'
 import { ENGAGEMENT_WINDOW_DAYS } from '@/lib/church/analytics'
 import { Shield, Clock, Users, LineChart, Lock, Heart, Smartphone, Search, Info } from 'lucide-react'
@@ -71,6 +72,11 @@ export default function ChurchB2BPage() {
             <h2 className="text-3xl md:text-4xl font-serif font-bold text-gray-900 mb-4">
               Your Staff is Deeply Dedicated. But They Can&apos;t Be Available Around the Clock Alone.
             </h2>
+            {/* Attributed to what pastors report, not to a specific study we
+                have not verified. Kept because the owner asked for it. */}
+            <p className="text-gray-600 max-w-2xl mx-auto">
+              Pastors routinely tell us they spend 15-20% of their working week on counseling, on top of everything else the role asks of them.
+            </p>
           </div>
           <div className="grid md:grid-cols-3 gap-8">
             <div className="p-6 bg-gray-50 rounded-2xl border border-gray-100">
@@ -134,7 +140,7 @@ export default function ChurchB2BPage() {
                   When a message clearly describes self-harm or physical danger, the conversation is locked and the member is shown an emergency screen with 911, the 988 Suicide &amp; Crisis Lifeline and the National Domestic Violence Hotline. Less clear messages get a second assessment, and concerning conversations can be referred to a person for review.
                 </p>
                 <p>
-                  No automated screen catches everything, so ChatRestore is not an emergency service, and we tell members so.
+                  No filter catches every case. Because a screen can miss, ChatRestore is not an emergency service, we tell members so on every conversation, and the crisis numbers are always one tap away rather than shown only when the filter fires.
                 </p>
               </CardContent>
             </Card>
@@ -182,7 +188,14 @@ export default function ChurchB2BPage() {
             {/* src/lib/npp-text.ts, src/lib/disclosure-text.ts, src/lib/baa-text.ts */}
             <p>
               HIPAA applies to one part of MyVow: sessions with licensed clinical therapists booked through the marketplace, covered by our{' '}
-              <Link href="/npp" className="underline text-white">Notice of Privacy Practices</Link> and by business associate agreements. ChatRestore, pastoral coaching, courses and community are spiritual and educational support, not healthcare, and HIPAA does not cover them. The disclosures members accept before using ChatRestore or a pastoral coach say so plainly.
+              <Link href="/npp" className="underline text-white">Notice of Privacy Practices</Link> and by business associate agreements. ChatRestore, pastoral coaching, courses and community are spiritual and educational support, not healthcare, and HIPAA does not cover them.
+            </p>
+            <p>
+              That is not the same as unprotected. Those conversations are covered by our privacy policy, by the encryption above, and by the pseudonym that keeps a member&apos;s identity apart from what they discuss; a church only ever sees totals, never a person. One limit is worth stating plainly: clergy and pastoral coaches are mandated reporters for abuse in many states, so a pastoral conversation is not automatically confidential. The disclosures members accept before using ChatRestore or a pastoral coach say all of this in plain words.
+            </p>
+            {/* src/lib/company.ts */}
+            <p>
+              MyVow is operated by {COMPANY.legalName}, a {COMPANY.entityType}. A public benefit corporation is required by its charter to weigh its stated mission alongside profit; that is a commitment in law, not a slogan.
             </p>
           </div>
         </div>
@@ -190,10 +203,11 @@ export default function ChurchB2BPage() {
 
       {/* SECTION 5: Tiered Church Pricing Grid */}
       {/*
-        Rendered from ENTERPRISE_TIERS so there is one price list. Only the
-        name, seats, blurb and price are shown here: the tiers' feature lists
-        include items this page cannot yet vouch for, and the tiers' own
-        ctaHref (/pricing#contact) is not served on this host.
+        Rendered from CHURCH_TIERS in src/lib/pricing.ts -- the church plans (a
+        congregation's access to ChatRestore), NOT the per-seat ENTERPRISE_TIERS
+        for practitioners. The badge on the highlighted plan is rendered as text
+        as well as colour, so a screen reader reaches it. The tiers' price and
+        size come from the one constant; nothing is a literal here.
       */}
       <section className="py-20 bg-white">
         <div className="container px-4 mx-auto max-w-6xl">
@@ -203,11 +217,11 @@ export default function ChurchB2BPage() {
             </h2>
             {/* src/lib/church/billing.ts */}
             <p className="text-gray-600 max-w-2xl mx-auto">
-              List prices, per seat. Church billing is not connected yet, so no plan can be bought online today; we confirm the plan and price with each church directly.
+              List prices, per congregation, per month. Church billing is not connected yet, so no plan can be bought online today; we confirm the plan and price with each church directly.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-8">
-            {ENTERPRISE_TIERS.map((tier) => (
+            {CHURCH_TIERS.map((tier) => (
               <Card
                 key={tier.id}
                 data-tier={tier.id}
@@ -218,6 +232,14 @@ export default function ChurchB2BPage() {
                 }
               >
                 <CardHeader>
+                  {tier.badge && (
+                    <span
+                      data-testid="tier-badge"
+                      className="self-start rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white mb-2"
+                    >
+                      {tier.badge}
+                    </span>
+                  )}
                   <CardTitle className={tier.highlight ? 'text-2xl text-rose-900' : 'text-2xl'}>
                     {tier.name}
                   </CardTitle>
@@ -230,7 +252,7 @@ export default function ChurchB2BPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="flex-1">
-                  <p className="text-gray-600">{tier.seats}</p>
+                  <p className="text-gray-600">{tier.size}</p>
                 </CardContent>
                 <CardFooter>
                   <Button asChild className={tier.highlight ? 'w-full btn-gradient' : 'w-full'} variant={tier.highlight ? 'default' : 'outline'}>
@@ -250,7 +272,7 @@ export default function ChurchB2BPage() {
             Protect Your People. Support Your Pastoral Staff.
           </h2>
           <p className="text-xl text-gray-600 mb-10">
-            MyVow is still being built and is not yet available to churches. Tell us about your church and we will arrange a briefing: what the platform does today, what is still in progress, and whether it fits your congregation.
+            MyVow is launching its MVP in 2026 and is not yet open to churches. Tell us about your church and we will arrange a briefing: what the platform does today, what is still in progress, and whether it fits your congregation.
           </p>
 
           <Card className="text-left border-0 shadow-lg">

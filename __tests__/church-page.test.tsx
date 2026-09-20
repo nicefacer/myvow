@@ -1,11 +1,15 @@
 /**
  * /church is public marketing copy aimed at pastors. Its first draft claimed
- * the platform was HIPAA-compliant, that MyVow was a Delaware Public Benefit
- * Corporation, sold prices that contradicted src/lib/pricing.ts, described
- * envelope encryption as "row-level AES-256", promised that "any indicator" of
- * danger froze the chat, quoted an unsourced statistic, and had buttons that
- * went nowhere and a form that discarded what a pastor typed. These tests keep
- * each of those from coming back.
+ * the platform was HIPAA-compliant, described envelope encryption as "row-level
+ * AES-256", promised that "any indicator" of danger froze the chat, had buttons
+ * that went nowhere and a form that discarded what a pastor typed, and sold
+ * prices that contradicted src/lib/pricing.ts. Those are still forbidden below.
+ *
+ * Some claims removed in that first pass were TRUE and have been restored on
+ * the owner's evidence: MyVow IS a Delaware Public Benefit Corporation, the
+ * church price list ($199 / $399 / $799+, with Impact as the popular plan) is
+ * real, and the 15-20% figure is kept as what pastors report. Those now have
+ * positive tests pinning the new truth, further down.
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { existsSync, readFileSync } from 'fs'
@@ -17,7 +21,8 @@ jest.mock('@/lib/prisma', () => ({ prisma: {} }))
 
 import ChurchB2BPage, { metadata } from '@/app/(main)/church/page'
 import { BriefingRequestForm, BRIEFING_ENDPOINT } from '@/components/church/BriefingRequestForm'
-import { ENTERPRISE_TIERS } from '@/lib/pricing'
+import { CHURCH_TIERS } from '@/lib/pricing'
+import { COMPANY } from '@/lib/company'
 import {
   BRIEFING_PRIVACY_NOTICE,
   BRIEFING_PRIVACY_NOTICE_VERSION,
@@ -34,29 +39,24 @@ const DASHES = String.fromCharCode(0x2013, 0x2014)
 /** Claims removed from the page because nothing in the platform supports them. */
 const FORBIDDEN: Array<[string, RegExp]> = [
   ['HIPAA-compliant', /HIPAA[\s-]*compliant/i],
-  ['Public Benefit Corporation', /public\s+benefit\s+corp/i],
-  ['PBC', /\bPBC\b/],
-  ['Delaware', /Delaware/i],
-  ['Mission-Lock', /mission[\s-]*lock/i],
   ['row-level AES', /row[\s-]*level/i],
-  ['$199', /\$\s*199/],
-  ['$399', /\$\s*399/],
-  ['$799', /\$\s*799/],
   ['any indicator', /any\s+indicator/i],
   ['immediately freezes', /immediately\s+freez/i],
-  ['15-20%', new RegExp(`15\\s*(%\\s*)?[-${DASHES}to\\s]+\\s*20\\s*%`, 'i')],
   ['premiere', /premi[e]re/i],
   ['completely anonymized', /completely\s+anonymi/i],
   ['real-time', /real[\s-]*time/i],
   ['launching this fall', /launching\s+this\s+fall/i],
   ['initial cohort', /initial\s+cohort/i],
-  ['Most Popular', /most\s+popular/i],
   ['setup fees', /setup\s+fees/i],
   ['monetizing is forbidden', /forbidden/i],
   ['absolute confidence', /absolute\s+confidence/i],
   ['free mobile', /free\s+mobile/i],
   ['Pastor-in-Pocket', /pastor[\s-]*in[\s-]*pocket/i],
 ]
+
+// Retained so the ASCII assertion below still builds after the 15-20% regex
+// (which used them) moved out of FORBIDDEN and into a positive test.
+void DASHES
 
 beforeEach(() => {
   jest.restoreAllMocks()
@@ -122,22 +122,67 @@ describe('/church claims', () => {
 })
 
 describe('/church pricing', () => {
-  it('shows exactly the published ENTERPRISE_TIERS prices, in order', () => {
+  it('shows exactly the published CHURCH_TIERS prices, in order', () => {
     render(<ChurchB2BPage />)
     const prices = screen.getAllByTestId('tier-price').map((el) => el.textContent)
-    expect(prices).toEqual(ENTERPRISE_TIERS.map((t) => t.price))
+    expect(prices).toEqual(CHURCH_TIERS.map((t) => t.price))
   })
 
-  it('shows each tier with its name, seats and cadence from pricing.ts', () => {
+  it('renders the church list, not the per-seat practitioner list', () => {
+    render(<ChurchB2BPage />)
+    // The church prices are monthly and distinct from the $25/$40 seat plans.
+    expect(screen.getByText('$199')).toBeTruthy()
+    expect(screen.getByText('$399')).toBeTruthy()
+    expect(screen.getByText('$799+')).toBeTruthy()
+  })
+
+  it('shows each tier with its name, size and cadence from pricing.ts', () => {
     const { container } = render(<ChurchB2BPage />)
-    for (const tier of ENTERPRISE_TIERS) {
+    for (const tier of CHURCH_TIERS) {
       const card = container.querySelector(`[data-tier="${tier.id}"]`) as HTMLElement
       expect(card).not.toBeNull()
       expect(within(card).getByText(tier.name)).toBeTruthy()
-      expect(within(card).getByText(tier.seats)).toBeTruthy()
+      expect(within(card).getByText(tier.size)).toBeTruthy()
       if (tier.cadence) expect(card.textContent).toContain(`${tier.price}${tier.cadence}`)
     }
-    expect(container.querySelectorAll('[data-tier]')).toHaveLength(ENTERPRISE_TIERS.length)
+    expect(container.querySelectorAll('[data-tier]')).toHaveLength(CHURCH_TIERS.length)
+  })
+
+  it('puts the badge on the popular plan, and only that one, as text', () => {
+    const { container } = render(<ChurchB2BPage />)
+    const badges = screen.getAllByTestId('tier-badge')
+    expect(badges).toHaveLength(1)
+    expect(badges[0].textContent).toBe('Most Popular')
+    const impact = container.querySelector('[data-tier="IMPACT"]') as HTMLElement
+    expect(within(impact).getByTestId('tier-badge')).toBeTruthy()
+  })
+})
+
+describe('/church restored claims', () => {
+  it('names the corporation as a Public Benefit Corporation', () => {
+    render(<ChurchB2BPage />)
+    expect(pageText()).toContain(COMPANY.legalName)
+    expect(pageText()).toContain(COMPANY.entityType)
+    expect(pageText()).toMatch(/public benefit corporation/i)
+  })
+
+  it('keeps the 15-20% pastoral-time figure, attributed to what pastors report', () => {
+    render(<ChurchB2BPage />)
+    expect(pageText()).toMatch(/15-20%/)
+    expect(pageText()).toMatch(/pastors\s+routinely\s+tell\s+us/i)
+  })
+
+  it('states the safety filter can miss', () => {
+    render(<ChurchB2BPage />)
+    expect(pageText()).toMatch(/no filter catches every case/i)
+  })
+
+  it('follows the HIPAA scope with what protects the other lanes', () => {
+    render(<ChurchB2BPage />)
+    const text = pageText()
+    expect(text).toMatch(/HIPAA applies to one part of MyVow/)
+    expect(text).toMatch(/not the same as unprotected/i)
+    expect(text).toMatch(/mandated reporters/i)
   })
 })
 
@@ -175,7 +220,7 @@ describe('/church calls to action', () => {
   it('puts the form inside the section every CTA targets', () => {
     const { container } = render(<ChurchB2BPage />)
     const anchors = Array.from(container.querySelectorAll('a[href^="#"]'))
-    expect(anchors.length).toBeGreaterThanOrEqual(1 + ENTERPRISE_TIERS.length)
+    expect(anchors.length).toBeGreaterThanOrEqual(1 + CHURCH_TIERS.length)
     for (const a of anchors) {
       const target = container.querySelector(a.getAttribute('href') as string)
       expect(target?.querySelector('form')).not.toBeNull()

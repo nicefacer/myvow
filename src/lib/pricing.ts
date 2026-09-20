@@ -207,6 +207,68 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
   },
 ]
 
+/**
+ * Church plans: a congregation's access to the ChatRestore model.
+ *
+ * A separate list from ENTERPRISE_TIERS, which is the per-seat plan for
+ * practitioners and entrepreneurs. These are the two real, distinct price lists
+ * the owner runs; /church renders THESE, not the per-seat ones. The `id` values
+ * are what Church.subscriptionTier stores, so a stored plan matches a published
+ * price (the schema default is COMMUNITY, the entry-level plan).
+ *
+ * Church billing is not connected yet: no church can buy online, and plan and
+ * price are confirmed with each church directly. That is stated on the page;
+ * these figures are the list prices a briefing starts from.
+ */
+export interface ChurchTier {
+  /** Stored on Church.subscriptionTier. */
+  id: 'COMMUNITY' | 'IMPACT' | 'ENTERPRISE'
+  name: string
+  price: string
+  cadence: string
+  blurb: string
+  /** Congregation-size guide, shown as the plan's scale line. */
+  size: string
+  /** The one plan carrying the badge. Exactly one tier sets this true. */
+  highlight: boolean
+  /** Screen-reader-and-sighted badge text for the highlighted plan. */
+  badge?: string
+}
+
+export const CHURCH_TIERS: ChurchTier[] = [
+  {
+    id: 'COMMUNITY',
+    name: 'Community',
+    price: '$199',
+    cadence: '/month',
+    blurb: 'For a single congregation giving its members scripture-grounded support.',
+    size: 'Up to 500 members',
+    highlight: false,
+  },
+  {
+    id: 'IMPACT',
+    name: 'Impact',
+    price: '$399',
+    cadence: '/month',
+    blurb: 'For a growing church supporting members across several ministries.',
+    size: 'Up to 2,000 members',
+    highlight: true,
+    badge: 'Most Popular',
+  },
+  {
+    id: 'ENTERPRISE',
+    name: 'Enterprise',
+    price: '$799+',
+    cadence: '/month',
+    blurb: 'For multi-campus churches and denominational networks.',
+    size: 'Unlimited members',
+    highlight: false,
+  },
+]
+
+/** The id a new Church row carries until a plan is confirmed. */
+export const DEFAULT_CHURCH_TIER: ChurchTier['id'] = 'COMMUNITY'
+
 export interface ApiPrice {
   model: string
   base: string
