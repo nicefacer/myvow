@@ -39,7 +39,10 @@ export interface SermonHit {
   similarity: number
 }
 
-export const EMBEDDING_DIMENSIONS = 1536
+// One source of truth for the width, so a query vector and a stored vector can
+// never be checked against two different numbers.
+export { EMBEDDING_DIMENSIONS } from './embedding-config'
+import { EMBEDDING_DIMENSIONS } from './embedding-config'
 export const DEFAULT_SEARCH_LIMIT = 6
 /** One question can never pull a church's whole corpus into a prompt. */
 export const MAX_SEARCH_LIMIT = 50

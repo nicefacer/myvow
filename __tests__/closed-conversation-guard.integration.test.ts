@@ -59,7 +59,7 @@ jest.mock('@/lib/biblical', () => ({
 jest.mock('@/lib/church/membership', () => ({ activeChurchIdsForSubject: jest.fn(async () => []) }))
 jest.mock('@/lib/sermons/search', () => ({ searchSermons: jest.fn(async () => []) }))
 jest.mock('@/lib/sermons/grounding', () => ({ buildSermonGrounding: jest.fn(() => null) }))
-jest.mock('@/lib/sermons/ai', () => ({ openAiAdapter: { embed: jest.fn(async () => [[]]) } }))
+jest.mock('@/lib/sermons/ai', () => ({ sermonAiAdapter: { embed: jest.fn(async () => [[]]) } }))
 jest.mock('@/lib/scripture/corpus', () => ({
   filterToCorpus: jest.fn(async () => []),
   lookupVerses: jest.fn(async () => new Map()),

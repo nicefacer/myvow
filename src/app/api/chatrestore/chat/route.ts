@@ -12,7 +12,7 @@ import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
-import { openAiAdapter } from '@/lib/sermons/ai';
+import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
 import { verifyAndSanitiseTurn } from '@/lib/scripture/turn';
@@ -352,7 +352,7 @@ export async function POST(req: Request) {
       if (sessionUser?.subjectId) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
         if (churchIds.length > 0) {
-          const [queryEmbedding] = await openAiAdapter.embed([messageContent]);
+          const [queryEmbedding] = await sermonAiAdapter.embed([messageContent]);
           // Hits arrive screened: any sentence carrying scripture the corpus
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see

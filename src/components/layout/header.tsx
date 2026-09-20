@@ -16,6 +16,7 @@ const NAV_LINKS = [
   { href: '/blog', label: 'Blog' },
   { href: '/shop', label: 'Shop' },
   { href: '/chatrestore', label: 'ChatRestore' },
+  { href: '/church', label: 'For Churches' },
   { href: '/community', label: 'Community' },
   { href: process.env.NEXT_PUBLIC_COACH_URL || 'http://coach.localhost:3001', label: 'Coachings' },
 ]

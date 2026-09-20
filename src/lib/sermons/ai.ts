@@ -6,22 +6,45 @@
  * for the same reason: the orchestration is where the bugs live, and it cannot
  * be exercised if it insists on reaching a real provider.
  *
- * NOTE: neither call here is verified. The repo has no OpenAI key and this has
- * never run against the live API. What is tested is the shape checking around
- * it, which is where a wrong result would otherwise surface as an opaque
- * database error.
+ * Embeddings and transcription are self-hosted on MyVow's own server, reached
+ * over an OpenAI-compatible API. The OpenAI SDK is used only as the transport;
+ * the base URL in embedding-config.ts is what makes each request go to the
+ * self-hosted host rather than to OpenAI. With no base URL set, it falls back
+ * to OpenAI so an unconfigured environment still works with a key.
+ *
+ * NOTE: the shape checking around these calls is what is tested; the live calls
+ * are exercised against the running server, not in the unit suite.
  */
 import OpenAI from 'openai'
+import {
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MODEL,
+  TRANSCRIPTION_MODEL,
+  EMBEDDINGS_BASE_URL,
+  EMBEDDINGS_API_KEY,
+  STT_BASE_URL,
+  STT_API_KEY,
+} from './embedding-config'
 
-export const EMBEDDING_MODEL = 'text-embedding-3-small'
-export const EMBEDDING_DIMENSIONS = 1536
-export const TRANSCRIPTION_MODEL = 'whisper-1'
+export { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, TRANSCRIPTION_MODEL }
 
-/** Whisper rejects anything larger. Longer audio has to be split first. */
-export const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024
+/**
+ * The self-hosted transcription server's size ceiling, mirrored here so the
+ * pipeline rejects an over-large file before the upload rather than after. The
+ * value matches the default faster-whisper-server / OpenAI limit; raise it if
+ * the self-hosted server accepts more.
+ */
+export const MAX_TRANSCRIPTION_BYTES = intFromEnv('STT_MAX_BYTES', 25 * 1024 * 1024)
 
-/** Keeps a single request well inside the provider's token ceiling. */
+/** Keeps a single request well inside the server's token ceiling. */
 export const EMBED_BATCH_SIZE = 64
+
+function intFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim()
+  if (!raw) return fallback
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? n : fallback
+}
 
 export interface SermonAiAdapter {
   embed(texts: string[]): Promise<number[][]>
@@ -36,7 +59,9 @@ export interface SermonAiAdapter {
  *
  * A wrong-width vector is rejected by pgvector with a type error that points
  * at the insert rather than the cause, and a NaN passes through JSON happily
- * before breaking the same insert. Both are much cheaper to diagnose here.
+ * before breaking the same insert. Both are much cheaper to diagnose here. The
+ * width comes from EMBEDDING_DIMENSIONS, so a model change that forgets the
+ * column migration is caught here with the two numbers side by side.
  */
 export function assertEmbeddingShape(v: number[]): void {
   if (v.length !== EMBEDDING_DIMENSIONS) {
@@ -47,20 +72,35 @@ export function assertEmbeddingShape(v: number[]): void {
   }
 }
 
-function client(): OpenAI {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error('OPENAI_API_KEY is not set.')
-  return new OpenAI({ apiKey })
+/**
+ * A client for a self-hosted OpenAI-compatible service.
+ *
+ * `baseUrl` set  -> the self-hosted host; a placeholder key is used when the
+ *                   server needs none, because the SDK requires a non-empty one.
+ * `baseUrl` unset -> OpenAI, which requires OPENAI_API_KEY (the fallback path).
+ */
+function clientFor(baseUrl: string | undefined, apiKey: string | undefined, label: string): OpenAI {
+  if (baseUrl) {
+    return new OpenAI({ apiKey: apiKey || 'self-hosted-no-auth', baseURL: baseUrl })
+  }
+  const key = process.env.OPENAI_API_KEY?.trim()
+  if (!key) {
+    throw new Error(
+      `${label} is not configured. Set its base URL (self-hosted) or OPENAI_API_KEY (fallback).`
+    )
+  }
+  return new OpenAI({ apiKey: key })
 }
 
-export const openAiAdapter: SermonAiAdapter = {
+export const sermonAiAdapter: SermonAiAdapter = {
   async embed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return []
+    const client = clientFor(EMBEDDINGS_BASE_URL, EMBEDDINGS_API_KEY, 'The embeddings service')
 
     const out: number[][] = []
     for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
       const batch = texts.slice(i, i + EMBED_BATCH_SIZE)
-      const res = await client().embeddings.create({ model: EMBEDDING_MODEL, input: batch })
+      const res = await client.embeddings.create({ model: EMBEDDING_MODEL, input: batch })
 
       // Sort by index: the API does not promise results come back in input
       // order, and a silently reordered batch would attach every embedding to
@@ -85,8 +125,9 @@ export const openAiAdapter: SermonAiAdapter = {
         `Audio is ${audio.byteLength} bytes; the transcription limit is ${MAX_TRANSCRIPTION_BYTES}. Split it first.`
       )
     }
+    const client = clientFor(STT_BASE_URL, STT_API_KEY, 'The transcription service')
     const file = new File([new Uint8Array(audio)], filename)
-    const res = await client().audio.transcriptions.create({
+    const res = await client.audio.transcriptions.create({
       model: TRANSCRIPTION_MODEL,
       file,
       response_format: 'verbose_json',
@@ -95,3 +136,11 @@ export const openAiAdapter: SermonAiAdapter = {
     return { text: body.text, durationSeconds: body.duration ?? null }
   },
 }
+
+/**
+ * Back-compat alias. The concrete adapter was named for OpenAI; it now reaches
+ * whatever embedding-config.ts points at (self-hosted by default in
+ * production). Kept so importers resolve during the rename; new code uses
+ * sermonAiAdapter.
+ */
+export const openAiAdapter = sermonAiAdapter

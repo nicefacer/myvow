@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { claimNextJob, runJob } from '@/lib/sermons/jobs'
-import { openAiAdapter } from '@/lib/sermons/ai'
+import { sermonAiAdapter } from '@/lib/sermons/ai'
 import { azureBlob, blobConfigured } from '@/lib/storage/blob'
 import { checkPendingSermonScripture } from '@/lib/sermons/scripture-check'
 import { finalizePendingAzureSermons } from '@/lib/sermons/azure-pipeline'
@@ -71,7 +71,7 @@ export async function POST(req: Request) {
     if (!job) break
 
     try {
-      await runJob(job, { ai: openAiAdapter, blob: azureBlob })
+      await runJob(job, { ai: sermonAiAdapter, blob: azureBlob })
       processed += 1
     } catch (err) {
       // runJob has already recorded the error and scheduled a retry. Caught
