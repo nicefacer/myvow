@@ -78,7 +78,14 @@ export default function AiModelPage() {
             {MODEL_CARD.map((spec) => (
               <div key={spec.label} className="bg-mv-ink p-5">
                 <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
-                <dd className="mt-1.5 font-semibold text-white">{spec.value}</dd>
+                <dd className="mt-1.5 font-semibold text-white">
+                  {spec.value}
+                  {spec.status === 'planned' && (
+                    <span className="ml-2 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 align-middle text-[10px] font-medium uppercase tracking-wide text-amber-200">
+                      Planned
+                    </span>
+                  )}
+                </dd>
                 {spec.note && <p className="mt-1 text-xs leading-relaxed text-white/45">{spec.note}</p>}
               </div>
             ))}

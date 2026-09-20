@@ -1,5 +1,5 @@
-import { openai } from '@ai-sdk/openai';
 import { generateObject } from 'ai';
+import { restoreModel, RESTORE_70B } from '@/lib/ai/together';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
 import { detectHelpSeeking } from '@/lib/safety/matcher';
@@ -546,10 +546,14 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // it only cost us the chance to catch a fabricated verse before a woman in
     // crisis read it as Scripture.
     const generated = await generateObject({
-      model: openai('gpt-4o'),
+      // Llama 3.1 70B on Together AI: the full-guidance SKU. This is the reply
+      // a woman in crisis reads, so it is the larger model, not the triage one.
+      model: restoreModel(RESTORE_70B),
       schema: covenantResponseSchemaFor(scriptureAllowlist),
       // Pinned, not left to the provider default. Without strict decoding the
-      // allowlist enum stops constraining generation at all.
+      // allowlist enum stops constraining generation at all. The Together
+      // provider keeps the 'openai' provider id (see src/lib/ai/together.ts),
+      // so this option still reaches the request.
       providerOptions: { openai: { strictJsonSchema: true } },
       messages: [
         { role: 'system', content: systemPrompt },

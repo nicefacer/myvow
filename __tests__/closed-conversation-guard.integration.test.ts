@@ -36,8 +36,13 @@ jest.mock('next-auth', () => ({ getServerSession: jest.fn(async () => mockSessio
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 
 // The model. Every assertion that generation did or did not happen reads this.
+// The route builds its model through @/lib/ai/together (Llama on Together AI);
+// mocking it here keeps the test off the network and off the key check.
 jest.mock('ai', () => ({ generateObject: jest.fn() }))
-jest.mock('@ai-sdk/openai', () => ({ openai: jest.fn(() => 'gpt-4o') }))
+jest.mock('@/lib/ai/together', () => ({
+  restoreModel: jest.fn(() => 'llama-70b-test-handle'),
+  RESTORE_70B: 'myvow-restore-70b',
+}))
 
 // Consent is its own suite's concern; here every caller has it.
 jest.mock('@/lib/ai-gate', () => ({ chatGateStatus: jest.fn(async () => ({ ok: true })) }))

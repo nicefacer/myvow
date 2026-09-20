@@ -1,5 +1,5 @@
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { restoreModel, RESTORE_8B } from '@/lib/ai/together'
 import { buildDraftPayload, type DraftInput } from '@/lib/courses/draft-payload'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
 
@@ -18,7 +18,7 @@ import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
  * quickly, not to decide anything.
  */
 
-export const DRAFT_MODEL_VERSION = 'gpt-4o-mini/course-reflection-draft-v1'
+export const DRAFT_MODEL_VERSION = 'myvow-restore-8b/course-reflection-draft-v1'
 
 export type { DraftInput }
 export { buildDraftPayload }
@@ -39,7 +39,9 @@ export async function runDraftAssessment(
 
   try {
     const { text } = await generateText({
-      model: openai('gpt-4o-mini'),
+      // Llama 3.1 8B on Together AI: summarising two paragraphs for a
+      // reviewer is screening work, the small model's job.
+      model: restoreModel(RESTORE_8B),
       temperature: 0.2,
       messages: [
         {

@@ -6,13 +6,15 @@
  * where the bugs live, and it cannot be exercised if it insists on reaching a
  * real provider.
  *
- * NOTE: the OpenAI implementation below is unverified. The repo has no API key
- * and this has never run against the live API. What is tested is the
- * orchestration around it, which is where a wrong result would otherwise
- * surface as a missed crisis.
+ * NOTE: the model implementation below is unverified against the live API. What
+ * is tested is the orchestration around it -- timeout, tier ordering, safe
+ * fallback -- which is where a wrong result would otherwise surface as a missed
+ * crisis. The concrete classifier runs Llama 3.1 8B on Together AI (the triage
+ * SKU): classification is exactly what the small model is for.
  */
-import OpenAI from 'openai'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
+import { togetherClient } from '@/lib/ai/together'
+import { togetherModelFor, RESTORE_8B } from '@/lib/ai/models'
 import { classifyTier } from './matcher'
 
 export type CrisisVerdict = 'URGENT' | 'ELEVATED' | 'LOW'
@@ -36,12 +38,10 @@ export interface CrisisAssessment {
 
 const CLASSIFIER_PROMPT = SYSTEM_PROMPT_CONFIG.safety_classifier_instruction
 
-export const openAiCrisisClassifier: CrisisClassifier = {
+export const llamaCrisisClassifier: CrisisClassifier = {
   async classify(message: string) {
-    const apiKey = process.env.OPENAI_API_KEY
-    if (!apiKey) throw new Error('OPENAI_API_KEY is not set.')
-    const res = await new OpenAI({ apiKey }).chat.completions.create({
-      model: 'gpt-4o-mini',
+    const res = await togetherClient().chat.completions.create({
+      model: togetherModelFor(RESTORE_8B),
       temperature: 0,
       max_tokens: 4,
       messages: [

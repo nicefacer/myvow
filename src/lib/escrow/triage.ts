@@ -1,5 +1,5 @@
 import { generateObject } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { restoreModel, RESTORE_70B } from '@/lib/ai/together'
 import { z } from 'zod'
 import { buildTriagePayload, type TriageInput } from '@/lib/escrow/triage-payload'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
@@ -19,7 +19,7 @@ import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
  * counselors' incomes.
  */
 
-export const TRIAGE_MODEL_VERSION = 'gpt-4o/dispute-triage-v1'
+export const TRIAGE_MODEL_VERSION = 'myvow-restore-70b/dispute-triage-v1'
 
 export type { TriageInput }
 export { buildTriagePayload }
@@ -48,7 +48,9 @@ export async function runTriage(
   const { payload, inputHash } = buildTriagePayload(input)
 
   const { object } = await generateObject({
-    model: openai('gpt-4o'),
+    // Llama 3.1 70B on Together AI: weighing a dispute brief evenly is
+    // the larger model's job.
+    model: restoreModel(RESTORE_70B),
     schema: briefSchema,
     temperature: 0.2,
     messages: [

@@ -3,12 +3,16 @@
 // LLM personalizes: emotionalFocus, actionItem, reflectionPrompt — tuned to the user's assessment.
 //
 // Design choice: templates keep the plan theologically stable and testable; the LLM only touches
-// human-facing tone/action fields. If OPENAI_API_KEY is missing, falls back to pure template.
+// human-facing tone/action fields. If TOGETHER_API_KEY is missing, falls back to pure template.
+//
+// The model is Llama 3.1 70B on Together AI (the full-guidance SKU): a
+// structured restoration plan is the larger model's job, not the triage one's.
 
-import OpenAI from 'openai'
 import { prisma } from '@/lib/prisma'
 import { scanCitations } from '@/lib/scripture/citations'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
+import { togetherClient, hasTogetherKey } from '@/lib/ai/together'
+import { togetherModelFor, RESTORE_70B } from '@/lib/ai/models'
 
 type PlanDayTemplate = {
   emotionalFocus: string
@@ -305,11 +309,10 @@ async function personalizeDays(
   assessment: Record<string, unknown>,
   pathway: string
 ): Promise<PlanDayTemplate[]> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) return days
+  if (!hasTogetherKey()) return days
 
   try {
-    const client = new OpenAI({ apiKey })
+    const client = togetherClient()
     const assessmentSummary = summarizeAssessment(assessment)
 
     const skeleton = days.map((d, i) => ({
@@ -321,7 +324,7 @@ async function personalizeDays(
     }))
 
     const completion = await client.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: togetherModelFor(RESTORE_70B),
       temperature: 0.6,
       response_format: { type: 'json_object' },
       messages: [
@@ -423,7 +426,7 @@ export async function generatePlanForCase(
       pathway,
       status: 'ACTIVE',
       startDate: new Date(),
-      generationNotes: process.env.OPENAI_API_KEY ? 'gpt-4o-mini personalized' : 'template only',
+      generationNotes: hasTogetherKey() ? `${RESTORE_70B} personalized` : 'template only',
       days: {
         create: personalized.map((d, i) => ({
           dayNumber: i + 1,

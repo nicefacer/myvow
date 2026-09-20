@@ -213,9 +213,21 @@ export interface ApiPrice {
 }
 
 /**
- * API pricing, per 1M tokens. Both models are fine-tunes of Llama 3.1, which
- * is what lets us publish weights-level pricing well under frontier rates.
+ * Indicative API pricing, per 1M tokens.
+ *
+ * The two models are real and serve ChatRestore today: Meta Llama 3.1 8B and
+ * 70B on Together AI (src/lib/ai/together.ts). What does NOT exist yet is a
+ * public API a third party can buy tokens against -- that is the post-raise
+ * "scale it" step. So these figures are indicative of where the resale price
+ * would land, not a rate anyone can purchase at now, and API_AVAILABLE below
+ * is what the page reads to say so plainly rather than implying a live product.
+ *
+ * They are also not "fine-tune" prices: the MVP runs the base Instruct
+ * checkpoints. The earlier claim that both are fine-tunes described training
+ * that has not happened.
  */
+export const API_AVAILABLE = false
+
 export const API_PRICING: ApiPrice[] = [
   {
     model: 'myvow-restore-8b',
