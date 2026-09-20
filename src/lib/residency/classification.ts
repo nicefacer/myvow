@@ -132,6 +132,12 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A named church leader's name and email, sent from the public /church
   // page. A row about an identifiable person, so it moves with them.
   ChurchBriefingRequest: 'REGIONAL',
+  // A visitor's name, email and free text from the public /contact form. The
+  // subject list includes "Counseling request" and "Prayer request", so the
+  // message body can carry whatever someone chose to tell us about their
+  // marriage -- personal data about an identifiable person, and sensitive
+  // besides. It moves with them.
+  ContactMessage: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
-  HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings,
+  HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
   BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -62,6 +62,10 @@ const ADMIN_NAV: AdminNavItem[] = [
   // Leads from the public /church form. Nothing emails them anywhere, so this
   // is the only place they surface.
   { href: '/admin/church-briefings', icon: HeartHandshake, label: 'Church Briefing Requests' },
+  // Messages from the public /contact form. Same reasoning: nothing emails
+  // them anywhere, so this is the only place they surface. Some are marked as
+  // counseling or prayer requests, so the queue is not purely administrative.
+  { href: '/admin/contact-messages', icon: Mail, label: 'Contact Messages' },
   { href: '/admin/access-grants', icon: ShieldCheck, label: 'Access Grants' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },

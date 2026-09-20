@@ -3868,3 +3868,38 @@ model ChurchBriefingRequest {
   @@index([createdAt])
   @@map("church_briefing_requests")
 }
+
+/// A message sent from the public /contact form.
+///
+/// The form used to discard what a visitor typed and tell them "Message
+/// Sent!" regardless. This table is where a message goes now, so the claim on
+/// the page is true. Read by platform administrators at /admin/contact-messages.
+model ContactMessage {
+  id String @id @default(uuid()) @db.Uuid
+
+  name String @db.VarChar(120)
+
+  /// Stored lower-cased and trimmed, so the per-address limit cannot be
+  /// sidestepped by changing case.
+  email String @db.VarChar(254)
+
+  /// One of CONTACT_SUBJECTS. Stored as text rather than an enum so adding a
+  /// subject to the form is a code change, not a migration; the route
+  /// validates it against the same list the form renders.
+  subject String @db.VarChar(40)
+
+  message String @db.Text
+
+  /// The version of the collection notice the sender was shown.
+  privacyNoticeVersion String @db.VarChar(40)
+
+  /// Set when an administrator has dealt with the message, so the queue can be
+  /// worked without deleting anything.
+  handledAt DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([email, createdAt])
+  @@index([handledAt, createdAt])
+  @@map("contact_messages")
+}
