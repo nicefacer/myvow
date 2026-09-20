@@ -53,7 +53,16 @@ export function MarketplaceInvitation() {
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mv-rose/20">
                 <benefit.icon className="h-5 w-5 text-mv-rose-soft" />
               </div>
-              <h3 className="mt-5 font-semibold leading-snug text-white">{benefit.title}</h3>
+              <h3 className="mt-5 font-semibold leading-snug text-white">
+                {benefit.title}
+                {/* In the heading, not a corner badge, so it is read as part
+                    of the claim and reaches a screen reader in order. */}
+                {benefit.status === 'planned' && (
+                  <span className="ml-2 rounded-full border border-amber-300/60 bg-amber-300/10 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-200">
+                    Partly on the roadmap
+                  </span>
+                )}
+              </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-white/60">{benefit.body}</p>
             </div>
           ))}

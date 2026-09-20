@@ -99,60 +99,111 @@ export const TAKE_RATE_TERMS =
    Why a clinician would want to be listed
    =========================================================================== */
 
+/**
+ * Whether the platform does this today.
+ *
+ * `planned` entries are still shown, and still say what we intend to build,
+ * but they are marked in both places they render so a counsellor deciding
+ * whether to list can tell the difference. Every one of them was written as
+ * present tense before this flag existed, which is how a recruitment page ends
+ * up promising encrypted video to a clinician on a platform that has no video.
+ */
+export type BenefitStatus = 'available' | 'planned'
+
 export interface MarketplaceBenefit {
   icon: typeof BadgeCheck
   title: string
   body: string
+  status: BenefitStatus
 }
 
 export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
   {
     icon: Users,
-    title: 'Referrals already in crisis, already committed',
-    body: 'Couples reach your profile after working through ChatRestore — assessed, oriented, and past the stage of wondering whether they need help. You meet them at the point of decision, not the point of doubt.',
+    title: 'Referrals that arrive oriented',
+    body: 'Couples reach your profile after working through ChatRestore, so they arrive past the stage of wondering whether they need help. The AI escalates to the marketplace when a couple asks for a person or reaches deadlock; it does not produce a clinical assessment, and nothing it writes is a substitute for your own intake.',
+    status: 'available',
   },
   {
     icon: BadgeCheck,
-    title: 'A credential that is checked, not claimed',
-    body: 'Every listing carries a verified licence and jurisdiction. Because we verify before we publish, the badge on your profile means something to the couple reading it.',
+    // Was: 'A credential that is checked, not claimed' / 'Every listing
+    // carries a verified licence and jurisdiction. Because we verify before we
+    // publish, the badge on your profile means something to the couple reading
+    // it.' Nothing verified anything. An applicant types a designation, a
+    // licence state and a licence number into the form; an administrator reads
+    // the application and sets its status to APPROVED, which grants the COACH
+    // role (src/app/api/admin/coach-applications/route.ts). There is no check
+    // against an issuing board, no evidence upload, and no field recording
+    // that a licence was ever confirmed -- so the badge asserted something
+    // about a clinician that MyVow had not established, to a couple choosing
+    // who to trust with their marriage.
+    title: 'An application an administrator reads',
+    body: 'You state your designation, your licence jurisdiction and your licence number, and a MyVow administrator reviews the application before your account can take clients. We do not yet confirm a licence against the issuing board, so today that review is a human reading what you submitted, not a regulator confirming it. Verification against state registers is being built.',
+    status: 'planned',
   },
   {
     icon: ShieldCheck,
-    title: 'Clinical work, without the platform risk',
-    body: 'Encrypted video and chat, session records held to a clinical standard, and a safety pipeline that escalates danger before it reaches your inbox unannounced.',
+    // Was: 'Encrypted video and chat, session records held to a clinical
+    // standard, and a safety pipeline that escalates danger before it reaches
+    // your inbox unannounced.' There is no video anywhere in the codebase, and
+    // no session-record model at all. The safety pipeline is the one part that
+    // exists, so it is the only part still claimed.
+    title: 'A safety pipeline that reaches you first',
+    body: 'Danger is screened before a message reaches your inbox unannounced: the safety layer freezes the conversation, shows crisis numbers, and routes the case for human review. Video sessions and in-platform clinical session records are not built yet -- you run sessions and keep records on your own tools for now.',
+    status: 'planned',
   },
   {
     icon: Landmark,
     title: 'Escrow that pays on milestones, not on hope',
-    body: `Funds are held and released automatically as milestones are confirmed. A flat ${TAKE_RATE_LABEL} platform fee and the payment processor's actual transaction fee are both deducted from each payment, and the rest is yours. No chasing invoices, no reconciling card statements.`,
+    body: `Funds are held and released as milestones are confirmed. A flat ${TAKE_RATE_LABEL} platform fee and the payment processor's actual transaction fee are both deducted from each payment, and the rest is yours. No chasing invoices, no reconciling card statements.`,
+    status: 'available',
   },
   {
     icon: BookOpenText,
     title: 'A theological position you do not have to defend',
     body: 'Couples arrive knowing the framework. You spend the first session on their marriage rather than establishing that Scripture belongs in the room.',
+    status: 'available',
   },
   {
     icon: CalendarCheck,
-    title: 'Your calendar, your rates, your caseload',
-    body: 'Set availability, set fees, cap your intake. The marketplace routes to you; it does not schedule over you.',
+    // 'Set availability' is a free-text field on the profile, not a calendar,
+    // and nothing caps intake. Rates and the fee split are real.
+    title: 'Your rates, your caseload',
+    body: 'You set your own fees, and the platform fee is the only deduction besides the processor. You publish the availability you are willing to offer. A real booking calendar and an intake cap are not built yet, so for now the marketplace hands you an enquiry rather than a slot.',
+    status: 'planned',
   },
   {
     icon: LineChart,
-    title: 'Practice growth you can see',
-    body: 'Profile views, enquiry-to-booking conversion, retention, and outcome ratings — the numbers a private practice usually has to guess at.',
+    // Was: 'Profile views, enquiry-to-booking conversion, retention, and
+    // outcome ratings'. None of those are tracked. The only number that exists
+    // is a client's 1-5 review rating.
+    title: 'Client ratings on your profile',
+    body: 'Clients rate the work they received, and the rating shows on your listing. A practice dashboard -- profile views, enquiry-to-booking conversion and retention -- is on the roadmap; none of those are measured today, so nothing on the platform reports them yet.',
+    status: 'planned',
   },
   {
     icon: Sparkles,
+    // 'Handoff-ready notes' do not exist: there is no session-note or handoff
+    // model anywhere in the schema. The between-sessions guidance does.
     title: 'ChatRestore holds clients between sessions',
-    body: 'Structured guidance and handoff-ready notes while you are with someone else, so a fortnightly cadence stops feeling like a fortnight of silence.',
+    body: 'Structured, scripture-checked guidance while you are with someone else, so a fortnightly cadence stops feeling like a fortnight of silence. Handoff notes written back to you are on the roadmap and are not built yet.',
+    status: 'planned',
   },
 ]
 
-/** What a listing actually requires — shown to signal that the gate is real. */
+/**
+ * What a listing requires.
+ *
+ * Written as a gate, so each line has to be one MyVow actually applies. Two of
+ * the four were not: there is no clinical panel to review a theological
+ * framework, and "encrypted sessions" described video the platform does not
+ * have. A standard nobody enforces is worse than no standard -- it tells a
+ * couple the gate is real.
+ */
 export const MARKETPLACE_STANDARDS = [
-  'Active, verifiable licensure in your state of primary jurisdiction',
-  'A written theological framework reviewed by our clinical panel',
-  'A private, soundproof room for encrypted sessions',
+  'Active licensure in your state of primary jurisdiction, stated on your application',
+  'A written theological framework, read by a MyVow administrator during review',
+  'A private room where a session cannot be overheard',
   'Agreement to the milestone escrow and safety-escalation protocols',
 ]
 

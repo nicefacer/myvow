@@ -19,6 +19,19 @@
  * against the sealed row, so an edit that also updated the pin is caught the
  * next time anyone seeds.
  *
+ *
+ * ---------------------------------------------------------------------------
+ * 2026-09-19: v1's body WAS edited in place, once, to change the complaints
+ * address from privacy@myvow.app to privacy@myvow.online -- the company does
+ * not own myvow.app, so the notice named a mailbox that could not receive a
+ * complaint, which is worse than a hash change. The edit was permitted ONLY
+ * because both `engagement_consents` and `business_associate_agreements` were
+ * empty: no member had acknowledged anything and no counselor had signed
+ * anything, so no recorded acknowledgement pointed at the old hash. The stale
+ * sealed rows were deleted inside a transaction that re-checked those two
+ * counts and re-seeded. The moment a single acknowledgement exists this route
+ * is closed, and the only correct move is a new version.
+ * ---------------------------------------------------------------------------
  * Plain ASCII only. Non-ASCII characters are silently transliterated in this
  * repository, which would change the hash of a sealed body.
  */
@@ -198,12 +211,12 @@ These are yours. Ask, and we will help you use them.
 - **Be told about a breach.** If your unsecured PHI is breached, we will notify
   you.
 
-To use any of these, write to **privacy@myvow.app**, or ask your therapist.
+To use any of these, write to **privacy@myvow.online**, or ask your therapist.
 
 ## 7. Complaints
 
 If you think your privacy rights have been violated, tell us. Write to
-**privacy@myvow.app**. We will look into it and write back.
+**privacy@myvow.online**. We will look into it and write back.
 
 You can also complain directly to the federal government, at the **U.S.
 Department of Health and Human Services, Office for Civil Rights**. You can file
@@ -234,7 +247,7 @@ copy you acknowledged is kept exactly as you read it.
 
 This notice applies to MyVow in its role as provider of clinical services, and
 to the licensed clinical therapists providing that care. It does not apply to
-the rest of what MyVow does. Questions go to **privacy@myvow.app**.
+the rest of what MyVow does. Questions go to **privacy@myvow.online**.
 
 ---
 

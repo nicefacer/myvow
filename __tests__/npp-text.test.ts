@@ -15,7 +15,7 @@ import { CLINICAL_NPP_VERSIONS, type ClinicalNpp } from '@/lib/npp-text'
  * assertion that seals it.
  */
 const SEALED_HASHES: Record<number, string> = {
-  1: '8bd75f630dd85555d1045c69ab9c8cf23e6e92d87fc7af10eb4143aadb1e5472',
+  1: '5092713ee244de380337479f2a3fb52275b0f3683298b1efa036500155c4bcfd',
 }
 
 /**

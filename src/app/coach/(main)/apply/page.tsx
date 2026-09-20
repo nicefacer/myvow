@@ -365,7 +365,7 @@ export default function CoachApplicationPage() {
             <SectionHeading
               letter="B"
               title="Theological position & approach"
-              blurb="Read by our clinical panel. Answer in your own words; there is no model answer."
+              blurb="Read by a MyVow administrator during review. Answer in your own words; there is no model answer."
             />
 
             <div className="space-y-2">
@@ -431,7 +431,7 @@ export default function CoachApplicationPage() {
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-mv-ink/80">
                 Do you confirm that you possess a private, soundproof and secure physical office
-                space from which you will conduct encrypted video and chat counselling sessions
+                space from which you will conduct counselling sessions, where you cannot be overheard
                 booked through this platform?
               </legend>
               <div className="grid gap-2 sm:grid-cols-2">

@@ -30,6 +30,19 @@
  * With no signature pointing at the old hash there was no evidentiary chain to
  * break. From the first signature on, the rule above is absolute.
  *
+ *
+ * ---------------------------------------------------------------------------
+ * 2026-09-19: v1's body WAS edited in place, once, to change the complaints
+ * address from privacy@myvow.app to privacy@myvow.online -- the company does
+ * not own myvow.app, so the notice named a mailbox that could not receive a
+ * complaint, which is worse than a hash change. The edit was permitted ONLY
+ * because both `engagement_consents` and `business_associate_agreements` were
+ * empty: no member had acknowledged anything and no counselor had signed
+ * anything, so no recorded acknowledgement pointed at the old hash. The stale
+ * sealed rows were deleted inside a transaction that re-checked those two
+ * counts and re-seeded. The moment a single acknowledgement exists this route
+ * is closed, and the only correct move is a new version.
+ * ---------------------------------------------------------------------------
  * Plain ASCII only. Non-ASCII characters are silently transliterated in this
  * repository, which would change the hash of a sealed body.
  */
@@ -180,7 +193,7 @@ obligations above for PHI it holds outside the platform.
 
 ## 4. Reporting
 
-Business Associate shall report to Covered Entity, at **privacy@myvow.app**:
+Business Associate shall report to Covered Entity, at **privacy@myvow.online**:
 
 - any **use or disclosure of PHI not permitted** by this Agreement;
 - any **Security Incident** of which it becomes aware; and
@@ -241,7 +254,7 @@ deadlines.
   provide that documentation within **ten (10) business days** of a request.
 
 If an Individual asks Business Associate directly for any of these, Business
-Associate shall forward the request to Covered Entity at **privacy@myvow.app**
+Associate shall forward the request to Covered Entity at **privacy@myvow.online**
 within five (5) business days rather than answering it alone, so that one
 complete answer is given and recorded.
 
@@ -312,7 +325,7 @@ Agreement was last in effect, as 45 CFR 164.530(j) requires.
 
 **Effective September 13, 2026.** Version 1.
 
-Questions about this Agreement go to **privacy@myvow.app**.
+Questions about this Agreement go to **privacy@myvow.online**.
 `.trim(),
 }
 

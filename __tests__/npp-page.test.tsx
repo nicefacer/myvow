@@ -114,9 +114,9 @@ describe('/npp with nothing seeded', () => {
     await renderPage()
     const alert = screen.getByTestId('npp-unavailable')
     expect(alert).toHaveTextContent(/temporarily unavailable/)
-    expect(screen.getByRole('link', { name: 'privacy@myvow.app' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'privacy@myvow.online' })).toHaveAttribute(
       'href',
-      'mailto:privacy@myvow.app'
+      'mailto:privacy@myvow.online'
     )
   })
 

@@ -73,8 +73,11 @@ export const AUDIENCES = [
   {
     icon: Stethoscope,
     title: 'For the Christian counsellor',
-    body: 'A layer that holds clients between sessions and hands you back structured, handoff-ready notes instead of a transcript you have to read cover to cover.',
-    points: ['24/7 triage', 'Handoff-ready notes', 'Aligned to your framework', 'Extends your capacity'],
+    // The between-sessions layer exists. The notes written back to the
+    // counsellor do not: there is no session-note or handoff model in the
+    // schema, so the claim is marked rather than stated.
+    body: 'A layer that holds clients between sessions, so a fortnightly cadence stops feeling like a fortnight of silence. Structured notes handed back to you are planned and are not built yet.',
+    points: ['24/7 triage', 'Session notes (planned)', 'Aligned to your framework', 'Extends your capacity'],
   },
   {
     icon: Church,

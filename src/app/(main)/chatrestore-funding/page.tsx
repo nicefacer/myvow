@@ -47,7 +47,8 @@ const audiences = [
     icon: Stethoscope,
     title: 'Christian counsellors',
     body: 'An always-on layer that holds your clients between sessions — no more Sunday-night calls that could have waited until Tuesday.',
-    bullets: ['Client crisis triage 24/7', 'Handoff-ready session notes', 'Scriptural framework aligned to yours', 'Extends your practice capacity'],
+    // No session-note or handoff model exists; marked rather than stated.
+    bullets: ['Client crisis triage 24/7', 'Session notes (planned)', 'Scriptural framework aligned to yours', 'Extends your practice capacity'],
   },
   {
     icon: Church,

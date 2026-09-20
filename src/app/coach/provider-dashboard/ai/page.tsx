@@ -66,7 +66,9 @@ export default async function CoachAIPage() {
             {[
               'Unlimited messaging',
               'Deep Scripture Vault retrieval',
-              'Handoff-ready session summaries',
+              // This list is what a counsellor is PAYING for, so an
+              // unbuilt feature may not sit in it unmarked.
+              'Session summaries (planned, not yet available)',
               'Priority safety review',
             ].map((feature) => (
               <li key={feature} className="flex items-start gap-2 text-sm text-slate-700">

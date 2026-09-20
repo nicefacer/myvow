@@ -16,7 +16,7 @@ import { MYVOW_BAA_VERSIONS, type MyVowBaa } from '@/lib/baa-text'
  * assertion that seals it.
  */
 const SEALED_HASHES: Record<number, string> = {
-  1: '459db36f35d9e8bff755068eec53296f551f443db9cdc5dce2ac4b9b5b2c39b5',
+  1: '2d59f17fde2f0a12192b62fb2d24e500c5111c44ce77d500e3a94c87528a0812',
 }
 
 /**
@@ -173,7 +173,7 @@ describe.each(MYVOW_BAA_VERSIONS.map((doc) => [doc.version, doc] as [number, MyV
       expect(reporting).toContain('use or disclosure of PHI not permitted')
       expect(reporting).toContain('Security Incident')
       expect(reporting).toContain('Breach')
-      expect(reporting).toContain('privacy@myvow.app')
+      expect(reporting).toContain('privacy@myvow.online')
       expect(reporting).toContain('Within five (5) business days of discovery')
       expect(reporting).toContain('mitigate')
       expect(reporting).toContain('immediate, assertive mitigative actions')
