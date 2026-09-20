@@ -3,6 +3,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { activeDisclosureFor, hasActiveNppAcknowledgement } from '@/lib/consent'
 import { safeCallbackPath } from '@/lib/callback-url'
+import { COMPANY } from '@/lib/company'
 import { PrivacyNoticeReader } from '@/components/legal/PrivacyNoticeReader'
 
 /**
@@ -48,7 +49,7 @@ export default async function PrivacyNoticePage({
       <div className="mx-auto max-w-3xl px-4 py-10">
         <h1 className="font-serif text-2xl text-slate-900">Notice of Privacy Practices</h1>
         <p role="alert" className="mt-4 text-sm text-red-600">
-          This notice is temporarily unavailable. Please contact privacy@myvow.app, and do not
+          This notice is temporarily unavailable. Please contact {COMPANY.privacyEmail}, and do not
           start a session with a licensed therapist until you have read it.
         </p>
       </div>

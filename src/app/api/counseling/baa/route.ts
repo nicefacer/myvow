@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { signBaa } from '@/lib/baa'
+import { COMPANY } from '@/lib/company'
 import { rateLimit } from '@/lib/rate-limit'
 import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
       {
         code: 'NOT_A_CLINICAL_PROVIDER',
         error:
-          'This agreement is signed by approved clinical providers. If you believe you should be able to sign it, contact privacy@myvow.app.',
+          `This agreement is signed by approved clinical providers. If you believe you should be able to sign it, contact ${COMPANY.privacyEmail}.`,
       },
       { status: 403 }
     )

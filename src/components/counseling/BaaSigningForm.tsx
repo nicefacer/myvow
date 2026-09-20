@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
+import { COMPANY } from '@/lib/company'
 
 /**
  * The HIPAA Business Associate Agreement, and the counselor's click-through
@@ -94,7 +95,7 @@ export function BaaSigningForm({
             Only ever the date the server recorded. A second submit against the
             agreement in force is answered with ALREADY_SIGNED and no date, and
             the sentence simply omits one rather than inventing it: the counselor
-            can ask privacy@myvow.app for the signed copy, which carries the real
+            can ask {COMPANY.privacyEmail} for the signed copy, which carries the real
             one.
           */}
           {signedAt ? ` Signed on ${new Date(signedAt).toLocaleDateString()}.` : ''}

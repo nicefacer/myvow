@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { LogoMark } from '@/components/brand/Logo'
+import { COMPANY } from '@/lib/company'
 import { Facebook, Twitter, Instagram, Youtube, Mail, MapPin, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -84,7 +85,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-3 text-sm">
                 <Mail className="w-4 h-4 text-rose-400" />
-                <span>info@myvow.app</span>
+                <span>{COMPANY.supportEmail}</span>
               </div>
             </div>
             

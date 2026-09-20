@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { activeDisclosureFor } from '@/lib/consent'
 import { hasLiveBaa } from '@/lib/baa'
+import { COMPANY } from '@/lib/company'
 import { BaaSigningForm } from '@/components/counseling/BaaSigningForm'
 
 /**
@@ -40,7 +41,7 @@ export default async function CounselorBaaPage() {
         <h1 className="font-serif text-2xl text-slate-900">Business Associate Agreement</h1>
         <p role="alert" className="mt-4 text-sm text-red-600">
           No agreement is published right now, so there is nothing to sign yet. Contact
-          privacy@myvow.app.
+          {COMPANY.privacyEmail}.
         </p>
       </div>
     )
@@ -70,7 +71,7 @@ export default async function CounselorBaaPage() {
         </p>
         <p className="mt-4 text-sm text-slate-600">
           The text you signed is kept exactly as you accepted it, along with its hash. Ask
-          privacy@myvow.app for a copy at any time.
+          {COMPANY.privacyEmail} for a copy at any time.
         </p>
       </div>
     )
@@ -85,7 +86,7 @@ export default async function CounselorBaaPage() {
         <h1 className="font-serif text-2xl text-slate-900">{doc.title}</h1>
         <p role="alert" className="mt-4 text-sm text-slate-700">
           This agreement is signed by approved clinical providers. If you believe you should be
-          able to sign it, contact privacy@myvow.app.
+          able to sign it, contact {COMPANY.privacyEmail}.
         </p>
       </div>
     )

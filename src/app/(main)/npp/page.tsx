@@ -3,6 +3,7 @@ import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { activeDisclosureFor } from '@/lib/consent'
+import { COMPANY } from '@/lib/company'
 
 /**
  * The public posting of the Notice of Privacy Practices.
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
 }
 
 /** Where to write when the notice cannot be shown; the sealed notice names the same address. */
-const PRIVACY_CONTACT = 'privacy@myvow.app'
+const PRIVACY_CONTACT = COMPANY.privacyEmail
 
 const SUBTITLE =
   'This notice describes how health information from your care with a licensed clinical therapist on MyVow may be used and disclosed, and how you can get access to it. Please review it carefully.'

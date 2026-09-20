@@ -2,6 +2,7 @@ import { Inter, Playfair_Display } from 'next/font/google'
 import { headers } from 'next/headers'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/components/auth-provider'
+import { COMPANY } from '@/lib/company'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { MobileNav } from '@/components/layout/mobile-nav'
@@ -22,7 +23,7 @@ export const metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: 'https://myvow.app',
+    url: COMPANY.siteOrigin,
     siteName: 'MyVow',
   },
 }

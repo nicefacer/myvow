@@ -1,6 +1,7 @@
 // Routing, role authorisation, and the passkey second-factor gate.
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import { COMPANY } from '@/lib/company'
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -158,6 +159,29 @@ function isStepUpExempt(pathname: string): boolean {
 }
 
 /**
+ * The ` https://*.<domain>` entry for `img-src`, or an empty string.
+ *
+ * MyVow serves images from its own host and from sibling subdomains (the coach
+ * host and the AI host), so the allow-list needs the registrable domain. It is
+ * DERIVED from the canonical origin rather than written here, because a
+ * hardcoded domain is a silent failure: this directive named `*.myvow.app`
+ * while the company owns `myvow.online`, so on the real site the entry matched
+ * nothing and every subdomain image would have been blocked with no error
+ * anywhere except a visitor's console.
+ *
+ * The registrable domain is taken as the last two labels. That is right for
+ * `myvow.online` and for any subdomain of it; it would be wrong under a
+ * multi-part public suffix such as `.co.uk`, which MyVow does not use. A
+ * single-label host -- `localhost` in development -- has no subdomains to
+ * allow, so it contributes nothing.
+ */
+function ownSubdomainImages(): string {
+  const labels = COMPANY.siteHostname.split('.')
+  if (labels.length < 2) return ''
+  return ` https://*.${labels.slice(-2).join('.')}`
+}
+
+/**
  * Builds a per-request Content Security Policy.
  *
  * `script-src` needs no 'unsafe-inline' escape hatch because this app mounts
@@ -178,7 +202,7 @@ function contentSecurityPolicy(nonce: string): string {
     // Unsplash serves the blog and marketing imagery. It is a third party that
     // sees a visitor's IP and referring page, so it is scoped to images only
     // and must not be extended to any other directive.
-    "img-src 'self' data: blob: https://*.myvow.app https://images.unsplash.com",
+    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com`,
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",
