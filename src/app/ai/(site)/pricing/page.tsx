@@ -29,11 +29,11 @@ const FAQ = [
   },
   {
     q: 'Can we run the model ourselves?',
-    a: 'On the Enterprise plan, yes — in your VPC or on-premise. It is a Llama 3.1 derivative, so the deployment story is a normal one.',
+    a: 'That is planned for the Enterprise plan, not available yet. It is Meta Llama 3.1 served on Together AI, so a VPC or on-premise deployment is a normal path to build; talk to us if you need it and we will tell you the timeline.',
   },
   {
     q: 'Do you train on our conversations?',
-    a: 'No. Training uses licensed corpora and counsellor-authored exemplars. Your conversations are not part of it on any plan.',
+    a: 'No, on any plan. When we fine-tune, it will use licensed corpora and counsellor-authored exemplars, never your conversations. Today the MVP runs the base Llama 3.1 checkpoints and no fine-tuning has happened at all.',
   },
 ]
 
@@ -123,6 +123,17 @@ export default function AiPricingPage() {
           <p className="mt-3 max-w-2xl text-white/55">
             Per seat, billed annually. For churches, counselling practices, ministries and health
             systems.
+          </p>
+
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/45">
+            On HIPAA: the BAA and HIPAA obligations cover one thing -- sessions with a licensed
+            clinical therapist booked through the marketplace. ChatRestore, pastoral coaching,
+            courses and community are spiritual and educational support, not healthcare, so HIPAA
+            does not reach them. That is not the same as unprotected: those lanes are covered by our
+            privacy notice, by AES-256-GCM envelope encryption of sensitive records, and by a
+            pseudonym that keeps a member's identity apart from their counselling content. Clergy
+            and pastoral coaches are mandated reporters for abuse in many states, so confidentiality
+            has the same limits there that it does in a church office.
           </p>
 
           <div className="mt-12 grid gap-6 lg:grid-cols-3">

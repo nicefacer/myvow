@@ -151,13 +151,16 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
     seats: 'From 5 seats',
     cta: 'Start a team',
     ctaHref: '/pricing#contact',
+    // Marked against the code, not the sales deck. "(Planned)" means it is not
+    // built yet; a reader deciding whether to buy can tell it apart from what
+    // ships today. See the /ai pricing page, which renders these verbatim.
     features: [
       'Everything in Miracle Mirror, per seat',
-      'Shared workspace and saved prompts',
-      'Case handoff between counsellors',
-      'Admin console with seat management',
       'Aggregate safety and escalation reporting',
-      'SSO via SAML or OIDC',
+      'Shared workspace and saved prompts (planned)',
+      'Case handoff between counsellors (planned)',
+      'Admin console with seat management (planned)',
+      'SSO via SAML or OIDC (planned)',
     ],
     highlight: false,
   },
@@ -172,11 +175,12 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
     ctaHref: '/pricing#contact',
     features: [
       'Everything in Team',
-      'Custom doctrinal alignment profile',
-      'Your own Scripture Vault corpus',
-      'Dedicated crisis-escalation routing',
-      'Audit log export and data residency choice',
-      'SCIM provisioning, 99.9% uptime SLA',
+      'Data residency choice (US or EU)',
+      'Custom doctrinal alignment profile (planned)',
+      'A private scripture corpus, within licensing (planned)',
+      'Dedicated crisis-escalation routing (planned)',
+      'Audit log export (planned)',
+      'SCIM provisioning (planned)',
     ],
     highlight: true,
   },
@@ -191,11 +195,13 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
     ctaHref: '/pricing#contact',
     features: [
       'Everything in Ministry',
-      'Private model deployment (VPC or on-prem)',
-      'Fine-tuning on your own corpus',
-      'BAA and HIPAA-aligned handling',
-      'Named solutions engineer',
-      'Custom SLA and procurement terms',
+      // The BAA is real (a sealed agreement exists); the HIPAA scope is the
+      // clinical lane only, which the /ai pricing HIPAA note spells out.
+      'BAA for the clinical-therapist lane',
+      'Custom procurement terms and a negotiated SLA',
+      'Private model deployment, VPC or on-prem (planned)',
+      'Fine-tuning on your own corpus (planned)',
+      'Named solutions engineer (planned)',
     ],
     highlight: false,
   },
