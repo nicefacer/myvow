@@ -90,17 +90,21 @@ describe('marketplace recruitment claims', () => {
 
   it('marks as planned the benefits whose features are not built', () => {
     const planned = MARKETPLACE_BENEFITS.filter((b) => b.status === 'planned').map((b) => b.title)
-    // Licence verification, video and clinical records, a booking calendar and
-    // a practice dashboard, and handoff notes. If one of these ships, move it
-    // to 'available' deliberately -- and this list with it.
-    expect(planned).toHaveLength(5)
+    // Video and clinical records, a booking calendar and a practice dashboard,
+    // and handoff notes. NPI verification is now built, so it is no longer
+    // here. If one of these ships, move it to 'available' deliberately -- and
+    // this count with it.
+    expect(planned).toHaveLength(4)
   })
 
-  it('says plainly that a licence is not confirmed against the issuing board', () => {
-    const licence = MARKETPLACE_BENEFITS.find((b) => /application/i.test(b.title))
-    expect(licence).toBeDefined()
-    expect(licence!.body).toMatch(/do not yet confirm a licence against the issuing board/i)
-    expect(licence!.status).toBe('planned')
+  it('states the NPI is verified against the registry, not that board standing is', () => {
+    const credential = MARKETPLACE_BENEFITS.find((b) => /credential we actually check/i.test(b.title))
+    expect(credential).toBeDefined()
+    // The real check is claimed...
+    expect(credential!.body).toMatch(/verify the NPI you give against the national provider registry/i)
+    expect(credential!.status).toBe('available')
+    // ...and the boundary is stated, not implied.
+    expect(credential!.body).toMatch(/not live board standing/i)
   })
 
   it('says video and in-platform clinical records are not built', () => {

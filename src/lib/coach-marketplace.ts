@@ -126,20 +126,17 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
   },
   {
     icon: BadgeCheck,
-    // Was: 'A credential that is checked, not claimed' / 'Every listing
-    // carries a verified licence and jurisdiction. Because we verify before we
-    // publish, the badge on your profile means something to the couple reading
-    // it.' Nothing verified anything. An applicant types a designation, a
-    // licence state and a licence number into the form; an administrator reads
-    // the application and sets its status to APPROVED, which grants the COACH
-    // role (src/app/api/admin/coach-applications/route.ts). There is no check
-    // against an issuing board, no evidence upload, and no field recording
-    // that a licence was ever confirmed -- so the badge asserted something
-    // about a clinician that MyVow had not established, to a couple choosing
-    // who to trust with their marriage.
-    title: 'An application an administrator reads',
-    body: 'You state your designation, your licence jurisdiction and your licence number, and a MyVow administrator reviews the application before your account can take clients. We do not yet confirm a licence against the issuing board, so today that review is a human reading what you submitted, not a regulator confirming it. Verification against state registers is being built.',
-    status: 'planned',
+    // The earlier claim -- "we verify before we publish" -- was false: nothing
+    // checked anything. It is now true for the part that can be checked
+    // programmatically. For a licensed clinical therapist we verify the NPI
+    // against NPPES, the national provider registry (src/lib/verification/npi.ts
+    // + clinical.ts), and confirm the surname and licensed state match before
+    // an admin lists the profile. What that does NOT establish -- current board
+    // standing -- is stated, not implied, because NPPES holds a licence number,
+    // not its live status.
+    title: 'A credential we actually check',
+    body: 'For a licensed clinical therapist, we verify the NPI you give against the national provider registry and confirm the name and licensed state match before your profile is listed. That confirms the registration, not live board standing, which a MyVow administrator checks by hand -- so the badge a couple sees rests on a real registry match, not on your own say-so.',
+    status: 'available',
   },
   {
     icon: ShieldCheck,
@@ -201,7 +198,7 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
  * couple the gate is real.
  */
 export const MARKETPLACE_STANDARDS = [
-  'Active licensure in your state of primary jurisdiction, stated on your application',
+  'Active licensure in your state of primary jurisdiction; for a clinical therapist, an NPI we verify against the national registry',
   'A written theological framework, read by a MyVow administrator during review',
   'A private room where a session cannot be overheard',
   'Agreement to the milestone escrow and safety-escalation protocols',

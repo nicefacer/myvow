@@ -2057,6 +2057,14 @@ model ClinicalExtension {
   baaSignedAt          DateTime? @db.Timestamptz(6)
   lastVerificationDate DateTime  @db.Date
 
+  /// The result of the last NPI check against the national registry (NPPES),
+  /// written by src/lib/verification/clinical.ts. One of NpiVerdict:
+  /// verified | mismatch | not_found | error. Null before the first check.
+  npiVerificationStatus String? @db.VarChar(20)
+  /// The one-line detail from that check, shown to an admin. Never null once a
+  /// check has run.
+  npiVerificationDetail String? @db.Text
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
