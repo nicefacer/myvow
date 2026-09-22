@@ -148,6 +148,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A church's doctrinal emphasis text. Org content, but updatedByUserId names
   // an admin, so REGIONAL on the safe side.
   ChurchDoctrinalProfile: 'REGIONAL',
+  // A church's own crisis contact (its care line), shown to its members. Org
+  // config, no member data; REGIONAL on the safe side as church-scoped content.
+  ChurchCrisisContact: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',

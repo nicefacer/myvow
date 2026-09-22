@@ -1,9 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { startAuthentication } from '@simplewebauthn/browser'
-import { AlertOctagon, Phone, Fingerprint } from 'lucide-react'
+import { AlertOctagon, Phone, Fingerprint, Church } from 'lucide-react'
 import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
+
+/** A church's own crisis contact, as /api/chatrestore/crisis-contacts returns it. */
+interface ChurchCrisisContact {
+  id: string
+  label: string
+  number: string | null
+  href: string | null
+  detail: string | null
+}
 
 /**
  * The emergency screen the disclosure promises.
@@ -36,6 +45,25 @@ export function CrisisLock({
 }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // A member's church may provide its own care line, shown BELOW the national
+  // hotlines. Loaded async and fail-soft: the national numbers are the screen's
+  // guarantee and are already rendered, so a slow or failed fetch never delays
+  // or hides them. Nothing here reports back to the church, so showing a
+  // member their church's line never tells the church the member is in crisis.
+  const [churchContacts, setChurchContacts] = useState<ChurchCrisisContact[]>([])
+  useEffect(() => {
+    let live = true
+    fetch('/api/chatrestore/crisis-contacts')
+      .then((r) => (r.ok ? r.json() : { contacts: [] }))
+      .then((data) => {
+        if (live && Array.isArray(data?.contacts)) setChurchContacts(data.contacts)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
 
   async function unlock() {
     setWorking(true)
@@ -109,6 +137,44 @@ export function CrisisLock({
             </li>
           ))}
         </ul>
+
+        {churchContacts.length > 0 && (
+          <div className="mt-8">
+            <h3 className="flex items-center gap-2 text-sm font-medium text-slate-600">
+              <Church className="h-4 w-4 shrink-0" aria-hidden="true" />
+              From your church
+            </h3>
+            <ul className="mt-3 space-y-3">
+              {churchContacts.map((c) => {
+                const inner = (
+                  <>
+                    <Phone className="h-5 w-5 shrink-0 text-plum-700" aria-hidden="true" />
+                    <span>
+                      <span className="block font-medium text-plum-900">
+                        {c.label}
+                        {c.number ? ` - ${c.number}` : ''}
+                      </span>
+                      {c.detail && <span className="block text-sm text-plum-800/80">{c.detail}</span>}
+                    </span>
+                  </>
+                )
+                const cls =
+                  'flex items-center gap-3 rounded-lg border border-plum-200 bg-plum-50 p-4 transition-colors hover:bg-plum-100'
+                return (
+                  <li key={c.id}>
+                    {c.href ? (
+                      <a href={c.href} className={cls}>
+                        {inner}
+                      </a>
+                    ) : (
+                      <div className={cls}>{inner}</div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="mt-8 text-sm text-red-600">

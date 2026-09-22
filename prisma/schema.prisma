@@ -3321,6 +3321,7 @@ model Church {
   scimTokens                  ScimToken[]
   savedPrompts                SavedPrompt[]
   doctrinalProfile            ChurchDoctrinalProfile?
+  crisisContacts              ChurchCrisisContact[]
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
@@ -3425,6 +3426,38 @@ model ChurchDoctrinalProfile {
   updatedAt       DateTime @updatedAt @db.Timestamptz(6)
 
   @@map("church_doctrinal_profiles")
+}
+
+/// A church's own crisis contact, shown to ITS members on the crisis screen.
+///
+/// The Ministry plan's "dedicated crisis-escalation routing", built to respect
+/// the promise the whole product rests on: a church never learns which of its
+/// members is in crisis. This routes the MEMBER to the church's own care line;
+/// it does not route the member's crisis to the church. The row is the church's
+/// static configuration -- a pastoral after-hours number, a chaplain line --
+/// and it is fetched by the member and shown beside the national hotlines. The
+/// church is never told who saw it, so nothing about a member's state leaves
+/// the member. The national hotlines are always shown regardless of this.
+model ChurchCrisisContact {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  /// e.g. "Grace Church after-hours pastoral care".
+  label String @db.VarChar(120)
+  /// A phone number, a URL, or both -- at least one, enforced at the write path.
+  phone  String? @db.VarChar(40)
+  url    String? @db.VarChar(300)
+  detail String? @db.VarChar(200)
+
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([churchId, active])
+  @@map("church_crisis_contacts")
 }
 
 /// Somebody's affiliation with a church.

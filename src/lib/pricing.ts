@@ -180,7 +180,7 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
       'SCIM user provisioning (Entra ID, Okta)',
       'Custom doctrinal alignment profile',
       'A private scripture corpus, within licensing (planned)',
-      'Dedicated crisis-escalation routing (planned)',
+      'Dedicated crisis-escalation routing',
     ],
     highlight: true,
   },
