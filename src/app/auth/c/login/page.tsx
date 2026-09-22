@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { isSsoEnabled } from '@/lib/auth'
 
 export const metadata: Metadata = {
   title: 'Member Portal · MyVow',
@@ -32,6 +33,7 @@ export default function ClientLoginPage() {
           title="Member Portal"
           callbackUrl="/client/dashboard"
           registerHref="/register"
+          ssoEnabled={isSsoEnabled()}
         />
       </Suspense>
     </AuthShell>

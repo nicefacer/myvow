@@ -157,10 +157,10 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
     features: [
       'Everything in Miracle Mirror, per seat',
       'Aggregate safety and escalation reporting',
+      'SSO through your identity provider (Auth0, Entra ID)',
       'Shared workspace and saved prompts (planned)',
       'Case handoff between counsellors (planned)',
       'Admin console with seat management (planned)',
-      'SSO via SAML or OIDC (planned)',
     ],
     highlight: false,
   },

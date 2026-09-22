@@ -1,6 +1,7 @@
 import { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import GoogleProvider from 'next-auth/providers/google'
+import Auth0Provider from 'next-auth/providers/auth0'
 import EmailProvider from 'next-auth/providers/email'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from '@/lib/prisma'
@@ -117,6 +118,34 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   )
 }
 
+// Enterprise SSO for churches, practices and ministries, through Auth0.
+//
+// Auth0 is the OIDC provider MyVow talks to; the federation to Microsoft Entra
+// ID (Azure AD) is configured as an enterprise connection in the Auth0 tenant,
+// not here -- so one provider covers Entra today and any other IdP an
+// organisation brings, without a code change. Env-gated exactly like Google:
+// with the three variables unset, no SSO button is offered and nothing breaks.
+//
+// SECURITY: an SSO sign-in produces an ordinary session, NOT a stepped-up one.
+// `passkeyVerified` is set only when the sign-in itself was the passkey
+// ceremony (see the jwt callback), so an SSO user still has to satisfy the
+// passkey second factor before reaching anything that touches PHI, the same as
+// a password sign-in. SSO authenticates who they are; it does not stand in for
+// the second factor the PHI routes require.
+if (
+  process.env.AUTH0_CLIENT_ID &&
+  process.env.AUTH0_CLIENT_SECRET &&
+  process.env.AUTH0_ISSUER
+) {
+  providers.push(
+    Auth0Provider({
+      clientId: process.env.AUTH0_CLIENT_ID,
+      clientSecret: process.env.AUTH0_CLIENT_SECRET,
+      issuer: process.env.AUTH0_ISSUER,
+    })
+  )
+}
+
 if (process.env.EMAIL_SERVER) {
   providers.push(
     EmailProvider({
@@ -180,4 +209,17 @@ export const authOptions: NextAuthOptions = {
       return session
     },
   },
+}
+
+/**
+ * Whether enterprise SSO (Auth0/Entra ID) is configured.
+ *
+ * Read on the server and passed to the login form, so the SSO button appears
+ * only when a sign-in through it would actually work. Mirrors the env gate on
+ * the Auth0 provider above.
+ */
+export function isSsoEnabled(): boolean {
+  return Boolean(
+    process.env.AUTH0_CLIENT_ID && process.env.AUTH0_CLIENT_SECRET && process.env.AUTH0_ISSUER
+  )
 }
