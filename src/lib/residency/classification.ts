@@ -152,6 +152,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // config, no member data; REGIONAL on the safe side as church-scoped content.
   ChurchCrisisContact: 'REGIONAL',
 
+  // --- Case handoff ------------------------------------------------------
+  // A proposed transfer of a client's case between counselors. About a client
+  // and two counselors, all data subjects.
+  CaseHandoff: 'REGIONAL',
+
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',
   EscrowAuditTrail: 'REGIONAL',

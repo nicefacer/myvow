@@ -2009,6 +2009,8 @@ model Counselor {
   retainers             RetainerSubscription[]
   trainingRecords       CounselorTrainingRecord[]
   trainingSubscriptions TrainingSubscription[]
+  handoffsInitiated     CaseHandoff[]             @relation("HandoffFrom")
+  handoffsReceived      CaseHandoff[]             @relation("HandoffTo")
 
   businessAssociateAgreements BusinessAssociateAgreement[]
 
@@ -2138,6 +2140,7 @@ model CounselingSession {
   retentionExpiresAt DateTime? @db.Timestamptz(6)
 
   messages CounselingMessage[]
+  handoffs CaseHandoff[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -2146,6 +2149,54 @@ model CounselingSession {
   @@index([counselorId, status])
   @@index([status, openedAt])
   @@map("counseling_sessions")
+}
+
+/// A counselor's proposal to hand a client's case to another counselor.
+///
+/// It records and proposes; it never silently transfers access. Consent in this
+/// product is per-engagement and frozen to the counselor it was given for, so
+/// reassigning a session's counselorId would attach a client's consent-for-A to
+/// counselor B -- exactly what the @unique consentId guarantee forbids. A
+/// handoff therefore does NOT move counselorId. It creates this append-only
+/// record, notifies the client, and leaves the access transfer to the normal
+/// consent flow: counselor B gains nothing until the client accepts B. That is
+/// what keeps a handoff from becoming a way to move a client's counseling to
+/// someone they never agreed to.
+model CaseHandoff {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The client, pseudonymous. Matches User.subjectId; resolved server-side
+  /// only to notify them, never exposed to either counselor.
+  subjectId String @db.Uuid
+
+  counselingSessionId String            @db.Uuid
+  session             CounselingSession @relation(fields: [counselingSessionId], references: [id], onDelete: Cascade)
+
+  fromCounselorId String    @db.Uuid
+  fromCounselor   Counselor @relation("HandoffFrom", fields: [fromCounselorId], references: [id], onDelete: Cascade)
+
+  toCounselorId String    @db.Uuid
+  toCounselor   Counselor @relation("HandoffTo", fields: [toCounselorId], references: [id], onDelete: Cascade)
+
+  /// A short, non-clinical reason (e.g. "going on leave"). NOT a clinical note:
+  /// a case note is PHI and does not belong in a plaintext transfer record.
+  reason String @db.VarChar(300)
+
+  status            CaseHandoffStatus @default(PROPOSED)
+  initiatedByUserId String?
+  respondedAt       DateTime?         @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@index([toCounselorId, status])
+  @@index([subjectId, createdAt])
+  @@map("case_handoffs")
+}
+
+enum CaseHandoffStatus {
+  PROPOSED
+  ACCEPTED
+  DECLINED
+  CANCELLED
 }
 
 /// Encrypted row storage for the human-counseling channel only.
