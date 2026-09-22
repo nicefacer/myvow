@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
-  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -84,6 +84,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/users', icon: Users, label: 'Users' },
   { href: '/admin/media', icon: Image, label: 'Media' },
   { href: '/admin/reports', icon: BarChart3, label: 'Reports' },
+  { href: '/admin/audit-log', icon: ScrollText, label: 'Audit Log' },
   { href: '/admin/settings', icon: Settings, label: 'Settings' },
 ]
 
