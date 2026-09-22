@@ -8,6 +8,7 @@ import { canAdminister } from '@/lib/church/membership'
 import { churchEngagementView } from '@/lib/church/analytics'
 import { sermonScriptureReport } from '@/lib/sermons/scripture-check'
 import { churchBillingView } from '@/lib/church/billing'
+import { seatUsage } from '@/lib/church/seats'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
 import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
 
@@ -107,6 +108,7 @@ export default async function ChurchDashboardPage() {
     sermonRows.map((s) => s.id)
   )
   const billing = churchBillingView(membership.church)
+  const seats = await seatUsage(membership.churchId)
 
   const initialSermons: SermonRow[] = sermonRows.map((s) => ({
     id: s.id,
@@ -142,6 +144,28 @@ export default async function ChurchDashboardPage() {
             count that would rest on fewer than {engagement.suppressionFloor} members is
             withheld, and nothing about counseling, pastoral care or crisis is counted for
             you at all.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="seat-usage">
+        <CardHeader>
+          <CardTitle className="text-base text-slate-800">Member seats</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="text-2xl font-bold text-slate-900" data-seat="active">
+              {seats.active}
+            </span>
+            <span className="text-slate-500">
+              of {seats.limit} seats used
+              {seats.invited > 0 ? `, ${seats.invited} invited and not yet accepted` : ''}.
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-slate-600">
+            {seats.remaining > 0
+              ? `${seats.remaining} seat${seats.remaining === 1 ? '' : 's'} left. New invitations are refused once the plan is full.`
+              : 'All seats are in use. Remove a member or move to a larger plan before inviting anyone else.'}
           </p>
         </CardContent>
       </Card>
