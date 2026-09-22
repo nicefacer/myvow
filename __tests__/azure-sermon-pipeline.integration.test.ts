@@ -46,7 +46,8 @@ const cron = require('@/app/api/cron/sermon-jobs/route')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const SECRET = 'a-test-webhook-secret-that-is-long-enough-0123456789'
-const DIMENSIONS = 1536
+import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
+const DIMENSIONS = EMBEDDING_DIMENSIONS
 const VECTOR = `[${new Array(DIMENSIONS).fill(0).map((_, i) => (i === 0 ? 1 : 0)).join(',')}]`
 const TRANSCRIPT =
   'Marriage is a covenant. Keep choosing each other. Forgive quickly and speak kindly to one another.'

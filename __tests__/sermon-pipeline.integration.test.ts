@@ -40,7 +40,8 @@ function fakeMp3(tail: string): Buffer {
   return Buffer.concat([Buffer.from('ID3'), Buffer.alloc(16, 0), Buffer.from(tail)])
 }
 
-const DIMENSIONS = 1536
+import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
+const DIMENSIONS = EMBEDDING_DIMENSIONS
 
 function fakeAi() {
   const calls = { embedded: 0, transcribed: 0 }

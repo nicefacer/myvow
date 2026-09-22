@@ -36,7 +36,8 @@ const search = require('@/lib/sermons/search')
 
 const prisma = new PrismaClient()
 
-const DIMENSIONS = 1536
+import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
+const DIMENSIONS = EMBEDDING_DIMENSIONS
 
 /** A unit vector that is 1 in one position and 0 everywhere else. */
 function vectorAt(position: number): number[] {
@@ -200,7 +201,7 @@ describe('input guards', () => {
   it('rejects a wrong-width embedding rather than querying with it', async () => {
     await expect(
       search.searchSermons({ churchId: churchAId, queryEmbedding: [0.1, 0.2], limit: 5 })
-    ).rejects.toThrow(/1536/)
+    ).rejects.toThrow(new RegExp(String(EMBEDDING_DIMENSIONS)))
   })
 
   it('caps the limit so one query cannot pull the whole corpus', async () => {

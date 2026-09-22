@@ -36,13 +36,21 @@ function strEnv(name: string, fallback: string): string {
 /**
  * The width of a stored embedding, and of the sermon_chunks.embedding column.
  *
- * Default 1536 matches the migration as shipped. Set EMBEDDING_DIMENSIONS to
- * the self-hosted model's output width and migrate the column to the same N.
+ * Default 384 matches the production model (BAAI/bge-small-en-v1.5) and the
+ * migrated pgvector column. Change EMBEDDING_DIMENSIONS and the column together
+ * in one migration if the model ever changes width.
  */
-export const EMBEDDING_DIMENSIONS = intEnv('EMBEDDING_DIMENSIONS', 1536)
+export const EMBEDDING_DIMENSIONS = intEnv('EMBEDDING_DIMENSIONS', 384)
 
-/** The embedding model id the self-hosted server serves. */
-export const EMBEDDING_MODEL = strEnv('EMBEDDING_MODEL', 'text-embedding-3-small')
+/**
+ * The embedding model id.
+ *
+ * The self-hosted TEI server serves one model and ignores this field on its
+ * native /embed route; it matters only for the OpenAI-compatible fallback,
+ * whose model must emit EMBEDDING_DIMENSIONS-wide vectors or every insert is
+ * rejected by assertEmbeddingShape.
+ */
+export const EMBEDDING_MODEL = strEnv('EMBEDDING_MODEL', 'BAAI/bge-small-en-v1.5')
 
 /** The transcription model id the self-hosted STT server serves. */
 export const TRANSCRIPTION_MODEL = strEnv('STT_MODEL', 'whisper-1')
@@ -50,10 +58,12 @@ export const TRANSCRIPTION_MODEL = strEnv('STT_MODEL', 'whisper-1')
 /**
  * Base URLs for the two self-hosted services.
  *
- * When EMBEDDINGS_BASE_URL / STT_BASE_URL is set, the adapter reaches that host
- * (self-hosted). When neither is set it falls back to the OpenAI default, so an
- * environment that has not been pointed at the self-hosted server still
- * functions with an OpenAI key -- the pipeline never silently half-configures.
+ * EMBEDDINGS_BASE_URL is the Text Embeddings Inference host root; the adapter
+ * calls its native `/embed` route. STT_BASE_URL is an OpenAI-compatible root
+ * (ends in /v1); transcription goes through the OpenAI SDK against it. When a
+ * base URL is unset the adapter falls back to OpenAI for that call, so an
+ * environment not yet pointed at the self-hosted server still functions with an
+ * OpenAI key -- the pipeline never silently half-configures.
  */
 export const EMBEDDINGS_BASE_URL = process.env.EMBEDDINGS_BASE_URL?.trim() || undefined
 export const STT_BASE_URL = process.env.STT_BASE_URL?.trim() || undefined

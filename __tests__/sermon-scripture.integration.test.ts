@@ -48,7 +48,8 @@ const EPH_5_25 =
   'Husbands, love your wives, even as Christ also loved the assembly and gave himself up for her,'
 const COR_13_4 = `Love is patient and is kind. Love doesn${RSQ}t envy. Love doesn${RSQ}t brag, is not proud,`
 
-const DIMENSIONS = 1536
+import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
+const DIMENSIONS = EMBEDDING_DIMENSIONS
 const QUERY = (() => {
   const v = new Array(DIMENSIONS).fill(0)
   v[0] = 1

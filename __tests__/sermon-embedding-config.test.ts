@@ -34,8 +34,8 @@ function freshConfig(vars: Record<string, string | undefined>) {
 }
 
 describe('embedding config', () => {
-  it('defaults the width to 1536 to match the shipped pgvector column', () => {
-    expect(freshConfig({}).EMBEDDING_DIMENSIONS).toBe(1536)
+  it('defaults the width to 384 to match the production model and column', () => {
+    expect(freshConfig({}).EMBEDDING_DIMENSIONS).toBe(384)
   })
 
   it('takes the self-hosted width from EMBEDDING_DIMENSIONS', () => {
@@ -43,10 +43,10 @@ describe('embedding config', () => {
   })
 
   it('rejects a non-integer or non-positive width, falling back rather than storing NaN', () => {
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: 'wide' }).EMBEDDING_DIMENSIONS).toBe(1536)
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '0' }).EMBEDDING_DIMENSIONS).toBe(1536)
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '-5' }).EMBEDDING_DIMENSIONS).toBe(1536)
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '768.5' }).EMBEDDING_DIMENSIONS).toBe(1536)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: 'wide' }).EMBEDDING_DIMENSIONS).toBe(384)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '0' }).EMBEDDING_DIMENSIONS).toBe(384)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '-5' }).EMBEDDING_DIMENSIONS).toBe(384)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '768.5' }).EMBEDDING_DIMENSIONS).toBe(384)
   })
 
   it('exposes the self-hosted base URLs when set, undefined otherwise', () => {

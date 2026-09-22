@@ -3555,9 +3555,10 @@ model SermonChunk {
   ordinal Int
   content String
 
-  /// vector(1536), text-embedding-3-small. Prisma has no vector type, so reads
-  /// and writes for this column go through raw SQL.
-  embedding Unsupported("vector(1536)")?
+  /// vector(384), self-hosted BAAI/bge-small-en-v1.5. Prisma has no vector
+  /// type, so reads and writes for this column go through raw SQL. The width
+  /// must equal EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
+  embedding Unsupported("vector(384)")?
 
   startsAtSeconds Int?
 

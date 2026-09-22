@@ -15,7 +15,7 @@ describe('assertEmbeddingShape', () => {
   // A wrong-width vector is rejected by pgvector with an opaque type error far
   // from the cause. Catching it here names the actual problem.
   it('REGRESSION: rejects a wrong-width vector, naming the expected width', () => {
-    expect(() => assertEmbeddingShape([0.1, 0.2])).toThrow(/1536/)
+    expect(() => assertEmbeddingShape([0.1, 0.2])).toThrow(new RegExp(String(EMBEDDING_DIMENSIONS)))
   })
 
   // NaN survives JSON and then breaks the insert. Same reasoning.

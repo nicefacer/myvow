@@ -36,8 +36,14 @@ export { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, TRANSCRIPTION_MODEL }
  */
 export const MAX_TRANSCRIPTION_BYTES = intFromEnv('STT_MAX_BYTES', 25 * 1024 * 1024)
 
-/** Keeps a single request well inside the server's token ceiling. */
-export const EMBED_BATCH_SIZE = 64
+/**
+ * Passages per embedding request.
+ *
+ * 32 is Text Embeddings Inference's default --max-client-batch-size; a larger
+ * batch gets a 413 from a stock TEI server. Overridable for a server tuned
+ * higher.
+ */
+export const EMBED_BATCH_SIZE = intFromEnv('EMBED_BATCH_SIZE', 32)
 
 function intFromEnv(name: string, fallback: number): number {
   const raw = process.env[name]?.trim()
@@ -92,23 +98,59 @@ function clientFor(baseUrl: string | undefined, apiKey: string | undefined, labe
   return new OpenAI({ apiKey: key })
 }
 
+/**
+ * Embeds one batch against a self-hosted Text Embeddings Inference server.
+ *
+ * TEI's native POST /embed takes { inputs: string[] } and returns number[][]
+ * in input order, so no re-sort is needed (the OpenAI path below cannot assume
+ * that). `normalize` gives unit vectors for cosine similarity -- the index is
+ * built with vector_cosine_ops -- and `truncate` clips a passage longer than
+ * the model's window rather than failing the whole batch.
+ */
+async function teiEmbed(base: string, batch: string[]): Promise<number[][]> {
+  const url = `${base.replace(/\/+$/, '')}/embed`
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (EMBEDDINGS_API_KEY) headers.authorization = `Bearer ${EMBEDDINGS_API_KEY}`
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ inputs: batch, normalize: true, truncate: true }),
+  })
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '')
+    throw new Error(`Embeddings server returned HTTP ${res.status} from ${url}. ${detail}`.trim())
+  }
+  const body = (await res.json()) as unknown
+  if (!Array.isArray(body)) {
+    throw new Error('Embeddings server returned a non-array body from /embed.')
+  }
+  return body as number[][]
+}
+
 export const sermonAiAdapter: SermonAiAdapter = {
   async embed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return []
-    const client = clientFor(EMBEDDINGS_BASE_URL, EMBEDDINGS_API_KEY, 'The embeddings service')
 
     const out: number[][] = []
     for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
       const batch = texts.slice(i, i + EMBED_BATCH_SIZE)
-      const res = await client.embeddings.create({ model: EMBEDDING_MODEL, input: batch })
 
-      // Sort by index: the API does not promise results come back in input
-      // order, and a silently reordered batch would attach every embedding to
-      // the wrong passage -- retrieval would still "work", just wrongly.
-      const vectors = res.data
-        .slice()
-        .sort((a, b) => a.index - b.index)
-        .map((d) => d.embedding as number[])
+      let vectors: number[][]
+      if (EMBEDDINGS_BASE_URL) {
+        // Self-hosted TEI, the production path.
+        vectors = await teiEmbed(EMBEDDINGS_BASE_URL, batch)
+      } else {
+        // Fallback: an OpenAI-compatible embeddings API. Sort by index -- that
+        // API does not promise input order, and a silently reordered batch
+        // would attach every embedding to the wrong passage.
+        const client = clientFor(undefined, EMBEDDINGS_API_KEY, 'The embeddings service')
+        const res = await client.embeddings.create({ model: EMBEDDING_MODEL, input: batch })
+        vectors = res.data
+          .slice()
+          .sort((a, b) => a.index - b.index)
+          .map((d) => d.embedding as number[])
+      }
 
       if (vectors.length !== batch.length) {
         throw new Error(`Embedded ${vectors.length} of ${batch.length} passages.`)
