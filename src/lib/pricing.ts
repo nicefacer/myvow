@@ -178,7 +178,7 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
       'Data residency choice (US or EU)',
       'Audit log export',
       'SCIM user provisioning (Entra ID, Okta)',
-      'Custom doctrinal alignment profile (planned)',
+      'Custom doctrinal alignment profile',
       'A private scripture corpus, within licensing (planned)',
       'Dedicated crisis-escalation routing (planned)',
     ],

@@ -12,6 +12,7 @@ import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
+import { doctrinalGuidanceFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
@@ -348,6 +349,7 @@ export async function POST(req: Request) {
     // corpus is empty, or they belong to no church.
     let sermonGrounding: string | null = null;
     let sermonTextForTurn = '';
+    let doctrinalGuidance = '';
     try {
       if (sessionUser?.subjectId) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
@@ -361,10 +363,16 @@ export async function POST(req: Request) {
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
+
+          // The member's church may set a doctrinal emphasis. Additive only:
+          // it is fenced (doctrinalGuidanceBlock names its own subordination),
+          // and it adds NO scripture to the allowlist, so it can shape tone but
+          // can never make a verse citable that the corpus does not vouch for.
+          doctrinalGuidance = await doctrinalGuidanceFor(churchIds[0]);
         }
       }
     } catch (err) {
-      console.error('[chat] sermon grounding unavailable', err);
+      console.error('[chat] church grounding unavailable', err);
     }
 
     // Pathway Context Injection (Phase 3)
@@ -414,6 +422,8 @@ approved blocks.
 ${modeInstruction}
 
 ${sermonGrounding ?? ''}
+
+${doctrinalGuidance}
 
 CURRENT ASSESSMENT MEMORY:
 You are tracking 18 specific fields. Here is the current known state of this user's situation:

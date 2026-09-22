@@ -3320,6 +3320,7 @@ model Church {
   businessAssociateAgreements BusinessAssociateAgreement[]
   scimTokens                  ScimToken[]
   savedPrompts                SavedPrompt[]
+  doctrinalProfile            ChurchDoctrinalProfile?
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
@@ -3395,6 +3396,35 @@ model SavedPrompt {
   @@index([authorUserId])
   @@index([churchId, scope])
   @@map("saved_prompts")
+}
+
+/// A church's doctrinal emphasis, injected into ChatRestore for its members.
+///
+/// The Ministry plan's "custom doctrinal alignment profile". It refines the
+/// assistant's tone and emphasis for one congregation -- it does NOT get to
+/// override the operational constraints (no fabricated scripture, do not speak
+/// for God, never weaken a safety step), and it cannot, because every citation
+/// is still verified against the corpus and the safety pipeline runs regardless
+/// of the prompt. One profile per church.
+model ChurchDoctrinalProfile {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @unique @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  /// e.g. "Reformed Baptist", "Pentecostal". Optional, shown as framing.
+  tradition String? @db.VarChar(120)
+  /// The emphasis text. Bounded at the write path so it cannot crowd out the
+  /// rest of the prompt.
+  guidance String @db.Text
+  /// Off by default until a church admin turns it on, so an empty draft never
+  /// reaches a member.
+  active Boolean @default(false)
+
+  updatedByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("church_doctrinal_profiles")
 }
 
 /// Somebody's affiliation with a church.

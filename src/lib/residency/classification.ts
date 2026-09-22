@@ -145,6 +145,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A saved ChatRestore prompt. A CHURCH-scoped one is a congregation's own
   // content and moves with it; a PRIVATE one is its author's. REGIONAL either way.
   SavedPrompt: 'REGIONAL',
+  // A church's doctrinal emphasis text. Org content, but updatedByUserId names
+  // an admin, so REGIONAL on the safe side.
+  ChurchDoctrinalProfile: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',
