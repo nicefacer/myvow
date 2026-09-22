@@ -3317,6 +3317,7 @@ model Church {
   sermons            Sermon[]
 
   businessAssociateAgreements BusinessAssociateAgreement[]
+  scimTokens                  ScimToken[]
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
@@ -3328,6 +3329,34 @@ model Church {
 
   @@index([isActive, slug])
   @@map("churches")
+}
+
+/// A bearer credential an identity provider (Entra ID, Okta) uses to provision
+/// members into one church over SCIM 2.0.
+///
+/// Per church, not per platform: a token resolves to exactly one churchId, so
+/// one organisation's IdP can never provision into another's roster. Only the
+/// SHA-256 of the token is stored; the secret is shown once at creation and
+/// never again. Revoking sets revokedAt rather than deleting, so a revoked
+/// token's use is still attributable.
+model ScimToken {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  /// SHA-256 hex of the bearer token. The plaintext is never stored.
+  tokenHash String @unique @db.VarChar(64)
+  /// A human label, e.g. "Entra ID production".
+  label String @db.VarChar(100)
+
+  createdByUserId String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  lastUsedAt      DateTime? @db.Timestamptz(6)
+  /// Set when revoked; a revoked token authenticates nothing.
+  revokedAt DateTime? @db.Timestamptz(6)
+
+  @@index([churchId, revokedAt])
+  @@map("scim_tokens")
 }
 
 /// Somebody's affiliation with a church.

@@ -138,6 +138,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // marriage -- personal data about an identifiable person, and sensitive
   // besides. It moves with them.
   ContactMessage: 'REGIONAL',
+  // A church's SCIM provisioning credential. Only a hash is stored, but it is a
+  // church-scoped secret that provisions that congregation's roster, so it
+  // moves with the church, the same as the roster it acts on.
+  ScimToken: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',
