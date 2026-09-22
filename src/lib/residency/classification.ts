@@ -142,6 +142,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // church-scoped secret that provisions that congregation's roster, so it
   // moves with the church, the same as the roster it acts on.
   ScimToken: 'REGIONAL',
+  // A saved ChatRestore prompt. A CHURCH-scoped one is a congregation's own
+  // content and moves with it; a PRIVATE one is its author's. REGIONAL either way.
+  SavedPrompt: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',

@@ -96,6 +96,7 @@ model User {
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
   churchMemberships    ChurchMembership[]
+  savedPrompts         SavedPrompt[]
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
   counselorRecord      Counselor?
@@ -3318,6 +3319,7 @@ model Church {
 
   businessAssociateAgreements BusinessAssociateAgreement[]
   scimTokens                  ScimToken[]
+  savedPrompts                SavedPrompt[]
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
@@ -3357,6 +3359,42 @@ model ScimToken {
 
   @@index([churchId, revokedAt])
   @@map("scim_tokens")
+}
+
+/// Whether a saved ChatRestore prompt is the author's alone or shared with a church.
+enum SavedPromptScope {
+  PRIVATE
+  CHURCH
+}
+
+/// A reusable ChatRestore prompt a team saves and shares.
+///
+/// The "shared workspace" of the Team plan: a prompt a church's staff writes
+/// once and everyone on that church's roster can reach. Scope decides the reach
+/// -- PRIVATE is the author's alone; CHURCH is visible to every ACTIVE member
+/// of the church named here. A CHURCH prompt therefore carries a churchId; a
+/// PRIVATE one does not, and the two are kept consistent by the write path,
+/// which only sets a churchId when the scope is CHURCH.
+model SavedPrompt {
+  id String @id @default(uuid()) @db.Uuid
+
+  authorUserId String
+  author       User   @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  /// Set only when scope is CHURCH. The sharing boundary.
+  churchId String? @db.Uuid
+  church   Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  scope SavedPromptScope @default(PRIVATE)
+  title String           @db.VarChar(120)
+  body  String           @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([authorUserId])
+  @@index([churchId, scope])
+  @@map("saved_prompts")
 }
 
 /// Somebody's affiliation with a church.

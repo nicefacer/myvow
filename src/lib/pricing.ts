@@ -159,7 +159,7 @@ export const ENTERPRISE_TIERS: EnterpriseTier[] = [
       'Aggregate safety and escalation reporting',
       'SSO through your identity provider (Auth0, Entra ID)',
       'Member seat limits, enforced across your congregation',
-      'Shared workspace and saved prompts (planned)',
+      'Shared workspace and saved prompts',
       'Case handoff between counsellors (planned)',
     ],
     highlight: false,
