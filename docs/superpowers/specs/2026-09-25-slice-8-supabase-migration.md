@@ -18,23 +18,32 @@ Auth ALONGSIDE the existing passkey/next-auth login (do NOT remove passkeys). Us
 - pgBouncer transaction mode is compatible with our `withRls` because it uses `SET LOCAL ... ` inside
   a single transaction (transaction-scoped), not session-level SET.
 
-### 2. Hybrid auth (KEEP passkeys; ADD Supabase identity for RLS/storage)
-- next-auth + passkey login stays exactly as-is (the passkey ceremony remains the second factor).
-- Bridge: give every app User a Supabase identity whose **id == our `User.id`** (provision via
-  `supabase.auth.admin.createUser` with a fixed id, or a `supabase_uid` mapping column - see O2). This
-  makes `auth.uid()` equal our user id everywhere.
-- Two access paths, both resolving to the same identity:
-  - **Prisma path (the app's main data layer):** `withRls(userId, role, tx)` sets, inside the tx,
-    `SELECT set_config('request.jwt.claims', json_build_object('sub', userId, 'role','authenticated',
-    'app_role', role)::text, true)`. Supabase's `auth.uid()` reads `request.jwt.claims->>'sub'`, so
-    policies keyed on `auth.uid()` work through Prisma with no Supabase JWT needed.
-  - **Supabase client path (Storage, optional Realtime):** after next-auth login, mint a short-lived
-    Supabase access token (sign a JWT with the project's JWT secret: `sub=User.id`, `role=authenticated`)
-    server-side and hand it to the Supabase client for storage/realtime calls. Never expose the JWT
-    secret or service_role to the browser.
-- **Elevated / BYPASSRLS path:** `prismaElevated` connects as a role that bypasses RLS (Supabase
-  `postgres`/`service_role`-equivalent), for system work (Stripe webhooks, SCIM, cron, backfills,
-  admin dashboards, identity.ts, the chat pipeline). Used deliberately, never by default.
+### 2. Auth: Supabase Auth is authoritative; passkey retained; login UX UNCHANGED
+Owner decision (2026-09-25): use Supabase Auth as the session/identity system (for maintenance),
+KEEP the passkey factor, and change NOTHING in the user-facing login flow/screens.
+- Every app User has a Supabase identity whose **id == our `User.id`** (O2). So `auth.uid()` is our
+  user id everywhere - RLS is then truly Supabase-native.
+- Login flow (same screens, same steps): the existing passkey ceremony (simplewebauthn) remains the
+  verification. On success, instead of (only) minting a next-auth session, the server establishes a
+  **Supabase session**: mint a Supabase-compatible JWT signed with `SUPABASE_JWT_SECRET`
+  (`sub = User.id`, `role = 'authenticated'`, plus an `app_role` claim = our role) and set it as the
+  Supabase session cookie via `@supabase/ssr`. Supabase Auth is now the session authority.
+- Retire next-auth's SESSION role: `middleware.ts`, `src/lib/session.ts` (`requireUser`), and all
+  `getServerSession` call sites read the Supabase session (`supabase.auth.getUser()` server-side)
+  instead of the next-auth JWT. Keep next-auth ONLY if still needed to host the passkey ceremony
+  endpoints; otherwise fold those into plain route handlers. Do this behind a clean `getSessionUser()`
+  abstraction so the switch is one implementation, not a scatter of changes, and is reversible.
+- Prisma data path + RLS: `withRls(userId, role, tx)` sets, inside the tx,
+  `SELECT set_config('request.jwt.claims', json_build_object('sub', userId, 'role','authenticated',
+  'app_role', role)::text, true)` so `auth.uid()` resolves through Prisma too (Prisma is a raw pg
+  connection and does not carry the Supabase JWT).
+- Supabase client path (Storage, optional Realtime) uses the user's Supabase session token.
+- **Elevated / BYPASSRLS path:** `prismaElevated` connects as a role that bypasses RLS
+  (`service_role`-equivalent), for system work (Stripe webhooks, SCIM, cron, backfills, admin
+  dashboards, identity.ts, the chat pipeline). Used deliberately, never by default.
+- HARD REQUIREMENT: do not lock users out. Passkey login must work end-to-end before/after the switch;
+  keep it reversible; verify exhaustively (login -> Supabase session cookie -> requireUser -> RLS ->
+  PHI decrypt) as the non-superuser role.
 
 ### 3. RLS - system-wide, keyed on auth.uid()
 - Rework the Phase-1 policies (branch `slice-7-postgres-rls`, currently `current_setting('app.user_id')`)
