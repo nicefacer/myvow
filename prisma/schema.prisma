@@ -137,6 +137,7 @@ model User {
   // Slice 5 friends: affiliate attribution, social graph, private feed.
   referralAttributionsAsReferrer ReferralAttribution[] @relation("ReferralAttributionReferrer")
   referralAttributionAsReferred  ReferralAttribution?  @relation("ReferralAttributionReferred")
+  affiliateRewards               AffiliateReward[]
   following            Follow[]              @relation("FollowFollower")
   followers            Follow[]              @relation("FollowFollowing")
   friendPosts          FriendPost[]
@@ -949,6 +950,17 @@ model CovenantSubscription {
   status        String   @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
   messageCount  Int      @default(0)
   lastResetDate DateTime @default(now())
+  /// Slice 5 friends affiliate reward (owner-confirmed 2026-09-25): while in
+  /// the future, floors the resolved plan at STANDER independently of `tier`/
+  /// `status` -- see resolveCompPlan in src/lib/plans.ts. Set by
+  /// src/lib/referral-rewards.ts when a referrer earns a "10 paid referrals"
+  /// milestone; deliberately a separate field so the Stripe webhook downgrade
+  /// path (downgradeAiSubscriptionToFree in src/lib/ai-subscription.ts), which
+  /// only ever writes tier/status, can never observe or clobber it, and a
+  /// referrer who already has an equal/higher paid tier from real billing
+  /// simply keeps it (resolvePlan takes the higher of the two -- "stack as
+  /// credit, never downgrade"). Lapses on its own once passed; no expiry job.
+  compUntil     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -1717,13 +1729,45 @@ model ReferralAttribution {
   referredUserId String       @unique
   referred       User         @relation("ReferralAttributionReferred", fields: [referredUserId], references: [id])
 
-  /// Set once the affiliate reward has been paid -- makes the payout
-  /// idempotent against a redelivered Stripe webhook.
-  rewardedAt DateTime?
-  createdAt  DateTime  @default(now())
+  /// Set the first time this referred member's CovenantSubscription reaches a
+  /// paid tier (STANDER or MIRACLE) -- permanent once set, so a later
+  /// downgrade/re-upgrade never un-counts or double-counts them. This is the
+  /// durable "became a paid referral" flag src/lib/referral-rewards.ts counts
+  /// against the owner-confirmed 2026-09-25 milestone rule (10 paid referrals
+  /// = 1 month free Covenant Stander), replacing the earlier per-referral $10
+  /// cash placeholder this column used to gate (formerly `rewardedAt`).
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([referrerUserId])
   @@map("referral_attributions")
+}
+
+/// Slice 5 friends: audit + idempotency record for the "10 paid referrals ->
+/// 1 month free Covenant Stander" reward (owner-confirmed 2026-09-25,
+/// replacing the earlier $10-per-referral cash placeholder). One row per
+/// milestone reached -- @@unique on [referrerUserId, milestone] is what makes
+/// granting idempotent: milestone 1 (paid referrals 1-10), milestone 2
+/// (11-20), etc. can each only be inserted once, so re-evaluating after 20
+/// paid referrals grants exactly the two rewards due, never more, and a
+/// redelivered webhook or a race between two qualifying purchases cannot
+/// double-grant the same milestone. See src/lib/referral-rewards.ts.
+model AffiliateReward {
+  id                String   @id @default(cuid())
+  referrerUserId    String
+  referrer          User     @relation(fields: [referrerUserId], references: [id], onDelete: Cascade)
+  /// 1st reward = 1, 2nd = 2, ... -- floor(paidReferralCount / 10) at grant time.
+  milestone         Int
+  /// The referrer's paid-referral count at the moment this was granted (audit trail only).
+  paidReferralCount Int
+  tier              String   @default("STANDER")
+  /// The CovenantSubscription.compUntil value this grant set/extended to.
+  compUntil         DateTime
+  createdAt         DateTime @default(now())
+
+  @@unique([referrerUserId, milestone])
+  @@index([referrerUserId])
+  @@map("affiliate_rewards")
 }
 
 // === COACH MARKETPLACE ===
