@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { refuseIfCounselingClosed } from '@/lib/closed-conversation'
@@ -34,9 +35,15 @@ export async function GET() {
     // Read-only. This used to create a case profile on a GET, which meant
     // merely loading the page opened a health record on whoever was signed in.
     // A profile is now opened only by an explicit act — see openCaseProfile.
-    const profile = await prisma.covenantCaseProfile.findUnique({
-      where: { userId }
-    })
+    //
+    // covenant_case_profiles is a Phase-1 RLS table (Slice 7); this is the
+    // caller reading their own case, so it goes through the restricted app
+    // role rather than the elevated one.
+    const profile = await withRls(userId, 'MEMBER', (tx) =>
+      tx.covenantCaseProfile.findUnique({
+        where: { userId }
+      })
+    )
 
     return NextResponse.json({
       activePathway: profile?.activePathway || 'General Support',

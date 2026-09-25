@@ -9,6 +9,7 @@
 // structured restoration plan is the larger model's job, not the triage one's.
 
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import { scanCitations } from '@/lib/scripture/citations'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
 import { togetherClient, hasTogetherKey } from '@/lib/ai/together'
@@ -395,7 +396,14 @@ export async function generatePlanForCase(
   caseProfileId: string,
   opts: { force?: boolean } = {}
 ): Promise<GenerateResult> {
-  const profile = await prisma.covenantCaseProfile.findUnique({ where: { id: caseProfileId } })
+  // covenant_case_profiles is a Phase-1 RLS table (Slice 7); this and
+  // maybeAutoGeneratePlan below take a caseProfileId, not a userId/role, and
+  // are called both from the member's own plan request and from the chat
+  // route's auto-trigger path -- threading caller identity through both call
+  // sites was deferred rather than risked in this pass, so both stay on the
+  // elevated client. Ownership is already established by the caller before
+  // reaching here (ensureCaseProfile / the chat route's own profile lookup).
+  const profile = await prismaElevated.covenantCaseProfile.findUnique({ where: { id: caseProfileId } })
   if (!profile) throw new Error(`case_profile_not_found:${caseProfileId}`)
 
   const existing = await prisma.restorationPlan.findFirst({
@@ -458,7 +466,7 @@ export async function getActivePlanForCase(caseProfileId: string) {
 // Only generates if the profile has an activePathway AND no ACTIVE plan yet.
 export async function maybeAutoGeneratePlan(caseProfileId: string): Promise<void> {
   try {
-    const profile = await prisma.covenantCaseProfile.findUnique({ where: { id: caseProfileId } })
+    const profile = await prismaElevated.covenantCaseProfile.findUnique({ where: { id: caseProfileId } })
     if (!profile?.activePathway) return
     const existing = await prisma.restorationPlan.findFirst({
       where: { caseProfileId, status: 'ACTIVE' },

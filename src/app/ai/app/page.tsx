@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 import { Workspace } from '@/components/ai/Workspace'
 import { CLOSED_STATUSES, isCounselingClosed } from '@/lib/closed-conversation'
@@ -22,20 +23,26 @@ export default async function AiWorkspacePage() {
   // on the crisis screen instead, and its passkey unlock fetches the list.
   const locked = await isCounselingClosed(user.id)
 
+  // ai_conversations and covenant_subscriptions are Phase-1 RLS tables
+  // (Slice 7); read through the restricted app role, scoped to this user.
   const [conversations, subscription] = await Promise.all([
     locked
       ? Promise.resolve([])
-      : prisma.aiConversation.findMany({
-          // The status filter as well, for a thread closed after the check.
-          where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
-          orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
-          take: 100,
-          select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
-        }),
-    prisma.covenantSubscription.findUnique({
-      where: { userId: user.id },
-      select: { tier: true },
-    }),
+      : withRls(user.id, user.role, (tx) =>
+          tx.aiConversation.findMany({
+            // The status filter as well, for a thread closed after the check.
+            where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
+            orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
+            take: 100,
+            select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
+          })
+        ),
+    withRls(user.id, user.role, (tx) =>
+      tx.covenantSubscription.findUnique({
+        where: { userId: user.id },
+        select: { tier: true },
+      })
+    ),
   ])
 
   return (

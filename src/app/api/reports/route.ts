@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -64,7 +65,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (type === 'subscribers') {
-    const subscribers = await prisma.covenantSubscription.findMany({
+    // Cross-user, admin-wide listing (already gated to ADMIN/SUPER_ADMIN
+    // above) -- deliberately on the elevated client (Slice 7 RLS).
+    const subscribers = await prismaElevated.covenantSubscription.findMany({
       include: {
         // Name/email revealed on demand and recorded, never listed.
         user: { select: { id: true } },

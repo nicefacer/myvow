@@ -1,5 +1,5 @@
 import { type ReviewPriority, type ReviewStatus } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 
 /**
  * What the staff-facing readers of the review queue are allowed to see.
@@ -175,7 +175,13 @@ function planProgress(
  * (status, priority, dueAt) index on the table.
  */
 export async function listQueue(filter: { status?: ReviewStatus }): Promise<QueueRow[]> {
-  const rows = await prisma.humanReview.findMany({
+  // human_reviews is not a Phase-1 RLS table; its nested caseProfile select
+  // touches covenant_case_profiles (which is), and this listing is broader
+  // than the covenant_case_profiles_staff_escalated policy (every queued
+  // review, not only escalated cases) -- so this stays on the elevated
+  // client deliberately rather than withRls. Already gated by `isStaff` at
+  // every call site (e.g. the /staff review-queue routes).
+  const rows = await prismaElevated.humanReview.findMany({
     where: filter.status ? { status: filter.status } : undefined,
     orderBy: [{ priority: 'asc' }, { dueAt: 'asc' }],
     select: {
@@ -246,7 +252,13 @@ export async function listQueue(filter: { status?: ReviewStatus }): Promise<Queu
  * guarantee about identity, not because it is the same query.
  */
 export async function listEscalations(): Promise<EscalationRow[]> {
-  const rows = await prisma.covenantCaseProfile.findMany({
+  // Matches the covenant_case_profiles_staff_escalated SELECT policy's
+  // predicate exactly, but this function takes no caller identity today
+  // (every call site already gates on `isStaff`/STAFF_ROLES before calling
+  // it) -- threading a staffUserId/role through here is deferred rather than
+  // risked in this pass, so it stays on the elevated client, deliberately
+  // and documented, per Slice 7's PR notes.
+  const rows = await prismaElevated.covenantCaseProfile.findMany({
     where: { escalationStatus: { not: null } },
     orderBy: { updatedAt: 'desc' },
     select: {

@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { Users, Calendar, DollarSign, TrendingUp, Clock, Star } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
+import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
@@ -45,8 +47,14 @@ export default async function ProviderDashboardPage() {
     escalations,
     topPrograms,
   ] = await Promise.all([
-    prisma.wallet.findUnique({ where: { userId: user.id } }),
-    prisma.covenantCaseProfile.count({ where: { status: 'ACTIVE' } }),
+    // wallets is a Phase-1 RLS table (Slice 7); this is the coach's own
+    // wallet, so it reads through the restricted app role as the owner.
+    withRls(user.id, 'COACH', (tx) => tx.wallet.findUnique({ where: { userId: user.id } })),
+    // Cross-user aggregate (every active case, not just this coach's), so
+    // this deliberately stays on the elevated client rather than withRls --
+    // covenant_case_profiles has no "all active cases" policy branch, only
+    // owner and the two escalation-scoped ones below.
+    prismaElevated.covenantCaseProfile.count({ where: { status: 'ACTIVE' } }),
     prisma.event.findMany({
       where: { startDate: { gte: now, lte: weekAhead } },
       orderBy: { startDate: 'asc' },
@@ -64,25 +72,31 @@ export default async function ProviderDashboardPage() {
     // Chat-assistant crisis escalations, which route to coaches. Member-
     // requested reviews (source SUPPORT) are HumanReviews and go to staff, so
     // they are excluded here.
-    prisma.covenantCaseProfile.findMany({
-      where: {
-        escalationStatus: 'PENDING',
-        escalationSource: 'CHAT_ASSISTANT',
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 5,
-      select: {
-        id: true,
-        crisisClassification: true,
-        riskLevel: true,
-        escalationReason: true,
-        updatedAt: true,
-        // Pseudonymous in the list -- naming the member for a crisis response is
-        // an accountable, recorded reveal (POST /api/coach/escalation-reveal),
-        // not a column that arrives with the queue. userId keys that reveal.
-        userId: true,
-      },
-    }),
+    // covenant_case_profiles: matches the covenant_case_profiles_coach_chat_escalation
+    // RLS policy exactly (role=COACH, escalationStatus=PENDING,
+    // escalationSource=CHAT_ASSISTANT), so this reads through the restricted
+    // app role rather than the elevated one.
+    withRls(user.id, 'COACH', (tx) =>
+      tx.covenantCaseProfile.findMany({
+        where: {
+          escalationStatus: 'PENDING',
+          escalationSource: 'CHAT_ASSISTANT',
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          crisisClassification: true,
+          riskLevel: true,
+          escalationReason: true,
+          updatedAt: true,
+          // Pseudonymous in the list -- naming the member for a crisis response is
+          // an accountable, recorded reveal (POST /api/coach/escalation-reveal),
+          // not a column that arrives with the queue. userId keys that reveal.
+          userId: true,
+        },
+      })
+    ),
     prisma.program.findMany({
       orderBy: { createdAt: 'desc' },
       take: 3,

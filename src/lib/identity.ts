@@ -1,5 +1,6 @@
 import { type Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import {
   PHI_KEY_VERSION,
   blindIndex,
@@ -18,6 +19,17 @@ import type { ContactAddress } from '@/lib/contact-address'
  * every write updates both. Once `npm run phi:backfill` reports zero remaining
  * rows and every caller goes through this module, the plaintext columns can be
  * dropped (see prisma/migrations/DROP_PLAINTEXT_PII.sql).
+ *
+ * users_phi is a Phase-1 RLS table (Slice 7; see
+ * prisma/migrations/20260925120000_postgres_rls_phase1). This module is the
+ * one sanctioned reader/writer for it -- self-display, the register/SCIM
+ * write path, staff/coach audited reveals (via `client`, defaulted to the
+ * elevated `prisma` below and overridable to a caller's own transaction, see
+ * `getIdentity`'s own note), erasure -- spanning both "a user reading their
+ * own identity" and genuine cross-user system paths in one place. It stays
+ * on the elevated client throughout rather than split by call site, so RLS
+ * on users_phi is a second layer against anything that bypasses this module,
+ * not a gate inside it.
  *
  * Callers should not select firstName/lastName/phone/address off `User`
  * directly. That is what keeps the identity layer segregated from activity.
@@ -193,7 +205,7 @@ export async function getIdentities(
  * un-backfilled.
  */
 export async function findUserIdByEmail(email: string): Promise<string | null> {
-  const sealed = await prisma.userPhi.findUnique({
+  const sealed = await prismaElevated.userPhi.findUnique({
     where: { emailHmac: blindIndex(email) },
     select: { userId: true },
   })
@@ -244,7 +256,7 @@ export async function sealIdentity(input: {
       : {}),
   }
 
-  await prisma.userPhi.upsert({
+  await prismaElevated.userPhi.upsert({
     where: { userId: input.userId },
     create: { userId: input.userId, ...payload },
     update: payload,
@@ -347,5 +359,5 @@ export async function setContactAddress(
  * retention law and breaking erasure law.
  */
 export async function unsealIdentity(userId: string): Promise<void> {
-  await prisma.userPhi.deleteMany({ where: { userId } })
+  await prismaElevated.userPhi.deleteMany({ where: { userId } })
 }

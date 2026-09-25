@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { hasActivePlatformConsent } from '@/lib/consent'
 import { requiresReentry } from '@/lib/reentry'
 import { resumeConversation } from '@/lib/conversation-resume'
@@ -39,11 +40,13 @@ export default async function MyVowAISessionPage() {
   // Most recently suspended thread, if any. Only a suspended one is gated:
   // the passkey tap is the price of reopening something the user fled, not of
   // ordinary use.
-  const suspended = await prisma.aiConversation.findFirst({
-    where: { userId: user.id, status: 'SUSPENDED_BY_USER' },
-    orderBy: { suspendedAt: 'desc' },
-    select: { id: true, status: true },
-  })
+  const suspended = await withRls(user.id, user.role, (tx) =>
+    tx.aiConversation.findFirst({
+      where: { userId: user.id, status: 'SUSPENDED_BY_USER' },
+      orderBy: { suspendedAt: 'desc' },
+      select: { id: true, status: true },
+    })
+  )
 
   if (requiresReentry(suspended, user.passkeyVerifiedAt?.getTime() ?? null)) {
     redirect('/auth/passkey?callbackUrl=/chatrestore/chat')
@@ -62,10 +65,12 @@ export default async function MyVowAISessionPage() {
   // locks are left alone -- this page does not gate them, so it has not
   // earned the right to lift them; /api/chatrestore/unlock does that.
   if (suspended) {
-    await prisma.aiConversation.updateMany({
-      where: { userId: user.id, status: 'SUSPENDED_BY_USER' },
-      data: { status: 'ACTIVE', suspendedAt: null },
-    })
+    await withRls(user.id, user.role, (tx) =>
+      tx.aiConversation.updateMany({
+        where: { userId: user.id, status: 'SUSPENDED_BY_USER' },
+        data: { status: 'ACTIVE', suspendedAt: null },
+      })
+    )
   }
 
   // A safety lock is not gated above, and a panic that is still inside a

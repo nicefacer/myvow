@@ -3,6 +3,7 @@ import Stripe from 'stripe'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { isPaidAiTier, priceIdForTier } from '@/lib/ai-subscription'
 import { requireContactDetails } from '@/lib/contact-details-guard'
 
@@ -34,10 +35,14 @@ export async function POST(req: NextRequest) {
   // Refuse to start a second subscription while one is live. An upsert on
   // userId would overwrite stripeSubId and orphan the old Stripe subscription
   // to bill forever. A tier switch is cancel-then-resubscribe for now.
-  const existing = await prisma.covenantSubscription.findUnique({
-    where: { userId },
-    select: { stripeSubId: true, status: true },
-  })
+  // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
+  // caller checking their own subscription before starting checkout.
+  const existing = await withRls(userId, 'MEMBER', (tx) =>
+    tx.covenantSubscription.findUnique({
+      where: { userId },
+      select: { stripeSubId: true, status: true },
+    })
+  )
   if (existing?.stripeSubId && (existing.status === 'ACTIVE' || existing.status === 'PAST_DUE')) {
     return NextResponse.json(
       { error: 'You already have an active subscription. Cancel it first to change plans.' },

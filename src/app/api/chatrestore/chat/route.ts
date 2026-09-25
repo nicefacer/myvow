@@ -25,6 +25,19 @@ import {
   recordClosedConversationRefusal,
 } from '@/lib/closed-conversation';
 import { prisma } from '@/lib/prisma';
+import { prismaElevated } from '@/lib/db-elevated';
+// ai_conversations, ai_chat_messages, covenant_case_profiles and
+// covenant_subscriptions are Phase-1 RLS tables (Slice 7). This route is
+// the core ChatRestore pipeline -- crisis detection, predictive escalation,
+// closed-conversation handling, plan auto-generation -- and every read/write
+// below is already scoped by an explicit userId/conversationId check in the
+// surrounding app code. Threading a single withRls transaction through this
+// many interdependent branches (including code paths that must never throw,
+// like the assistant-turn persistence in persistAssistantTurn) was assessed
+// as too large a change to risk safely in this pass, so the whole route
+// stays on the elevated client deliberately -- see the Slice 7 PR
+// description for the fuller reasoning and the plan to convert this route
+// in a follow-up.
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { SYSTEM_PROMPT_CONFIG, wrapScriptureContext } from '@/lib/ai-prompt-config';
@@ -200,14 +213,14 @@ export async function POST(req: Request) {
       : 'PERSONAL_SUPPORT';
 
     if (conversationId && userId) {
-      const owned = await prisma.aiConversation.findFirst({
+      const owned = await prismaElevated.aiConversation.findFirst({
         where: { id: conversationId, userId },
         select: { id: true, title: true, contextClass: true },
       });
       if (owned) {
         threadId = owned.id;
         contextClass = owned.contextClass;
-        await prisma.aiChatMessage.create({
+        await prismaElevated.aiChatMessage.create({
           data: {
             conversationId: owned.id,
             role: 'user',
@@ -216,7 +229,7 @@ export async function POST(req: Request) {
         });
         // Name the thread from its opening message.
         if (owned.title === 'New chat') {
-          await prisma.aiConversation.update({
+          await prismaElevated.aiConversation.update({
             where: { id: owned.id },
             data: { title: deriveTitle(messageContentForStore(messages)) },
           });
@@ -238,9 +251,9 @@ export async function POST(req: Request) {
     // that opens itself the first time someone types is one nobody agreed to --
     // and for a coach or staff member it would be built out of a third party's
     // facts attributed to them.
-    let profile: Awaited<ReturnType<typeof prisma.covenantCaseProfile.findUnique>> = null;
+    let profile: Awaited<ReturnType<typeof prismaElevated.covenantCaseProfile.findUnique>> = null;
     if (userId && clinical) {
-      profile = await prisma.covenantCaseProfile.findUnique({
+      profile = await prismaElevated.covenantCaseProfile.findUnique({
         where: { userId },
       });
     }
@@ -255,10 +268,10 @@ export async function POST(req: Request) {
       // Each API call = 1 user message + 1 AI response = 2 counted messages.
       const FREE_TIER_LIMIT = 200;
       const MESSAGES_PER_EXCHANGE = 2;
-      const sub = await prisma.covenantSubscription.findUnique({ where: { userId } });
+      const sub = await prismaElevated.covenantSubscription.findUnique({ where: { userId } });
       if (!sub) {
         // Create free tier -- first exchange counts as 2 messages
-        await prisma.covenantSubscription.create({
+        await prismaElevated.covenantSubscription.create({
           data: { userId, tier: 'FREE', messageCount: MESSAGES_PER_EXCHANGE }
         });
       } else {
@@ -266,7 +279,7 @@ export async function POST(req: Request) {
           upgradeRequired = true;
         } else {
           // Increment for this exchange (user in + AI out)
-          await prisma.covenantSubscription.update({
+          await prismaElevated.covenantSubscription.update({
             where: { id: sub.id },
             data: { messageCount: { increment: MESSAGES_PER_EXCHANGE } }
           });
@@ -448,7 +461,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       // Persist the assistant turn against the thread, if there is one.
       if (threadId) {
         try {
-          await prisma.aiChatMessage.create({
+          await prismaElevated.aiChatMessage.create({
             data: {
               conversationId: threadId,
               role: 'assistant',
@@ -458,7 +471,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
               ),
             },
           });
-          await prisma.aiConversation.update({
+          await prismaElevated.aiConversation.update({
             where: { id: threadId },
             data: { updatedAt: new Date() },
           });
@@ -509,7 +522,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
 
         if (Object.keys(data).length > 0) {
           try {
-            const updated = await prisma.covenantCaseProfile.update({
+            const updated = await prismaElevated.covenantCaseProfile.update({
               where: { userId },
               data,
             });

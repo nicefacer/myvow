@@ -21,6 +21,15 @@ jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 jest.mock('@/lib/prisma', () => ({
   prisma: { covenantCaseProfile: { update: jest.fn(), findMany: jest.fn() } },
 }))
+// PATCH writes covenant_case_profiles (a Phase-1 RLS table, Slice 7) through
+// withRls() rather than the plain `prisma` mocked above; route it at that
+// same mock rather than opening a real (unmockable) database connection.
+// GET's listEscalations() stays on the elevated client (src/lib/db-elevated.ts,
+// which just re-exports `prisma`), so it is already covered by the mock above.
+jest.mock('@/lib/rls', () => ({
+  withRls: (_userId: unknown, _role: unknown, fn: (tx: unknown) => unknown) =>
+    fn(jest.requireMock('@/lib/prisma').prisma),
+}))
 
 import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'

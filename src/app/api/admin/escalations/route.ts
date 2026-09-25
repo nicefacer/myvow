@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { authOptions } from '@/lib/auth'
 import { ESCALATION_STATUSES, listEscalations } from '@/lib/reviews/queue'
 import { STAFF_ROLES } from '@/lib/reviews/transition-response'
@@ -87,15 +87,23 @@ export async function PATCH(req: Request) {
       )
     }
 
-    const updated = await prisma.covenantCaseProfile.update({
-      where: { id: parsed.data.caseProfileId },
-      data: { escalationStatus: parsed.data.status },
-      // The row carries riskLevel, crisisClassification, assessmentData,
-      // knownFacts and the member's userId. This request set one flag, and
-      // returning the whole profile handed a clinical record back as a side
-      // effect -- the same spread src/lib/reviews/queue.ts exists to forbid.
-      select: { id: true, escalationStatus: true },
-    })
+    // Matches the covenant_case_profiles_staff_escalated_update RLS policy
+    // (Slice 7): STAFF/ADMIN/SUPER_ADMIN may update a case only while its
+    // escalationStatus is already non-null, same as this route's own reason
+    // for the enum -- so a bug here fails closed at the DB layer too.
+    const staffUserId = (session as { user?: { id?: string } } | null)?.user?.id ?? ''
+    const staffRole = (session as { user?: { role?: string } } | null)?.user?.role ?? ''
+    const updated = await withRls(staffUserId, staffRole, (tx) =>
+      tx.covenantCaseProfile.update({
+        where: { id: parsed.data.caseProfileId },
+        data: { escalationStatus: parsed.data.status },
+        // The row carries riskLevel, crisisClassification, assessmentData,
+        // knownFacts and the member's userId. This request set one flag, and
+        // returning the whole profile handed a clinical record back as a side
+        // effect -- the same spread src/lib/reviews/queue.ts exists to forbid.
+        select: { id: true, escalationStatus: true },
+      })
+    )
 
     return NextResponse.json({ id: updated.id, escalationStatus: updated.escalationStatus })
   } catch (error) {

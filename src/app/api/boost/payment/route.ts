@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 
@@ -28,29 +29,36 @@ export async function POST(request: NextRequest) {
     const durationDays = pricing.durationDays
 
     // 2. Process Payment
+    // wallets and ledger_transactions are Phase-1 RLS tables (Slice 7); this
+    // is the caller spending their own wallet balance, so both the balance
+    // check and the deduction run through the restricted app role, in one
+    // withRls transaction (the ledger row's senderId = the caller satisfies
+    // the ledger_transactions_party WITH CHECK).
     if (paymentMethod === 'WALLET') {
-      const wallet = await prisma.wallet.findUnique({ where: { userId } })
-      
+      const wallet = await withRls(userId, 'MEMBER', (tx) => tx.wallet.findUnique({ where: { userId } }))
+
       if (!wallet || Number(wallet.balance) < cost) {
         return NextResponse.json({ error: 'Insufficient wallet balance.' }, { status: 400 })
       }
 
       // Perform deduction in a transaction
-      await prisma.$transaction([
-        prisma.wallet.update({
-          where: { userId },
-          data: { balance: { decrement: cost } }
-        }),
-        prisma.ledgerTransaction.create({
-          data: {
-            senderId: userId,
-            amount: cost,
-            type: 'BOOST_FEE',
-            status: 'COMPLETED',
-            description: `Payment for boosting ${entityType} content.`,
-          }
-        })
-      ])
+      await withRls(userId, 'MEMBER', (tx) =>
+        Promise.all([
+          tx.wallet.update({
+            where: { userId },
+            data: { balance: { decrement: cost } }
+          }),
+          tx.ledgerTransaction.create({
+            data: {
+              senderId: userId,
+              amount: cost,
+              type: 'BOOST_FEE',
+              status: 'COMPLETED',
+              description: `Payment for boosting ${entityType} content.`,
+            }
+          })
+        ])
+      )
     } else if (paymentMethod === 'CARD') {
       // Simulate Payoneer/Card success
       console.log(`[Payoneer Simulation] Successfully charged $${cost} to user ${userId} for boosting ${entityType}.`)

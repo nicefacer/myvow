@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 
 /**
  * The only sanctioned way to open a CovenantCaseProfile.
@@ -14,9 +15,16 @@ import { prisma } from '@/lib/prisma'
  * record is about. `openCaseProfile` is that act; everything else reads.
  */
 
-/** Reads a case profile. Never creates one. */
+/**
+ * Reads a case profile. Never creates one.
+ *
+ * covenant_case_profiles is a Phase-1 RLS table (Slice 7); this function's
+ * whole contract -- opened only by the person it is about -- is exactly the
+ * "one user's own data" case withRls exists for, so it always reads through
+ * the restricted app role rather than the elevated one.
+ */
 export function getCaseProfile(userId: string) {
-  return prisma.covenantCaseProfile.findUnique({ where: { userId } })
+  return withRls(userId, 'MEMBER', (tx) => tx.covenantCaseProfile.findUnique({ where: { userId } }))
 }
 
 /**
@@ -31,7 +39,9 @@ export async function openCaseProfile(
   userId: string,
   data: Omit<Prisma.CovenantCaseProfileUncheckedCreateInput, 'userId'> = {}
 ) {
-  const existing = await prisma.covenantCaseProfile.findUnique({ where: { userId } })
+  const existing = await withRls(userId, 'MEMBER', (tx) =>
+    tx.covenantCaseProfile.findUnique({ where: { userId } })
+  )
   if (existing) return existing
 
   const user = await prisma.user.findUnique({
@@ -40,16 +50,18 @@ export async function openCaseProfile(
   })
   if (!user) throw new Error(`Cannot open a case profile for unknown user ${userId}`)
 
-  return prisma.covenantCaseProfile.create({
-    data: {
-      userId,
-      subjectId: user.subjectId,
-      consentAcknowledgedAt: new Date(),
-      // PERSONAL_SUPPORT is the only value the database accepts here; a
-      // provider-workbench or business thread cannot reach this function.
-      originContextClass: 'PERSONAL_SUPPORT',
-      assessmentData: {},
-      ...data,
-    },
-  })
+  return withRls(userId, 'MEMBER', (tx) =>
+    tx.covenantCaseProfile.create({
+      data: {
+        userId,
+        subjectId: user.subjectId,
+        consentAcknowledgedAt: new Date(),
+        // PERSONAL_SUPPORT is the only value the database accepts here; a
+        // provider-workbench or business thread cannot reach this function.
+        originContextClass: 'PERSONAL_SUPPORT',
+        assessmentData: {},
+        ...data,
+      },
+    })
+  )
 }

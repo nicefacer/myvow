@@ -3,6 +3,7 @@
 // Called fire-and-forget from other services — a failure here must never break the caller.
 
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 
 const XP = {
   chat_exchange: 5,
@@ -67,12 +68,19 @@ export async function grantBadge(userId: string, slug: string): Promise<void> {
 export async function touchStreak(userId: string): Promise<void> {
   try {
     const today = startOfUTCDay(new Date())
-    const streak = await prisma.streak.findUnique({ where: { userId } })
+    // streaks is a Phase-1 RLS table (Slice 7); this always touches the
+    // caller's own streak, so it reads/writes through the restricted app
+    // role. Role doesn't affect streaks' owner-only policy, so 'MEMBER' is
+    // used rather than threading the caller's real role through every one
+    // of this fire-and-forget function's many call sites.
+    const streak = await withRls(userId, 'MEMBER', (tx) => tx.streak.findUnique({ where: { userId } }))
 
     if (!streak) {
-      await prisma.streak.create({
-        data: { userId, currentDays: 1, longestDays: 1, lastActionOn: today },
-      })
+      await withRls(userId, 'MEMBER', (tx) =>
+        tx.streak.create({
+          data: { userId, currentDays: 1, longestDays: 1, lastActionOn: today },
+        })
+      )
       return
     }
 
@@ -81,24 +89,28 @@ export async function touchStreak(userId: string): Promise<void> {
       const diffDays = Math.round((today.getTime() - last.getTime()) / (1000 * 60 * 60 * 24))
       if (diffDays === 0) return // already counted today
       const next = diffDays === 1 ? streak.currentDays + 1 : 1
-      await prisma.streak.update({
-        where: { userId },
-        data: {
-          currentDays: next,
-          longestDays: Math.max(next, streak.longestDays),
-          lastActionOn: today,
-        },
-      })
+      await withRls(userId, 'MEMBER', (tx) =>
+        tx.streak.update({
+          where: { userId },
+          data: {
+            currentDays: next,
+            longestDays: Math.max(next, streak.longestDays),
+            lastActionOn: today,
+          },
+        })
+      )
       // Streak-milestone badges
       if (next === 7) await grantBadge(userId, 'seven_day_streak')
       if (next === 30) await grantBadge(userId, 'thirty_day_streak')
       return
     }
 
-    await prisma.streak.update({
-      where: { userId },
-      data: { currentDays: 1, longestDays: Math.max(1, streak.longestDays), lastActionOn: today },
-    })
+    await withRls(userId, 'MEMBER', (tx) =>
+      tx.streak.update({
+        where: { userId },
+        data: { currentDays: 1, longestDays: Math.max(1, streak.longestDays), lastActionOn: today },
+      })
+    )
   } catch (err) {
     console.error('[gamification.touchStreak]', err)
   }

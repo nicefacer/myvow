@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { rateLimit } from '@/lib/rate-limit'
 import { priorityFor, dueAtFor } from '@/lib/reviews/priority'
 import { buildCaseBrief } from '@/lib/reviews/brief'
@@ -55,18 +56,22 @@ export async function POST(req: Request) {
   // The assessment comes back with the profile because the queue position is
   // decided here and nowhere else. Reading it later, off a joined row at render
   // time, would let a case change places after a reviewer had planned around it.
-  const caseProfile = await prisma.covenantCaseProfile.findUnique({
-    where: { userId: user.id },
-    select: {
-      id: true,
-      riskLevel: true,
-      crisisClassification: true,
-      activePathway: true,
-      pathwayDay: true,
-      assessmentData: true,
-      knownFacts: true,
-    },
-  })
+  // covenant_case_profiles is a Phase-1 RLS table (Slice 7); this is the
+  // member reading their own case to request a review of it.
+  const caseProfile = await withRls(user.id, 'MEMBER', (tx) =>
+    tx.covenantCaseProfile.findUnique({
+      where: { userId: user.id },
+      select: {
+        id: true,
+        riskLevel: true,
+        crisisClassification: true,
+        activePathway: true,
+        pathwayDay: true,
+        assessmentData: true,
+        knownFacts: true,
+      },
+    })
+  )
   // 409 rather than 404: the member is asking about themselves, so this is a
   // state they can act on -- talk to the assistant first -- not a missing page.
   if (!caseProfile)

@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import type { AiContextClass, Role } from '@prisma/client'
 import { openMessageContent, openMessageStructured } from '@/lib/ai-chat-crypto'
 import { CLOSED_STATUSES, isCounselingClosed } from '@/lib/closed-conversation'
@@ -64,34 +64,43 @@ export async function resumeConversation(
 ): Promise<ResumedConversation> {
   if (await isCounselingClosed(userId)) return { closed: true, id: null, messages: [] }
 
-  const existing = await prisma.aiConversation.findMany({
-    // The status filter as well: a thread closed between the check above and
-    // this read is not a candidate, so its history cannot ride out on the gap.
-    where: { userId, status: { notIn: CLOSED_STATUSES } },
-    select: { id: true, updatedAt: true, contextClass: true },
-  })
+  // ai_conversations and ai_chat_messages are Phase-1 RLS tables (Slice 7);
+  // this function's whole contract is "this user's own thread", so every
+  // read/write here runs through the restricted app role.
+  const existing = await withRls(userId, role, (tx) =>
+    tx.aiConversation.findMany({
+      // The status filter as well: a thread closed between the check above and
+      // this read is not a candidate, so its history cannot ride out on the gap.
+      where: { userId, status: { notIn: CLOSED_STATUSES } },
+      select: { id: true, updatedAt: true, contextClass: true },
+    })
+  )
 
   const chosen = pickResumable(existing, contextClass)
 
   if (!chosen) {
-    const created = await prisma.aiConversation.create({
-      data: { userId, contextClass, principalRoleAtCreation: role },
-      select: { id: true },
-    })
+    const created = await withRls(userId, role, (tx) =>
+      tx.aiConversation.create({
+        data: { userId, contextClass, principalRoleAtCreation: role },
+        select: { id: true },
+      })
+    )
     return { closed: false, id: created.id, messages: [] }
   }
 
-  const rows = await prisma.aiChatMessage.findMany({
-    where: { conversationId: chosen.id },
-    orderBy: { createdAt: 'asc' },
-    select: {
-      role: true,
-      content: true,
-      structured: true,
-      encryptedContent: true,
-      encryptedStructured: true,
-    },
-  })
+  const rows = await withRls(userId, role, (tx) =>
+    tx.aiChatMessage.findMany({
+      where: { conversationId: chosen.id },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        role: true,
+        content: true,
+        structured: true,
+        encryptedContent: true,
+        encryptedStructured: true,
+      },
+    })
+  )
 
   // Unsealed here rather than in the client: the key never leaves the server.
   return {

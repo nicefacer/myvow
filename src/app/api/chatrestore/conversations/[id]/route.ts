@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
+import type { Role } from '@prisma/client'
 import { openMessageContent, openMessageStructured } from '@/lib/ai-chat-crypto'
 import { CLOSED_STATUSES, refuseIfCounselingClosed } from '@/lib/closed-conversation'
 
@@ -13,11 +15,11 @@ const patchSchema = z.object({
   pinned: z.boolean().optional(),
 })
 
-async function currentUser(): Promise<{ id: string; subjectId: string | null } | null> {
+async function currentUser(): Promise<{ id: string; subjectId: string | null; role: Role } | null> {
   const session = await getServerSession(authOptions)
   const email = session?.user?.email
   if (!email) return null
-  return prisma.user.findUnique({ where: { email }, select: { id: true, subjectId: true } })
+  return prisma.user.findUnique({ where: { email }, select: { id: true, subjectId: true, role: true } })
 }
 
 /**
@@ -46,8 +48,10 @@ async function closedRefusal(user: { id: string; subjectId: string | null }, met
  * Ownership check. Every handler below scopes by userId as well as id, so one
  * user can never read or mutate another user's thread by guessing an id.
  */
-async function ownedConversation(id: string, userId: string) {
-  return prisma.aiConversation.findFirst({ where: { id, userId }, select: { id: true } })
+async function ownedConversation(id: string, userId: string, role: Role) {
+  return withRls(userId, role, (tx) =>
+    tx.aiConversation.findFirst({ where: { id, userId }, select: { id: true } })
+  )
 }
 
 /** One thread with its full message history. */
@@ -61,23 +65,25 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   // The status filter as well as the gate above: a lock or a panic can land
   // between the two queries, and the history must not ride out on that gap.
-  const conversation = await prisma.aiConversation.findFirst({
-    where: { id, userId, status: { notIn: CLOSED_STATUSES } },
-    include: {
-      messages: {
-        orderBy: { createdAt: 'asc' },
-        select: {
-          id: true,
-          role: true,
-          content: true,
-          structured: true,
-          encryptedContent: true,
-          encryptedStructured: true,
-          createdAt: true,
+  const conversation = await withRls(userId, user.role, (tx) =>
+    tx.aiConversation.findFirst({
+      where: { id, userId, status: { notIn: CLOSED_STATUSES } },
+      include: {
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            role: true,
+            content: true,
+            structured: true,
+            encryptedContent: true,
+            encryptedStructured: true,
+            createdAt: true,
+          },
         },
       },
-    },
-  })
+    })
+  )
 
   if (!conversation) {
     // Re-asked so a thread closed in that gap still gets the one closed
@@ -111,7 +117,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const userId = user.id
 
   const { id } = await params
-  if (!(await ownedConversation(id, userId))) {
+  if (!(await ownedConversation(id, userId, user.role))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
@@ -120,11 +126,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
   }
 
-  const conversation = await prisma.aiConversation.update({
-    where: { id },
-    data: parsed.data,
-    select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
-  })
+  const conversation = await withRls(userId, user.role, (tx) =>
+    tx.aiConversation.update({
+      where: { id },
+      data: parsed.data,
+      select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
+    })
+  )
 
   return NextResponse.json({ conversation })
 }
@@ -141,11 +149,11 @@ export async function DELETE(
   const userId = user.id
 
   const { id } = await params
-  if (!(await ownedConversation(id, userId))) {
+  if (!(await ownedConversation(id, userId, user.role))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
   // Messages cascade on the foreign key.
-  await prisma.aiConversation.delete({ where: { id } })
+  await withRls(userId, user.role, (tx) => tx.aiConversation.delete({ where: { id } }))
   return NextResponse.json({ ok: true })
 }
