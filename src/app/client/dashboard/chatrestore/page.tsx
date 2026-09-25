@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ArrowUpRight, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { ChatInterface } from '@/components/chatrestore/ChatInterface'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
@@ -36,13 +35,6 @@ export default async function DashboardMyVowAIPage() {
             Hello {user.firstName} — scripture-anchored guidance, any hour of the day.
           </p>
         </div>
-        <Link
-          href="/chatrestore/plan"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-mv-plum hover:text-mv-rose transition"
-        >
-          View your 7-day plan
-          <ArrowUpRight className="w-4 h-4" />
-        </Link>
       </div>
 
       {/* Keyed on the thread, so the refresh after a passkey unlock remounts

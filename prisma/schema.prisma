@@ -120,6 +120,8 @@ model User {
   eventsSubmitted      Event[]           @relation("EventSubmittedBy")
   promotionRequests    PromotionRequest[]
   programListings      ProgramListing[]
+  // Slice 3 ChatRestore volume: rolling 3h window usage events.
+  chatUsageEvents      ChatUsageEvent[]
 
   @@index([dataRegion])
 }
@@ -4372,4 +4374,21 @@ model ProgramListing {
 
   @@index([status, createdAt])
   @@map("program_listings")
+}
+
+// === SLICE 3: CHATRESTORE ROLLING-WINDOW VOLUME ===
+// One row per counted (non-safety) chat turn. The rolling 3h cap
+// (src/lib/chatrestore/volume.ts) counts rows in the trailing window rather
+// than relying on CovenantSubscription.messageCount/lastResetDate, which is a
+// FIXED window and cannot express "resets 3 hours after each message ages
+// out". messageCount may still be read as a cheap hint elsewhere; this table
+// is the authoritative count for enforcement.
+model ChatUsageEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("chat_usage_events")
 }

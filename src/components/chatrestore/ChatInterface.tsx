@@ -47,6 +47,7 @@ export function ChatInterface({
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
+  const [volumeLimit, setVolumeLimit] = useState<{ resetAt: string | null; cap: number | null; plan: string | null }>({ resetAt: null, cap: null, plan: null })
   const [showReviewModal, setShowReviewModal] = useState(false)
   const [reviewSummary, setReviewSummary] = useState('')
   const [reviewRequested, setReviewRequested] = useState(false)
@@ -56,7 +57,6 @@ export function ChatInterface({
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [reviewSending, setReviewSending] = useState(false)
   const [mode, setMode] = useState<'NORMAL' | 'PREPARATION' | 'BOUNDARY' | 'DECISION'>('NORMAL')
-  const [activePathway, setActivePathway] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
   // Set when a response trips the safety lock; cleared only by the user's
   // explicit acknowledgement, never by typing.
@@ -65,27 +65,14 @@ export function ChatInterface({
   // reason and prints no reason line for the empty string, which is what the
   // chat route's own refusal sends -- so the two closed paths look the same.
   const [crisisReason, setCrisisReason] = useState<string | null>(locked ? '' : null)
-  const [pathwayDay, setPathwayDay] = useState<number>(1)
   const bottomRef = useRef<HTMLDivElement>(null)
   const pending = usePendingMessage()
   const router = useRouter()
 
   useEffect(() => {
-    // Closed: nothing to load, and nothing to send. The profile route would
-    // refuse anyway, and a pending opening message is left where it is so the
-    // remount after the passkey unlock can still send it.
+    // Closed: nothing to send. A pending opening message is left where it is
+    // so the remount after the passkey unlock can still send it.
     if (locked) return
-
-    // Fetch user profile for 7-day progress
-    fetch('/api/chatrestore/profile')
-      .then(res => res.json())
-      .then(data => {
-        if (data.activePathway) {
-          setActivePathway(data.activePathway)
-          setPathwayDay(data.pathwayDay || 1)
-        }
-      })
-      .catch(err => console.error('Error fetching profile:', err))
 
     // An opening message handed over in memory by the quick-start card. Read
     // once and cleared, so a refresh cannot replay it.
@@ -185,12 +172,20 @@ export function ChatInterface({
       // If we wait till the end, it should be a complete JSON string.
       try {
         const structured = JSON.parse(resultText)
-        
+
         if (structured.upgrade_required) {
+          setVolumeLimit({ resetAt: structured.reset_at ?? null, cap: structured.cap ?? null, plan: structured.plan ?? null })
           setShowUpgradeModal(true)
+        } else if (structured.fair_use_guard) {
+          // Never an upsell moment -- just ask them to slow down.
+          setMessages(prev => [...prev, {
+            role: 'assistant',
+            content: structured.immediate_grounding_action || 'Please wait a moment before sending another message.',
+          }])
+          return
         }
 
-        setMessages(prev => [...prev, { 
+        setMessages(prev => [...prev, {
           role: 'assistant', 
           content: structured.acknowledgement || "I am here for you.",
           structured 
@@ -255,23 +250,6 @@ export function ChatInterface({
             </Button>
           </div>
         </div>
-
-        {activePathway && (
-          <div className="bg-slate-100 px-4 py-2 border-b border-slate-200 text-sm">
-            <div className="flex justify-between items-center mb-1">
-              <span className="font-medium text-slate-700">{activePathway}</span>
-              <span className="text-slate-500 font-medium">Day {pathwayDay} of 7</span>
-            </div>
-            <div className="flex gap-1 h-2">
-              {[1, 2, 3, 4, 5, 6, 7].map(day => (
-                <div 
-                  key={day} 
-                  className={`flex-1 rounded-full ${day < pathwayDay ? 'bg-emerald-500' : day === pathwayDay ? 'bg-rose-500' : 'bg-slate-200'}`}
-                />
-              ))}
-            </div>
-          </div>
-        )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {messages.length === 0 && (
@@ -415,55 +393,83 @@ export function ChatInterface({
       </div>
       </div>
 
-      {showUpgradeModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
-            <div className="bg-gradient-to-r from-rose-500 to-rose-700 p-6 text-white text-center">
-              <HeartHandshake className="w-12 h-12 mx-auto mb-4 opacity-90" />
-              <h2 className="text-2xl font-bold">Deepen Your Journey</h2>
-              <p className="opacity-90 mt-2">You've reached the limit of your Free tier.</p>
-            </div>
-            <div className="p-6 space-y-6">
-              <div className="space-y-3">
-                <h3 className="font-semibold text-slate-800">Upgrade to Covenant Stander ($19.99/mo)</h3>
-                <ul className="space-y-2 text-slate-600 text-sm">
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Unlimited daily messaging</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Full access to 7-Day Restoration Pathways</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Personalized RAG Scripture Vault</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Long-term case memory across sessions</li>
-                </ul>
+      {showUpgradeModal && (() => {
+        // Already on Stander -> the only place left to go is Miracle. Free ->
+        // Stander is the usual path. Either way this is never a dead end: the
+        // reset time below is real, and "Request A Human Help Now" stays
+        // available regardless of the message limit.
+        const targetTier = volumeLimit.plan === 'STANDER' ? 'MIRACLE' : 'STANDER'
+        const resetText = volumeLimit.resetAt
+          ? new Date(volumeLimit.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+          : null
+        return (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
+              <div className="bg-gradient-to-r from-rose-500 to-rose-700 p-6 text-white text-center">
+                <HeartHandshake className="w-12 h-12 mx-auto mb-4 opacity-90" />
+                <h2 className="text-2xl font-bold">Deepen Your Journey</h2>
+                <p className="opacity-90 mt-2">
+                  {volumeLimit.cap
+                    ? `You've used your ${volumeLimit.cap} messages for this 3-hour window.`
+                    : "You've reached your message limit for now."}
+                </p>
+                {resetText && (
+                  <p className="opacity-80 mt-1 text-sm">Your next message is available around {resetText}.</p>
+                )}
               </div>
-              <div className="flex flex-col gap-3">
-                <Button 
-                  className="w-full bg-rose-600 hover:bg-rose-700" 
-                  onClick={async () => {
-                    try {
-                      const res = await fetch('/api/stripe/checkout', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ tier: 'STANDER' })
-                      })
-                      if (res.ok) {
-                        const data = await res.json()
-                        if (data.url) {
-                          window.location.href = data.url
+              <div className="p-6 space-y-6">
+                <div className="space-y-3">
+                  <h3 className="font-semibold text-slate-800">
+                    Upgrade to {targetTier === 'MIRACLE' ? 'Miracle Mirror' : 'Covenant Stander'}
+                  </h3>
+                  <ul className="space-y-2 text-slate-600 text-sm">
+                    {targetTier === 'MIRACLE' ? (
+                      <>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Unlimited ChatRestore messaging</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Custom AI prayer & fasting plans</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Prayer Circles and Retreats access</li>
+                      </>
+                    ) : (
+                      <>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> 80 messages every 3 hours</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Learning Path + gamified quizzes</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Faster, priority support</li>
+                      </>
+                    )}
+                  </ul>
+                </div>
+                <div className="flex flex-col gap-3">
+                  <Button
+                    className="w-full bg-rose-600 hover:bg-rose-700"
+                    onClick={async () => {
+                      try {
+                        const res = await fetch('/api/stripe/checkout', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ tier: targetTier })
+                        })
+                        if (res.ok) {
+                          const data = await res.json()
+                          if (data.url) {
+                            window.location.href = data.url
+                          }
                         }
+                      } catch (e) {
+                        console.error('Upgrade error', e)
                       }
-                    } catch (e) {
-                      console.error('Upgrade error', e)
-                    }
-                  }}
-                >
-                  Upgrade Now - $19.99/mo
-                </Button>
-                <Button variant="ghost" className="w-full" onClick={() => setShowUpgradeModal(false)}>
-                  Cancel
-                </Button>
+                    }}
+                  >
+                    Upgrade Now
+                  </Button>
+                  <Button variant="ghost" className="w-full" onClick={() => setShowUpgradeModal(false)}>
+                    Not now
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {showReviewModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">

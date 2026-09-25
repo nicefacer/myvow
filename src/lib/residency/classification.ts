@@ -229,6 +229,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   PromotionRequest: 'REGIONAL',
   // A member-submitted public listing; submittedByUserId names them.
   ProgramListing: 'REGIONAL',
+  // A timestamp of one member's chat turn -- describes their usage pattern.
+  ChatUsageEvent: 'REGIONAL',
 
   // --- Employment ----------------------------------------------------------
   // Employees are data subjects, and these are among the most sensitive rows

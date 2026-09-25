@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { startAuthentication } from '@simplewebauthn/browser'
 import { AlertOctagon, Phone, Fingerprint, Church } from 'lucide-react'
 import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
+import { VettedCoachHandoff } from '@/components/chatrestore/VettedCoachHandoff'
 
 /** A church's own crisis contact, as /api/chatrestore/crisis-contacts returns it. */
 interface ChurchCrisisContact {
@@ -175,6 +176,12 @@ export function CrisisLock({
             </ul>
           </div>
         )}
+
+        {/* Coach handoff: vetted, high-ranking, active coaches -- a narrower,
+            ranked list than the ordinary marketplace offer, shown because
+            safety has already decided this is severe enough to offer a
+            human now, not as an opt-in step. */}
+        <VettedCoachHandoff />
 
         {error && (
           <p role="alert" className="mt-8 text-sm text-red-600">
