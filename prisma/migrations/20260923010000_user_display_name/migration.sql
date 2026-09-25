@@ -1,0 +1,15 @@
+-- A public pen name for a person, used only where their name appears in public:
+-- blog post bylines and comment authorship.
+--
+-- The blog surfaces used to render User.firstName/lastName directly. That is a
+-- public page reading the same columns the PHI cutover is retiring, and once
+-- those columns are dropped the name lives only in users_phi -- which a public
+-- page must never open. So public bylines move onto this dedicated, non-PHI
+-- column instead. Nullable: a row without one falls back to a neutral label at
+-- the render site, and scripts/backfill-display-names.ts seeds it for the
+-- authors and commenters whose names already appear.
+--
+-- Hand-written rather than from `prisma migrate diff`, which also emits
+-- `DROP INDEX "sermon_chunks_embedding_idx";` (the pgvector index invisible to
+-- schema.prisma) on every diff -- leaving it in would drop a real index.
+ALTER TABLE "User" ADD COLUMN "displayName" TEXT;

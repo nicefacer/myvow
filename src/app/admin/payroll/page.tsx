@@ -8,6 +8,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { DollarSign, Play, Calendar } from 'lucide-react'
 import { useStaff } from '@/hooks/use-staff'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export default function AdminPayrollPage() {
   const { staff, loading: staffLoading } = useStaff()
@@ -43,7 +44,7 @@ export default function AdminPayrollPage() {
         <CardContent className="pt-6">
           <DataTable
             columns={[
-              { header: 'Employee', accessorKey: 'staff', cell: (d: any) => `${d.staff?.user?.firstName ?? ''} ${d.staff?.user?.lastName ?? ''}` },
+              { header: 'Employee', accessorKey: 'staff', cell: (d: any) => d.staff?.userId ? <RevealMemberIdentity userId={d.staff.userId} surface="payroll" /> : '—' },
               { header: 'Period', accessorKey: 'periodStart', cell: (d: any) => `${formatDate(d.periodStart)} - ${formatDate(d.periodEnd)}` },
               { header: 'Gross', accessorKey: 'grossSalary', cell: (d: any) => formatCurrency(Number(d.grossSalary)) },
               { header: 'Net', accessorKey: 'netSalary', cell: (d: any) => formatCurrency(Number(d.netSalary)) },

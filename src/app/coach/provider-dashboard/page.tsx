@@ -3,6 +3,7 @@ import { Users, Calendar, DollarSign, TrendingUp, Clock, Star } from 'lucide-rea
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,10 +61,13 @@ export default async function ProviderDashboardPage() {
       },
     }),
     prisma.program.count(),
-    // Cases the safety layer flagged for a human.
+    // Chat-assistant crisis escalations, which route to coaches. Member-
+    // requested reviews (source SUPPORT) are HumanReviews and go to staff, so
+    // they are excluded here.
     prisma.covenantCaseProfile.findMany({
       where: {
         escalationStatus: 'PENDING',
+        escalationSource: 'CHAT_ASSISTANT',
       },
       orderBy: { updatedAt: 'desc' },
       take: 5,
@@ -73,7 +77,10 @@ export default async function ProviderDashboardPage() {
         riskLevel: true,
         escalationReason: true,
         updatedAt: true,
-        user: { select: { firstName: true, lastName: true } },
+        // Pseudonymous in the list -- naming the member for a crisis response is
+        // an accountable, recorded reveal (POST /api/coach/escalation-reveal),
+        // not a column that arrives with the queue. userId keys that reveal.
+        userId: true,
       },
     }),
     prisma.program.findMany({
@@ -253,13 +260,21 @@ export default async function ProviderDashboardPage() {
               >
                 <div>
                   <h3 className="font-bold text-slate-900">
-                    {escalation.user.firstName} {escalation.user.lastName}
+                    Escalated member
                   </h3>
                   <p className="text-sm text-slate-600 mt-1 max-w-2xl">
                     {escalation.crisisClassification ??
                       escalation.escalationReason ??
                       'Escalated for human review'}
                   </p>
+                  <div className="mt-2">
+                    <RevealMemberIdentity
+                      userId={escalation.userId}
+                      surface="escalation"
+                      endpoint="/api/coach/escalation-reveal"
+                      label="Reveal to respond"
+                    />
+                  </div>
                   <div className="flex items-center gap-3 text-xs mt-2">
                     {/* The grade this case was last given, now that
                         chat/route.ts persists it. Until it did, "riskLevel"

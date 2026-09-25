@@ -1,0 +1,12 @@
+-- Where an escalation came from, which decides who works it.
+--
+-- 'CHAT_ASSISTANT' -- the safety layer flagged a crisis inside the AI
+-- conversation -- is routed to the assigned coach, who can reveal the member's
+-- identity to respond (an accountable, recorded reveal). 'SUPPORT' -- a member
+-- asked a person to review their case -- is routed to staff. The coach
+-- dashboard and the coach reveal are both scoped to CHAT_ASSISTANT.
+--
+-- Hand-written rather than from `prisma migrate diff`, which also emits
+-- `DROP INDEX "sermon_chunks_embedding_idx";` (the pgvector index invisible to
+-- schema.prisma) on every diff -- leaving it in would drop a real index.
+ALTER TABLE "covenant_case_profiles" ADD COLUMN "escalationSource" TEXT;

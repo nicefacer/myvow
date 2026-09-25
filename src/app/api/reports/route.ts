@@ -36,7 +36,8 @@ export async function GET(request: NextRequest) {
           where: { status: 'COMPLETED' },
           orderBy: { createdAt: 'desc' },
           take: 10,
-          include: { user: { select: { firstName: true, lastName: true, email: true } } },
+          // Name/email revealed on demand and recorded, never listed.
+          include: { user: { select: { id: true } } },
         }),
         prisma.$queryRaw`
         SELECT DATE_TRUNC('month', "createdAt") as month, SUM(amount) as total, COUNT(*) as count
@@ -65,7 +66,8 @@ export async function GET(request: NextRequest) {
   if (type === 'subscribers') {
     const subscribers = await prisma.covenantSubscription.findMany({
       include: {
-        user: { select: { firstName: true, lastName: true, email: true } },
+        // Name/email revealed on demand and recorded, never listed.
+        user: { select: { id: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 50,

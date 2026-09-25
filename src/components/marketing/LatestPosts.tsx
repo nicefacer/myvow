@@ -30,7 +30,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
       orderBy: { publishedAt: 'desc' },
       take: limit,
       include: {
-        author: { select: { firstName: true, lastName: true, avatar: true } },
+        author: { select: { displayName: true, avatar: true } },
         _count: { select: { comments: true } },
       },
     })
@@ -122,7 +122,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
                 <div className="flex items-center justify-between text-xs text-mv-ink/50 mt-5 pt-4 border-t border-mv-plum/10">
                   <span className="flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5" />
-                    {post.author.firstName} {post.author.lastName}
+                    {post.author?.displayName ?? 'MyVow Team'}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5" />

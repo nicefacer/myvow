@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/utils'
 import { BarChart3, TrendingUp, Users, ShoppingBag, Heart, Download, Calendar, DollarSign } from 'lucide-react'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export default function ReportsPage() {
   const [data, setData] = useState<any>(null)
@@ -125,7 +126,11 @@ export default function ReportsPage() {
               {data?.recentPayments?.map((p: any) => (
                 <div key={p.id} className="flex items-center justify-between py-3">
                   <div>
-                    <p className="font-medium">{p.user?.email ?? 'Unknown member'}</p>
+                    {p.user?.id ? (
+                      <RevealMemberIdentity userId={p.user.id} surface="reports" />
+                    ) : (
+                      <p className="font-medium">Unknown member</p>
+                    )}
                     <p className="text-xs text-gray-500">{p.description ?? 'ChatRestore'} · {new Date(p.createdAt).toLocaleDateString()}</p>
                   </div>
                   <div className="text-right">

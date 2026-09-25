@@ -29,6 +29,9 @@ function signedInAs(role: string) {
     role,
     email: `${role.toLowerCase()}@example.invalid`,
     passkeyVerified: true,
+    // This suite is about the role gate on /admin/on-demand-pastors; an address
+    // is on file so the contact-address gate does not intercept.
+    hasContactAddress: true,
   })
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { getIdentity } from '@/lib/identity'
 
 /**
  * GDPR-style data export: what ChatRestore holds about a member, in one JSON
@@ -66,6 +67,7 @@ export async function GET() {
 
     const [
       user,
+      identity,
       caseProfile,
       subscription,
       plans,
@@ -83,10 +85,12 @@ export async function GET() {
       prisma.user.findUnique({
         where: { id: userId },
         select: {
-          id: true, email: true, firstName: true, lastName: true, phone: true,
-          address: true, avatar: true, role: true, createdAt: true, updatedAt: true,
+          id: true, avatar: true, role: true, createdAt: true, updatedAt: true,
+          // No PII off User: name, email, phone AND the contact address all come
+          // from the sealed identity record via getIdentity below.
         },
       }),
+      getIdentity(userId),
       prisma.covenantCaseProfile.findUnique({
         where: { userId },
         // Every scalar on the profile except `userId`, which the export already
@@ -155,7 +159,19 @@ export async function GET() {
     const payload = {
       exportedAt: new Date().toISOString(),
       format: 'myvow-user-export-v1',
-      user,
+      // Name, email and phone come from the sealed identity record; the rest of
+      // the account fields come off User. Merged here so the export shape is
+      // unchanged for the member downloading their data.
+      user: user
+        ? {
+            ...user,
+            email: identity?.email ?? null,
+            firstName: identity?.firstName ?? null,
+            lastName: identity?.lastName ?? null,
+            phone: identity?.phone ?? null,
+            address: identity?.address ?? null,
+          }
+        : null,
       caseProfile,
       subscription,
       restorationPlans: plans,

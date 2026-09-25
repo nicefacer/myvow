@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { getOrigin, getRpId } from '@/lib/webauthn'
+import { getIdentity, userHasContactAddress } from '@/lib/identity'
 
 const providers: NextAuthOptions['providers'] = [
   CredentialsProvider({
@@ -29,10 +30,19 @@ const providers: NextAuthOptions['providers'] = [
         const isValid = await bcrypt.compare(credentials.password, user.password ?? '')
         if (!isValid) return null
 
+        // Display name from the sealed identity record, not off User, so this
+        // survives the plaintext drop. Falls back to the email's local part if
+        // an identity somehow has not been sealed, rather than showing "null
+        // null" on the session.
+        const identity = await getIdentity(user.id)
+        const name = identity
+          ? `${identity.firstName} ${identity.lastName}`.trim()
+          : user.email.split('@')[0]
+
         return {
           id: user.id,
           email: user.email,
-          name: `${user.firstName} ${user.lastName}`,
+          name,
           role: user.role,
           image: user.avatar,
         }
@@ -180,6 +190,18 @@ export const authOptions: NextAuthOptions = {
         // already satisfied. Password sign-ins start unverified.
         token.passkeyVerified = account?.provider === 'passkey'
         token.loginAt = Date.now()
+        // Whether a sealed contact address is on file. The gate in middleware
+        // sends a member without one to their profile to add it. A presence
+        // check only -- the address itself is never put on the token. Wrapped
+        // so a failure here cannot break sign-in: on error it defaults to false
+        // (the member is sent to confirm their address, which is harmless if
+        // they already have one), and the `update` refresh re-checks.
+        try {
+          token.hasContactAddress = await userHasContactAddress(user.id as string)
+        } catch (err) {
+          console.error('[auth] contact-address presence check failed at sign-in', err)
+          token.hasContactAddress = false
+        }
       }
 
       // A client asking for a refresh (useSession().update()) can request the
@@ -198,6 +220,17 @@ export const authOptions: NextAuthOptions = {
         }
       }
 
+      // Re-checked on a refresh so the gate lifts the moment a member saves
+      // their address (the form calls useSession().update()). Only ever flips
+      // false -> true; nothing here re-hides an address already on file.
+      if (trigger === 'update' && token.id && !token.hasContactAddress) {
+        try {
+          token.hasContactAddress = await userHasContactAddress(token.id as string)
+        } catch (err) {
+          console.error('[auth] contact-address presence check failed on refresh', err)
+        }
+      }
+
       return token
     },
     async session({ session, token }) {
@@ -205,6 +238,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).role = token.role
         ;(session.user as any).id = token.id
         ;(session.user as any).passkeyVerified = Boolean(token.passkeyVerified)
+        ;(session.user as any).hasContactAddress = Boolean(token.hasContactAddress)
       }
       return session
     },

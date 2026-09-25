@@ -9,6 +9,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { formatDate } from '@/lib/utils'
 import { Megaphone, Search, ShieldBan, PauseCircle, Trash2, KeyRound, UserRoundSearch, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export default function AdminAmbassadorsPage() {
   const [users, setUsers] = useState<any[]>([])
@@ -81,8 +82,8 @@ export default function AdminAmbassadorsPage() {
         <CardContent className="pt-6">
           <DataTable
             columns={[
-              { header: 'Name', accessorKey: 'firstName', cell: (d: any) => `${d.firstName ?? ''} ${d.lastName ?? ''}` },
-              { header: 'Email', accessorKey: 'email' },
+              // Name and email revealed on demand and recorded, never listed.
+              { header: 'Identity', accessorKey: 'id', cell: (d: any) => <RevealMemberIdentity userId={d.id} surface="volunteers" /> },
               { header: 'Joined', accessorKey: 'createdAt', cell: (d: any) => formatDate(d.createdAt) },
               { header: 'Actions', accessorKey: 'actions', cell: (d: any) => (
                 <div className="flex items-center gap-2">

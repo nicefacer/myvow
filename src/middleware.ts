@@ -379,6 +379,12 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     return NextResponse.redirect(gateUrl)
   }
 
+  // Contact address and phone are NOT gated at login. Everyone lands on their
+  // dashboard straight after the passkey ceremony; the details are added or
+  // edited in Settings whenever the member chooses. The requirement for paid
+  // clients, ambassadors, coaches and staff is enforced at the paid/role action
+  // itself (checkout, applications, staff onboarding), never here.
+
   return prefix
     ? NextResponse.rewrite(new URL(routePath, request.url), {
         request: { headers: requestHeaders },

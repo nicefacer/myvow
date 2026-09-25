@@ -1,0 +1,64 @@
+-- The record of every time a staff member was told who someone is from a
+-- general admin surface -- the user list, reports, a church roster, payroll --
+-- as opposed to from a clinical case, which is what case_access_events records.
+--
+-- The admin lists were made pseudonymous the same way the review queue was: a
+-- staff member sees a subject token and operational columns, no name. Staff
+-- still sometimes need the name, so the answer is not to put it back on the
+-- list but to make asking for it leave a record. This table is that record.
+--
+-- Nothing here holds the name itself. It holds who asked, whose identity, from
+-- which surface, why, from where, and when -- what an investigation into a
+-- misused reveal needs, and the smallest thing that answers it.
+--
+-- Hand-written rather than taken from `prisma migrate diff`: that diff also
+-- emits `DROP INDEX "sermon_chunks_embedding_idx";`, the pgvector index that is
+-- invisible to schema.prisma and so proposed for dropping on every diff.
+-- Leaving it in would drop a real index on deploy.
+
+-- CreateTable
+CREATE TABLE "identity_access_events" (
+    "id" UUID NOT NULL,
+    "subjectId" UUID NOT NULL,
+    "staffUserId" TEXT NOT NULL,
+    "surface" VARCHAR(64) NOT NULL,
+    "reason" VARCHAR(500) NOT NULL,
+    "ipAddress" VARCHAR(45),
+    "userAgent" VARCHAR(300),
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "identity_access_events_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "identity_access_events_subjectId_createdAt_idx" ON "identity_access_events"("subjectId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "identity_access_events_staffUserId_createdAt_idx" ON "identity_access_events"("staffUserId", "createdAt");
+
+-- AddForeignKey
+ALTER TABLE "identity_access_events" ADD CONSTRAINT "identity_access_events_staffUserId_fkey" FOREIGN KEY ("staffUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- A stated reason, and a real one. The route asks Zod for the same floor, but
+-- the route is not the only way a row can be written -- a script or a console
+-- reaches the table directly. btrim before counting, so a row cannot buy its
+-- ten characters with spaces. The same floor case_access_events enforces.
+ALTER TABLE "identity_access_events"
+  ADD CONSTRAINT "identity_access_events_reason_stated"
+  CHECK (length(btrim("reason")) >= 10);
+
+-- Append-only, with no exception at all -- the same guarantee case_access_events
+-- makes. "this person read that name at that time" either happened or did not,
+-- and there is no later fact that revises it, so the trigger refuses every
+-- UPDATE and DELETE without inspecting the row. The people this guards against
+-- are the people who can reach it: staff with a database session deleting the
+-- row that says they looked up someone they had no business looking up.
+CREATE OR REPLACE FUNCTION reject_identity_access_mutation() RETURNS TRIGGER AS $fn$
+BEGIN
+  RAISE EXCEPTION 'identity_access_events is append-only (attempted %)', TG_OP;
+END;
+$fn$ LANGUAGE plpgsql;
+
+CREATE TRIGGER identity_access_events_immutable
+  BEFORE UPDATE OR DELETE ON "identity_access_events"
+  FOR EACH ROW EXECUTE FUNCTION reject_identity_access_mutation();

@@ -49,6 +49,7 @@ export async function deleteAccount(userId: string) {
             crisisClassification: null,
             escalationStatus: null,
             escalationReason: null,
+            escalationSource: null,
           },
         })
       }

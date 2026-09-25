@@ -32,10 +32,28 @@ describe('data-key', () => {
     process.env.PHI_KEK_PROVIDER = 'env'
   })
 
-  it('throws before init', () => {
+  it('self-initialises on first use when an envelope is present', async () => {
+    // In `next dev` the boot hook (instrumentation.ts) runs in a different
+    // module graph than the request path, so the cache the getters read can be
+    // empty even though init "ran". A getter must then rebuild it synchronously
+    // from WRAPPED_DEK rather than throw.
+    const { envelope, raw } = await makeEnvelope(2, [2])
+    process.env.WRAPPED_DEK = envelope
     expect(isInitialized()).toBe(false)
-    expect(() => activeDek()).toThrow(/not initialized/)
-    expect(() => dekForVersion(2)).toThrow(/not initialized/)
+    expect(activeDek().equals(raw[2])).toBe(true)
+    expect(isInitialized()).toBe(true)
+  })
+
+  it('fails closed when there is no envelope to initialise from', () => {
+    const saved = process.env.WRAPPED_DEK
+    delete process.env.WRAPPED_DEK
+    try {
+      expect(isInitialized()).toBe(false)
+      expect(() => activeDek()).toThrow(/WRAPPED_DEK/)
+      expect(() => dekForVersion(2)).toThrow(/WRAPPED_DEK/)
+    } finally {
+      if (saved !== undefined) process.env.WRAPPED_DEK = saved
+    }
   })
 
   it('loads every generation and exposes the active one', async () => {

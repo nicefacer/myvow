@@ -11,6 +11,14 @@ export interface KekProvider {
   wrapDek(dek: Buffer): Promise<Buffer>
   /** Reverse wrapDek. Throws if the bytes were tampered with or wrong-keyed. */
   unwrapDek(wrapped: Buffer): Promise<Buffer>
+  /**
+   * Synchronous unwrap, for providers whose key material is already in process
+   * (the env KEK). Optional: a provider that must make a network round trip
+   * (Azure Key Vault) does not implement it, and callers fall back to the async
+   * `unwrapDek`. Its presence is what lets the row-crypto layer lazily
+   * self-initialise from a synchronous call site (see data-key.ts).
+   */
+  unwrapDekSync?(wrapped: Buffer): Buffer
   /** Identifies which KEK this is, for logs and the envelope. Never key material. */
   readonly keyId: string
 }

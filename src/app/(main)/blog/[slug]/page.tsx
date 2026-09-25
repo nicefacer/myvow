@@ -53,7 +53,7 @@ export default function BlogPostPage() {
             ) : (
               <div className="w-8 h-8 rounded-full bg-rose-100 flex items-center justify-center"><User className="h-4 w-4 text-plum-800" /></div>
             )}
-            <span>{post.author.firstName} {post.author.lastName}</span>
+            <span>{post.author?.displayName ?? 'MyVow Team'}</span>
           </div>
           <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{new Date(post.publishedAt).toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
           <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{post.views} views</span>
@@ -100,7 +100,7 @@ export default function BlogPostPage() {
                   <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
                     <User className="h-4 w-4 text-gray-400" />
                   </div>
-                  <span className="font-medium text-sm">{c.author.firstName} {c.author.lastName}</span>
+                  <span className="font-medium text-sm">{c.authorName ?? 'Member'}</span>
                   <span className="text-xs text-gray-400">{new Date(c.createdAt).toLocaleDateString()}</span>
                 </div>
                 <p className="text-sm text-gray-600">{c.content}</p>

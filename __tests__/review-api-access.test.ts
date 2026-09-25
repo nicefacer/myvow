@@ -33,6 +33,9 @@ function signedInAs(role: string, extra: Record<string, unknown> = {}) {
     // API. Every case below is about the role check, so the factor is satisfied
     // unless a test says otherwise.
     passkeyVerified: true,
+    // Likewise the contact-address gate: these cases are about the role check,
+    // so an address is on file unless a test says otherwise.
+    hasContactAddress: true,
     ...extra,
   })
 }

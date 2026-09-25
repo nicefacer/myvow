@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { isPaidAiTier, priceIdForTier } from '@/lib/ai-subscription'
+import { requireContactDetails } from '@/lib/contact-details-guard'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
   apiVersion: '2023-10-16' as any,
@@ -25,6 +26,10 @@ export async function POST(req: NextRequest) {
   if (!isPaidAiTier(tier)) {
     return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
   }
+
+  // A paying client must be reachable: require contact details before checkout.
+  const gate = await requireContactDetails(userId, { redirect: '/client/dashboard/settings' })
+  if (gate) return gate
 
   // Refuse to start a second subscription while one is live. An upsert on
   // userId would overwrite stripeSubId and orphan the old Stripe subscription

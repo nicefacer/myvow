@@ -1,6 +1,7 @@
 import { MessageSquare, User } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
+import { getIdentities } from '@/lib/identity'
 import { formatDistanceToNow } from 'date-fns'
 import { MessageThread } from '@/components/coach/MessageThread'
 
@@ -22,7 +23,8 @@ export default async function CoachMessagesPage({
     take: 50,
     include: {
       participants: {
-        include: { user: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+        // Names come from the sealed identity record, not the User join.
+        include: { user: { select: { id: true, avatar: true } } },
       },
       messages: { orderBy: { createdAt: 'desc' }, take: 1 },
     },
@@ -35,20 +37,31 @@ export default async function CoachMessagesPage({
     ? await prisma.conversation.findFirst({
         where: { id: activeId, participants: { some: { userId: user.id } } },
         include: {
-          messages: {
-            orderBy: { createdAt: 'asc' },
-            include: { sender: { select: { id: true, firstName: true, lastName: true } } },
-          },
+          messages: { orderBy: { createdAt: 'asc' } },
           participants: {
-            include: { user: { select: { id: true, firstName: true, lastName: true } } },
+            include: { user: { select: { id: true } } },
           },
         },
       })
     : null
 
-  const otherName = (participants: { user: { id: string; firstName: string; lastName: string } }[]) => {
-    const other = participants.find((p) => p.user.id !== user.id)?.user
-    return other ? `${other.firstName} ${other.lastName}` : 'Conversation'
+  // Both parties are entitled to each other's name, so this is a straight
+  // resolve, not an audited reveal. One batch covers every participant across
+  // the thread list, the active thread, and each message's sender.
+  const identities = await getIdentities([
+    ...conversations.flatMap((c) => c.participants.map((p) => p.userId)),
+    ...(active?.participants.map((p) => p.userId) ?? []),
+    ...(active?.messages.map((m) => m.senderId) ?? []),
+  ])
+
+  const nameFor = (userId: string) => {
+    const identity = identities.get(userId)
+    return identity ? `${identity.firstName} ${identity.lastName}`.trim() : null
+  }
+
+  const otherName = (participants: { userId: string }[]) => {
+    const otherId = participants.find((p) => p.userId !== user.id)?.userId
+    return (otherId && nameFor(otherId)) || 'Conversation'
   }
 
   return (
@@ -124,7 +137,7 @@ export default async function CoachMessagesPage({
                   body: m.body,
                   createdAt: m.createdAt.toISOString(),
                   senderId: m.senderId,
-                  senderName: `${m.sender.firstName} ${m.sender.lastName}`,
+                  senderName: nameFor(m.senderId) ?? 'Member',
                 }))}
               />
             ) : (

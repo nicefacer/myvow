@@ -176,6 +176,26 @@ export async function recordModelDetectedCrisis(input: {
   } catch (err) {
     console.error('[safety] could not file the model-detected crisis', err)
   }
+
+  // Raise the escalation on the case profile so it reaches the assigned coach's
+  // dashboard. Sourced 'CHAT_ASSISTANT' -- the safety layer flagged this inside
+  // the AI conversation -- which is what routes it to a coach rather than to
+  // staff (a member-requested review is a HumanReview and goes to staff). In its
+  // own try so a failure here cannot swallow the SafetyEvent above, and vice
+  // versa; a crisis response must not hinge on either write landing.
+  try {
+    await prisma.covenantCaseProfile.updateMany({
+      where: { userId: input.userId },
+      data: {
+        escalationStatus: 'PENDING',
+        escalationSource: 'CHAT_ASSISTANT',
+        escalationReason:
+          'Assistant flagged an emergency in the ChatRestore conversation.',
+      },
+    })
+  } catch (err) {
+    console.error('[safety] could not raise the case-profile escalation', err)
+  }
 }
 
 /**

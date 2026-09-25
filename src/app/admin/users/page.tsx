@@ -9,6 +9,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { formatDate } from '@/lib/utils'
 import { Users, Search, ShieldBan, PauseCircle, Trash2, KeyRound, UserRoundSearch } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([])
@@ -83,8 +84,9 @@ export default function AdminUsersPage() {
         <CardContent className="pt-6">
           <DataTable
             columns={[
-              { header: 'Name', accessorKey: 'firstName', cell: (d: any) => `${d.firstName ?? ''} ${d.lastName ?? ''}` },
-              { header: 'Email', accessorKey: 'email' },
+              // Name and email are revealed on demand and recorded, never
+              // listed. The reveal shows both together once accounted for.
+              { header: 'Identity', accessorKey: 'id', cell: (d: any) => <RevealMemberIdentity userId={d.id} surface="admin_users" /> },
               { header: 'Role', accessorKey: 'role', cell: (d: any) => <Badge className={ROLE_COLORS[d.role] ?? ''} variant="outline">{d.role}</Badge> },
               { header: 'Joined', accessorKey: 'createdAt', cell: (d: any) => formatDate(d.createdAt) },
               { header: 'Actions', accessorKey: 'actions', cell: (d: any) => (

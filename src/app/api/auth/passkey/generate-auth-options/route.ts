@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateAuthenticationOptions } from '@simplewebauthn/server'
 import { prisma } from '@/lib/prisma'
-import { getRpId, rpContext } from '@/lib/webauthn'
+import { getRpId, rpContext, authnTransportsFor } from '@/lib/webauthn'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     rpID: getRpId(rpContext(request).host),
     allowCredentials: user.passkeys.map(passkey => ({
       id: passkey.credentialID,
-      transports: passkey.transports ? JSON.parse(passkey.transports) : undefined,
+      transports: authnTransportsFor(passkey.transports),
     })),
     userVerification: 'preferred',
   })

@@ -1,12 +1,14 @@
 import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 
 export default async function CovenantRevenuePage() {
   const subscriptions = await prisma.covenantSubscription.findMany({
+    // Only the id off User -- name/email are revealed on demand and recorded.
     include: {
-      user: true
+      user: { select: { id: true } }
     },
     orderBy: {
       createdAt: 'desc'
@@ -16,7 +18,7 @@ export default async function CovenantRevenuePage() {
 
   const payments = await prisma.covenantPayment.findMany({
     include: {
-      user: true
+      user: { select: { id: true } }
     },
     orderBy: {
       createdAt: 'desc'
@@ -68,7 +70,7 @@ export default async function CovenantRevenuePage() {
               {subscriptions.map(sub => (
                 <div key={sub.id} className="flex justify-between items-center p-3 border rounded-lg">
                   <div>
-                    <p className="font-medium text-sm">{sub.user.firstName} {sub.user.lastName}</p>
+                    <RevealMemberIdentity userId={sub.user.id} surface="reports" />
                     <p className="text-xs text-gray-500">{sub.planType}</p>
                   </div>
                   <Badge variant={sub.status === 'ACTIVE' ? 'default' : 'secondary'}>
@@ -91,7 +93,7 @@ export default async function CovenantRevenuePage() {
               {payments.map(payment => (
                 <div key={payment.id} className="flex justify-between items-center p-3 border rounded-lg">
                   <div>
-                    <p className="font-medium text-sm">{payment.user.firstName} {payment.user.lastName}</p>
+                    <RevealMemberIdentity userId={payment.user.id} surface="reports" />
                     <p className="text-xs text-gray-500">{payment.description}</p>
                   </div>
                   <div className="text-right">

@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { getIdentity } from '@/lib/identity'
 
 /**
  * Coach-subsystem profile resolution.
@@ -22,21 +23,22 @@ export async function requireCoachProfile(loginPath = '/auth/o/login') {
   const existing = await prisma.coachUser.findUnique({ where: { email } })
   if (existing) return existing
 
-  // Derive display names from the account record where we have one.
+  // Derive display names from the account record where we have one. The name
+  // comes from the sealed identity (never off User directly, so this survives
+  // the plaintext drop); the avatar is a non-PHI column and stays on User.
   const account = await prisma.user.findUnique({
     where: { email },
-    select: { firstName: true, lastName: true, avatar: true },
+    select: { id: true, avatar: true },
   })
+  const identity = account ? await getIdentity(account.id) : null
+  const fullName = identity ? `${identity.firstName} ${identity.lastName}`.trim() : ''
 
   return prisma.coachUser.create({
     data: {
       email,
-      firstName: account?.firstName ?? null,
-      lastName: account?.lastName ?? null,
-      name:
-        account?.firstName && account?.lastName
-          ? `${account.firstName} ${account.lastName}`
-          : (session.user.name ?? null),
+      firstName: identity?.firstName ?? null,
+      lastName: identity?.lastName ?? null,
+      name: fullName || (session.user.name ?? null),
       avatar: account?.avatar ?? null,
     },
   })

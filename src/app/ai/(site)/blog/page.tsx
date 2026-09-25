@@ -29,7 +29,7 @@ async function loadPosts(): Promise<{ posts: AiPost[]; usingSamples: boolean }> 
     },
     orderBy: { publishedAt: 'desc' },
     take: 30,
-    include: { author: { select: { firstName: true, lastName: true } } },
+    include: { author: { select: { displayName: true } } },
   })
 
   if (rows.length === 0) {
@@ -112,7 +112,7 @@ export default async function AiBlogPage() {
                 {lead.readMinutes} min read
               </span>
               <span>
-                {lead.author.firstName} {lead.author.lastName}
+                {lead.author?.displayName ?? 'MyVow Team'}
               </span>
             </div>
           </Link>

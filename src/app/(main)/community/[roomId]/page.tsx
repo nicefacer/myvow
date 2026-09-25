@@ -1,6 +1,7 @@
 import { ShieldAlert, ArrowLeft, MessageSquare, Globe, HeartHandshake } from 'lucide-react'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
+import { getIdentities } from '@/lib/identity'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
@@ -25,11 +26,12 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
         where: { moderationStatus: 'APPROVED' },
         orderBy: { createdAt: 'desc' },
         include: {
-          user: true,
+          // First names come from the sealed identity record, not a User join.
+          user: { select: { id: true } },
           comments: {
             where: { moderationStatus: 'APPROVED' },
             orderBy: { createdAt: 'asc' },
-            include: { user: true }
+            include: { user: { select: { id: true } } }
           }
         }
       }
@@ -37,6 +39,14 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
   })
 
   if (!room) notFound()
+
+  // Community members are entitled to each other's first name (or the member
+  // chose to post anonymously), so this is a straight resolve, not a reveal.
+  const communityIdentities = await getIdentities(
+    room.posts.flatMap((p) => [p.userId, ...p.comments.map((c) => c.userId)])
+  )
+  const firstNameFor = (userId: string) =>
+    communityIdentities.get(userId)?.firstName || 'Community Member'
 
   return (
     <div className="min-h-screen bg-mv-mist-soft py-8 px-4 sm:px-6 lg:px-8">
@@ -73,7 +83,7 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
                 {/* Post Author & Content */}
                 <div className="mb-6">
                   <div className="flex items-center gap-2 text-sm font-semibold text-mv-plum mb-3">
-                    {post.isAnonymous ? "Anonymous Sister" : post.user.firstName || "Community Member"}
+                    {post.isAnonymous ? "Anonymous Sister" : firstNameFor(post.userId)}
                     <span className="text-mv-ink/30 font-normal ml-auto flex items-center gap-1 text-xs">
                       <Globe className="w-3 h-3" /> {new Date(post.createdAt).toLocaleString()}
                     </span>
@@ -90,7 +100,7 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
                   {post.comments.map(comment => (
                     <div key={comment.id} className="border-l-2 border-mv-rose/30 pl-4 py-1">
                       <div className="flex items-center gap-2 text-xs font-semibold text-mv-ink/70 mb-1">
-                        {comment.isAnonymous ? "Anonymous Sister" : comment.user.firstName || "Community Member"}
+                        {comment.isAnonymous ? "Anonymous Sister" : firstNameFor(comment.userId)}
                         <span className="text-mv-ink/30 font-normal ml-auto">
                           {new Date(comment.createdAt).toLocaleDateString()}
                         </span>

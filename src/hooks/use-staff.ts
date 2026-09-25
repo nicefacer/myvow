@@ -4,13 +4,16 @@ import { useState, useEffect, useCallback } from 'react'
 
 interface StaffMember {
   id: string
+  userId: string
   employeeId: string
   department: string
   position: string
   hireDate: string
   salary: number
   status: string
-  user: { firstName: string; lastName: string; email: string; avatar?: string }
+  // Name/email are no longer listed -- they are revealed on demand and
+  // recorded. Only the non-identity fields come off User.
+  user: { avatar?: string }
   payrollRecords: Array<{ id: string; netSalary: number; periodEnd: string; status: string }>
 }
 

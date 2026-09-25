@@ -13,6 +13,7 @@ import {
   PROFESSIONAL_DESIGNATIONS,
   PROFESSIONAL_NETWORKS,
 } from '@/lib/coach-marketplace'
+import { requireContactDetails } from '@/lib/contact-details-guard'
 
 const applicationSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -85,6 +86,15 @@ export async function POST(request: NextRequest) {
   // Link the application to the signed-in account when there is one.
   const session = await getServerSession(authOptions)
   const userId = (session?.user as any)?.id as string | undefined
+
+  // A coach must be reachable. When the applicant is signed in, require contact
+  // details on their account before the application is accepted. An anonymous
+  // applicant has no account to check yet; those details are collected as part
+  // of onboarding once an account exists.
+  if (userId) {
+    const gate = await requireContactDetails(userId, { redirect: '/client/dashboard/settings' })
+    if (gate) return gate
+  }
 
   const email = data.email.toLowerCase()
 

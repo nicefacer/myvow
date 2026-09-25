@@ -158,7 +158,7 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
         size="sm"
         className="w-full bg-mv-plum text-white hover:bg-mv-plum-soft"
       >
-        {isSubmitting ? 'Requesting...' : 'Request Human Review'}
+        {isSubmitting ? 'Requesting...' : 'Request A Human Help Now'}
       </Button>
     </div>
   )

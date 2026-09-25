@@ -26,9 +26,48 @@
  * a fact about today, not a property of the change.
  */
 
+import type { AuthenticatorTransportFuture } from '@simplewebauthn/server'
+
 const DEV_ORIGIN = 'http://localhost:3000'
 
 export const RP_NAME = process.env.WEBAUTHN_RP_NAME ?? 'MyVow'
+
+/**
+ * Transports to advertise for a stored credential when generating a sign-in
+ * challenge.
+ *
+ * A browser decides which methods to offer for a request -- this device, a
+ * plugged-in security key, or "use a phone" (the hybrid / QR caBLE flow) --
+ * largely from the transports listed on each allowed credential. Passkeys
+ * enrolled here commonly report only ["internal"], or nothing at all, and
+ * Firefox and Chrome then hide the phone option and drop straight to a
+ * security-key prompt -- which is exactly the dead end a member with no security
+ * key hits. Advertising `hybrid` (and keeping `internal`) alongside whatever was
+ * actually stored makes the phone option available in every browser without
+ * removing same-device use. A transport is only a hint to the picker; listing
+ * one never forces a method, and the ceremony still verifies against the real
+ * credential.
+ */
+export function authnTransportsFor(
+  stored: string | null | undefined
+): AuthenticatorTransportFuture[] {
+  let parsed: AuthenticatorTransportFuture[] = []
+  if (stored) {
+    try {
+      const value = JSON.parse(stored)
+      if (Array.isArray(value)) {
+        parsed = value.filter(
+          (t): t is AuthenticatorTransportFuture => typeof t === 'string'
+        )
+      }
+    } catch {
+      // A malformed transports column must not take the sign-in options down.
+    }
+  }
+  return Array.from(
+    new Set<AuthenticatorTransportFuture>([...parsed, 'hybrid', 'internal'])
+  )
+}
 
 /** The configured site origin — the fallback when there is no request host. */
 function configuredOrigin(): string {

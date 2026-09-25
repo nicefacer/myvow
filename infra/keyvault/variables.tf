@@ -27,3 +27,9 @@ variable "log_analytics_workspace_id" {
   type        = string
   description = "Workspace that receives Key Vault AuditEvent logs (HIPAA 164.312(b))."
 }
+
+variable "deployment_ip_rules" {
+  type        = list(string)
+  default     = []
+  description = "Optional list of deployment runner or administrator IPs/CIDRs to allow access during provisioning."
+}

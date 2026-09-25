@@ -16,7 +16,11 @@
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
 import { seatUsage } from '@/lib/church/seats'
+import { getIdentity, getIdentities, sealIdentity } from '@/lib/identity'
 import type { ScimUserView } from './schema'
+
+/** A blank name, for the window before a member's identity has been sealed. */
+const NO_NAME = { firstName: '', lastName: '' }
 
 export interface ScimUserInput {
   email: string
@@ -30,23 +34,27 @@ type MembershipRow = {
   status: string
   invitedAt: Date
   acceptedAt: Date | null
-  user: { email: string; firstName: string; lastName: string }
+  user: { id: string; email: string }
 }
 
+// Names are not joined off User -- they live in the sealed identity record and
+// are resolved in application code (see toView's `name` argument), so this
+// survives the plaintext drop. `email` stays on User (the drop keeps it for
+// NextAuth) and is the SCIM userName, so it is still selected here.
 const MEMBERSHIP_SELECT = {
   id: true,
   status: true,
   invitedAt: true,
   acceptedAt: true,
-  user: { select: { email: true, firstName: true, lastName: true } },
+  user: { select: { id: true, email: true } },
 } satisfies Prisma.ChurchMembershipSelect
 
-function toView(row: MembershipRow): ScimUserView {
+function toView(row: MembershipRow, name: { firstName: string; lastName: string }): ScimUserView {
   return {
     membershipId: row.id,
     email: row.user.email,
-    firstName: row.user.firstName,
-    lastName: row.user.lastName,
+    firstName: name.firstName,
+    lastName: name.lastName,
     active: row.status === 'ACTIVE',
     // ChurchMembership has no created/updated columns; invitedAt is when the
     // row began and acceptedAt is its last meaningful change.
@@ -64,7 +72,9 @@ export async function findByMembershipId(
     where: { id: membershipId, churchId },
     select: MEMBERSHIP_SELECT,
   })
-  return row ? toView(row) : null
+  if (!row) return null
+  const identity = await getIdentity(row.user.id)
+  return toView(row, identity ?? NO_NAME)
 }
 
 /** One membership in a church by the member's email (SCIM userName), or null. */
@@ -76,7 +86,9 @@ export async function findByUserName(
     where: { churchId, user: { email: { equals: email, mode: 'insensitive' } } },
     select: MEMBERSHIP_SELECT,
   })
-  return row ? toView(row) : null
+  if (!row) return null
+  const identity = await getIdentity(row.user.id)
+  return toView(row, identity ?? NO_NAME)
 }
 
 /** A page of a church's memberships as SCIM views, plus the total. */
@@ -95,7 +107,9 @@ export async function listMemberships(
     }),
     prisma.churchMembership.count({ where: { churchId } }),
   ])
-  return { views: rows.map(toView), total }
+  const identities = await getIdentities(rows.map((r) => r.user.id))
+  const views = rows.map((row) => toView(row, identities.get(row.user.id) ?? NO_NAME))
+  return { views, total }
 }
 
 export type ProvisionResult =
@@ -115,7 +129,7 @@ export async function provisionActiveMember(
   churchId: string,
   input: ScimUserInput
 ): Promise<ProvisionResult> {
-  return prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
     const user = await tx.user.upsert({
       where: { email: input.email },
       update: {},
@@ -123,6 +137,8 @@ export async function provisionActiveMember(
         email: input.email,
         firstName: input.firstName || 'Member',
         lastName: input.lastName || '',
+        // Public pen name, kept apart from the sealed name (see register route).
+        displayName: `${input.firstName || 'Member'} ${input.lastName || ''}`.trim() || null,
       },
       select: { id: true },
     })
@@ -160,8 +176,37 @@ export async function provisionActiveMember(
           select: MEMBERSHIP_SELECT,
         })
 
-    return { ok: true as const, view: toView(row), created: !existing }
+    // Resolved on the transaction client, so the name reflects the row just
+    // written. During the dual-read window getIdentity falls back to the
+    // plaintext the upsert set; once sealed it comes from users_phi.
+    const identity = await getIdentity(user.id, tx)
+    return {
+      ok: true as const,
+      userId: user.id,
+      identity,
+      view: toView(row, identity ?? NO_NAME),
+      created: !existing,
+    }
   })
+
+  if (!outcome.ok) return outcome
+
+  // Seal the identity outside the transaction (sealIdentity writes on the
+  // singleton). Only when it is not already sealed, so a name is never
+  // overwritten -- this closes the window where a SCIM-provisioned account
+  // lives only in the plaintext columns being retired, without depending on the
+  // pre-drop backfill to catch it.
+  if (outcome.identity && !outcome.identity.sealed) {
+    await sealIdentity({
+      userId: outcome.userId,
+      firstName: outcome.identity.firstName,
+      lastName: outcome.identity.lastName,
+      email: outcome.identity.email,
+      phone: outcome.identity.phone,
+    })
+  }
+
+  return { ok: true as const, view: outcome.view, created: outcome.created }
 }
 
 export type SetActiveResult =
@@ -203,7 +248,8 @@ export async function setMembershipActive(
       },
       select: MEMBERSHIP_SELECT,
     })
-    return { ok: true as const, view: toView(row) }
+    const identity = await getIdentity(row.user.id, tx)
+    return { ok: true as const, view: toView(row, identity ?? NO_NAME) }
   })
 }
 

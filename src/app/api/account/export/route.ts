@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { getIdentity } from '@/lib/identity'
 
 
 export async function GET(req: NextRequest) {
@@ -23,13 +24,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
+    // Name and email from the sealed identity record, not off User, so this
+    // survives the plaintext drop. The subject's own export, so a straight read.
+    const identity = await getIdentity(user.id)
+
     // Prepare export payload, stripping out passwords
     const exportData = {
       accountInfo: {
         id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
+        firstName: identity?.firstName ?? null,
+        lastName: identity?.lastName ?? null,
+        email: identity?.email ?? null,
         role: user.role,
         createdAt: user.createdAt,
       },

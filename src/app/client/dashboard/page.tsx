@@ -1,6 +1,12 @@
 import Link from 'next/link'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ShieldCheck, ArrowRight, Sparkles, BookMarked, Flame } from 'lucide-react'
+import {
+  ShieldCheck,
+  ArrowRight,
+  Sparkles,
+  BookMarked,
+  Flame,
+  FileText,
+} from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 
@@ -55,76 +61,60 @@ export default async function ClientDashboardOverview() {
 
   const plan = subscription?.tier ?? 'FREE'
 
+  const stats = [
+    { name: 'Journal entries', value: String(journalCount), icon: BookMarked },
+    { name: 'Current streak', value: String(streak?.currentDays ?? 0), icon: Flame },
+    { name: 'Submissions', value: String(submissions.length), icon: FileText },
+    { name: 'Plan', value: plan, icon: ShieldCheck },
+  ]
+
+  const shortcuts = [
+    { label: 'Talk to ChatRestore', href: '/client/dashboard/chatrestore' },
+    { label: 'Write in your journal', href: '/client/dashboard/journal' },
+    { label: 'Visit the community', href: '/client/dashboard/community' },
+    { label: 'View your 7-day plan', href: '/chatrestore/plan' },
+  ]
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Welcome back, {user.firstName}
           </h1>
-          <p className="text-slate-500">Your plan, your writing, and where you left off.</p>
+          <p className="text-sm text-slate-500 mt-1">
+            Your plan, your writing, and where you left off.
+          </p>
         </div>
-
         <div className="flex items-center gap-2 bg-mv-mist border border-mv-rose/30 px-4 py-2 rounded-xl shadow-sm">
           <Sparkles className="w-5 h-5 text-mv-rose" />
           <span className="font-bold text-plum-950 tracking-wide text-sm">{plan} PLAN</span>
         </div>
       </div>
 
-      {/* Snapshot */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <Card className="rounded-2xl shadow-sm border-slate-200/60">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">Journal entries</p>
-              <p className="text-3xl font-bold text-slate-900 mt-2">{journalCount}</p>
+      {/* Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {stats.map((stat) => (
+          <div key={stat.name} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div className="w-10 h-10 rounded-lg bg-plum-50 flex items-center justify-center">
+              <stat.icon className="w-5 h-5 text-plum-800" />
             </div>
-            <span className="w-12 h-12 bg-mv-mist rounded-2xl flex items-center justify-center">
-              <BookMarked className="w-6 h-6 text-mv-plum" />
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl shadow-sm border-slate-200/60">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">Current streak</p>
-              <p className="text-3xl font-bold text-slate-900 mt-2">
-                {streak?.currentDays ?? 0}
-              </p>
+            <div className="mt-4">
+              <p className="text-sm font-medium text-slate-500">{stat.name}</p>
+              <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
             </div>
-            <span className="w-12 h-12 bg-rose-100 rounded-2xl flex items-center justify-center">
-              <Flame className="w-6 h-6 text-plum-800" />
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl shadow-sm border-slate-200/60">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">Submissions</p>
-              <p className="text-3xl font-bold text-slate-900 mt-2">{submissions.length}</p>
-            </div>
-            <span className="w-12 h-12 bg-emerald-100 rounded-2xl flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6 text-emerald-600" />
-            </span>
-          </CardContent>
-        </Card>
+          </div>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Continue where you left off */}
-        <Card className="md:col-span-2 rounded-2xl shadow-sm border-slate-200/60">
-          <CardHeader>
-            <CardTitle className="text-lg text-slate-800">Pick up where you left off</CardTitle>
-          </CardHeader>
-          <CardContent className="grid sm:grid-cols-2 gap-3">
-            {[
-              { label: 'Talk to ChatRestore', href: '/client/dashboard/chatrestore' },
-              { label: 'Write in your journal', href: '/client/dashboard/journal' },
-              { label: 'Visit the community', href: '/client/dashboard/community' },
-              { label: 'View your 7-day plan', href: '/chatrestore/plan' },
-            ].map((item) => (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Pick up where you left off */}
+        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100 bg-slate-50/50">
+            <h2 className="font-bold text-slate-900">Pick up where you left off</h2>
+          </div>
+          <div className="p-5 grid sm:grid-cols-2 gap-3">
+            {shortcuts.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -136,81 +126,95 @@ export default async function ClientDashboardOverview() {
                 <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-mv-rose" />
               </Link>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        {/* Roles */}
-        <Card className="rounded-2xl shadow-sm border-slate-200/60">
-          <CardHeader>
-            <CardTitle>My roles</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {roles.map((role) => (
-              <div
-                key={role.name}
-                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50"
-              >
-                <span className="font-medium text-slate-700">{role.name}</span>
-                {role.active ? (
-                  <span className="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-1 rounded">
-                    ACTIVE
-                  </span>
-                ) : (
-                  <Link
-                    href={role.name === 'Ambassador' ? '/ambassador' : '/coach'}
-                    className="text-xs font-bold text-plum-800 hover:underline"
-                  >
-                    Apply now
-                  </Link>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        {/* Right column: hero + roles */}
+        <div className="space-y-6">
+          <div className="mv-gradient-purple rounded-xl p-6 text-white shadow-md relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-4 opacity-20">
+              <Sparkles className="w-24 h-24" />
+            </div>
+            <h3 className="font-bold text-lg mb-2 relative z-10">ChatRestore</h3>
+            <p className="text-white/75 text-sm mb-4 max-w-[220px] relative z-10">
+              A private space to talk things through, guided by scripture and your own words.
+            </p>
+            <Link
+              href="/client/dashboard/chatrestore"
+              className="inline-block bg-white text-plum-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-mv-mist transition-colors relative z-10"
+            >
+              Open ChatRestore &rarr;
+            </Link>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <h3 className="font-bold text-slate-900 mb-4">My roles</h3>
+            <div className="space-y-3">
+              {roles.map((role) => (
+                <div
+                  key={role.name}
+                  className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50"
+                >
+                  <span className="font-medium text-slate-700">{role.name}</span>
+                  {role.active ? (
+                    <span className="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-1 rounded">
+                      ACTIVE
+                    </span>
+                  ) : (
+                    <Link
+                      href={role.name === 'Ambassador' ? '/ambassador' : '/coach'}
+                      className="text-xs font-bold text-plum-800 hover:underline"
+                    >
+                      Apply now
+                    </Link>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Submissions */}
-      <Card className="rounded-2xl shadow-sm border-slate-200/60">
-        <CardHeader>
-          <CardTitle className="text-lg text-slate-800">My submissions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {submissions.length === 0 ? (
-            <p className="text-sm text-slate-500 py-8 text-center">
-              You have not submitted any content yet.
-            </p>
-          ) : (
-            <div className="rounded-md border overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b">
-                  <tr>
-                    <th className="px-4 py-3 font-medium text-slate-500">Title</th>
-                    <th className="px-4 py-3 font-medium text-slate-500">Status</th>
-                    <th className="px-4 py-3 font-medium text-slate-500">Submitted</th>
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-5 border-b border-slate-100 bg-slate-50/50">
+          <h2 className="font-bold text-slate-900">My submissions</h2>
+        </div>
+        {submissions.length === 0 ? (
+          <p className="text-sm text-slate-500 py-10 text-center">
+            You have not submitted any content yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 border-b border-slate-100">
+                <tr>
+                  <th className="px-5 py-3 font-medium text-slate-500">Title</th>
+                  <th className="px-5 py-3 font-medium text-slate-500">Status</th>
+                  <th className="px-5 py-3 font-medium text-slate-500">Submitted</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {submissions.map((sub) => (
+                  <tr key={sub.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-5 py-3 font-medium text-slate-900">{sub.title}</td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`px-2 py-1 rounded-md text-xs font-bold ${
+                          STATUS_STYLE[sub.status] ?? 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {sub.status.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-slate-500">{relativeTime(sub.createdAt)}</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {submissions.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3 font-medium text-slate-900">{sub.title}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-1 rounded-md text-xs font-bold ${
-                            STATUS_STYLE[sub.status] ?? 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {sub.status.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">{relativeTime(sub.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

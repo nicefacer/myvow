@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
+import { requireContactDetails } from '@/lib/contact-details-guard'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -19,7 +20,8 @@ export async function GET(request: NextRequest) {
     prisma.volunteer.findMany({
       where,
       include: {
-        user: { select: { firstName: true, lastName: true, email: true, avatar: true } },
+        // Name/email revealed on demand and recorded, never listed.
+        user: { select: { id: true, avatar: true } },
         _count: { select: { eventsVolunteered: true } },
       },
       orderBy: { joinedDate: 'desc' },
@@ -42,6 +44,10 @@ export async function POST(request: NextRequest) {
 
   const existing = await prisma.volunteer.findFirst({ where: { userId: user.id } })
   if (existing) return NextResponse.json({ error: 'Already registered as volunteer' }, { status: 409 })
+
+  // An ambassador must be reachable: require contact details before enrolling.
+  const gate = await requireContactDetails(user.id, { redirect: '/client/dashboard/settings' })
+  if (gate) return gate
 
   const volunteer = await prisma.volunteer.create({
     data: {

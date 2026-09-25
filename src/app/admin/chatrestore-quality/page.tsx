@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { REASON_MIN_LENGTH } from '@/lib/identity-reveal'
 
 export const metadata = {
   title: 'AI Quality Management | ChatRestore',
@@ -22,7 +24,8 @@ export default async function AIQualityManagementPage() {
         orderBy: { createdAt: 'desc' },
         take: 25,
         include: {
-          user: { select: { firstName: true, lastName: true, email: true } },
+          // Name revealed on demand and recorded, never joined off User.
+          user: { select: { id: true } },
         },
       }),
       prisma.chatFeedback.count({ where: { rating: 'THUMBS_UP' } }),
@@ -80,13 +83,20 @@ export default async function AIQualityManagementPage() {
                 <div key={entry.id} className="py-4 flex flex-col sm:flex-row sm:gap-6">
                   <div className="sm:w-52 shrink-0">
                     <p className="text-sm font-medium text-gray-900">
-                      {entry.user
-                        ? `${entry.user.firstName} ${entry.user.lastName}`
-                        : 'Anonymous member'}
+                      {entry.user ? 'Member' : 'Anonymous member'}
                     </p>
                     <p className="text-xs text-gray-400">
                       {format(entry.createdAt, 'd MMM yyyy, HH:mm')}
                     </p>
+                    {entry.user && (
+                      <div className="mt-2">
+                        <RevealMemberIdentity
+                          userId={entry.user.id}
+                          surface="moderation"
+                          reasonMinLength={REASON_MIN_LENGTH}
+                        />
+                      </div>
+                    )}
                     {entry.category && (
                       <Badge variant="outline" className="mt-2 text-xs">
                         {entry.category}

@@ -22,7 +22,10 @@ vars — no code change.
 - RBAC, not legacy access policies.
 - A wrap/unwrap-only RSA key, not "RSA-HSM for row-level AES" (a category error).
 - Purge protection WITHOUT a contradictory Purge permission.
-- Default-deny network ACL against the Contabo static IP (was an office IP that
-  would have locked the app out on Vercel).
+- Default-deny network ACL against the Contabo static IP, with optional `deployment_ip_rules`
+  to prevent runner lockout during provisioning.
 - Audit logging on (off by default; required by HIPAA 164.312(b)).
-- `depends_on` so the key cannot be created before its authorizing role.
+- Deployer granted `Key Vault Crypto Officer` so Terraform can create the key under RBAC.
+- `depends_on` on both deployer and app role assignments so the key cannot be created before its authorizing roles.
+- Automated key rotation policy (`rotation_policy`) to periodically rotate the KEK.
+- Explicit AzureRM provider safeguards against purging soft-deleted vaults.

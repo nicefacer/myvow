@@ -75,60 +75,63 @@ export default async function StaffDashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-mv-plum">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Welcome back, {user.firstName}
         </h1>
-        <p className="text-slate-500 mt-1">Your caseload and the work waiting on you today.</p>
+        <p className="text-sm text-slate-500 mt-1">
+          Your caseload and the work waiting on you today.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {stats.map((stat) => (
           <Link
             key={stat.label}
             href={stat.href}
-            className="rounded-2xl border border-slate-200 bg-white p-6 hover:border-mv-rose/40 hover:shadow-sm transition-all group"
+            className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-mv-rose/40 hover:shadow-md transition-all group"
           >
             <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-                <p className="text-3xl font-bold text-slate-900 mt-2">{stat.value}</p>
-                {stat.note ? (
-                  <p
-                    className={`text-xs mt-1 ${
-                      overdueReviews > 0 ? 'font-bold text-red-700' : 'text-slate-500'
-                    }`}
-                  >
-                    {stat.note}
-                  </p>
-                ) : null}
+              <div className="w-10 h-10 rounded-lg bg-plum-50 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <stat.icon className="w-5 h-5 text-plum-800" />
               </div>
-              <span className="w-11 h-11 rounded-xl bg-mv-mist flex items-center justify-center group-hover:scale-105 transition-transform">
-                <stat.icon className="w-5 h-5 text-mv-plum" />
-              </span>
+              <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-mv-rose transition-colors" />
+            </div>
+            <div className="mt-4">
+              <p className="text-sm font-medium text-slate-500">{stat.label}</p>
+              <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
+              {stat.note ? (
+                <p
+                  className={`text-xs mt-1 ${
+                    overdueReviews > 0 ? 'font-bold text-red-700' : 'text-slate-500'
+                  }`}
+                >
+                  {stat.note}
+                </p>
+              ) : null}
             </div>
           </Link>
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
-        <div className="flex items-start gap-4">
-          <span className="w-11 h-11 shrink-0 rounded-xl bg-mv-plum flex items-center justify-center">
-            <Sparkles className="w-5 h-5 text-mv-rose" />
-          </span>
-          <div className="flex-1">
-            <h2 className="font-semibold text-lg text-mv-plum">ChatRestore escalations</h2>
-            <p className="text-sm text-slate-500 mt-1 leading-relaxed">
-              Cases the model hands off arrive with the full structured record (situation summary,
-              risk level, and the reason for escalation) so you never start cold.
-            </p>
-            <Link
-              href="/staff/dashboard/reviews"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-mv-plum hover:text-mv-rose transition mt-3"
-            >
-              Open the review queue
-              <ArrowUpRight className="w-4 h-4" />
-            </Link>
-          </div>
+      {/* ChatRestore escalations hero */}
+      <div className="mv-gradient-hero rounded-xl p-6 sm:p-7 text-white shadow-md relative overflow-hidden">
+        <div className="absolute top-0 right-0 p-4 opacity-20">
+          <Sparkles className="w-24 h-24" />
+        </div>
+        <div className="relative z-10 max-w-2xl">
+          <h2 className="font-bold text-lg mb-2">ChatRestore escalations</h2>
+          <p className="text-white/75 text-sm leading-relaxed mb-4">
+            Cases the model hands off arrive with the full structured record (situation summary,
+            risk level, and the reason for escalation) so you never start cold.
+          </p>
+          <Link
+            href="/staff/dashboard/reviews"
+            className="inline-flex items-center gap-1.5 bg-white text-plum-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-mv-mist transition-colors"
+          >
+            Open the review queue
+            <ArrowUpRight className="w-4 h-4" />
+          </Link>
         </div>
       </div>
     </div>

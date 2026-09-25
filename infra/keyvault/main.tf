@@ -18,14 +18,29 @@ resource "azurerm_key_vault" "crypto_vault" {
   # RBAC, not the legacy access_policy block. Role assignments below.
   enable_rbac_authorization = true
 
-  # Default-deny. Reachable only from the Contabo host's static IP -- achievable
-  # precisely because the app left Vercel's rotating egress for a fixed address.
+  # Default-deny. Reachable from the Contabo host's static IP and any explicitly
+  # allowed deployment/CI runner IPs during provisioning.
   public_network_access_enabled = true
   network_acls {
     bypass         = "AzureServices"
     default_action = "Deny"
-    ip_rules       = [var.contabo_egress_cidr]
+    ip_rules       = distinct(compact(concat([var.contabo_egress_cidr], var.deployment_ip_rules)))
   }
+}
+
+# The deployer running terraform apply: needs permission to manage keys inside
+# the vault under Azure RBAC mode so key creation does not 403.
+resource "azurerm_role_assignment" "deployer_crypto_officer" {
+  scope                = azurerm_key_vault.crypto_vault.id
+  role_definition_name = "Key Vault Crypto Officer"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+# The Contabo app: wrap/unwrap on this vault's keys, nothing more.
+resource "azurerm_role_assignment" "app_crypto_user" {
+  scope                = azurerm_key_vault.crypto_vault.id
+  role_definition_name = "Key Vault Crypto User"
+  principal_id         = var.app_sp_object_id
 }
 
 # The wrapping key. RSA, software-protected. key_opts are wrap/unwrap ONLY --
@@ -39,15 +54,20 @@ resource "azurerm_key_vault_key" "kek" {
   key_size     = 3072
   key_opts     = ["wrapKey", "unwrapKey"]
 
-  # The key create must not race ahead of the role that authorizes it.
-  depends_on = [azurerm_role_assignment.app_crypto_user]
-}
+  # Automated rotation policy to regularly refresh the KEK per HIPAA/NIST guidance.
+  rotation_policy {
+    automatic {
+      time_before_expiry = "P30D"
+    }
+    expire_after         = "P180D"
+    notify_before_expiry = "P29D"
+  }
 
-# The Contabo app: wrap/unwrap on this vault's keys, nothing more.
-resource "azurerm_role_assignment" "app_crypto_user" {
-  scope                = azurerm_key_vault.crypto_vault.id
-  role_definition_name = "Key Vault Crypto User"
-  principal_id         = var.app_sp_object_id
+  # The key create must not race ahead of the roles that authorize key creation and usage.
+  depends_on = [
+    azurerm_role_assignment.deployer_crypto_officer,
+    azurerm_role_assignment.app_crypto_user,
+  ]
 }
 
 # Audit logging is OFF by default; HIPAA 164.312(b) requires it.

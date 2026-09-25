@@ -44,7 +44,9 @@ export async function GET(request: NextRequest) {
       status: true,
       approvedBy: true,
       notes: true,
-      staff: { select: { user: { select: { firstName: true, lastName: true, email: true } } } },
+      // Name/email revealed on demand and recorded, never listed. Only the
+      // userId is carried, to key that reveal.
+      staff: { select: { userId: true } },
     },
     orderBy: { periodStart: 'desc' },
   })

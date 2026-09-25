@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import { activeDek, activeVersion, dekForVersion, isInitialized } from '@/lib/crypto/data-key'
+import { activeDek, activeVersion, dekForVersion, ensureInitialized } from '@/lib/crypto/data-key'
 
 const ALGORITHM = 'aes-256-gcm'
 const IV_LENGTH = 12
@@ -13,9 +13,10 @@ const TAG_LENGTH = 16
 export const PHI_KEY_VERSION = 2
 
 function requireInit(): void {
-  if (!isInitialized()) {
-    throw new Error('encryption not initialized -- initEncryption() must run at boot')
-  }
+  // Populates the DEK cache on first use when the boot hook has not reached this
+  // module graph (see data-key.ts). Throws for a provider that cannot init
+  // synchronously, preserving the original boot-time contract there.
+  ensureInitialized()
 }
 
 /**

@@ -35,6 +35,15 @@ export class EnvKekProvider implements KekProvider {
   }
 
   async unwrapDek(wrapped: Buffer): Promise<Buffer> {
+    return this.unwrapDekSync(wrapped)
+  }
+
+  /**
+   * The unwrap is pure in-process AES-GCM, so it is offered synchronously as
+   * well. data-key.ts uses this to rebuild its cache from a sync crypto call
+   * when boot-time init has not reached the current module graph.
+   */
+  unwrapDekSync(wrapped: Buffer): Buffer {
     if (wrapped.length < IV_LENGTH + TAG_LENGTH) {
       throw new Error('wrapped DEK is truncated')
     }

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { getIdentities } from '@/lib/identity'
 import { scoreObjective, hasPassed } from '@/lib/courses/scoring'
 import { mintCertificateToken, hashCertificate } from '@/lib/courses/certificates'
 import { recordTrainingCompletion } from '@/lib/training/records'
@@ -230,12 +231,17 @@ async function recipientNamesFor(enrollment: {
   const subjectIds = [enrollment.purchaserSubjectId, enrollment.partnerSubjectId].filter(
     (s): s is string => s !== null
   )
+  // Resolve ids from the pseudonyms, then read names through the sealed
+  // identity record rather than off User -- so this survives the plaintext
+  // drop. A certificate holder's own name on their own certificate, so a
+  // straight resolve, not a reveal.
   const users = await prisma.user.findMany({
     where: { subjectId: { in: subjectIds } },
-    select: { firstName: true, lastName: true },
+    select: { id: true },
   })
-  const names = users
-    .map((u) => [u.firstName, u.lastName].filter(Boolean).join(' ').trim())
+  const identities = await getIdentities(users.map((u) => u.id))
+  const names = [...identities.values()]
+    .map((i) => [i.firstName, i.lastName].filter(Boolean).join(' ').trim())
     .filter((n) => n.length > 0)
   return names.length > 0 ? names.join(' & ') : 'Certificate holder'
 }

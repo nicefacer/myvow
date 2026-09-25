@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { formatCurrency } from '@/lib/utils'
 import { Search, ShoppingCart, Filter } from 'lucide-react'
 
-const CATEGORIES = ['All', 'Books', 'Apparel', 'Devotionals', 'Music', 'Art', 'Accessories']
+const CATEGORIES = ['All', 'Books', 'Apparel', 'Devotionals', 'Music', 'Art', 'Accessories', 'Courses', 'Affiliates']
 
 export default function ShopPage() {
   const [search, setSearch] = useState('')

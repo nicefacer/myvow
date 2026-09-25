@@ -3,6 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
 import { openTriggerMessage } from '@/lib/safety'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { REASON_MIN_LENGTH } from '@/lib/identity-reveal'
 
 export const metadata = {
   title: 'Community Moderation | ChatRestore',
@@ -28,7 +30,9 @@ export default async function CommunityModerationPage() {
         orderBy: { createdAt: 'desc' },
         take: 25,
         include: {
-          user: { select: { firstName: true, lastName: true, email: true } },
+          // The author's name is not joined off User -- it is revealed on
+          // demand and recorded. Only the id is carried, to key that reveal.
+          user: { select: { id: true } },
           room: { select: { name: true } },
           _count: { select: { comments: true } },
         },
@@ -87,9 +91,7 @@ export default async function CommunityModerationPage() {
                 <div key={post.id} className="py-4">
                   <div className="flex flex-wrap items-center gap-3 mb-2">
                     <span className="text-sm font-medium text-gray-900">
-                      {post.isAnonymous
-                        ? 'Anonymous member'
-                        : `${post.user.firstName} ${post.user.lastName}`}
+                      {post.isAnonymous ? 'Anonymous member' : 'Member'}
                     </span>
                     <Badge variant="outline" className="text-xs">
                       {post.room.name}
@@ -103,6 +105,20 @@ export default async function CommunityModerationPage() {
                       {format(post.createdAt, 'd MMM yyyy, HH:mm')}
                     </span>
                   </div>
+                  {/* An anonymous post's author is not revealable from here:
+                      the member chose anonymity for this post, and a reveal
+                      control would undo that choice rather than account for a
+                      needed look. */}
+                  {!post.isAnonymous && (
+                    <div className="mb-2">
+                      <RevealMemberIdentity
+                        userId={post.userId}
+                        surface="moderation"
+                        reasonMinLength={REASON_MIN_LENGTH}
+                        label="Reveal author"
+                      />
+                    </div>
+                  )}
                   <p className="text-sm text-gray-700 whitespace-pre-wrap">{post.content}</p>
                   <p className="text-xs text-gray-400 mt-2">
                     {post._count.comments} comment{post._count.comments === 1 ? '' : 's'}

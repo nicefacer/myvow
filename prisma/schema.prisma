@@ -24,6 +24,14 @@ model User {
   lastName          String
   phone             String?
   address           String?
+  /// Public pen name, shown wherever this person's name appears in public --
+  /// blog post bylines and comment authorship. Deliberately NOT the sealed
+  /// firstName/lastName: a public byline must not read PHI, and once the
+  /// plaintext columns are dropped the name lives only in users_phi, which a
+  /// public page must never open. Nullable, with a safe fallback at the render
+  /// site ("MyVow Team" / "Member"); set from the person's name at signup and
+  /// seeded for existing authors by scripts/backfill-display-names.ts.
+  displayName       String?
   /// Where this person is, as ISO-3166 alpha-2. The legal fact: data
   /// protection law attaches to where the data subject is.
   ///
@@ -69,6 +77,10 @@ model User {
   humanReviews         HumanReview[]
   /// Reveals this person performed as staff, not reveals performed about them.
   caseAccessEvents     CaseAccessEvent[]
+  /// Identity reveals this person performed as staff from a general admin
+  /// surface (not tied to a clinical case). Reveals performed BY them, not
+  /// about them.
+  identityAccessEvents IdentityAccessEvent[]
   /// Queue moves this person made as staff: claims, answers, withdrawals and
   /// releases they performed.
   claimMoves           ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
@@ -807,6 +819,13 @@ model CovenantCaseProfile {
   crisisClassification     String?
   escalationStatus         String? // e.g. PENDING, RESOLVED, null
   escalationReason         String?
+  /// Where the escalation came from, which decides who works it:
+  /// 'CHAT_ASSISTANT' escalations (the safety layer flagged a crisis in the AI
+  /// conversation) are routed to the assigned coach; 'SUPPORT' escalations (a
+  /// member asked a person to review the case) are routed to staff. The coach
+  /// dashboard shows only CHAT_ASSISTANT ones, and the coach reveal is scoped to
+  /// them. Null on cases with no active escalation.
+  escalationSource         String?
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
 
@@ -1009,6 +1028,53 @@ model CaseAccessEvent {
   // foreign key, which Postgres does not index on its own.
   @@index([reviewId, createdAt])
   @@map("case_access_events")
+}
+
+/// The record of every time a staff member was told who someone is from a
+/// general admin surface -- the user list, the reports, a church roster,
+/// payroll -- as opposed to from a clinical case (that is CaseAccessEvent).
+///
+/// The admin lists were made pseudonymous the same way the review queue was:
+/// they render a subject token and operational columns, never a name. Staff
+/// still sometimes need the name, so the answer is not to put it back on the
+/// list but to make asking for it leave a record. This table is that record,
+/// and holds no name itself -- only who asked, whose identity, from which
+/// surface, why, from where, and when.
+///
+/// Append-only by trigger, with no exception, exactly like CaseAccessEvent.
+model IdentityAccessEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The member's pseudonym, copied at reveal time, so accounting for every
+  /// access to one person's identity is one indexed read. Read from
+  /// User.subjectId (NOT NULL, generated for every user), never from a nullable
+  /// mirror, for the reason CaseAccessEvent.subjectId spells out: a null here
+  /// would drop the row out of the accounting index silently.
+  subjectId String @db.Uuid
+
+  /// Who looked. Restrict, because an audit row whose actor has been deleted
+  /// accounts for nobody.
+  staffUserId String
+  staffUser   User   @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  /// Which admin surface the reveal was performed from -- 'admin_users',
+  /// 'reports', 'church_members', 'staff', 'volunteers', 'moderation',
+  /// 'payroll'. Not a foreign key: the point is a single accountable log across
+  /// surfaces, and the surface is context for an investigation, not a join.
+  surface String @db.VarChar(64)
+
+  /// Why, in the staff member's own words. A CHECK enforces the same
+  /// ten-character floor the route and UI do.
+  reason String @db.VarChar(500)
+
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  @@index([staffUserId, createdAt])
+  @@map("identity_access_events")
 }
 
 /// Which queue move a ReviewClaimEvent records. The status each one leads to is
@@ -1960,6 +2026,12 @@ model UserPhi {
   encryptedRealName     Bytes
   encryptedEmailAddress Bytes
   encryptedPhoneNumber  Bytes?
+  /// AES-256-GCM ciphertext of the JSON contact address (see
+  /// src/lib/contact-address.ts). Physical-location PII -- the most dangerous
+  /// field to leak for someone fleeing an abuser -- so it lives here, sealed,
+  /// never in a plaintext column. Nullable while members without one on file
+  /// have not yet been asked for it.
+  encryptedAddress      Bytes?
 
   emailHmac String  @unique
   phoneHmac String?

@@ -3,8 +3,9 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { getIdentity } from '@/lib/identity'
 
-function generatePayrollHTML(record: any) {
+function generatePayrollHTML(record: any, employeeName: string) {
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Pay Stub</title>
 <style>
@@ -18,7 +19,7 @@ function generatePayrollHTML(record: any) {
 </style></head><body>
   <div class="header"><h1>MyVow</h1><p>Pay Stub</p></div>
   <div class="box">
-    <div class="row"><span>Employee</span><span>${record.staff?.user?.firstName ?? ''} ${record.staff?.user?.lastName ?? ''}</span></div>
+    <div class="row"><span>Employee</span><span>${employeeName}</span></div>
     <div class="row"><span>Period</span><span>${formatDate(record.periodStart)} - ${formatDate(record.periodEnd)}</span></div>
     <div class="row"><span>Gross Salary</span><span>${formatCurrency(Number(record.grossSalary))}</span></div>
     <div class="row"><span>Deductions</span><span>${formatCurrency(Number(record.grossSalary) - Number(record.netSalary))}</span></div>
@@ -43,11 +44,17 @@ export async function GET(request: NextRequest) {
   if (type === 'pay-stub') {
     const record = await prisma.payrollRecord.findUnique({
       where: { id },
-      include: { staff: { include: { user: { select: { firstName: true, lastName: true } } } } },
+      include: { staff: { select: { userId: true } } },
     })
     if (!record) return NextResponse.json({ error: 'Record not found' }, { status: 404 })
 
-    const html = generatePayrollHTML(record)
+    // The employee's name for their own pay stub is an operational, single-
+    // subject read of a specific person's identity -- like the account export,
+    // it goes through getIdentity, not the audited list reveal.
+    const identity = record.staff?.userId ? await getIdentity(record.staff.userId) : null
+    const employeeName = identity ? `${identity.firstName} ${identity.lastName}`.trim() : ''
+
+    const html = generatePayrollHTML(record, employeeName)
     return new NextResponse(html, {
       headers: { 'Content-Type': 'text/html', 'Content-Disposition': `inline; filename="paystub-${id.slice(0, 8)}.html"` },
     })

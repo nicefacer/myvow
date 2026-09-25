@@ -51,9 +51,24 @@ describe('encryption via envelope DEK', () => {
     expect(decryptData(s)).toEqual({ bank: '1234' })
   })
 
-  it('row crypto throws when the cache is not initialized', () => {
+  it('row crypto self-heals when the boot cache is empty but an envelope is present', async () => {
+    await initWith(2, [2])
+    // Drop the cache to mimic a request-path module graph the boot hook never
+    // reached. The next sync call must rebuild it from WRAPPED_DEK, not throw.
     resetEncryptionForTests()
-    expect(() => encryptToBytes('x')).toThrow(/not initialized/)
+    const sealed = encryptToBytes('x')
+    expect(decryptFromBytes(sealed)).toBe('x')
+  })
+
+  it('row crypto fails closed when there is no envelope to initialise from', () => {
+    resetEncryptionForTests()
+    const saved = process.env.WRAPPED_DEK
+    delete process.env.WRAPPED_DEK
+    try {
+      expect(() => encryptToBytes('x')).toThrow(/WRAPPED_DEK/)
+    } finally {
+      if (saved !== undefined) process.env.WRAPPED_DEK = saved
+    }
   })
 
   it('PHI_KEY_VERSION is 2', () => {

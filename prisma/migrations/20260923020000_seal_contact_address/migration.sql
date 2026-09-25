@@ -1,0 +1,17 @@
+-- Seal the contact address into users_phi.
+--
+-- The plaintext-drop cutover moves every piece of User PII into the sealed
+-- users_phi record. The contact address was the last field with no sealed home
+-- (User.address, a plaintext column). It is physical-location PII -- the single
+-- most dangerous field to leak for someone fleeing an abuser -- so it belongs
+-- here beside the name, as AES-256-GCM ciphertext of the JSON address (see
+-- src/lib/contact-address.ts), never in a plaintext column.
+--
+-- Nullable: members who have not yet been asked for a contact address have none
+-- on file. Once every reader goes through src/lib/identity.ts, the plaintext
+-- User.address column is dropped by DROP_PLAINTEXT_PII.sql.
+--
+-- Hand-written rather than from `prisma migrate diff`, which also emits
+-- `DROP INDEX "sermon_chunks_embedding_idx";` (the pgvector index invisible to
+-- schema.prisma) on every diff -- leaving it in would drop a real index.
+ALTER TABLE "users_phi" ADD COLUMN "encryptedAddress" BYTEA;

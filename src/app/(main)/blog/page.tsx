@@ -185,7 +185,7 @@ export default function BlogPage() {
                   <div className="flex items-center justify-between text-xs text-mv-ink/55 pt-2">
                     <span className="flex items-center gap-1.5">
                       <User className="h-3 w-3" />
-                      {post.author.firstName} {post.author.lastName}
+                      {post.author?.displayName ?? 'MyVow Team'}
                     </span>
                     <div className="flex items-center gap-3">
                       <span className="flex items-center gap-1">
