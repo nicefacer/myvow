@@ -7,6 +7,8 @@ import { createBooking } from '@/lib/escrow/ledger'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { resolveBookingPrice } from '@/lib/pricing/models'
 import { resolveDiscount } from '@/lib/pricing/redeem'
+import { requireClinicalGates } from '@/lib/consent'
+import { clinicalGateRefusal } from '@/lib/clinical-gate-response'
 
 const bodySchema = z.object({
   counselorId: z.string().uuid(),
@@ -33,6 +35,30 @@ export async function POST(req: Request) {
   })
   if (!user?.subjectId) {
     return NextResponse.json({ error: 'Account is not provisioned' }, { status: 409 })
+  }
+
+  // Before anything is priced, charged or written. Paying a clinical therapist
+  // through escrow is first service delivery: the member acquires a therapist,
+  // their email reaches the payment gateway, and the escrow row outlives the
+  // request. 45 CFR 164.520(c)(2)(i) wants the notice in their hands no later
+  // than that, and a therapist with no business associate agreement may not
+  // lawfully receive their information at all. Pastoral bookings pass straight
+  // through -- coaching is not a covered-entity relationship.
+  try {
+    await requireClinicalGates({
+      counselorId: parsed.data.counselorId,
+      subjectId: user.subjectId,
+    })
+  } catch (err) {
+    const refusal = clinicalGateRefusal(err, {
+      subjectId: user.subjectId,
+      route: 'counseling/booking',
+    })
+    if (refusal) return refusal
+    // Anything else here is an unknown counselor or a database failure. The
+    // message can name a counselor, so it is logged rather than returned.
+    console.error('[booking] clinical gate failed', err)
+    return NextResponse.json({ error: 'Could not start this booking.' }, { status: 500 })
   }
 
   const service = await prisma.coachService.findUnique({
@@ -106,7 +132,6 @@ export async function POST(req: Request) {
       discountCents: discount.discountCents,
       discountCodeId: discount.codeId,
       currency: service.currency,
-      productName: service.title,
       clientEmail: session.user.email,
       // Stripe substitutes the session id into this single-braced placeholder.
       successUrl: `${baseUrl}/counseling/booking/success?session={CHECKOUT_SESSION_ID}`,

@@ -8,10 +8,12 @@ import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
 import {
   CLINICAL_SPECIALTIES,
+  FEE_TERMS_VERSION,
   PLATFORM_TAKE_RATE,
   PROFESSIONAL_DESIGNATIONS,
   PROFESSIONAL_NETWORKS,
 } from '@/lib/coach-marketplace'
+import { requireContactDetails } from '@/lib/contact-details-guard'
 
 const applicationSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -38,6 +40,9 @@ const applicationSchema = z.object({
   // Both attestations are required; an application without them is not valid.
   privateOfficeCertified: z.literal(true),
   escrowAccepted: z.literal(true),
+  // Which fee terms the page showed. Checked against the current version
+  // below rather than trusted: it decides what the applicant agreed to.
+  feeTermsVersion: z.string().trim().min(1).max(60),
 
   captchaToken: z.string().optional(),
 })
@@ -62,6 +67,16 @@ export async function POST(request: NextRequest) {
 
   const data = parsed.data
 
+  // A page loaded before the fee terms changed shows the old terms. Recording
+  // the new version against it would claim agreement to text the applicant
+  // never saw, so the submission is refused and they are asked to reload.
+  if (data.feeTermsVersion !== FEE_TERMS_VERSION) {
+    return NextResponse.json(
+      { error: 'The fee terms changed while you were applying. Reload the page to review them.' },
+      { status: 409 }
+    )
+  }
+
   // Captcha before any write.
   const captcha = await verifyCapToken(data.captchaToken)
   if (!captcha.success) {
@@ -71,6 +86,15 @@ export async function POST(request: NextRequest) {
   // Link the application to the signed-in account when there is one.
   const session = await getServerSession(authOptions)
   const userId = (session?.user as any)?.id as string | undefined
+
+  // A coach must be reachable. When the applicant is signed in, require contact
+  // details on their account before the application is accepted. An anonymous
+  // applicant has no account to check yet; those details are collected as part
+  // of onboarding once an account exists.
+  if (userId) {
+    const gate = await requireContactDetails(userId, { redirect: '/client/dashboard/settings' })
+    if (gate) return gate
+  }
 
   const email = data.email.toLowerCase()
 
@@ -113,6 +137,8 @@ export async function POST(request: NextRequest) {
       // The server's own figure, not the client's — the browser can claim any
       // rate it likes, but only this value is what the platform will honour.
       acceptedTakeRate: PLATFORM_TAKE_RATE,
+      acceptedFeeTermsVersion: FEE_TERMS_VERSION,
+      acceptedFeeTermsAt: new Date(),
     },
   })
 

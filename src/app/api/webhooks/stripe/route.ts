@@ -2,8 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
 import { transitionEscrow } from '@/lib/escrow/ledger'
-import { materializePackageSessions } from '@/lib/pricing/package-ledger'
+import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
+import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
+import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
+import { dispatchCheckoutCompleted } from '@/lib/stripe-checkout'
+import {
+  markAiSubscriptionPastDue,
+  downgradeAiSubscriptionToFree,
+} from '@/lib/ai-subscription'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
@@ -22,51 +29,7 @@ export async function POST(request: NextRequest) {
 
   switch (event.type) {
     case 'checkout.session.completed': {
-      const session = event.data.object as Stripe.Checkout.Session
-
-      if (session.metadata?.type === 'course_enrollment' && session.metadata.enrollmentId) {
-        // updateMany rather than update: a redelivered event must not throw on
-        // a row that has already moved on.
-        await prisma.courseEnrollment.updateMany({
-          where: { id: session.metadata.enrollmentId, status: 'PENDING_PAYMENT' },
-          data: { status: 'ACTIVE' },
-        })
-      }
-
-      if (session.metadata?.type === 'counseling_package' && session.metadata.purchaseId) {
-        // Idempotent: materializePackageSessions returns 0 without writing if
-        // the sessions already exist, so a redelivered event cannot double them.
-        await materializePackageSessions(session.metadata.purchaseId)
-      }
-
-      if (
-        session.metadata?.type === 'counseling_retainer' &&
-        session.metadata.subscriptionRecordId &&
-        typeof session.subscription === 'string'
-      ) {
-        await prisma.retainerSubscription.updateMany({
-          where: { id: session.metadata.subscriptionRecordId },
-          data: { stripeSubscriptionId: session.subscription },
-        })
-      }
-
-      if (session.metadata?.type === 'counseling_escrow' && session.metadata.escrowId) {
-        // Idempotent: transitionEscrow no-ops when the status already matches,
-        // so a redelivered event produces one state change and one audit row.
-        await transitionEscrow({
-          escrowId: session.metadata.escrowId,
-          to: 'HELD',
-          action: 'PAYMENT_CONFIRMED',
-          actorClass: 'SYSTEM',
-        })
-      }
-
-      if (session.metadata?.type === 'shop') {
-        await prisma.order.updateMany({
-          where: { id: session.metadata?.orderId },
-          data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
-        })
-      }
+      await dispatchCheckoutCompleted(event.data.object as Stripe.Checkout.Session)
       break
     }
 
@@ -87,6 +50,15 @@ export async function POST(request: NextRequest) {
           amountCents: invoice.amount_paid,
           invoiceRef: invoice.id,
         })
+        // Looked up by the invoice rather than taken from the call above, so a
+        // redelivered invoice (which opens nothing) still gets its fee
+        // recorded if the first delivery could not. The counselor's payout is
+        // net of this fee; release reads it again if this fails.
+        const periodEscrow = await prisma.escrowTransaction.findUnique({
+          where: { gatewayPaymentRef: invoice.id },
+          select: { id: true },
+        })
+        if (periodEscrow) await recordProcessorFeeQuietly(periodEscrow.id, stripeGateway)
       }
       break
     }
@@ -102,13 +74,20 @@ export async function POST(request: NextRequest) {
           where: { stripeSubscriptionId: subscriptionId },
           data: { status: 'PAST_DUE' },
         })
+        // An AI subscription that failed to renew: flag PAST_DUE, keep the tier
+        // as a short grace. updateMany no-ops for a non-AI subscription id.
+        await markAiSubscriptionPastDue(subscriptionId)
       }
       break
     }
 
     case 'customer.subscription.deleted': {
       const subscription = event.data.object as Stripe.Subscription
-      console.log(`Subscription ${subscription.id} cancelled for customer ${subscription.customer}`)
+      // The period-end downgrade for a cancelled AI subscription. No-ops for
+      // any subscription that is not an AI one; logged so an unexpected
+      // volume of these is still visible.
+      await downgradeAiSubscriptionToFree(subscription.id)
+      console.debug('[webhook] subscription.deleted processed', subscription.id)
       break
     }
 
@@ -149,6 +128,31 @@ export async function POST(request: NextRequest) {
       }
       break
     }
+
+    case 'account.updated': {
+      const account = event.data.object as Stripe.Account
+      const { matched, payoutsEnabled } = await syncConnectAccountState({
+        stripeConnectAccountId: account.id,
+        flags: {
+          chargesEnabled: account.charges_enabled === true,
+          payoutsEnabled: account.payouts_enabled === true,
+        },
+      })
+      if (!matched) {
+        // Ordinary, not an error: the account may belong to another
+        // integration on the same Stripe account.
+        console.debug('[webhook] account.updated for an unknown account', account.id)
+      } else {
+        console.info('[webhook] connect state synced', account.id, { payoutsEnabled })
+      }
+      break
+    }
+
+    default:
+      // Not an error: Stripe sends event types nobody subscribed to. Recorded
+      // at debug so an unexpected volume is at least visible.
+      console.debug('[webhook] unhandled event type', event.type)
+      break
   }
 
   return NextResponse.json({ received: true })

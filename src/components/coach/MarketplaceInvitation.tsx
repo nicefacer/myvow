@@ -4,6 +4,7 @@ import {
   MARKETPLACE_BENEFITS,
   MARKETPLACE_STANDARDS,
   TAKE_RATE_LABEL,
+  TAKE_RATE_SHORT_TERMS,
 } from '@/lib/coach-marketplace'
 
 /**
@@ -52,7 +53,16 @@ export function MarketplaceInvitation() {
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mv-rose/20">
                 <benefit.icon className="h-5 w-5 text-mv-rose-soft" />
               </div>
-              <h3 className="mt-5 font-semibold leading-snug text-white">{benefit.title}</h3>
+              <h3 className="mt-5 font-semibold leading-snug text-white">
+                {benefit.title}
+                {/* In the heading, not a corner badge, so it is read as part
+                    of the claim and reaches a screen reader in order. */}
+                {benefit.status === 'planned' && (
+                  <span className="ml-2 rounded-full border border-amber-300/60 bg-amber-300/10 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-200">
+                    Partly on the roadmap
+                  </span>
+                )}
+              </h3>
               <p className="mt-2.5 text-sm leading-relaxed text-white/60">{benefit.body}</p>
             </div>
           ))}
@@ -81,8 +91,8 @@ export function MarketplaceInvitation() {
           <div className="rounded-2xl bg-white/[0.07] p-7 text-center">
             <p className="font-serif text-4xl font-bold text-white">{TAKE_RATE_LABEL}</p>
             <p className="mt-2 text-sm text-white/60">
-              Flat platform take-rate, merchant fees included. No listing fee, no monthly fee, no
-              charge until a milestone completes.
+              Flat {TAKE_RATE_SHORT_TERMS}, both deducted from each payment. No listing fee, no
+              monthly fee, no charge until a milestone completes.
             </p>
 
             <Link

@@ -1,7 +1,8 @@
 import { generateObject } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { restoreModel, RESTORE_70B } from '@/lib/ai/together'
 import { z } from 'zod'
 import { buildTriagePayload, type TriageInput } from '@/lib/escrow/triage-payload'
+import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
 
 /**
  * AI triage for a dispute claim.
@@ -18,7 +19,7 @@ import { buildTriagePayload, type TriageInput } from '@/lib/escrow/triage-payloa
  * counselors' incomes.
  */
 
-export const TRIAGE_MODEL_VERSION = 'gpt-4o/dispute-triage-v1'
+export const TRIAGE_MODEL_VERSION = 'myvow-restore-70b/dispute-triage-v1'
 
 export type { TriageInput }
 export { buildTriagePayload }
@@ -47,24 +48,15 @@ export async function runTriage(
   const { payload, inputHash } = buildTriagePayload(input)
 
   const { object } = await generateObject({
-    model: openai('gpt-4o'),
+    // Llama 3.1 70B on Together AI: weighing a dispute brief evenly is
+    // the larger model's job.
+    model: restoreModel(RESTORE_70B),
     schema: briefSchema,
     temperature: 0.2,
     messages: [
       {
         role: 'system',
-        content: `You prepare briefs on marketplace service disputes for a human reviewer.
-
-Organise the material. Do NOT decide anything and do NOT suggest a refund
-amount or percentage — a human makes that decision, and a number from you
-would anchor them.
-
-Judge only against the written scope agreement where one exists. If none
-exists, say so plainly in scope_reference: that absence is itself the most
-important thing for the reviewer to know.
-
-Be even-handed. The counselor's income and the client's money are both at
-stake. State the dispute history as a fact, not as a verdict.`,
+        content: SYSTEM_PROMPT_CONFIG.escrow_triage_instruction,
       },
       { role: 'user', content: payload },
     ],

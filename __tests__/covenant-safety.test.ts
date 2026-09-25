@@ -25,3 +25,28 @@ describe('CovenantHelp Safety Analyzer', () => {
     expect(result.requiresEscalation).toBe(false)
   })
 })
+
+// F1: the old matcher used content.includes() on bare keywords, so these
+// returned URGENT -- hard-blocking the message and filing a SafetyEvent.
+describe('analyzeSafetyRisk after the word-boundary fix', () => {
+  it('no longer escalates innocent words containing a trigger substring', () => {
+    expect(analyzeSafetyRisk('She is a skilled counselor').riskLevel).toBe('LOW')
+    expect(analyzeSafetyRisk('He begun to change').riskLevel).toBe('LOW')
+    expect(analyzeSafetyRisk('I want to build my skill in listening').riskLevel).toBe('LOW')
+  })
+
+  it('no longer escalates emotional or idiomatic phrasing', () => {
+    expect(analyzeSafetyRisk('it hurt me when he said that').riskLevel).toBe('LOW')
+    expect(analyzeSafetyRisk('then it hit me that I was the problem').riskLevel).toBe('LOW')
+  })
+
+  it('still escalates a genuine disclosure', () => {
+    const result = analyzeSafetyRisk('he hit me last night')
+    expect(result.riskLevel).toBe('URGENT')
+    expect(result.requiresEscalation).toBe(true)
+  })
+
+  it('names the phrase that matched, for the audit row', () => {
+    expect(analyzeSafetyRisk('I want to kill myself').triggerReason).toContain('kill myself')
+  })
+})

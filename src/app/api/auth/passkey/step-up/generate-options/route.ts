@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { generateAuthenticationOptions } from '@simplewebauthn/server'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { getRpId, rpContext } from '@/lib/webauthn'
+import { getRpId, rpContext, authnTransportsFor } from '@/lib/webauthn'
 
 /**
  * Step-up challenge for an already password-authenticated session.
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     rpID: getRpId(rpContext(request).host),
     allowCredentials: user.passkeys.map((passkey) => ({
       id: passkey.credentialID,
-      transports: passkey.transports ? JSON.parse(passkey.transports) : undefined,
+      transports: authnTransportsFor(passkey.transports),
     })),
     userVerification: 'preferred',
   })

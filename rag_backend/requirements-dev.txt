@@ -1,0 +1,5 @@
+# Test dependencies. FastAPI's TestClient drives requests through httpx2, and
+# the LLM tests use its MockTransport so no request leaves the machine.
+-r requirements.txt
+pytest==9.1.1
+httpx2==2.13.0

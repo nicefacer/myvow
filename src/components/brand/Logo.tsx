@@ -2,16 +2,18 @@ import Image from 'next/image'
 import { cn } from '@/lib/utils'
 
 /**
- * MyVow brand mark — the ring icon from public/logo.png.
+ * MyVow brand mark — the gold "M" monogram in a gold-and-purple ring
+ * (public/logo.png, source public/myvow logo.png).
  *
  * The source art is a photorealistic 3D render, so it is served as an
  * optimised raster rather than a vector: next/image emits WebP/AVIF at the
- * exact density each device needs (~1 KB at header size, versus 1.7 MB for
- * the original PNG), which is what actually makes it render well on mobile.
+ * exact density each device needs, which is what actually makes it render well
+ * on mobile. The whole icon set under public/icons is regenerated from the same
+ * source (see scripts note below), so header, favicon, PWA and og:image all
+ * share one mark.
  *
- * public/logo.svg holds a hand-authored vector interpretation of the same
- * mark. Point MARK_SRC at it to switch the whole app over to the flat
- * vector treatment.
+ * public/myvow-logo.svg is a scalable SVG that embeds the same raster, for
+ * places that want a single resolution-independent asset.
  */
 const MARK_SRC = '/icons/logo-512.png'
 

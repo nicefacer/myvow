@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { LogoMark } from '@/components/brand/Logo'
+import { COMPANY } from '@/lib/company'
 import { Facebook, Twitter, Instagram, Youtube, Mail, MapPin, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -17,12 +18,18 @@ const LINKS = {
   ],
   resources: [
     { href: '/shop', label: 'Shop' },
-    { href: '/myvow-ai', label: 'MyVow AI' },
-    { href: '/myvow-ai-funding', label: 'MyVow AI Funding' },
+    // The assistant lives on its own subdomain, so this is absolute rather
+    // than a relative path -- the same shape as the Marriage Coach link above.
+    {
+      href: process.env.NEXT_PUBLIC_CHATRESTORE_URL || 'http://chatrestore.localhost:3001',
+      label: 'About ChatRestore',
+    },
+    { href: '/chatrestore-funding', label: 'ChatRestore Funding' },
     { href: '/community', label: 'Community' },
     { href: '/journal', label: 'Journal' },
   ],
   legal: [
+    { href: '/npp', label: 'Notice of Privacy Practices' },
     { href: '/privacy', label: 'Privacy Policy' },
     { href: '/terms', label: 'Terms & Conditions' },
     { href: '/refund', label: 'Refund Policy' },
@@ -78,7 +85,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-3 text-sm">
                 <Mail className="w-4 h-4 text-rose-400" />
-                <span>info@myvow.app</span>
+                <span>{COMPANY.supportEmail}</span>
               </div>
             </div>
             

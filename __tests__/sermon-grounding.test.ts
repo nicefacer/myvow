@@ -54,6 +54,14 @@ describe('buildSermonGrounding', () => {
     expect(text).toContain('Another passage.')
   })
 
+  // The verifier judges any quotation beside a citation as that verse. A
+  // correctly attributed quotation of the preacher survives only in a
+  // sentence of its own, so the model has to be told.
+  it("tells the model to keep the preacher's words out of a sentence with a Bible reference", () => {
+    const text = buildSermonGrounding([hit]) as string
+    expect(text).toMatch(/sentence of their own, with no Bible reference/)
+  })
+
   it('tells the model it may have nothing relevant, so it does not force a citation', () => {
     const text = buildSermonGrounding([hit]) as string
     expect(text).toMatch(/if .*(not|nothing|none)|only if|when .*relevant/i)

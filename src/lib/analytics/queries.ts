@@ -14,10 +14,9 @@
  * permits year only for dates; month is stricter than required and avoids
  * arguing about it. A full timestamp would be a violation on its own.
  */
-import { PrismaClient, Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { suppressSmallCells, suppressionSummary, type SuppressedBucket } from '@/lib/analytics/suppression'
-
-const prisma = new PrismaClient()
+import { prisma } from '@/lib/prisma'
 
 export interface QueryResult {
   query: string

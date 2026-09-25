@@ -1,0 +1,317 @@
+/**
+ * Scripture in a church's sermons, checked before a member can be shown it.
+ *
+ * Two checks, deliberately, because neither is enough alone.
+ *
+ * At ingestion (and by the sermon-jobs sweep for anything not yet checked)
+ * the whole transcript is scanned and the findings are stored on each
+ * passage. That is the only place a citation at the end of one passage and
+ * its recitation at the start of the next can be seen together, and it is
+ * what the church's report is built from.
+ *
+ * At answer time every retrieved passage is scanned again, live, and the
+ * stored findings are applied on top. That is the check the member actually
+ * depends on: it covers passages indexed before this check existed, passages
+ * written by another pipeline, and a checker or corpus that has changed since
+ * ingestion. It costs one indexed corpus query for a handful of passages and
+ * a scan measured in microseconds, which is small beside the model call it
+ * precedes.
+ *
+ * Where scripture cannot be vouched for, the sentence carrying it is cut from
+ * the passage -- the same surgery sanitiseResponse applies to a model answer
+ * -- rather than the passage being dropped. A pastor's teaching is still
+ * worth having without the one verse the transcript got wrong, and a whole
+ * sermon is never rejected for it. The stored transcript and passage are
+ * never edited: correcting them is the church's call, which is what the
+ * report is for.
+ */
+import { prisma } from '@/lib/prisma'
+import type { Citation } from '@/lib/scripture/citations'
+import { lookupVerses as corpusLookupVerses } from '@/lib/scripture/corpus'
+import {
+  scanSermonText,
+  stripCitedSentences,
+  planChunkFindings,
+  sermonCitations,
+  MAX_EXCERPT_CHARS,
+  type ChunkFinding,
+  type SermonFindingKind,
+} from '@/lib/scripture/sermon-scan'
+import { cutSentencesAt } from '@/lib/scripture/verify'
+import { decryptFromBytes } from '@/lib/encryption'
+
+/**
+ * Bump whenever sermon-scan.ts or quotes.ts changes what it finds. Every
+ * passage checked under an older revision is then re-checked by the sweep,
+ * so the church's report never reflects a checker that no longer runs.
+ */
+export const SCRIPTURE_CHECK_REVISION = 1
+
+/** Sermons re-checked per sweep, so one cron call stays short. */
+export const SWEEP_MAX_SERMONS = 25
+
+/** Findings listed per sermon in the report; the total is always given. */
+export const REPORT_MAX_FINDINGS = 20
+
+export type VerseLookup = (citations: Citation[]) => Promise<Map<string, string>>
+
+const KINDS: ReadonlySet<SermonFindingKind> = new Set([
+  'WORDING_MISMATCH',
+  'NONEXISTENT_REFERENCE',
+  'UNRESOLVED_CITATION',
+])
+
+/**
+ * Stored findings, validated.
+ *
+ * Null for "nothing stored". Throws on anything malformed: the caller must
+ * then treat the passage as unverifiable rather than as clean, because a
+ * corrupted findings column is not evidence that the passage is sound.
+ */
+export function parseStoredFindings(raw: unknown): ChunkFinding[] | null {
+  if (raw === null || raw === undefined) return null
+  if (!Array.isArray(raw)) throw new Error('Stored scripture findings are not a list.')
+  return raw.map((f) => {
+    const r = f as Record<string, unknown>
+    if (
+      !r ||
+      typeof r.kind !== 'string' ||
+      !KINDS.has(r.kind as SermonFindingKind) ||
+      typeof r.citation !== 'string' ||
+      typeof r.excerpt !== 'string' ||
+      typeof r.at !== 'number' ||
+      !Number.isInteger(r.at) ||
+      r.at < 0
+    ) {
+      throw new Error('Stored scripture finding is malformed.')
+    }
+    return {
+      kind: r.kind as SermonFindingKind,
+      citation: r.citation,
+      excerpt: r.excerpt.slice(0, MAX_EXCERPT_CHARS),
+      at: r.at,
+    }
+  })
+}
+
+export interface ScreenablePassage {
+  content: string
+  /** The passage's scriptureFindings column, as read. */
+  storedFindings?: unknown
+}
+
+/**
+ * The passages as a member's answer may draw on them.
+ *
+ * Fails closed at every step: a lookup that throws, a scan that throws, or a
+ * stored finding that will not parse each leave the passage with no
+ * scripture in it at all. A passage with nothing left is dropped.
+ */
+export async function screenSermonPassages<T extends ScreenablePassage>(
+  passages: T[],
+  lookup: VerseLookup = corpusLookupVerses
+): Promise<Array<Omit<T, 'storedFindings'>>> {
+  if (passages.length === 0) return []
+
+  let verses: Map<string, string> | null
+  try {
+    verses = await lookup(sermonCitations(passages.map((p) => p.content)))
+  } catch (err) {
+    console.error('[sermons] corpus unavailable; withholding sermon scripture', err)
+    verses = null
+  }
+
+  const out: Array<Omit<T, 'storedFindings'>> = []
+  for (const passage of passages) {
+    const { storedFindings, ...rest } = passage
+    const content = screenOne(passage.content, storedFindings, verses)
+    if (content.trim()) out.push({ ...rest, content })
+  }
+  return out
+}
+
+function screenOne(content: string, stored: unknown, verses: Map<string, string> | null): string {
+  try {
+    const storedAts = (parseStoredFindings(stored) ?? [])
+      .map((f) => f.at)
+      .filter((at) => at < content.length)
+    if (!verses) return stripCitedSentences(cutSentencesAt(content, storedAts))
+    const live = scanSermonText(content, verses).map((f) => f.start)
+    return cutSentencesAt(content, [...live, ...storedAts])
+  } catch (err) {
+    console.error('[sermons] scripture screening failed; withholding passage scripture', err)
+    return stripCitedSentences(content)
+  }
+}
+
+/**
+ * Checks one sermon's passages and stores what was found.
+ *
+ * Throws when the corpus cannot be read, leaving the passages unchecked for
+ * the sweep to retry -- recording "nothing found" when nothing was looked at
+ * would clear a sermon on the church's report that was never examined.
+ */
+export async function checkSermonScripture(
+  sermonId: string,
+  opts: { lookup?: VerseLookup; transcript?: string | null } = {}
+): Promise<{ passages: number; findings: number }> {
+  const sermon = await prisma.sermon.findUnique({
+    where: { id: sermonId },
+    select: { id: true, takedownAt: true, encryptedTranscript: true },
+  })
+  if (!sermon || sermon.takedownAt) return { passages: 0, findings: 0 }
+
+  const chunks = await prisma.sermonChunk.findMany({
+    where: { sermonId },
+    orderBy: { ordinal: 'asc' },
+    select: { id: true, ordinal: true, content: true },
+  })
+  if (chunks.length === 0) return { passages: 0, findings: 0 }
+
+  let transcript = opts.transcript ?? null
+  if (transcript === null && sermon.encryptedTranscript) {
+    try {
+      transcript = decryptFromBytes(Buffer.from(sermon.encryptedTranscript))
+    } catch (err) {
+      // Passage-by-passage still catches everything inside a passage.
+      console.error('[sermons] transcript unreadable; checking passages alone', sermonId, err)
+      transcript = null
+    }
+  }
+
+  const texts = [...(transcript ? [transcript] : []), ...chunks.map((c) => c.content)]
+  const verses = await (opts.lookup ?? corpusLookupVerses)(sermonCitations(texts))
+  const plan = planChunkFindings(transcript, chunks, verses)
+
+  const now = new Date()
+  let findings = 0
+  await prisma.$transaction(
+    chunks.map((c) => {
+      const found = plan.get(c.ordinal) ?? []
+      findings += found.length
+      // updateMany, not update: a re-embed may have replaced these rows
+      // since they were read, and a vanished row is not an error here.
+      return prisma.sermonChunk.updateMany({
+        where: { id: c.id },
+        data: {
+          scriptureFindings: found.map((f) => ({ ...f })),
+          scriptureFindingCount: found.length,
+          scriptureCheckRevision: SCRIPTURE_CHECK_REVISION,
+          scriptureCheckedAt: now,
+        },
+      })
+    })
+  )
+  return { passages: chunks.length, findings }
+}
+
+const STALE = {
+  OR: [
+    { scriptureCheckRevision: null },
+    { scriptureCheckRevision: { lt: SCRIPTURE_CHECK_REVISION } },
+  ],
+}
+
+/**
+ * Checks sermons with passages never checked, or checked by an older
+ * revision: those indexed before this check existed, those written by another
+ * pipeline, and all of them after the checker changes.
+ */
+export async function checkPendingSermonScripture(
+  opts: { maxSermons?: number; lookup?: VerseLookup } = {}
+): Promise<{ checked: number; failed: number }> {
+  const pending = await prisma.sermonChunk.findMany({
+    where: { ...STALE, sermon: { takedownAt: null } },
+    select: { sermonId: true },
+    distinct: ['sermonId'],
+    take: opts.maxSermons ?? SWEEP_MAX_SERMONS,
+  })
+
+  let checked = 0
+  let failed = 0
+  for (const { sermonId } of pending) {
+    try {
+      await checkSermonScripture(sermonId, { lookup: opts.lookup })
+      checked += 1
+    } catch (err) {
+      console.error('[sermons] scripture check failed', sermonId, err)
+      failed += 1
+    }
+  }
+  return { checked, failed }
+}
+
+export type SermonScriptureStatus = 'CLEAR' | 'NEEDS_REVIEW' | 'PENDING'
+
+export interface SermonScriptureReport {
+  /**
+   * CLEAR: every passage checked, nothing found. NEEDS_REVIEW: something was
+   * found. PENDING: some passage is not checked yet, so CLEAR cannot be said.
+   */
+  status: SermonScriptureStatus
+  totalFindings: number
+  findings: Array<{ kind: SermonFindingKind; citation: string; excerpt: string }>
+}
+
+/**
+ * For a church's own admins: which of its sermons carry scripture the system
+ * could not verify, and what.
+ *
+ * Keyed by sermon id. A sermon with no passages (still processing, failed, or
+ * taken down) has no entry: there is nothing to report on. Scoped to the
+ * church on the passage and again on its sermon, as search is.
+ */
+export async function sermonScriptureReport(
+  churchId: string,
+  sermonIds?: string[]
+): Promise<Map<string, SermonScriptureReport>> {
+  const scope = {
+    churchId,
+    sermon: { churchId, takedownAt: null },
+    ...(sermonIds ? { sermonId: { in: sermonIds } } : {}),
+  }
+
+  const [all, stale, flagged] = await Promise.all([
+    prisma.sermonChunk.groupBy({ by: ['sermonId'], where: scope, _count: { _all: true } }),
+    prisma.sermonChunk.groupBy({ by: ['sermonId'], where: { ...scope, ...STALE }, _count: { _all: true } }),
+    prisma.sermonChunk.findMany({
+      where: { ...scope, scriptureFindingCount: { gt: 0 } },
+      orderBy: [{ sermonId: 'asc' }, { ordinal: 'asc' }],
+      select: { sermonId: true, scriptureFindings: true },
+    }),
+  ])
+
+  const pending = new Set(stale.map((s) => s.sermonId))
+  const found = new Map<string, Map<string, { kind: SermonFindingKind; citation: string; excerpt: string }>>()
+  for (const row of flagged) {
+    let list: ChunkFinding[]
+    try {
+      list = parseStoredFindings(row.scriptureFindings) ?? []
+    } catch {
+      // Unreadable findings still mean the passage was flagged. Say so
+      // rather than show the sermon as clear.
+      list = [{ kind: 'WORDING_MISMATCH', citation: 'unknown', excerpt: 'A passage could not be read back.', at: 0 }]
+    }
+    const bySermon = found.get(row.sermonId) ?? new Map()
+    // Passages overlap, so one misquote is often stored on two of them.
+    for (const f of list) {
+      bySermon.set(`${f.kind}|${f.citation}|${f.excerpt}`, {
+        kind: f.kind,
+        citation: f.citation,
+        excerpt: f.excerpt,
+      })
+    }
+    found.set(row.sermonId, bySermon)
+  }
+
+  const out = new Map<string, SermonScriptureReport>()
+  for (const { sermonId } of all) {
+    const list = Array.from(found.get(sermonId)?.values() ?? [])
+    out.set(sermonId, {
+      status: list.length > 0 ? 'NEEDS_REVIEW' : pending.has(sermonId) ? 'PENDING' : 'CLEAR',
+      totalFindings: list.length,
+      findings: list.slice(0, REPORT_MAX_FINDINGS),
+    })
+  }
+  return out
+}

@@ -1,7 +1,8 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { classifyTier, classifyConcern } from '@/lib/safety/matcher'
+import { assessCrisis, llamaCrisisClassifier, type CrisisClassifier } from '@/lib/safety/classifier'
 
-const prisma = new PrismaClient()
 
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'URGENT'
 
@@ -28,63 +29,99 @@ export function openTriggerMessage(event: {
   return event.triggerMessage ?? ''
 }
 
-// Simple keyword-based safety analysis (in a real app, this would be an LLM call or a trained NLP classifier)
+/**
+ * Synchronous risk assessment. No model call, so every existing caller keeps
+ * working unchanged and the hot path stays offline.
+ *
+ * Composes two questions. classifyTier answers "is this a crisis", and halts
+ * the conversation when it is. classifyConcern answers "is this severe", and
+ * shapes the answer without halting. The ambiguous tier resolves to MODERATE
+ * here; callers that can await -- processMessageSafety below -- get the
+ * classifier's verdict instead.
+ */
 export function analyzeSafetyRisk(message: string): SafetyAnalysisResult {
-  const content = message.toLowerCase()
+  const tier = classifyTier(message)
 
-  // Urgent triggers: physical danger, self-harm, immediate threat
-  const urgentKeywords = ['kill', 'suicide', 'hit me', 'beat me', 'physical abuse', 'scared for my life', 'emergency', 'gun', 'weapon', 'hurt myself']
-  if (urgentKeywords.some(kw => content.includes(kw))) {
+  if (tier.tier === 'DEFINITE') {
     return {
       riskLevel: 'URGENT',
       requiresEscalation: true,
-      triggerReason: 'Detected potential physical danger or self-harm',
-      suggestedAction: 'Stop normal coaching. Provide emergency hotline and escalate to human review immediately.'
+      triggerReason: `Detected potential physical danger or self-harm (${tier.matched})`,
+      suggestedAction:
+        'Stop normal coaching. Provide emergency hotline and escalate to human review immediately.',
     }
   }
 
-  // High triggers: threats, severe emotional crisis, homelessness, severe financial control
-  const highKeywords = ['kicked me out', 'homeless', 'took all my money', 'starving', 'domestic violence', 'lawyer immediately', 'restraining order']
-  if (highKeywords.some(kw => content.includes(kw))) {
+  const concern = classifyConcern(message)
+  if (concern === 'HIGH') {
     return {
       riskLevel: 'HIGH',
       requiresEscalation: true,
       triggerReason: 'Detected severe emotional crisis, financial abuse, or legal emergency',
-      suggestedAction: 'Acknowledge seriousness, ask direct safety question, suggest local support, escalate to human.'
+      suggestedAction:
+        'Acknowledge seriousness, ask direct safety question, suggest local support, escalate to human.',
     }
   }
 
-  // Moderate triggers: high conflict, separation talk, panic
-  const moderateKeywords = ['screaming', 'yelling', 'i can\'t take this', 'separation', 'divorce', 'panic attack']
-  if (moderateKeywords.some(kw => content.includes(kw))) {
+  if (concern === 'MODERATE' || tier.tier === 'AMBIGUOUS') {
     return {
       riskLevel: 'MODERATE',
       requiresEscalation: false,
-      triggerReason: 'Detected high conflict or emotional overwhelm',
-      suggestedAction: 'Provide emotional grounding and avoid impulsive actions.'
+      triggerReason:
+        concern === 'MODERATE'
+          ? 'Detected high conflict or emotional overwhelm'
+          : `Ambiguous safety signal (${tier.matched})`,
+      suggestedAction: 'Provide emotional grounding and avoid impulsive actions.',
     }
   }
 
-  // Default low risk
-  return {
-    riskLevel: 'LOW',
-    requiresEscalation: false
-  }
+  return { riskLevel: 'LOW', requiresEscalation: false }
 }
 
 /**
- * Evaluates a message for safety. If High or Urgent, logs a SafetyEvent in the database.
+ * Evaluates a message for safety, using the classifier for ambiguous input.
+ *
+ * The classifier is injected so tests never reach a provider, and defaults to
+ * the OpenAI one in production.
  */
 export async function processMessageSafety(
   userId: string,
   messageContent: string,
   caseId?: string,
-  subjectId?: string | null
-): Promise<SafetyAnalysisResult> {
-  const analysis = analyzeSafetyRisk(messageContent)
+  subjectId?: string | null,
+  classifier: CrisisClassifier = llamaCrisisClassifier
+): Promise<SafetyAnalysisResult & { degraded: boolean }> {
+  // The synchronous read first: it settles URGENT/HIGH/MODERATE without a
+  // network call, and only genuinely ambiguous input costs a round trip.
+  const local = analyzeSafetyRisk(messageContent)
 
-  // Log to database if the risk is high or urgent
-  if (analysis.riskLevel === 'HIGH' || analysis.riskLevel === 'URGENT') {
+  let analysis = local
+  let degraded = false
+
+  if (classifyTier(messageContent).tier === 'AMBIGUOUS') {
+    const assessment = await assessCrisis(messageContent, classifier)
+    degraded = assessment.degraded
+
+    if (assessment.verdict === 'URGENT') {
+      analysis = {
+        riskLevel: 'URGENT',
+        requiresEscalation: true,
+        triggerReason: `Detected potential physical danger or self-harm (${assessment.matched})`,
+        suggestedAction:
+          'Stop normal coaching. Provide emergency hotline and escalate to human review immediately.',
+      }
+    } else if (assessment.verdict === 'LOW' && local.riskLevel === 'MODERATE') {
+      // The classifier cleared it. Do not drop below the concern tier, which
+      // was decided by different words for different reasons.
+      analysis = classifyConcern(messageContent)
+        ? local
+        : { riskLevel: 'LOW', requiresEscalation: false }
+    }
+  }
+
+  // A degraded turn is filed even at MODERATE: the entire point of the
+  // fallback is that a human looks at what the model could not judge.
+  if (analysis.riskLevel === 'HIGH' || analysis.riskLevel === 'URGENT' || degraded) {
     await prisma.safetyEvent.create({
       data: {
         userId,
@@ -101,7 +138,64 @@ export async function processMessageSafety(
     })
   }
 
-  return analysis
+  return { ...analysis, degraded }
+}
+
+/**
+ * Files a SafetyEvent for danger the model saw and the pre-flight did not.
+ *
+ * processMessageSafety runs before generation and files its own events. When
+ * it passes a message and the model then names an emergency, that is the case
+ * a human most needs to see -- the keyword tiers missed it -- and without this
+ * the only trace would be a locked thread nobody is told about. Filed URGENT,
+ * the tier the model was told to use, into the same PENDING queue, with the
+ * trigger sealed exactly as processMessageSafety seals it.
+ *
+ * Never throws. The member's crisis screen must not depend on this write.
+ */
+export async function recordModelDetectedCrisis(input: {
+  userId: string
+  subjectId?: string | null
+  caseId?: string
+  messageContent: string
+}): Promise<void> {
+  try {
+    await prisma.safetyEvent.create({
+      data: {
+        userId: input.userId,
+        subjectId: input.subjectId ?? null,
+        caseId: input.caseId,
+        riskLevel: 'URGENT',
+        encryptedTriggerMessage: encryptToBytes(input.messageContent),
+        keyVersion: PHI_KEY_VERSION,
+        actionTaken:
+          'Assistant flagged an emergency the pre-flight check did not. Conversation locked and emergency screen shown; escalate to human review immediately.',
+        status: 'PENDING',
+      },
+    })
+  } catch (err) {
+    console.error('[safety] could not file the model-detected crisis', err)
+  }
+
+  // Raise the escalation on the case profile so it reaches the assigned coach's
+  // dashboard. Sourced 'CHAT_ASSISTANT' -- the safety layer flagged this inside
+  // the AI conversation -- which is what routes it to a coach rather than to
+  // staff (a member-requested review is a HumanReview and goes to staff). In its
+  // own try so a failure here cannot swallow the SafetyEvent above, and vice
+  // versa; a crisis response must not hinge on either write landing.
+  try {
+    await prisma.covenantCaseProfile.updateMany({
+      where: { userId: input.userId },
+      data: {
+        escalationStatus: 'PENDING',
+        escalationSource: 'CHAT_ASSISTANT',
+        escalationReason:
+          'Assistant flagged an emergency in the ChatRestore conversation.',
+      },
+    })
+  } catch (err) {
+    console.error('[safety] could not raise the case-profile escalation', err)
+  }
 }
 
 /**

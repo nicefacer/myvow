@@ -9,8 +9,10 @@ export const metadata: Metadata = {
 }
 
 const BENEFITS = [
-  { title: 'MyVow AI holds the gaps', body: 'Clients are supported between sessions, not left waiting.' },
-  { title: 'Handoff-ready notes', body: 'Structured summaries instead of raw transcripts to wade through.' },
+  { title: 'ChatRestore holds the gaps', body: 'Clients are supported between sessions, not left waiting.' },
+  // Written as a present feature; there is no session-note or handoff model
+  // anywhere in the schema, so it says what it is.
+  { title: 'Session summaries (planned)', body: 'Structured summaries instead of raw transcripts. Not built yet.' },
   { title: 'Your own forum', body: 'A private community space for the couples you serve.' },
   { title: 'Earnings you control', body: 'Set your rates, track payouts, own your practice.' },
 ]

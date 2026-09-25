@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { credentialLabel, expiresAtFrom } from '@/lib/training/credential'
 
-const prisma = new PrismaClient()
 
 export interface BadgeRecord {
   expiresAt: Date | null

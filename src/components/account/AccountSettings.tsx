@@ -1,40 +1,102 @@
 import Link from 'next/link'
-import { Fingerprint, KeyRound, Mail, ShieldCheck, User as UserIcon } from 'lucide-react'
+import {
+  Fingerprint,
+  KeyRound,
+  Mail,
+  ShieldCheck,
+  User as UserIcon,
+  ShoppingBag,
+  Sparkles,
+  CalendarDays,
+} from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { getIdentity } from '@/lib/identity'
+import { formatCurrency } from '@/lib/utils'
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
+import { ContactAddressForm } from '@/components/account/ContactAddressForm'
+
+/** Colour for an order's fulfilment badge. */
+function fulfillmentClass(status: string): string {
+  switch (status) {
+    case 'DELIVERED':
+      return 'bg-emerald-100 text-emerald-700'
+    case 'SHIPPED':
+    case 'PROCESSING':
+      return 'bg-amber-100 text-amber-700'
+    case 'CANCELLED':
+      return 'bg-slate-200 text-slate-500'
+    default:
+      return 'bg-slate-100 text-slate-600'
+  }
+}
 
 /**
  * Shared account settings body used by every role dashboard, so profile,
- * security and the delete control stay identical wherever they are shown.
+ * subscription, orders, events, security and the delete control stay identical
+ * wherever they are shown. This is the dashboard-native home for everything the
+ * standalone /account page used to carry.
  */
 export async function AccountSettings({ userId }: { userId: string }) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      email: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-      role: true,
-      emailVerified: true,
-      createdAt: true,
-      _count: { select: { passkeys: true } },
-    },
-  })
+  // The person's own name/email come from the sealed identity record, not off
+  // User, so this survives the plaintext drop. A self-read, not a reveal.
+  const [user, identity] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        role: true,
+        emailVerified: true,
+        createdAt: true,
+        _count: { select: { passkeys: true } },
+      },
+    }),
+    getIdentity(userId),
+  ])
 
-  if (!user) return null
+  if (!user || !identity) return null
+
+  // Event registrations are keyed by email, not userId, so they are matched on
+  // the sealed identity email — the same self-read used above, never a reveal.
+  const [orders, subscription, registrations] = await Promise.all([
+    prisma.order.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        orderNumber: true,
+        total: true,
+        fulfillmentStatus: true,
+        createdAt: true,
+      },
+    }),
+    prisma.covenantSubscription.findUnique({ where: { userId } }),
+    prisma.eventRegistration.findMany({
+      where: { email: identity.email },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        status: true,
+        event: { select: { title: true, slug: true, startDate: true } },
+      },
+    }),
+  ])
 
   const rows = [
-    { icon: UserIcon, label: 'Name', value: `${user.firstName} ${user.lastName}` },
-    { icon: Mail, label: 'Email', value: user.email },
+    { icon: UserIcon, label: 'Name', value: `${identity.firstName} ${identity.lastName}` },
+    { icon: Mail, label: 'Email', value: identity.email },
     { icon: ShieldCheck, label: 'Role', value: user.role.replace('_', ' ') },
   ]
+
+  const plan = subscription?.tier ?? 'FREE'
 
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Settings</h1>
-        <p className="text-slate-500 mt-1">Your profile, security and account controls.</p>
+        <p className="text-slate-500 mt-1">
+          Your profile, subscription, orders, events, security and account controls.
+        </p>
       </div>
 
       {/* Profile ------------------------------------------------------- */}
@@ -65,6 +127,141 @@ export async function AccountSettings({ userId }: { userId: string }) {
             </dd>
           </div>
         </dl>
+      </section>
+
+      {/* Contact details ----------------------------------------------- */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <h2 className="font-semibold text-lg text-mv-plum mb-1">Contact details</h2>
+        <p className="text-sm text-slate-500 mb-5">
+          A physical address and phone number where you can be reached. Stored encrypted and shown
+          to no one without an accountable, recorded reason. Optional for free members; required
+          before checkout, an ambassador or coach application, or staff onboarding.
+        </p>
+        <ContactAddressForm
+          initial={identity.address ?? null}
+          initialPhone={identity.phone ?? null}
+        />
+      </section>
+
+      {/* Subscription -------------------------------------------------- */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-mv-rose" />
+            Subscription
+          </h2>
+          <Link
+            href="/chatrestore"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+          >
+            View plans
+          </Link>
+        </div>
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
+          <div>
+            <p className="text-sm font-bold text-plum-950 tracking-wide">{plan} PLAN</p>
+            {subscription?.planType ? (
+              <p className="text-xs text-slate-500 mt-0.5">{subscription.planType.replace(/_/g, ' ')}</p>
+            ) : null}
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+              (subscription?.status ?? 'ACTIVE') === 'ACTIVE'
+                ? 'bg-emerald-100 text-emerald-700'
+                : 'bg-amber-100 text-amber-700'
+            }`}
+          >
+            {subscription?.status ?? 'ACTIVE'}
+          </span>
+        </div>
+      </section>
+
+      {/* Orders -------------------------------------------------------- */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
+            <ShoppingBag className="w-5 h-5 text-mv-rose" />
+            Orders
+          </h2>
+          <Link
+            href="/shop"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+          >
+            Browse shop
+          </Link>
+        </div>
+        {orders.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">
+            You have no orders yet.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {orders.map((order) => (
+              <li key={order.id} className="flex items-center justify-between gap-4 py-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900">#{order.orderNumber}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {new Date(order.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-sm font-medium text-slate-900">
+                    {formatCurrency(Number(order.total))}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-xs font-medium ${fulfillmentClass(
+                      order.fulfillmentStatus
+                    )}`}
+                  >
+                    {order.fulfillmentStatus}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Events -------------------------------------------------------- */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
+            <CalendarDays className="w-5 h-5 text-mv-rose" />
+            Events
+          </h2>
+          <Link
+            href="/events"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+          >
+            Browse events
+          </Link>
+        </div>
+        {registrations.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">
+            You are not registered for any events yet.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {registrations.map((reg) => (
+              <li key={reg.id} className="flex items-center justify-between gap-4 py-3.5">
+                <div className="min-w-0">
+                  <Link
+                    href={`/events/${reg.event.slug}`}
+                    className="text-sm font-medium text-slate-900 hover:text-mv-plum truncate block"
+                  >
+                    {reg.event.title}
+                  </Link>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {new Date(reg.event.startDate).toLocaleDateString()}
+                  </p>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 capitalize shrink-0">
+                  {reg.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* Security ------------------------------------------------------ */}

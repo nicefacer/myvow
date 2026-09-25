@@ -13,7 +13,7 @@ church admin ticks the rights box, uploads
 SermonAttestation ── required, or createSermon refuses
         │
         ▼
-Sermon (PENDING) ──► Contabo object storage
+Sermon (PENDING) ──► Azure Blob Storage
         │
         ├── audio ──► TRANSCRIBING ──► whisper-1 ──► transcript (encrypted)
         └── text  ─────────────────────────────────► transcript (encrypted)
@@ -32,6 +32,146 @@ Long work runs as claimed rows in `sermon_jobs`, triggered by
 `POST /api/cron/sermon-jobs`. A 45-minute sermon cannot transcribe inside an
 HTTP request, and a retry has to survive a process restart.
 
+Audio can instead be processed by the Azure Functions pipeline
+(`azure_functions/`), chosen by `SERMON_AUDIO_PIPELINE`; see below. Pasted
+transcripts always use the in-app embed job.
+
+## Storage
+
+Sermon audio lives in one private Azure Blob Storage container, wrapped by
+`src/lib/storage/blob.ts`; nothing else imports a storage SDK. It replaced
+Contabo Object Storage, which never held a sermon (the repository never had
+credentials for it).
+
+- **Key layout:** `churches/{churchId}/sermons/{sermonId}/{file}`. Both ids
+  must be UUIDs, and the filename is reduced to a safe basename (encoded
+  separators decoded first, no `..`, at most 200 characters, extension set
+  from the file's actual bytes). Every storage call re-validates the key. A
+  key in the old layout (`sermons/{church}/{sermon}/{file}`) resolves to the
+  new one, and migration `20260916230100_sermon_storage_key_layout` rewrites
+  stored rows. An object stored under the old layout would need copying to
+  its new key before that deploy; none exists.
+- **Isolation:** the app holds one credential that can reach every church's
+  objects, so isolation is enforced in code: the transcription job, takedown
+  and signed URLs all refuse a key that does not name the sermon's own church
+  and sermon (`keyBelongsTo`). No list operation is exposed.
+- **Uploads:** 25 MB at most, audio only (MPEG, MP4/M4A, WAV, WebM, Ogg),
+  checked by the file's first bytes as well as its declared type, in the route
+  and again in `createSermon`. Stored with `Content-Disposition: attachment`
+  and a create-only condition, so an existing object is never overwritten.
+- **Privacy:** the container is checked for anonymous access before first use,
+  and a public container is refused. Nothing hands out a public URL.
+  `getSignedReadUrl` issues read-only, HTTPS-only, single-blob SAS URLs for 5
+  minutes by default and 15 at most, only for the owning church's sermon.
+- **Errors:** no Azure SDK error leaves `blob.ts` (they carry the request, which
+  can carry a signature); a `BlobStorageError` names the operation, HTTP status
+  and service error code only.
+
+**Authentication from the Contabo host.** Managed Identity is Azure-compute
+only and does not work there. Two methods do:
+
+1. *Service principal with a client certificate* (preferred): the same
+   `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_CERTIFICATE_PATH`
+   the Key Vault KEK uses. Grant it Storage Blob Data Contributor on the
+   sermons container only. Signed URLs then use a user delegation key, which
+   also needs Storage Blob Delegator at account scope.
+2. *Account shared key* (`AZURE_STORAGE_ACCOUNT_KEY`): simpler, but it is the
+   whole account's master key. If both are set, the shared key is used.
+
+On the storage account: `allowBlobPublicAccess = false`, HTTPS only, minimum
+TLS 1.2, and (with the service principal) `allowSharedKeyAccess = false`.
+
+## The Azure Functions pipeline
+
+`azure_functions/sermon_ingestion` is an Event Grid-triggered Python Function.
+With `SERMON_AUDIO_PIPELINE=azure-functions` set in the app:
+
+```
+upload -> BlobCreated event -> Function
+  Function -- TRANSCRIBING --> webhook   (refused? stop; nothing is paid for)
+  Function: download (size/type checked) -> whisper-1
+  Function -- CHUNKING, EMBEDDING --> webhook
+  Function: chunk (a port of chunking.ts) -> embed -> write sermon_chunks
+  Function -- READY + transcript --> webhook
+     app: every passage this church's and embedded?
+     app: store the transcript encrypted
+     app: scripture scan over the whole transcript; every passage recorded?
+     app: only then READY      (scan unavailable: 202, the cron finishes it)
+```
+
+Only one pipeline may own audio. In the default `in-app` mode the webhook
+refuses every report and the cron transcribes. In `azure-functions` mode
+ingestion queues no transcription job, and the webhook refuses any sermon that
+has one. Switching modes affects new uploads only.
+
+**READY is gated on the scripture scan here**, unlike the in-app path where the
+ingestion scan is best effort. The Function writes passages from outside the
+app and the webhook is the first point the app sees them, so nothing it wrote
+becomes searchable unchecked. A corpus outage delays READY (the cron's
+`finalizePendingAzureSermons` retries) rather than skipping the check, and
+never causes a second paid transcription. Answer-time screening still applies.
+
+**The webhook** (`POST /api/webhooks/azure-functions/sermon-ingestion`)
+authenticates like Stripe's, plus a nonce: `X-MyVow-Timestamp`,
+`X-MyVow-Nonce`, and `X-MyVow-Signature: v1=<hex HMAC-SHA256(secret,
+"v1:{ts}:{nonce}:" + body)>`, compared in constant time over the raw bytes
+before the body is parsed. Requests more than 5 minutes off are refused, and a
+nonce already seen is refused (`webhook_nonces`, unique index). An unset or
+short (under 32 characters) `AZURE_FUNCTION_WEBHOOK_SECRET` fails closed with
+503. The body is a strict Zod union; a report naming another church is
+answered as if the sermon did not exist. Status only moves forward (a FAILED
+sermon may restart, which clears the failed attempt), READY is terminal, and
+repeats are no-ops. Passages found under another church's id are deleted and
+the sermon failed. A report for a taken-down sermon deletes anything written
+late.
+
+**What the Function may touch.** It writes only `sermon_chunks`, in one
+transaction that locks the sermon row and checks church, status (EMBEDDING)
+and ownership (no in-app job) in the database first. Give it its own role:
+
+```sql
+CREATE ROLE sermon_ingest LOGIN PASSWORD '<generated>';
+GRANT CONNECT ON DATABASE myvow TO sermon_ingest;
+GRANT USAGE ON SCHEMA public TO sermon_ingest;
+GRANT SELECT ("id", "churchId", "status", "sourceType") ON sermons TO sermon_ingest;
+-- SELECT ... FOR UPDATE requires UPDATE privilege; the Function updates nothing.
+GRANT UPDATE ("status") ON sermons TO sermon_ingest;
+GRANT SELECT ("sermonId", "kind") ON sermon_jobs TO sermon_ingest;
+GRANT SELECT ("sermonId"), INSERT, DELETE ON sermon_chunks TO sermon_ingest;
+```
+
+Its connection string is `SERMON_INGEST_DATABASE_URL` and must use
+`sslmode=require` or stricter; the database must accept that role only from the
+Function's outbound addresses. This is a network path to the database that the
+in-app pipeline does not need; if it cannot be restricted, stay on `in-app`.
+
+**Function settings:** `SERMON_STORAGE_ACCOUNT_URL` (managed identity,
+preferred; grant Storage Blob Data Reader on the container) or
+`SERMON_STORAGE_CONNECTION_STRING`; `SERMON_STORAGE_CONTAINER_NAME`;
+`SERMON_INGEST_DATABASE_URL`; `OPENAI_API_KEY`; `MYVOW_WEBHOOK_BASE_URL`
+(https only); `AZURE_FUNCTION_WEBHOOK_SECRET` (the app's value). Keep the
+secrets in Key Vault references, not plain app settings. `AzureWebJobsStorage`
+is the runtime's own account and is never used for sermons.
+
+**Event Grid subscription:** source the media storage account, event type
+`Microsoft.Storage.BlobCreated` only, subject begins with
+`/blobServices/default/containers/<container>/blobs/churches/`. The Function
+ignores anything else. A sermon the Function never reports on is failed by the
+cron after two hours, with a message pointing at this subscription.
+
+**Dependencies** are pinned in `azure_functions/requirements.txt`. Tests:
+
+```bash
+cd azure_functions
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt   # .venv/bin/python on Linux
+.venv/Scripts/python -m pytest
+```
+
+The chunker is a port of `chunking.ts`; both are held to
+`__tests__/fixtures/sermon-chunking-cases.json`, and the webhook signature to a
+shared test vector, so the two languages cannot drift apart unnoticed.
+
 ## Per-church isolation
 
 **A church's sermons are never shared, pooled, sold, or used for training.**
@@ -48,6 +188,43 @@ The regression test in `__tests__/sermon-search.integration.test.ts` constructs
 church B's chunk to be the **nearer** vector match to church A's query, so a
 leak would rank B first and unmistakably. Verified by mutation: removing the
 filters fails three tests immediately.
+
+The isolation is logical, not physical: every church's passages live in the one
+`sermon_chunks` table and index, and every search is filtered by church. The
+church panel says "Searched for your members only", which is what this
+guarantees; it does not claim a separate index.
+
+## Scripture in sermons
+
+A transcript can misquote a verse, and every retrieved passage is material the
+model may quote. So scripture in a sermon is judged against the WEB corpus like
+scripture anywhere (`src/lib/scripture/sermon-scan.ts`,
+`src/lib/sermons/scripture-check.ts`):
+
+- **At answer time**, `searchSermons` screens every passage it returns: a
+  sentence whose scripture cannot be vouched for is cut, the same surgery
+  `sanitiseResponse` applies to a model answer. The rest of the passage stays.
+  If the corpus cannot be read, every cited sentence is withheld. This is the
+  check a member depends on, and it covers passages indexed before it existed
+  or written by another pipeline.
+- **At ingestion**, the embed job scans the whole transcript and stores
+  findings on each passage (`scriptureFindings`), because a citation can end
+  one passage and its recitation begin the next. Answer-time screening applies
+  those too. `POST /api/cron/sermon-jobs` also sweeps any passage never
+  checked, or checked by an older `SCRIPTURE_CHECK_REVISION`; bump that
+  constant whenever the scanner changes.
+- **The church sees it**: the sermon panel lists each sermon's findings to the
+  church's admins so the transcript can be corrected (take down, re-upload).
+  Members are never told. Stored sermon text is never edited by MyVow.
+
+A quotation that shares a sentence with a citation is judged as that verse
+even when it is the pastor's own words; being found in the sermon no longer
+exempts it. The grounding tells the model to give the pastor's words a
+sentence of their own.
+
+Known limits: a reference spoken as words ("Ephesians chapter five, verse
+twenty-five") is not recognised as a citation, and an unmarked paraphrase that
+only talks about a verse is deliberately not judged.
 
 ## Rights and takedown
 
@@ -113,9 +290,13 @@ rights holder's. None of that eliminates the risk.
 
 ## What has never been verified
 
-- **No Contabo call has run.** `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
-  are empty. The endpoint and bucket path are confirmed reachable (401 and 403
-  respectively, both meaning "exists, needs auth"), and nothing more.
+- **No Azure Storage call has run.** There are no Azure credentials in this
+  repository. `__tests__/storage-blob.test.ts` drives the real SDK (request
+  signing, SAS generation, error parsing) against an in-process fake HTTP
+  client, so request shapes are checked; the service's answers are not.
+- **The Azure Function has never been deployed.** Its tests fake storage,
+  OpenAI, HTTP and Postgres. No Function app or Event Grid subscription exists
+  in `infra/`.
 - **No OpenAI call has run.** Neither `whisper-1` nor `text-embedding-3-small`
   has been exercised against the live API from this subsystem.
 - **`CRON_SECRET` is empty**, so `POST /api/cron/sermon-jobs` returns 401 to
@@ -124,7 +305,9 @@ rights holder's. None of that eliminates the risk.
 
 What *is* verified, against a real PostgreSQL with pgvector 0.8.6: chunking,
 attestation, the tenancy boundary, job claiming under contention, the full
-text and audio pipelines with fakes, takedown purging, and retry with backoff.
+text and audio pipelines with fakes, takedown purging, retry with backoff, and
+the Azure webhook's authentication, isolation and scan gate
+(`__tests__/azure-sermon-pipeline.integration.test.ts`).
 
 ## Operating it
 
@@ -135,6 +318,11 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/ser
 
 Run it every minute or two. Concurrent invocations are safe — jobs are claimed
 atomically, so two workers cannot process one sermon twice.
+
+Without storage configured the route still embeds pasted transcripts; it
+answers 503 only when audio transcription work is actually waiting. Its JSON
+also reports the scripture sweep and the Azure pipeline (`azure.promoted`,
+`azure.waiting`, `azure.stalled`).
 
 Sermons stuck in a processing state are the quiet failure of this subsystem.
 To find them:

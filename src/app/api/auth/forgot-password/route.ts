@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { getIdentity } from '@/lib/identity'
 import { rateLimit } from '@/lib/rate-limit'
 import { createToken } from '@/lib/tokens'
 import { sendPasswordResetEmail } from '@/lib/email'
@@ -28,7 +29,9 @@ export async function POST(request: NextRequest) {
   if (user && user.isActive) {
     const token = await createToken('reset-password', user.email)
     try {
-      await sendPasswordResetEmail({ to: user.email, name: user.firstName, token })
+      // Greeting name from the sealed identity record, not off User.
+      const identity = await getIdentity(user.id)
+      await sendPasswordResetEmail({ to: user.email, name: identity?.firstName ?? '', token })
     } catch (err) {
       console.error('[forgot-password] reset email failed', err)
     }

@@ -2,10 +2,16 @@ import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
+import { getIdentities } from '@/lib/identity'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { churchMemberView } from '@/lib/church/member-view'
 import { canAdminister } from '@/lib/church/membership'
+import { churchEngagementView } from '@/lib/church/analytics'
+import { sermonScriptureReport } from '@/lib/sermons/scripture-check'
+import { churchBillingView } from '@/lib/church/billing'
+import { seatUsage } from '@/lib/church/seats'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
+import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
 
 export const metadata = { title: 'Church | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -29,7 +35,11 @@ export default async function ChurchDashboardPage() {
   const membership = user
     ? await prisma.churchMembership.findFirst({
         where: { userId: user.id, status: 'ACTIVE' },
-        select: { churchId: true, role: true, church: { select: { name: true } } },
+        select: {
+          churchId: true,
+          role: true,
+          church: { select: { name: true, subscriptionTier: true, maxMemberLicenses: true } },
+        },
       })
     : null
 
@@ -53,20 +63,29 @@ export default async function ChurchDashboardPage() {
       role: true,
       status: true,
       acceptedAt: true,
-      user: { select: { firstName: true, lastName: true } },
+      // Name comes from the sealed identity record, not a User join, so this
+      // survives the plaintext drop. A church is the controller of its own
+      // roster, so its admin is an entitled viewer -- a straight resolve, not
+      // an audited staff reveal.
+      userId: true,
     },
   })
 
-  const members = rows.map((row) => ({
-    id: row.id,
-    ...churchMemberView({
-      memberName:
-        [row.user.firstName, row.user.lastName].filter(Boolean).join(' ').trim() || 'Member',
-      role: row.role,
-      status: row.status,
-      joinedAt: row.acceptedAt,
-    }),
-  })) as {
+  const identities = await getIdentities(rows.map((r) => r.userId))
+
+  const members = rows.map((row) => {
+    const identity = identities.get(row.userId)
+    return {
+      id: row.id,
+      ...churchMemberView({
+        memberName:
+          [identity?.firstName, identity?.lastName].filter(Boolean).join(' ').trim() || 'Member',
+        role: row.role,
+        status: row.status,
+        joinedAt: row.acceptedAt,
+      }),
+    }
+  }) as {
     id: string
     memberName: string
     role: 'MEMBER' | 'LEADER' | 'ADMIN'
@@ -74,24 +93,154 @@ export default async function ChurchDashboardPage() {
     joinedAt: string | null
   }[]
 
-  return (
-    <div className="p-6">
-      <h1 className="font-serif text-2xl">{membership.church.name}</h1>
-      <p className="mt-2 max-w-2xl text-sm text-slate-600">
-        Your congregation on MyVow. You can see who has joined and invite others.
-      </p>
+  const sermonRows = await prisma.sermon.findMany({
+    where: { churchId: membership.churchId },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+    select: {
+      id: true,
+      title: true,
+      preacher: true,
+      preachedOn: true,
+      sourceType: true,
+      status: true,
+      takedownAt: true,
+      createdAt: true,
+      lastError: true,
+    },
+  })
 
-      <Card className="mt-4 max-w-2xl border-slate-200 bg-slate-50">
+  // Computed live and suppressed on every render. ChurchDashboardMetric is
+  // not read here: its counts are stored before suppression.
+  const engagement = await churchEngagementView(membership.churchId)
+  const scriptureReport = await sermonScriptureReport(
+    membership.churchId,
+    sermonRows.map((s) => s.id)
+  )
+  const billing = churchBillingView(membership.church)
+  const seats = await seatUsage(membership.churchId)
+
+  const initialSermons: SermonRow[] = sermonRows.map((s) => ({
+    id: s.id,
+    title: s.title,
+    preacher: s.preacher,
+    preachedOn: s.preachedOn ? s.preachedOn.toISOString() : null,
+    sourceType: s.sourceType,
+    status: s.status as 'PENDING' | 'READY' | 'FAILED',
+    takedownAt: s.takedownAt ? s.takedownAt.toISOString() : null,
+    createdAt: s.createdAt.toISOString(),
+    lastError: s.lastError,
+    scripture: scriptureReport.get(s.id) ?? null,
+  }))
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div>
+        <h1 className="font-serif text-2xl">{membership.church.name}</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Your congregation on MyVow. Manage congregational members and the sermons ChatRestore can draw on for them.
+        </p>
+      </div>
+
+      <Card className="border-slate-200 bg-slate-50">
         <CardContent className="pt-6">
           <p className="text-sm text-slate-700">
             MyVow does not show you what your members do here. Whether someone is using the
             assistant, journalling, or working with a counselor is between them, their
             counselor and God &mdash; not something this page will ever tell you.
           </p>
+          <p className="mt-2 text-sm text-slate-700">
+            The figures below are counts across your whole congregation, never a person. A
+            count that would rest on fewer than {engagement.suppressionFloor} members is
+            withheld, and nothing about counseling, pastoral care or crisis is counted for
+            you at all.
+          </p>
         </CardContent>
       </Card>
 
-      <Card className="mt-6">
+      <Card data-testid="seat-usage">
+        <CardHeader>
+          <CardTitle className="text-base text-slate-800">Member seats</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="text-2xl font-bold text-slate-900" data-seat="active">
+              {seats.active}
+            </span>
+            <span className="text-slate-500">
+              of {seats.limit} seats used
+              {seats.invited > 0 ? `, ${seats.invited} invited and not yet accepted` : ''}.
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-slate-600">
+            {seats.remaining > 0
+              ? `${seats.remaining} seat${seats.remaining === 1 ? '' : 's'} left. New invitations are refused once the plan is full.`
+              : 'All seats are in use. Remove a member or move to a larger plan before inviting anyone else.'}
+          </p>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base text-slate-800">Congregational engagement</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="flex flex-col-reverse bg-white p-4 rounded-lg border border-slate-200" data-figure="active-members">
+                <dt className="text-xs text-slate-500 font-medium">Active members</dt>
+                <dd className="text-2xl font-bold text-slate-900">{engagement.activeMembers}</dd>
+              </div>
+              <div className="flex flex-col-reverse bg-white p-4 rounded-lg border border-slate-200" data-figure="using-courses">
+                <dt className="text-xs text-slate-500 font-medium">
+                  Using preparation and learning courses, last {engagement.windowDays} days
+                </dt>
+                <dd className="text-2xl font-bold text-slate-900">
+                  {engagement.usingCourses.suppressed ? 'Withheld' : engagement.usingCourses.value}
+                </dd>
+              </div>
+              <div className="flex flex-col-reverse bg-white p-4 rounded-lg border border-slate-200" data-figure="sermons-indexed">
+                <dt className="text-xs text-slate-500 font-medium">Sermons indexed</dt>
+                <dd className="text-2xl font-bold text-slate-900">{engagement.sermonsIndexed}</dd>
+              </div>
+            </dl>
+            {engagement.usingCourses.suppressed ? (
+              <p className="mt-3 text-xs text-slate-500">
+                Withheld because either the members using courses or the members not using
+                them number fewer than {engagement.suppressionFloor}. Showing either would let
+                the other be worked out from your member count.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base text-slate-800">Plan and billing</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="rounded-lg border border-slate-200 bg-white p-4" data-billing="not-connected">
+              <p className="text-sm font-semibold text-slate-900">Billing is not connected yet</p>
+              <p className="mt-1 text-sm text-slate-600">
+                MyVow has no invoice, payment method or billing date on file for your church,
+                so none is shown here.
+              </p>
+            </div>
+            <dl className="text-sm">
+              <div className="flex justify-between py-2 border-b border-slate-100">
+                <dt className="text-slate-600">Plan on record</dt>
+                <dd className="font-medium" data-billing="plan">{billing.planOnRecord}</dd>
+              </div>
+              <div className="flex justify-between py-2">
+                <dt className="text-slate-600">Member licences on record</dt>
+                <dd className="font-medium" data-billing="licences">{billing.memberLicences}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
         <CardHeader>
           <CardTitle className="text-base">Members</CardTitle>
         </CardHeader>
@@ -99,6 +248,10 @@ export default async function ChurchDashboardPage() {
           <ChurchRoster churchId={membership.churchId} initial={members} />
         </CardContent>
       </Card>
+
+      <div>
+        <SermonManager churchId={membership.churchId} initialSermons={initialSermons} />
+      </div>
     </div>
   )
 }

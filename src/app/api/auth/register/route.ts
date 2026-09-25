@@ -8,6 +8,7 @@ import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
 import { recordReferralConversion } from '@/lib/referrals'
 import { regionForCountry } from '@/lib/residency/regions'
+import { sealIdentity } from '@/lib/identity'
 
 export async function POST(request: NextRequest) {
   const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
@@ -57,6 +58,10 @@ export async function POST(request: NextRequest) {
     data: {
       firstName,
       lastName,
+      // Public pen name for any byline (blog posts, comments), set from the
+      // name given at signup and editable later. Kept separate from the sealed
+      // firstName/lastName so a public page never reads PHI.
+      displayName: `${firstName} ${lastName}`.trim() || null,
       email: normalizedEmail,
       password: hashedPassword,
       // New accounts must both verify their email and enrol a passkey before
@@ -67,6 +72,19 @@ export async function POST(request: NextRequest) {
       // which datacenter holds their data.
       dataRegion: regionForCountry(country),
     },
+  })
+
+  // Seal the identity at signup so users_phi is authoritative from the first
+  // moment -- no window where a new account exists only in the plaintext
+  // columns that are being retired. During the dual-read window the plaintext
+  // columns above are still written (they are NOT NULL until the DROP); this
+  // adds the sealed copy beside them. No contact address yet -- the member adds
+  // it at the gate on first login.
+  await sealIdentity({
+    userId: user.id,
+    firstName,
+    lastName,
+    email: normalizedEmail,
   })
 
   await logAudit({

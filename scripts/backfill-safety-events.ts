@@ -15,15 +15,14 @@
 import './load-env'
 import { PrismaClient } from '@prisma/client'
 import { encryptToBytes, PHI_KEY_VERSION } from '../src/lib/encryption'
+import { initEncryption } from '@/lib/crypto/data-key'
 
 const prisma = new PrismaClient()
 const COMMIT = process.argv.includes('--commit')
 const BATCH = 200
 
 async function main() {
-  if (!process.env.ENCRYPTION_KEY) {
-    throw new Error('ENCRYPTION_KEY is not set; refusing to run')
-  }
+  await initEncryption()
 
   console.log(COMMIT ? 'Backfilling safety events (COMMIT)' : 'Dry run — no writes')
 

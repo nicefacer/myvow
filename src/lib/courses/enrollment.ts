@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { stripe } from '@/lib/stripe'
 import { validateDiscountCode } from '@/lib/pricing/discounts'
 import { activeChurchIdsForSubject } from '@/lib/church/membership'
@@ -9,7 +9,6 @@ import { priceForTier, canInvitePartner } from '@/lib/courses/enrollment-rules'
 // this module constructs the Stripe client at import time.
 export { priceForTier, canInvitePartner }
 
-const prisma = new PrismaClient()
 
 /**
  * Buys a course.

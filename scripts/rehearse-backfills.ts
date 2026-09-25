@@ -17,6 +17,7 @@
 import './load-env'
 import { PrismaClient } from '@prisma/client'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '../src/lib/encryption'
+import { initEncryption } from '@/lib/crypto/data-key'
 import { classify } from './backfill-counselors'
 
 const prisma = new PrismaClient()
@@ -49,6 +50,7 @@ async function cleanup() {
 }
 
 async function main() {
+  await initEncryption()
   const stale = await prisma.user.count({ where: { email: { contains: TAG } } })
   if (stale > 0) {
     throw new Error(

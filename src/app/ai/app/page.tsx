@@ -1,13 +1,14 @@
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { Workspace } from '@/components/ai/Workspace'
+import { CLOSED_STATUSES, isCounselingClosed } from '@/lib/closed-conversation'
 
-export const metadata = { title: 'MyVow AI' }
+export const metadata = { title: 'ChatRestore' }
 
 export const dynamic = 'force-dynamic'
 
 /**
- * The MyVow AI workspace.
+ * The ChatRestore workspace.
  *
  * Middleware already guards /ai/app behind the member login and the passkey
  * step-up; requireUser is the second check that also hands us the record.
@@ -15,13 +16,22 @@ export const dynamic = 'force-dynamic'
 export default async function AiWorkspacePage() {
   const user = await requireUser('/auth/c/login')
 
+  // Closed counseling (a panic or a safety lock) lists nothing: thread titles
+  // are generated from the member's first message, so the sidebar alone would
+  // tell whoever holds the phone what she has been asking. The Workspace opens
+  // on the crisis screen instead, and its passkey unlock fetches the list.
+  const locked = await isCounselingClosed(user.id)
+
   const [conversations, subscription] = await Promise.all([
-    prisma.aiConversation.findMany({
-      where: { userId: user.id },
-      orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
-      take: 100,
-      select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
-    }),
+    locked
+      ? Promise.resolve([])
+      : prisma.aiConversation.findMany({
+          // The status filter as well, for a thread closed after the check.
+          where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
+          orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
+          take: 100,
+          select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
+        }),
     prisma.covenantSubscription.findUnique({
       where: { userId: user.id },
       select: { tier: true },
@@ -41,6 +51,7 @@ export default async function AiWorkspacePage() {
         ...c,
         updatedAt: c.updatedAt.toISOString(),
       }))}
+      locked={locked}
     />
   )
 }

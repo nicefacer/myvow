@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { churchMemberView } from '@/lib/church/member-view'
 import { canAdminister, membershipFor } from '@/lib/church/membership'
+import { getIdentities } from '@/lib/identity'
 
 /**
  * The roster.
@@ -33,20 +34,28 @@ export async function GET(req: Request, { params }: { params: Promise<{ churchId
       role: true,
       status: true,
       acceptedAt: true,
-      user: { select: { firstName: true, lastName: true } },
+      // Name resolved from the sealed identity record, not a User join, so this
+      // survives the plaintext drop. A church is the controller of its own
+      // roster, so its admin is an entitled viewer -- a straight resolve.
+      userId: true,
     },
   })
 
-  const members = rows.map((row) => ({
-    id: row.id,
-    ...churchMemberView({
-      memberName:
-        [row.user.firstName, row.user.lastName].filter(Boolean).join(' ').trim() || 'Member',
-      role: row.role,
-      status: row.status,
-      joinedAt: row.acceptedAt,
-    }),
-  }))
+  const identities = await getIdentities(rows.map((r) => r.userId))
+
+  const members = rows.map((row) => {
+    const identity = identities.get(row.userId)
+    return {
+      id: row.id,
+      ...churchMemberView({
+        memberName:
+          [identity?.firstName, identity?.lastName].filter(Boolean).join(' ').trim() || 'Member',
+        role: row.role,
+        status: row.status,
+        joinedAt: row.acceptedAt,
+      }),
+    }
+  })
 
   return NextResponse.json({ members })
 }

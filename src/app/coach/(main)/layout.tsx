@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import '../../globals.css'
-import { CrisisSOSButton } from '@/components/coach/CrisisSOSButton'
+import { PanicAnchor } from '@/components/chatrestore/PanicAnchor'
 import { CoachNav } from '@/components/coach/CoachNav'
 import { mainSiteUrl } from '@/lib/site-urls'
 
@@ -44,7 +44,7 @@ export default function CoachLayout({
               </div>
             </div>
           </footer>
-          <CrisisSOSButton />
+          <PanicAnchor />
         </div>
     </>
   )

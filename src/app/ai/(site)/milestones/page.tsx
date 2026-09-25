@@ -1,13 +1,22 @@
 import Link from 'next/link'
 import { CheckCircle2, CircleDashed, CircleDot, AlertOctagon } from 'lucide-react'
 import { format } from 'date-fns'
+import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import { activeGrantFor } from '@/lib/access-gate'
 import type { MilestoneStatus } from '@prisma/client'
 
+/**
+ * Confidential, not marketing.
+ *
+ * This page was fully public and carried indexable marketing copy, while the
+ * admin screen that publishes to it called it "the investor-facing roadmap" --
+ * which reads as gated but was not. Anything published here went straight onto
+ * the open web. It is now behind the same per-viewer grant as the roadmap.
+ */
 export const metadata = {
   title: 'Milestones',
-  description:
-    'What the MyVow AI team has shipped and what is next — the delivery record behind the funding round.',
+  robots: { index: false, follow: false },
 }
 
 export const dynamic = 'force-dynamic'
@@ -43,6 +52,11 @@ const STATUS_META: Record<
 }
 
 export default async function AiMilestonesPage() {
+  // Ahead of the query: an ungranted visitor must not learn even how many
+  // milestones exist.
+  const grant = await activeGrantFor('MILESTONES')
+  if (!grant) redirect('/milestones/login')
+
   const milestones = await prisma.aiMilestone.findMany({
     where: { isPublished: true },
     // Dated milestones first in date order; undated ones fall to the end.

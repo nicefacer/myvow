@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
+import { getIdentities } from '@/lib/identity'
 
 const sendSchema = z.object({
   conversationId: z.string().min(1),
@@ -29,13 +30,37 @@ export async function GET() {
     take: 50,
     include: {
       participants: {
-        include: { user: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+        // Names are not joined off User -- they live in the sealed identity
+        // record and are merged in below. Only the non-identity fields come
+        // from the relation, so this survives the plaintext drop.
+        include: { user: { select: { id: true, avatar: true } } },
       },
       messages: { orderBy: { createdAt: 'desc' }, take: 1 },
     },
   })
 
-  return NextResponse.json({ conversations })
+  // Both parties to a conversation are entitled to each other's name, so this
+  // is a straight resolve rather than an audited reveal.
+  const identities = await getIdentities(
+    conversations.flatMap((c) => c.participants.map((p) => p.userId))
+  )
+
+  const withNames = conversations.map((c) => ({
+    ...c,
+    participants: c.participants.map((p) => {
+      const identity = identities.get(p.userId)
+      return {
+        ...p,
+        user: {
+          ...p.user,
+          firstName: identity?.firstName ?? null,
+          lastName: identity?.lastName ?? null,
+        },
+      }
+    }),
+  }))
+
+  return NextResponse.json({ conversations: withNames })
 }
 
 /** Send into an existing conversation. */

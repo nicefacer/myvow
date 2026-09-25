@@ -1,34 +1,53 @@
 /**
- * The MyVow AI model card and evaluation results.
+ * The ChatRestore model card and evaluation results.
+ *
+ * What is true today: ChatRestore runs Meta Llama 3.1 (8B and 70B), served on
+ * Together AI. That is not aspirational -- it is what every model call in the
+ * product reaches (src/lib/ai/together.ts). Those rows are `status: 'current'`.
+ *
+ * What is not built yet: the fine-tuning and preference alignment. The MVP runs
+ * the base Llama 3.1 Instruct checkpoints; the LoRA fine-tune and the DPO pass
+ * are the post-raise step, trained on Together. Those rows are
+ * `status: 'planned'` and the page marks them, so the card never presents a
+ * training run that has not happened as a finished fact.
  *
  * ---------------------------------------------------------------------------
- * IMPORTANT — the figures in BENCHMARKS and SAFETY_EVALS are placeholders.
+ * IMPORTANT -- the figures in BENCHMARKS and SAFETY_EVALS are placeholders.
  * ---------------------------------------------------------------------------
- * They describe the shape of the eval, not results we have actually measured.
- * Nothing here has been run against a real checkpoint yet. Replace each
- * `score` with the real number from an eval run before this page is shown to
- * anyone outside the team, and drop `provisional: true` once you do.
- *
- * The page renders a visible notice for as long as any row is provisional, so
- * the site cannot silently present invented numbers as measured ones.
+ * They describe the shape of the eval, not results we have measured. Replace
+ * each `score` with a real number from an eval run before this page is shown to
+ * anyone outside the team, and drop `provisional: true` once you do. The page
+ * renders a visible notice for as long as any row is provisional, so the site
+ * cannot silently present invented numbers as measured ones.
  */
+
+export type SpecStatus = 'current' | 'planned'
 
 export interface ModelSpec {
   label: string
   value: string
   note?: string
+  /** 'current' is true of the product today; 'planned' is not built yet. */
+  status: SpecStatus
 }
 
-/** Architecture and training facts. These are decisions, not measurements. */
+/**
+ * Architecture and training facts.
+ *
+ * The `current` rows come first, so a surface that shows only the first several
+ * (the /ai home page slices to six) shows only what is true today. The two
+ * `planned` rows -- the fine-tune and the alignment pass -- come last and are
+ * marked wherever they render.
+ */
 export const MODEL_CARD: ModelSpec[] = [
-  { label: 'Base model', value: 'Llama 3.1', note: 'Meta, open weights, community licence' },
-  { label: 'Variants', value: '8B and 70B', note: 'Triage tier and full guidance tier' },
-  { label: 'Context window', value: '128,000 tokens', note: 'Inherited from the base model' },
-  { label: 'Adaptation', value: 'LoRA supervised fine-tuning', note: 'Rank 64, applied to attention and MLP projections' },
-  { label: 'Alignment', value: 'DPO on pastoral preference pairs', note: 'Ranked by licensed counsellors and ministers' },
-  { label: 'Retrieval', value: 'Scripture Vault (RAG)', note: 'Passage retrieval with citation enforcement' },
-  { label: 'Serving precision', value: 'bf16 / int8', note: 'int8 for the 8B triage path' },
-  { label: 'Licence', value: 'Llama 3.1 Community Licence', note: 'Derivative naming requirements observed' },
+  { label: 'Base model', value: 'Llama 3.1', note: 'Meta, open weights, community licence', status: 'current' },
+  { label: 'Variants', value: '8B and 70B', note: 'Triage tier and full guidance tier', status: 'current' },
+  { label: 'Serving', value: 'Together AI', note: 'Hosted inference; the MVP runs the base Instruct checkpoints', status: 'current' },
+  { label: 'Context window', value: '128,000 tokens', note: 'Inherited from the base model', status: 'current' },
+  { label: 'Retrieval', value: 'Scripture-grounded (RAG)', note: 'World English Bible; every citation verified before it is shown', status: 'current' },
+  { label: 'Licence', value: 'Llama 3.1 Community Licence', note: 'Derivative naming requirements observed', status: 'current' },
+  { label: 'Adaptation', value: 'LoRA supervised fine-tuning', note: 'Planned: rank 64 on attention and MLP projections; not trained yet', status: 'planned' },
+  { label: 'Alignment', value: 'DPO on pastoral preference pairs', note: 'Planned: ranked by licensed counsellors and ministers; not run yet', status: 'planned' },
 ]
 
 export interface TrainingStage {
@@ -38,7 +57,7 @@ export interface TrainingStage {
   data: string
 }
 
-/** How the base model becomes MyVow AI. */
+/** How the base model becomes ChatRestore. */
 export const TRAINING_PIPELINE: TrainingStage[] = [
   {
     stage: '01',

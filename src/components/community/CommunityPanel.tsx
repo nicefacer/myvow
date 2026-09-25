@@ -2,6 +2,7 @@ import { ShieldAlert, HeartHandshake, MessageSquare, Lock, Globe, BookHeart } fr
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
+import { getIdentities } from '@/lib/identity'
 
 /**
  * The shared MyVow community — one implementation mounted on the public
@@ -25,13 +26,18 @@ export async function CommunityPanel({
   const defaultRoom = rooms.find((r) => r.name.includes('Prayer')) || rooms[0]
 
   let recentPosts: any[] = []
+  let firstNameFor: (userId: string) => string = () => 'Community Member'
   if (defaultRoom) {
     recentPosts = await prisma.covenantCommunityPost.findMany({
       where: { roomId: defaultRoom.id, moderationStatus: 'APPROVED' },
       orderBy: { createdAt: 'desc' },
       take: 5,
-      include: { user: true, comments: true },
+      // First name from the sealed identity record, not a User join. Community
+      // members are entitled to each other's first name -- a straight resolve.
+      include: { user: { select: { id: true } }, comments: true },
     })
+    const identities = await getIdentities(recentPosts.map((p) => p.userId))
+    firstNameFor = (userId: string) => identities.get(userId)?.firstName || 'Community Member'
   }
 
   const outer =
@@ -50,7 +56,7 @@ export async function CommunityPanel({
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <ShieldAlert className="w-6 h-6 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">MyVow AI Safe Community</span>
+                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">ChatRestore Safe Community</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">A Safe Place to Heal.</h1>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">
@@ -85,7 +91,7 @@ export async function CommunityPanel({
                       
                       <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/60 mb-2">
                         <span className="flex items-center gap-1.5 text-mv-plum">
-                          {post.isAnonymous ? "Anonymous Sister" : post.user.firstName || "Community Member"}
+                          {post.isAnonymous ? "Anonymous Sister" : firstNameFor(post.userId)}
                         </span>
                         <Link href={`/community/${post.roomId}/${post.id}`} className="flex items-center gap-1.5 hover:text-mv-rose transition-colors ml-4">
                           <MessageSquare className="w-4 h-4" /> {post.comments.length} Replies

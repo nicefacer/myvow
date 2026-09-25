@@ -10,6 +10,7 @@
 import './load-env'
 import { PrismaClient } from '@prisma/client'
 import { blindIndex, decryptFromBytes } from '../src/lib/encryption'
+import { initEncryption } from '@/lib/crypto/data-key'
 import {
   canUseContextClass,
   defaultContextClassFor,
@@ -47,6 +48,7 @@ async function rejects(tx: any, label: string, sql: string) {
 }
 
 async function main() {
+  await initEncryption()
   console.log('\n[1] Sealed identity round-trips')
   const user = await prisma.user.findFirst({
     where: { phi: { isNot: null } },

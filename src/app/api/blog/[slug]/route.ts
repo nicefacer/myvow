@@ -6,10 +6,12 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ slug: 
   const post = await prisma.blogPost.findUnique({
     where: { slug },
     include: {
-      author: { select: { firstName: true, lastName: true, avatar: true } },
+      author: { select: { displayName: true, avatar: true } },
       comments: {
         where: { isApproved: true },
-        include: { user: { select: { firstName: true, lastName: true, avatar: true } } },
+        // The byline uses the comment's own stored authorName (non-PHI), so the
+        // user relation is only for the avatar -- no name is joined off User.
+        include: { user: { select: { avatar: true } } },
         orderBy: { createdAt: 'desc' },
       },
     },

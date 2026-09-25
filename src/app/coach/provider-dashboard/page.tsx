@@ -3,8 +3,33 @@ import { Users, Calendar, DollarSign, TrendingUp, Clock, Star } from 'lucide-rea
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export const dynamic = 'force-dynamic'
+
+/**
+ * The colour of a case's severity pill on the escalation list.
+ *
+ * Staff read this list top-down looking for the worst case on it, so every rung
+ * of the scale gets its own colour and the absence of a grade gets a neutral
+ * one. The comparison is lowercased because the column stores the assistant's
+ * own spelling ("urgent", "high"); an uppercase grade written by some future
+ * path must not silently fall through to the bottom of the scale.
+ */
+function riskPillClass(riskLevel: string | null): string {
+  switch (riskLevel?.toLowerCase()) {
+    case 'urgent':
+      return 'bg-red-100 text-red-800'
+    case 'high':
+      return 'bg-orange-100 text-orange-800'
+    case 'moderate':
+      return 'bg-amber-100 text-amber-800'
+    case 'low':
+      return 'bg-slate-100 text-slate-700'
+    default:
+      return 'bg-slate-100 text-slate-500'
+  }
+}
 
 export default async function ProviderDashboardPage() {
   const user = await requireUser('/auth/o/login')
@@ -36,10 +61,13 @@ export default async function ProviderDashboardPage() {
       },
     }),
     prisma.program.count(),
-    // Cases the safety layer flagged for a human.
+    // Chat-assistant crisis escalations, which route to coaches. Member-
+    // requested reviews (source SUPPORT) are HumanReviews and go to staff, so
+    // they are excluded here.
     prisma.covenantCaseProfile.findMany({
       where: {
         escalationStatus: 'PENDING',
+        escalationSource: 'CHAT_ASSISTANT',
       },
       orderBy: { updatedAt: 'desc' },
       take: 5,
@@ -49,7 +77,10 @@ export default async function ProviderDashboardPage() {
         riskLevel: true,
         escalationReason: true,
         updatedAt: true,
-        user: { select: { firstName: true, lastName: true } },
+        // Pseudonymous in the list -- naming the member for a crisis response is
+        // an accountable, recorded reveal (POST /api/coach/escalation-reveal),
+        // not a column that arrives with the queue. userId keys that reveal.
+        userId: true,
       },
     }),
     prisma.program.findMany({
@@ -163,7 +194,7 @@ export default async function ProviderDashboardPage() {
             <div className="absolute top-0 right-0 p-4 opacity-20">
               <Star className="w-24 h-24" />
             </div>
-            <h3 className="font-bold text-lg mb-2 relative z-10">MyVow AI</h3>
+            <h3 className="font-bold text-lg mb-2 relative z-10">ChatRestore</h3>
             <p className="text-white/75 text-sm mb-4 max-w-[220px] relative z-10">
               Draft coaching materials, analyse session notes, and prepare exercises with the model.
             </p>
@@ -171,7 +202,7 @@ export default async function ProviderDashboardPage() {
               href="/coach/provider-dashboard/ai"
               className="inline-block bg-white text-plum-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-mv-mist transition-colors relative z-10"
             >
-              Open MyVow AI &rarr;
+              Open ChatRestore &rarr;
             </Link>
           </div>
 
@@ -210,7 +241,7 @@ export default async function ProviderDashboardPage() {
         <div className="p-5 border-b border-rose-100 flex justify-between items-center bg-rose-50/50">
           <h2 className="font-bold text-rose-900 flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-            MyVow AI Escalations
+            ChatRestore Escalations
           </h2>
           <span className="text-sm text-rose-600 font-medium">
             {escalations.length} case{escalations.length === 1 ? '' : 's'} require review
@@ -229,30 +260,49 @@ export default async function ProviderDashboardPage() {
               >
                 <div>
                   <h3 className="font-bold text-slate-900">
-                    {escalation.user.firstName} {escalation.user.lastName}
+                    Escalated member
                   </h3>
                   <p className="text-sm text-slate-600 mt-1 max-w-2xl">
                     {escalation.crisisClassification ??
                       escalation.escalationReason ??
                       'Escalated for human review'}
                   </p>
+                  <div className="mt-2">
+                    <RevealMemberIdentity
+                      userId={escalation.userId}
+                      surface="escalation"
+                      endpoint="/api/coach/escalation-reveal"
+                      label="Reveal to respond"
+                    />
+                  </div>
                   <div className="flex items-center gap-3 text-xs mt-2">
-                    <span
-                      className={`px-2 py-0.5 rounded-full font-medium ${
-                        escalation.riskLevel === 'urgent'
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-orange-100 text-orange-800'
-                      }`}
-                    >
-                      {escalation.riskLevel?.toUpperCase() ?? 'REVIEW'}
+                    {/* The grade this case was last given, now that
+                        chat/route.ts persists it. Until it did, "riskLevel"
+                        was null on every row: this pill read "REVIEW" for
+                        everything and the two-way ternary sent every case down
+                        the orange branch, so a dashboard whose whole purpose is
+                        escalated cases was structurally incapable of showing a
+                        red one. A row with no grade at all is a case profile
+                        flagged for escalation that the assistant never graded,
+                        which is a different thing from a mild one and is not
+                        dressed up as a severity. */}
+                    <span className={`px-2 py-0.5 rounded-full font-medium ${riskPillClass(escalation.riskLevel)}`}>
+                      {escalation.riskLevel?.toUpperCase() ?? 'NOT ASSESSED'}
                     </span>
                     <span className="text-slate-400">
                       {new Date(escalation.updatedAt).toLocaleDateString()}
                     </span>
                   </div>
                 </div>
+                {/*
+                  The queue's one address. Reaching it still needs STAFF or
+                  above, which a COACH is not -- this link was already bouncing
+                  a coach off /admin, and whether coaches may read the
+                  pseudonymous queue at all is a policy question rather than a
+                  routing one.
+                */}
                 <Link
-                  href="/admin/myvow-ai-cases"
+                  href="/staff/dashboard/reviews"
                   className="shrink-0 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors shadow-sm"
                 >
                   Review case profile

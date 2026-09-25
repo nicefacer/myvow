@@ -1,0 +1,12 @@
+# Runtime dependencies, pinned to the versions this service was tested with
+# (Python 3.13, 2026-09-16). Change a pin only after running the test suite.
+fastapi==0.141.1
+uvicorn==0.53.0
+pydantic==2.13.5
+pydantic-settings==2.15.0
+openai==3.3.0
+instructor==1.17.0
+pinecone==10.0.0
+SQLAlchemy==2.0.54
+psycopg2-binary==2.9.13
+sentence-transformers==6.0.1

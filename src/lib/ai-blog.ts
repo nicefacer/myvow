@@ -1,8 +1,8 @@
 /**
- * Stand-in announcements for the MyVow AI blog.
+ * Stand-in announcements for the ChatRestore blog.
  *
  * The BlogPost model is real and the page queries it first — these are only
- * used when nothing tagged for MyVow AI has been published yet, so the blog is
+ * used when nothing tagged for ChatRestore has been published yet, so the blog is
  * never an empty page. A single real post replaces the whole set.
  *
  * Field names mirror prisma/schema.prisma. `categories` and `tags` are plain
@@ -10,7 +10,7 @@
  */
 
 /** Posts are pulled onto the AI blog when their categories contain this. */
-export const AI_BLOG_CATEGORY = 'MyVow AI'
+export const AI_BLOG_CATEGORY = 'ChatRestore'
 
 export const AI_POST_CATEGORIES = [
   'All',
@@ -55,7 +55,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
       'A system prompt is a suggestion. Weights are a commitment. Here is the reasoning behind building on open weights, and what it costs us.',
     content:
       'Every pastoral-care product built on a frontier API has the same structural problem: the behaviour you depend on lives in a prompt, and a prompt is advisory. It survives right up until the provider changes a model version, a user finds a phrasing that talks around it, or a conversation runs long enough that the instructions fall out of attention.\n\nFor a general assistant that is an annoyance. For a woman disclosing abuse at two in the morning it is a safety failure.\n\nFine-tuning moves the behaviour from the prompt into the weights. The model does not need to be reminded what it is; it is trained on thousands of counsellor-authored exemplars until the structured response format is simply what it produces. Llama 3.1 gives us open weights to do that with, a licence that permits derivatives, and the ability to run the result inside a customer network when the data cannot leave.\n\nWhat it costs us is real. We own the evaluation burden, the serving infrastructure and every regression. Nobody hands us a capability jump for free. We think that is the correct trade for a product where the failure mode is somebody getting hurt.',
-    categories: 'MyVow AI, Research',
+    categories: 'ChatRestore, Research',
     tags: 'llama, fine-tuning, architecture',
     publishedAt: daysAgo(4),
     readMinutes: 4,
@@ -66,10 +66,10 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     title: 'The safety classifier runs before the model, and always will',
     slug: 'safety-runs-before-the-model',
     excerpt:
-      'Risk detection in MyVow AI is deterministic code, not model judgement. Why we gave up some nuance to get a guarantee.',
+      'Risk detection in ChatRestore is deterministic code, not model judgement. Why we gave up some nuance to get a guarantee.',
     content:
-      'The first thing that reads a message in MyVow AI is not the model. It is a deterministic classifier: explicit rules over explicit signals, checked into the repository, reviewable by someone who does not work in machine learning.\n\nThis is not the sophisticated approach, and we know what it costs. Rules miss context a language model would catch. They fire on phrasings that turn out to be benign. They need maintaining as language shifts.\n\nWe accept all of that for one property: the crisis path cannot be talked out of firing. A model asked to assess its own risk level can be persuaded, confused, or simply wrong in a way that correlates with the cases that matter most. A rule cannot be persuaded.\n\nWhen the classifier fires, the pipeline short-circuits. The model never generates. The user gets a crisis response and a route to a human. That behaviour is not a prompt we hope holds — it is a branch in the code.',
-    categories: 'MyVow AI, Safety',
+      'The first thing that reads a message in ChatRestore is not the model. It is a deterministic classifier: explicit rules over explicit signals, checked into the repository, reviewable by someone who does not work in machine learning.\n\nThis is not the sophisticated approach, and we know what it costs. Rules miss context a language model would catch. They fire on phrasings that turn out to be benign. They need maintaining as language shifts.\n\nWe accept all of that for one property: the crisis path cannot be talked out of firing. A model asked to assess its own risk level can be persuaded, confused, or simply wrong in a way that correlates with the cases that matter most. A rule cannot be persuaded.\n\nWhen the classifier fires, the pipeline short-circuits. The model never generates. The user gets a crisis response and a route to a human. That behaviour is not a prompt we hope holds — it is a branch in the code.',
+    categories: 'ChatRestore, Safety',
     tags: 'safety, crisis, architecture',
     publishedAt: daysAgo(11),
     readMinutes: 3,
@@ -83,7 +83,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
       'A fabricated verse in a marriage-restoration answer is not a hallucination, it is a lie told with authority. Here is the mechanism that blocks it.',
     content:
       'Language models are good at producing text that looks like Scripture. They are considerably worse at producing Scripture that exists.\n\nIn a general assistant a wrong reference is embarrassing. In this product it is worse than that: a woman is being handed something that carries the authority of the text she has organised her life around, and it is invented.\n\nSo citations are not generated. They are retrieved. The Scripture Vault returns candidate passages with their references attached, and the model is given the passage text to work from. After generation, every reference in the response is checked back against the vault. If the quoted text does not match the cited reference, the response does not ship.\n\nThis catches the case that matters most: a real reference attached to invented words. That is the failure a reader is least equipped to notice, because the reference checks out if they look it up casually.',
-    categories: 'MyVow AI, Engineering',
+    categories: 'ChatRestore, Engineering',
     tags: 'rag, scripture, evaluation',
     publishedAt: daysAgo(19),
     readMinutes: 3,
@@ -94,10 +94,10 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     title: 'Structured responses beat conversational ones for care handoff',
     slug: 'structured-responses-for-handoff',
     excerpt:
-      'Every MyVow AI turn returns the same ten fields. That constraint is what makes a counsellor able to pick up a case mid-stream.',
+      'Every ChatRestore turn returns the same ten fields. That constraint is what makes a counsellor able to pick up a case mid-stream.',
     content:
       'The obvious design for a pastoral assistant is a conversation. We built a form instead.\n\nEvery turn returns the same schema: what it heard, what is established, what it refuses to assume, the risk level, one grounding action, ordered next steps, actions to avoid, the biblical principle with chapter and verse, a practical assignment, and a prayer written for the situation.\n\nThe cost is that it reads less like a friend. The benefit is that a counsellor picking up the case does not have to read a transcript. They read the confirmed facts and the important unknowns, and they know where the case stands in under a minute.\n\nIt also makes the model auditable. When a response is wrong we can point at which field was wrong, rather than arguing about the tone of a paragraph.',
-    categories: 'MyVow AI, Product',
+    categories: 'ChatRestore, Product',
     tags: 'design, handoff, counsellors',
     publishedAt: daysAgo(27),
     readMinutes: 3,
@@ -110,8 +110,8 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     excerpt:
       'User conversations are not training data. A plain statement of what goes into the model, and what never does.',
     content:
-      'The single most valuable dataset we could assemble is the one we have decided not to touch.\n\nMyVow AI is trained on licensed and public-domain corpora, counsellor-authored instruction pairs written specifically for this schema, and preference rankings produced by our review panel. That is the whole list.\n\nWhat is not on it: your conversations, your journal, your plan, or anything else you type into the product. Not de-identified, not aggregated, not opt-out. Simply not used.\n\nThis costs us the flywheel that most AI products depend on. We think a marriage-restoration tool that quietly learns from the worst week of someone’s life has misunderstood what it is for.',
-    categories: 'MyVow AI, Announcements',
+      'The single most valuable dataset we could assemble is the one we have decided not to touch.\n\nChatRestore is trained on licensed and public-domain corpora, counsellor-authored instruction pairs written specifically for this schema, and preference rankings produced by our review panel. That is the whole list.\n\nWhat is not on it: your conversations, your journal, your plan, or anything else you type into the product. Not de-identified, not aggregated, not opt-out. Simply not used.\n\nThis costs us the flywheel that most AI products depend on. We think a marriage-restoration tool that quietly learns from the worst week of someone’s life has misunderstood what it is for.',
+    categories: 'ChatRestore, Announcements',
     tags: 'privacy, training data, policy',
     publishedAt: daysAgo(38),
     readMinutes: 2,
@@ -124,8 +124,8 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     excerpt:
       'Not every message needs the large model. Splitting triage from guidance is what makes the free tier possible.',
     content:
-      'MyVow AI ships in two sizes, and the smaller one does more work than you would expect.\n\nThe 8B variant handles triage: classifying what a message is about, deciding which pathway applies, and screening the high-volume front of the funnel. It is fast, it is cheap enough to run on the free tier without limits that would make the free tier meaningless, and for classification it is close enough to the large model that the difference does not show.\n\nThe 70B variant handles guidance — the full structured response, the Scripture reasoning, the plan. That is where the extra capacity actually earns its cost.\n\nRouting between them is not a user-facing setting. The pipeline decides, based on what the message needs. A user on the free tier still reaches the large model when their situation calls for it.',
-    categories: 'MyVow AI, Engineering',
+      'ChatRestore ships in two sizes, and the smaller one does more work than you would expect.\n\nThe 8B variant handles triage: classifying what a message is about, deciding which pathway applies, and screening the high-volume front of the funnel. It is fast, it is cheap enough to run on the free tier without limits that would make the free tier meaningless, and for classification it is close enough to the large model that the difference does not show.\n\nThe 70B variant handles guidance — the full structured response, the Scripture reasoning, the plan. That is where the extra capacity actually earns its cost.\n\nRouting between them is not a user-facing setting. The pipeline decides, based on what the message needs. A user on the free tier still reaches the large model when their situation calls for it.',
+    categories: 'ChatRestore, Engineering',
     tags: 'inference, cost, routing',
     publishedAt: daysAgo(46),
     readMinutes: 3,

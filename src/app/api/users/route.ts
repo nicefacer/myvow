@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { findUserIdByEmail } from '@/lib/identity'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -27,17 +28,22 @@ export async function GET(request: NextRequest) {
   if (isCoach === 'true') where.isCoach = true
   if (isAmbassador === 'true') where.isAmbassador = true
   if (search) {
-    where.OR = [
-      { firstName: { contains: search, mode: 'insensitive' } },
-      { lastName: { contains: search, mode: 'insensitive' } },
-      { email: { contains: search, mode: 'insensitive' } },
-    ]
+    // Substring name/email search cannot survive the plaintext drop: sealed
+    // names are AES ciphertext, not substring-searchable, and the email blind
+    // index is exact-match only. So search resolves an exact email through the
+    // blind index (the one identity lookup that works after the drop) and
+    // filters to that account; anything that is not a full email matches
+    // nobody rather than silently scanning plaintext that is on its way out.
+    const matchedId = await findUserIdByEmail(search.trim())
+    where.id = matchedId ?? '__no_such_user__'
   }
 
   const [users, total] = await Promise.all([
     prisma.user.findMany({
       where,
-      select: { id: true, firstName: true, lastName: true, email: true, role: true, avatar: true, emailVerified: true, isStaff: true, createdAt: true },
+      // Names are not returned. A row is a pseudonymous handle (id) plus its
+      // non-identity fields; the client reveals a name on demand, recorded.
+      select: { id: true, role: true, avatar: true, emailVerified: true, isStaff: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * limit,
       take: limit,

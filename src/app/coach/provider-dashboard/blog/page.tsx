@@ -18,7 +18,7 @@ export default function CoachBlogCreatePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900">Create Blog Post</h1>
-        <p className="text-gray-500 text-sm mt-1">Use MyVow AI to draft your blog post, edit it, and submit for approval.</p>
+        <p className="text-gray-500 text-sm mt-1">Use ChatRestore to draft your blog post, edit it, and submit for approval.</p>
       </div>
       
       <AICreator contentType="blog" onSubmit={handleSubmit} />

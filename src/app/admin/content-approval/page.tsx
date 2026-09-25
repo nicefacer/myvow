@@ -34,7 +34,7 @@ export default async function AdminContentApprovalPage() {
         id: true,
         title: true,
         createdAt: true,
-        author: { select: { firstName: true, lastName: true } },
+        author: { select: { displayName: true } },
       },
     }),
     prisma.event.findMany({
@@ -54,7 +54,7 @@ export default async function AdminContentApprovalPage() {
       id: b.id,
       title: b.title,
       type: 'BLOG_POST' as const,
-      author: `${b.author.firstName} ${b.author.lastName}`,
+      author: b.author?.displayName ?? 'MyVow Team',
       createdAt: b.createdAt,
     })),
     ...events.map((e) => ({

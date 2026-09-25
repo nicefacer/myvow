@@ -12,7 +12,7 @@ import { Loader2, MailCheck } from 'lucide-react'
 
 const BENEFITS = [
   {
-    title: 'MyVow AI, any hour',
+    title: 'ChatRestore, any hour',
     body: 'A scripture-anchored companion that answers at 2am without a waiting room.',
   },
   {

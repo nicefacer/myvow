@@ -1,9 +1,8 @@
 import crypto from 'crypto'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { hashTerms, validateAutoRenewalConsent, buildTrainingTerms } from '@/lib/pricing/rosca'
 import type { PaymentGatewayAdapter } from '@/lib/escrow/gateway'
 
-const prisma = new PrismaClient()
 
 /** The published annual price. One product, one rate. */
 export const TRAINING_ANNUAL_PRICE_CENTS = 14900
@@ -54,7 +53,7 @@ export async function createTrainingSubscription(input: {
     subscriptionRecordId: record.id,
     monthlyAmountCents: TRAINING_ANNUAL_PRICE_CENTS,
     currency: 'USD',
-    productName: 'MyVow professional training (annual)',
+    kind: 'provider_training',
     clientEmail: input.clientEmail,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,

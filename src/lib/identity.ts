@@ -1,3 +1,4 @@
+import { type Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import {
   PHI_KEY_VERSION,
@@ -5,6 +6,7 @@ import {
   decryptFromBytes,
   encryptToBytes,
 } from '@/lib/encryption'
+import type { ContactAddress } from '@/lib/contact-address'
 
 /**
  * Identity access — the one place that reads or writes a person's real name,
@@ -29,6 +31,13 @@ export interface Identity {
   lastName: string
   email: string
   phone: string | null
+  /**
+   * Structured contact address (see src/lib/contact-address.ts), or null when
+   * none is on file. Only ever comes from the sealed record -- the legacy
+   * plaintext User.address was a free string with no structure, so it is not
+   * surfaced here; a member without a sealed address is simply asked for one.
+   */
+  address: ContactAddress | null
   /** True when this came from users_phi rather than the legacy plaintext columns. */
   sealed: boolean
 }
@@ -40,6 +49,12 @@ function splitName(full: string): { firstName: string; lastName: string } {
   return { firstName: parts[0], lastName: parts.slice(1).join(' ') }
 }
 
+/** Decrypts the sealed JSON contact address, or null when none is stored. */
+function decodeAddress(bytes: Uint8Array | null | undefined): ContactAddress | null {
+  if (!bytes) return null
+  return JSON.parse(decryptFromBytes(bytes as Buffer)) as ContactAddress
+}
+
 /**
  * Reads one person's identity, preferring the sealed record.
  *
@@ -47,9 +62,21 @@ function splitName(full: string): { firstName: string; lastName: string } {
  * if a sealed row exists but will not open, that is a key problem worth
  * surfacing, not something to paper over by quietly serving the copy we are in
  * the middle of retiring.
+ *
+ * `client` defaults to the singleton and exists so a caller inside a
+ * transaction can run this read on that transaction rather than beside it. The
+ * audited reveal in src/lib/reviews/reveal.ts is the case: it writes the access
+ * log and then reads the name, and a read on the singleton would survive a
+ * rollback of the log row written next to it -- a name handed over with no
+ * surviving record that it was. Keeping the parameter here rather than letting
+ * that caller write its own query is what keeps this module the only place that
+ * opens a sealed identity.
  */
-export async function getIdentity(userId: string): Promise<Identity | null> {
-  const user = await prisma.user.findUnique({
+export async function getIdentity(
+  userId: string,
+  client: Prisma.TransactionClient = prisma
+): Promise<Identity | null> {
+  const user = await client.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
@@ -74,6 +101,7 @@ export async function getIdentity(userId: string): Promise<Identity | null> {
       phone: user.phi.encryptedPhoneNumber
         ? decryptFromBytes(user.phi.encryptedPhoneNumber)
         : null,
+      address: decodeAddress(user.phi.encryptedAddress),
       sealed: true,
     }
   }
@@ -85,8 +113,76 @@ export async function getIdentity(userId: string): Promise<Identity | null> {
     lastName: user.lastName,
     email: user.email,
     phone: user.phone,
+    address: null,
     sealed: false,
   }
+}
+
+/**
+ * Reads many identities at once, for the list and dashboard views that show a
+ * column of names.
+ *
+ * A Prisma `include: { user: { select: { firstName: true } } }` cannot survive
+ * the plaintext drop -- the name will live only in the sealed `users_phi` row,
+ * which decrypts in application code, not in a join. So those views fetch their
+ * rows, collect the user ids, and resolve the names through here.
+ *
+ * Returns a Map keyed by userId. A userId with no row is simply absent from the
+ * map; callers render a placeholder rather than crashing on a deleted account.
+ * The same sealed-preferred, plaintext-fallback rule as getIdentity, so it is
+ * correct throughout the dual-read window and after it.
+ */
+export async function getIdentities(
+  userIds: string[],
+  client: Prisma.TransactionClient = prisma
+): Promise<Map<string, Identity>> {
+  const out = new Map<string, Identity>()
+  const unique = [...new Set(userIds)].filter(Boolean)
+  if (unique.length === 0) return out
+
+  const users = await client.user.findMany({
+    where: { id: { in: unique } },
+    select: {
+      id: true,
+      subjectId: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      phone: true,
+      phi: true,
+    },
+  })
+
+  for (const user of users) {
+    if (user.phi) {
+      const { firstName, lastName } = splitName(decryptFromBytes(user.phi.encryptedRealName))
+      out.set(user.id, {
+        userId: user.id,
+        subjectId: user.subjectId,
+        firstName,
+        lastName,
+        email: decryptFromBytes(user.phi.encryptedEmailAddress),
+        phone: user.phi.encryptedPhoneNumber
+          ? decryptFromBytes(user.phi.encryptedPhoneNumber)
+          : null,
+        address: decodeAddress(user.phi.encryptedAddress),
+        sealed: true,
+      })
+    } else {
+      out.set(user.id, {
+        userId: user.id,
+        subjectId: user.subjectId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phone: user.phone,
+        address: null,
+        sealed: false,
+      })
+    }
+  }
+
+  return out
 }
 
 /**
@@ -122,6 +218,13 @@ export async function sealIdentity(input: {
   lastName: string
   email: string
   phone?: string | null
+  /**
+   * The contact address, already validated by the caller
+   * (src/lib/contact-address.ts). `undefined` leaves any address already on
+   * file untouched -- so re-sealing a name does not wipe an address; pass
+   * `null` to clear it explicitly.
+   */
+  address?: ContactAddress | null
 }): Promise<void> {
   const fullName = `${input.firstName ?? ''} ${input.lastName ?? ''}`.trim()
   const email = input.email.trim().toLowerCase()
@@ -134,6 +237,11 @@ export async function sealIdentity(input: {
     emailHmac: blindIndex(email),
     phoneHmac: phone ? blindIndex(phone) : null,
     keyVersion: PHI_KEY_VERSION,
+    // Only touched when the caller passes an address: undefined omits it (so a
+    // name re-seal keeps the address on file), null clears it, a value seals it.
+    ...(input.address !== undefined
+      ? { encryptedAddress: input.address ? encryptToBytes(JSON.stringify(input.address)) : null }
+      : {}),
   }
 
   await prisma.userPhi.upsert({
@@ -141,6 +249,92 @@ export async function sealIdentity(input: {
     create: { userId: input.userId, ...payload },
     update: payload,
   })
+}
+
+/**
+ * Whether a sealed contact address is on file for a user.
+ *
+ * A presence check only -- it never opens the address. Used by the auth gate to
+ * decide whether to send a member to their profile to add one, so it must not
+ * decrypt anything or need the encryption key at token-mint time.
+ */
+export async function userHasContactAddress(
+  userId: string,
+  client: Prisma.TransactionClient = prisma
+): Promise<boolean> {
+  const row = await client.userPhi.findUnique({
+    where: { userId },
+    select: { encryptedAddress: true },
+  })
+  return Boolean(row?.encryptedAddress)
+}
+
+/**
+ * Whether BOTH a sealed contact address and a phone number are on file.
+ *
+ * A presence check only -- it never opens either value, so it needs no
+ * encryption key. This is the precondition the paid/role actions enforce
+ * (checkout, ambassador/coach applications, staff onboarding): those users must
+ * be reachable, so both fields must be present before they cross that line.
+ */
+export async function hasContactDetails(
+  userId: string,
+  client: Prisma.TransactionClient = prisma
+): Promise<boolean> {
+  const row = await client.userPhi.findUnique({
+    where: { userId },
+    select: { encryptedAddress: true, encryptedPhoneNumber: true },
+  })
+  return Boolean(row?.encryptedAddress && row?.encryptedPhoneNumber)
+}
+
+/**
+ * Saves a user's contact details (address and/or phone), keeping the rest of the
+ * sealed identity intact. `undefined` on either field leaves whatever is on file
+ * untouched, so a partial edit from Settings never wipes the other value; `null`
+ * on phone clears it. The address must already be validated by the caller.
+ */
+export async function setContactDetails(
+  userId: string,
+  { address, phone }: { address?: ContactAddress; phone?: string | null }
+): Promise<boolean> {
+  const identity = await getIdentity(userId)
+  if (!identity) return false
+  await sealIdentity({
+    userId,
+    firstName: identity.firstName,
+    lastName: identity.lastName,
+    email: identity.email,
+    phone: phone === undefined ? identity.phone : phone,
+    address,
+  })
+  return true
+}
+
+/**
+ * Saves (or replaces) a user's sealed contact address, keeping the rest of the
+ * sealed identity intact.
+ *
+ * Reads the current identity for the name/email the seal needs, then reseals
+ * with the new address. The address must already be validated by the caller
+ * (src/lib/contact-address.ts). Returns false when there is no identity to
+ * attach it to.
+ */
+export async function setContactAddress(
+  userId: string,
+  address: ContactAddress
+): Promise<boolean> {
+  const identity = await getIdentity(userId)
+  if (!identity) return false
+  await sealIdentity({
+    userId,
+    firstName: identity.firstName,
+    lastName: identity.lastName,
+    email: identity.email,
+    phone: identity.phone,
+    address,
+  })
+  return true
 }
 
 /**

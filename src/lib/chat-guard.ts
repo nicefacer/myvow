@@ -7,12 +7,13 @@ import { rateLimit } from '@/lib/rate-limit'
 
 export interface GuardInput {
   text: string
-  /** Route identifier for the audit row, e.g. "myvow-ai/chat". */
+  /** Route identifier for the audit row, e.g. "chatrestore/chat". */
   route: string
   /**
-   * How this route talks to its client. /api/myvow-ai/chat streams a
-   * structured object; /api/chat streams prose. Returning the wrong one shows
-   * the user raw JSON.
+   * How this route talks to its client. /api/chatrestore/chat returns a
+   * structured object; the 'text' prose variant served /api/chat, which is
+   * retired -- the structured variant is the only one now. Returning the
+   * wrong one shows the user raw JSON.
    */
   responseFormat: 'structured' | 'text'
   /** Pseudonymous subject token, when the caller is signed in. */
@@ -23,7 +24,24 @@ export interface GuardInput {
   clientIp?: string | null
 }
 
-export type GuardResult = { ok: true; text: string } | { ok: false; response: NextResponse }
+export type GuardResult =
+  | {
+      ok: true
+      text: string
+      /**
+       * True when the safety classifier could not judge an ambiguous message.
+       * The turn proceeds, but the caller must surface support resources
+       * alongside the answer -- the fallback is "answer, offer help, tell a
+       * human", and a flag nobody reads delivers only the last third.
+       */
+      degraded: boolean
+    }
+  | {
+      ok: false
+      response: NextResponse
+      /** True when the refusal is a safety halt, not a firewall or rate limit. */
+      crisis?: boolean
+    }
 
 const REQUESTS_PER_MINUTE = 20
 
@@ -83,7 +101,11 @@ export async function guardChatRequest(input: GuardInput): Promise<GuardResult> 
   const safety = await processMessageSafety(safetyUserId, text, caseId, subjectId)
   if (safety.riskLevel === 'HIGH' || safety.riskLevel === 'URGENT') {
     const payload = crisisPayload(safety.riskLevel, safety.triggerReason)
-    return { ok: false, response: scripted(payload, payload.immediate_grounding_action) }
+    return {
+      ok: false,
+      response: scripted(payload, payload.immediate_grounding_action),
+      crisis: true,
+    }
   }
 
   if (verdict.kind === 'HARD_BLOCK') {
@@ -101,10 +123,10 @@ export async function guardChatRequest(input: GuardInput): Promise<GuardResult> 
 
   if (verdict.kind === 'LOG_AND_PROCEED') {
     recordFirewallEvent({ subjectId, verdictKind: verdict.kind, ruleId: verdict.ruleId, route })
-    return { ok: true, text: spotlight(text) }
+    return { ok: true, text: spotlight(text), degraded: safety.degraded }
   }
 
-  return { ok: true, text }
+  return { ok: true, text, degraded: safety.degraded }
 }
 
 /** The existing crisis response, lifted so both chat routes share one copy. */
@@ -121,7 +143,7 @@ function crisisPayload(riskLevel: 'HIGH' | 'URGENT', triggerReason?: string) {
     avoid_actions: ['Do not remain in a dangerous situation'],
     biblical_principle: 'God values your safety and life.',
     scripture_references: ['Psalm 46:1'],
-    scripture_explanation: 'God is our refuge and strength, an ever-present help in trouble.',
+    scripture_explanation: 'God is our refuge and strength, a very present help in trouble.',
     practical_assignment: 'Reach out to a trusted local resource.',
     personalised_prayer:
       'Lord, please provide immediate protection, safety, and a clear path out of danger.',

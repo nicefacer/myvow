@@ -112,7 +112,7 @@ export default function AboutPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button asChild size="lg" variant="secondary"><Link href="/ambassador">Become an Ambassador</Link></Button>
-            <Button asChild size="lg" className="bg-white text-plum-900 hover:bg-rose-50"><Link href="/myvow-ai">Try MyVow AI</Link></Button>
+            <Button asChild size="lg" className="bg-white text-plum-900 hover:bg-rose-50"><Link href="/chatrestore">Try ChatRestore</Link></Button>
           </div>
         </div>
       </section>

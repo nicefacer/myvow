@@ -9,6 +9,7 @@ export default function ModulePage(props: { params: Promise<{ moduleId: string }
   const router = useRouter()
   const [step, setStep] = useState(0)
   const [completed, setCompleted] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const steps = [
     {
@@ -32,14 +33,25 @@ export default function ModulePage(props: { params: Promise<{ moduleId: string }
     if (step < steps.length - 1) {
       setStep(step + 1)
     } else {
+      // The XP amount is decided by the server; it is not sent from here.
+      // Completion is shown only once the server has recorded it, so the
+      // "+50 XP Earned" screen is never shown for progress that was not saved.
+      setSaveError(null)
       try {
-        await fetch('/api/coach/journey/progress', {
+        const res = await fetch('/api/coach/journey/progress', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ moduleId: params.moduleId, xpEarned: 50 })
+          body: JSON.stringify({ moduleId: params.moduleId })
         })
+        if (!res.ok) {
+          const payload = await res.json().catch(() => null)
+          setSaveError(payload?.error ?? 'Your progress was not saved. Please try again.')
+          return
+        }
       } catch (e) {
         console.error('Failed to save progress', e)
+        setSaveError('Your progress was not saved. Please try again.')
+        return
       }
       setCompleted(true)
     }
@@ -111,7 +123,10 @@ export default function ModulePage(props: { params: Promise<{ moduleId: string }
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="p-4 sm:p-6 border-t bg-white flex justify-center">
+      <div className="p-4 sm:p-6 border-t bg-white flex flex-col items-center gap-3">
+        {saveError && (
+          <p role="alert" className="text-sm text-red-600">{saveError}</p>
+        )}
         <button 
           onClick={handleNext}
           className="w-full max-w-lg bg-emerald-500 text-white font-bold text-lg py-4 rounded-2xl border-b-[6px] border-emerald-700 hover:bg-emerald-400 hover:translate-y-1 hover:border-b-[4px] active:translate-y-2 active:border-b-0 transition-all"

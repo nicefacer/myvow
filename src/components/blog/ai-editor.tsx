@@ -7,21 +7,16 @@ import { Badge } from '@/components/ui/badge'
 import { useStaff } from '@/hooks/use-staff'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { UserPlus, FileText, Calendar, DollarSign } from 'lucide-react'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 const columns = [
   {
     accessorKey: "user",
     header: "Staff Member",
+    // Name and email are revealed on demand and recorded, never listed -- so
+    // the initials avatar (which was built from the name) goes too.
     cell: ({ row }: any) => (
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center font-medium">
-          {row.original.user.firstName[0]}{row.original.user.lastName[0]}
-        </div>
-        <div>
-          <div className="font-medium">{row.original.user.firstName} {row.original.user.lastName}</div>
-          <div className="text-sm text-gray-500">{row.original.user.email}</div>
-        </div>
-      </div>
+      <RevealMemberIdentity userId={row.original.userId} surface="staff" />
     ),
   },
   {

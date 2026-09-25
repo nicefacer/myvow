@@ -6,7 +6,7 @@ import { mainSiteUrl } from '@/lib/site-urls'
 export const metadata = {
   title: 'Funding',
   description:
-    'The MyVow AI founding-supporter round: the ask, the governance, the risks we have named, and where the full prospectus lives.',
+    'The ChatRestore founding-supporter round: the ask, the governance, the risks we have named, and where the full prospectus lives.',
 }
 
 /** The full prospectus and deck stay on the main site. */
@@ -33,7 +33,7 @@ export default function AiFundingPage() {
             Where machine meets the Word
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
-            We are raising a founding-supporter round to finish training MyVow AI and take it to
+            We are raising a founding-supporter round to finish training ChatRestore and take it to
             launch. This page is the summary. The full prospectus — cost model, projections, stress
             test, cap table and exit terms — is on the main site.
           </p>
@@ -54,13 +54,13 @@ export default function AiFundingPage() {
 
           <div className="mt-10 flex flex-wrap gap-3">
             <a
-              href={`${MAIN_SITE}/myvow-ai-funding`}
+              href={`${MAIN_SITE}/chatrestore-funding`}
               className="inline-flex items-center gap-2 rounded-xl bg-mv-rose px-6 py-3 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
             >
               Read the full prospectus <ArrowRight className="h-4 w-4" />
             </a>
             <a
-              href={`${MAIN_SITE}/myvow-ai-funding/deck`}
+              href={`${MAIN_SITE}/chatrestore-funding/deck`}
               className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
             >
               <FileText className="h-4 w-4" /> View the deck
@@ -209,7 +209,7 @@ export default function AiFundingPage() {
           The prospectus has the terms, the cap table and the supporter form.
         </p>
         <a
-          href={`${MAIN_SITE}/myvow-ai-funding`}
+          href={`${MAIN_SITE}/chatrestore-funding`}
           className="mt-8 inline-flex items-center gap-2 rounded-xl bg-mv-rose px-7 py-3.5 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
         >
           Read the full prospectus <ArrowRight className="h-4 w-4" />

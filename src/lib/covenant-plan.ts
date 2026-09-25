@@ -3,10 +3,16 @@
 // LLM personalizes: emotionalFocus, actionItem, reflectionPrompt — tuned to the user's assessment.
 //
 // Design choice: templates keep the plan theologically stable and testable; the LLM only touches
-// human-facing tone/action fields. If OPENAI_API_KEY is missing, falls back to pure template.
+// human-facing tone/action fields. If TOGETHER_API_KEY is missing, falls back to pure template.
+//
+// The model is Llama 3.1 70B on Together AI (the full-guidance SKU): a
+// structured restoration plan is the larger model's job, not the triage one's.
 
-import OpenAI from 'openai'
 import { prisma } from '@/lib/prisma'
+import { scanCitations } from '@/lib/scripture/citations'
+import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
+import { togetherClient, hasTogetherKey } from '@/lib/ai/together'
+import { togetherModelFor, RESTORE_70B } from '@/lib/ai/models'
 
 type PlanDayTemplate = {
   emotionalFocus: string
@@ -26,6 +32,11 @@ const DEFAULT_PATHWAY = 'General Support'
 // ---------------- TEMPLATES ----------------
 // Six pathways per Developer PRD §14. Each is a full 7-day skeleton — safe to ship without any LLM.
 // Field defaults are intentionally quiet and scriptural; LLM personalization overrides three of them.
+//
+// Verse text is the World English Bible (public domain) and must match the
+// committed corpus -- covenant-plan-scripture.test.ts asserts it. Do not paste
+// in NIV/ESV/NASB/NKJV wording: those are copyrighted, and quoting them at
+// commercial scale needs a license we do not hold.
 const templates: Record<string, PlanDayTemplate[]> = {
   'First 72 Hours After Discovery': [
     {
@@ -41,7 +52,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Anchoring your identity in Christ',
-      scripture: 'We have this hope as an anchor for the soul, firm and secure.',
+      scripture: 'This hope we have as an anchor of the soul, a hope both sure and steadfast',
       scriptureReference: 'Hebrews 6:19',
       actionItem: 'Write down three things that are true of you in Christ — regardless of what he does next.',
       communicationAction: 'Text one safe person: "I am walking through something hard. I do not need advice, only prayer."',
@@ -52,7 +63,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Establishing a first boundary',
-      scripture: 'Above all else, guard your heart, for everything you do flows from it.',
+      scripture: 'Keep your heart with all diligence, for out of it is the wellspring of life.',
       scriptureReference: 'Proverbs 4:23',
       actionItem: 'Establish one physical or emotional boundary that protects your peace while the dust settles.',
       communicationAction: 'State the boundary once, clearly, without argument: "I need X. That is not up for debate."',
@@ -74,7 +85,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Choosing wise counsel',
-      scripture: 'Plans fail for lack of counsel, but with many advisers they succeed.',
+      scripture: 'Where there is no counsel, plans fail; but in a multitude of counselors they are established.',
       scriptureReference: 'Proverbs 15:22',
       actionItem: 'Identify one wise, discreet person (pastor, mature woman, counsellor) and reach out to schedule a conversation.',
       communicationAction: 'When you tell them, tell the facts — not the interpretations. Keep it short.',
@@ -85,7 +96,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Small acts of self-care',
-      scripture: 'Or do you not know that your body is a temple of the Holy Spirit within you?',
+      scripture: 'Or don’t you know that your body is a temple of the Holy Spirit who is in you, whom you have from God?',
       scriptureReference: '1 Corinthians 6:19',
       actionItem: 'Do one physical act of care today — a meal, a walk, water, a shower without rushing.',
       communicationAction: 'When someone asks how you are, it is enough to say: "I am walking through it."',
@@ -96,7 +107,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'One step forward, together with God',
-      scripture: 'The Lord will fight for you; you need only to be still.',
+      scripture: 'Yahweh will fight for you, and you shall be still.',
       scriptureReference: 'Exodus 14:14',
       actionItem: 'Choose one small, forward-facing action for tomorrow — not a fix, just a next step.',
       communicationAction: 'You do not need to announce your plan. Walk it.',
@@ -109,7 +120,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
   'Rebuilding Trust': [
     {
       emotionalFocus: 'Distinguishing forgiveness from trust',
-      scripture: 'Bear with each other and forgive one another.',
+      scripture: 'bearing with one another, and forgiving each other',
       scriptureReference: 'Colossians 3:13',
       actionItem: 'Write two lists: "I forgive you for…" and "I am waiting to see…". The first frees your soul. The second protects your discernment.',
       communicationAction: 'Say aloud (to yourself if not to him): "I forgive you. And trust will take time."',
@@ -120,7 +131,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Looking for fruit, not words',
-      scripture: 'Produce fruit in keeping with repentance.',
+      scripture: 'Therefore produce fruit worthy of repentance!',
       scriptureReference: 'Matthew 3:8',
       actionItem: 'Note one specific action he has taken this week that shows change (or note that there is none).',
       communicationAction: 'When he offers words, thank him and wait to see what follows.',
@@ -131,7 +142,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Naming your needs clearly',
-      scripture: 'Let your yes be yes and your no be no.',
+      scripture: 'But let your ‘Yes’ be ‘Yes’ and your ‘No’ be ‘No.’',
       scriptureReference: 'Matthew 5:37',
       actionItem: 'Name one specific thing you need from him this week (transparency about location, a full week of no contact with a person, etc.).',
       communicationAction: 'Ask directly and without apology. Then let his response be his response.',
@@ -142,7 +153,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Guarding against re-injury',
-      scripture: 'A prudent person foresees danger and takes precautions.',
+      scripture: 'A prudent man sees danger and hides himself',
       scriptureReference: 'Proverbs 22:3',
       actionItem: 'Identify one situation this week that risks re-opening the wound. Plan how to avoid or navigate it.',
       communicationAction: 'It is okay to say: "I am not ready for that conversation yet."',
@@ -153,7 +164,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Consistent, small transparency',
-      scripture: 'Whoever walks in integrity walks securely.',
+      scripture: 'He who walks blamelessly walks surely, but he who perverts his ways will be found out.',
       scriptureReference: 'Proverbs 10:9',
       actionItem: 'Look for three small acts of transparency from him today (unprompted updates, open phone, honesty about small things). Note them.',
       communicationAction: 'When you see it, name it: "I noticed you told me before I asked. That mattered."',
@@ -164,7 +175,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'Rebuilding your own inner life',
-      scripture: 'She is clothed with strength and dignity, and she laughs without fear of the future.',
+      scripture: 'Strength and dignity are her clothing. She laughs at the time to come.',
       scriptureReference: 'Proverbs 31:25',
       actionItem: 'Reclaim one thing that is just yours this week — a friendship, a hobby, a Bible study, a walking route.',
       communicationAction: 'You do not need his permission to be a whole person.',
@@ -175,7 +186,7 @@ const templates: Record<string, PlanDayTemplate[]> = {
     },
     {
       emotionalFocus: 'One step toward tomorrow',
-      scripture: 'Being confident of this, that he who began a good work in you will carry it on to completion.',
+      scripture: 'being confident of this very thing, that he who began a good work in you will complete it until the day of Jesus Christ.',
       scriptureReference: 'Philippians 1:6',
       actionItem: 'Set one measurable expectation for the next 30 days — one bridge, one condition, one prayer.',
       communicationAction: 'Share the expectation with him if it is his to meet. Keep it kind and specific.',
@@ -189,13 +200,83 @@ const templates: Record<string, PlanDayTemplate[]> = {
 
 // Any pathway not explicitly templated falls back to a generic 7-day cycle
 const GENERIC_TEMPLATE: PlanDayTemplate[] = [
-  { emotionalFocus: 'Grounding', scripture: 'Cast all your anxiety on him because he cares for you.', scriptureReference: '1 Peter 5:7', actionItem: 'Take five deep breaths and write down one true thing about God.', communicationAction: 'You do not owe anyone your explanation today.', boundaryAction: 'Rest is holy.', prayer: 'Father, hold me today. Amen.', reflectionPrompt: 'Where do I need God to meet me right now?', progressCheck: 'You paused and prayed.' },
-  { emotionalFocus: 'Identity', scripture: 'You are a chosen people, a royal priesthood.', scriptureReference: '1 Peter 2:9', actionItem: 'Write down three truths about who you are in Christ.', communicationAction: 'Speak one true thing about yourself out loud.', boundaryAction: 'Your worth is not up for debate.', prayer: 'Lord, remind me who I am. Amen.', reflectionPrompt: 'Who has God said I am?', progressCheck: 'You reclaimed your identity in Christ today.' },
-  { emotionalFocus: 'Boundary', scripture: 'Above all else, guard your heart.', scriptureReference: 'Proverbs 4:23', actionItem: 'Name one thing you will protect this week.', communicationAction: 'State one boundary clearly, without argument.', boundaryAction: 'Boundaries are for protection, not punishment.', prayer: 'God, give me the courage to guard my heart. Amen.', reflectionPrompt: 'What am I letting through the gate that should not be?', progressCheck: 'You named a boundary.' },
-  { emotionalFocus: 'Grief', scripture: 'Blessed are those who mourn, for they shall be comforted.', scriptureReference: 'Matthew 5:4', actionItem: 'Give yourself 15 minutes to feel it, then get up.', communicationAction: 'You do not owe anyone a smile today.', boundaryAction: 'No numbing.', prayer: 'Lord, I bring this grief to you. Amen.', reflectionPrompt: 'What am I mourning today?', progressCheck: 'You let yourself feel it.' },
-  { emotionalFocus: 'Counsel', scripture: 'Plans fail for lack of counsel, but with many advisers they succeed.', scriptureReference: 'Proverbs 15:22', actionItem: 'Reach out to one wise, safe person.', communicationAction: 'Share only what is needed.', boundaryAction: 'Not everyone earns your full story.', prayer: 'God, send me a wise voice. Amen.', reflectionPrompt: 'Whose counsel has borne good fruit for me before?', progressCheck: 'You reached out to a wise voice.' },
-  { emotionalFocus: 'Care', scripture: 'Your body is a temple of the Holy Spirit.', scriptureReference: '1 Corinthians 6:19', actionItem: 'Do one physical act of gentle self-care.', communicationAction: '"I am walking through it" is a full answer.', boundaryAction: 'You do not have to be productive today.', prayer: 'Father, teach me to care for this body. Amen.', reflectionPrompt: 'What is one gentle thing I need?', progressCheck: 'You cared for yourself.' },
-  { emotionalFocus: 'Forward step', scripture: 'The Lord will fight for you; you need only to be still.', scriptureReference: 'Exodus 14:14', actionItem: 'Choose one small forward-facing step for the coming week.', communicationAction: 'Walk it. You do not need to announce it.', boundaryAction: 'The pace belongs to God, not to anyone else.', prayer: 'Lord, you are already in tomorrow. Amen.', reflectionPrompt: 'What is God asking me to do next?', progressCheck: 'You finished the week standing.' },
+  {
+    emotionalFocus: 'Grounding',
+    scripture: 'casting all your worries on him, because he cares for you.',
+    scriptureReference: '1 Peter 5:7',
+    actionItem: 'Take five deep breaths and write down one true thing about God.',
+    communicationAction: 'You do not owe anyone your explanation today.',
+    boundaryAction: 'Rest is holy.',
+    prayer: 'Father, hold me today. Amen.',
+    reflectionPrompt: 'Where do I need God to meet me right now?',
+    progressCheck: 'You paused and prayed.',
+  },
+  {
+    emotionalFocus: 'Identity',
+    scripture: 'But you are a chosen race, a royal priesthood, a holy nation, a people for God’s own possession',
+    scriptureReference: '1 Peter 2:9',
+    actionItem: 'Write down three truths about who you are in Christ.',
+    communicationAction: 'Speak one true thing about yourself out loud.',
+    boundaryAction: 'Your worth is not up for debate.',
+    prayer: 'Lord, remind me who I am. Amen.',
+    reflectionPrompt: 'Who has God said I am?',
+    progressCheck: 'You reclaimed your identity in Christ today.',
+  },
+  {
+    emotionalFocus: 'Boundary',
+    scripture: 'Keep your heart with all diligence, for out of it is the wellspring of life.',
+    scriptureReference: 'Proverbs 4:23',
+    actionItem: 'Name one thing you will protect this week.',
+    communicationAction: 'State one boundary clearly, without argument.',
+    boundaryAction: 'Boundaries are for protection, not punishment.',
+    prayer: 'God, give me the courage to guard my heart. Amen.',
+    reflectionPrompt: 'What am I letting through the gate that should not be?',
+    progressCheck: 'You named a boundary.',
+  },
+  {
+    emotionalFocus: 'Grief',
+    scripture: 'Blessed are those who mourn, for they shall be comforted.',
+    scriptureReference: 'Matthew 5:4',
+    actionItem: 'Give yourself 15 minutes to feel it, then get up.',
+    communicationAction: 'You do not owe anyone a smile today.',
+    boundaryAction: 'No numbing.',
+    prayer: 'Lord, I bring this grief to you. Amen.',
+    reflectionPrompt: 'What am I mourning today?',
+    progressCheck: 'You let yourself feel it.',
+  },
+  {
+    emotionalFocus: 'Counsel',
+    scripture: 'Where there is no counsel, plans fail; but in a multitude of counselors they are established.',
+    scriptureReference: 'Proverbs 15:22',
+    actionItem: 'Reach out to one wise, safe person.',
+    communicationAction: 'Share only what is needed.',
+    boundaryAction: 'Not everyone earns your full story.',
+    prayer: 'God, send me a wise voice. Amen.',
+    reflectionPrompt: 'Whose counsel has borne good fruit for me before?',
+    progressCheck: 'You reached out to a wise voice.',
+  },
+  {
+    emotionalFocus: 'Care',
+    scripture: 'Or don’t you know that your body is a temple of the Holy Spirit who is in you, whom you have from God?',
+    scriptureReference: '1 Corinthians 6:19',
+    actionItem: 'Do one physical act of gentle self-care.',
+    communicationAction: '"I am walking through it" is a full answer.',
+    boundaryAction: 'You do not have to be productive today.',
+    prayer: 'Father, teach me to care for this body. Amen.',
+    reflectionPrompt: 'What is one gentle thing I need?',
+    progressCheck: 'You cared for yourself.',
+  },
+  {
+    emotionalFocus: 'Forward step',
+    scripture: 'Yahweh will fight for you, and you shall be still.',
+    scriptureReference: 'Exodus 14:14',
+    actionItem: 'Choose one small forward-facing step for the coming week.',
+    communicationAction: 'Walk it. You do not need to announce it.',
+    boundaryAction: 'The pace belongs to God, not to anyone else.',
+    prayer: 'Lord, you are already in tomorrow. Amen.',
+    reflectionPrompt: 'What is God asking me to do next?',
+    progressCheck: 'You finished the week standing.',
+  },
 ]
 
 function getTemplate(pathway: string | null | undefined): PlanDayTemplate[] {
@@ -205,16 +286,33 @@ function getTemplate(pathway: string | null | undefined): PlanDayTemplate[] {
 
 // Personalize three fields (emotionalFocus, actionItem, reflectionPrompt) using the LLM.
 // Safe to skip: on any error / missing key, returns the template unchanged.
+/**
+ * Takes the model's rewrite only when it cites no scripture.
+ *
+ * These three fields are rendered in the same card as the day's verse, and the
+ * verse itself is template-authored WEB text that a test pins. The rewrite was
+ * governed by nothing but a line in the prompt asking the model not to
+ * contradict the reference -- a polite request to a language model, which is
+ * the exact arrangement the scripture guardrail exists to replace.
+ *
+ * The plan has no retrieval and therefore no allowlist, so there is nothing to
+ * check a citation against. Any citation at all here is unverifiable, and the
+ * pre-authored template line is a good answer, so we simply keep that instead.
+ */
+export function keepIfCitationFree(candidate: string | undefined, fallback: string): string {
+  const text = (candidate || fallback).slice(0, 240)
+  return scanCitations(text).length > 0 ? fallback : text
+}
+
 async function personalizeDays(
   days: PlanDayTemplate[],
   assessment: Record<string, unknown>,
   pathway: string
 ): Promise<PlanDayTemplate[]> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) return days
+  if (!hasTogetherKey()) return days
 
   try {
-    const client = new OpenAI({ apiKey })
+    const client = togetherClient()
     const assessmentSummary = summarizeAssessment(assessment)
 
     const skeleton = days.map((d, i) => ({
@@ -226,18 +324,13 @@ async function personalizeDays(
     }))
 
     const completion = await client.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: togetherModelFor(RESTORE_70B),
       temperature: 0.6,
       response_format: { type: 'json_object' },
       messages: [
         {
           role: 'system',
-          content:
-            'You personalize a fixed 7-day Christian marriage restoration plan for a specific woman based on her assessment. ' +
-            'You MUST return valid JSON matching the shape { days: [{ day: number, emotionalFocus: string, actionItem: string, reflectionPrompt: string }, ...7] }. ' +
-            'Keep every field under 240 characters. Never contradict the scripture reference for that day. ' +
-            'Do not use clinical or medical terminology (no "therapy", "treatment", "diagnosis"). ' +
-            'Tone: warm, biblically anchored, direct. Never suggest divorce as a first move; do point to safety resources if abuse is indicated.',
+          content: SYSTEM_PROMPT_CONFIG.covenant_plan_instruction,
         },
         {
           role: 'user',
@@ -263,9 +356,9 @@ async function personalizeDays(
       if (!match) return d
       return {
         ...d,
-        emotionalFocus: (match.emotionalFocus || d.emotionalFocus).slice(0, 240),
-        actionItem: (match.actionItem || d.actionItem).slice(0, 240),
-        reflectionPrompt: (match.reflectionPrompt || d.reflectionPrompt).slice(0, 240),
+        emotionalFocus: keepIfCitationFree(match.emotionalFocus, d.emotionalFocus),
+        actionItem: keepIfCitationFree(match.actionItem, d.actionItem),
+        reflectionPrompt: keepIfCitationFree(match.reflectionPrompt, d.reflectionPrompt),
       }
     })
   } catch (err) {
@@ -333,7 +426,7 @@ export async function generatePlanForCase(
       pathway,
       status: 'ACTIVE',
       startDate: new Date(),
-      generationNotes: process.env.OPENAI_API_KEY ? 'gpt-4o-mini personalized' : 'template only',
+      generationNotes: hasTogetherKey() ? `${RESTORE_70B} personalized` : 'template only',
       days: {
         create: personalized.map((d, i) => ({
           dayNumber: i + 1,

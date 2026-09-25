@@ -70,6 +70,69 @@ export const covenantResponseSchema = z.object({
       'If new facts emerge, update these 18 assessment fields. Only output this if confidence in a new value is high (>60%).'
     ),
   upgrade_required: z.boolean().optional().describe('True if the user has hit their tier limit'),
+  recommend_counselors: z
+    .boolean()
+    .optional()
+    .describe(
+      'True when the member is asking for human help and has been offered a counsellor. The client turns this into an opt-in button; the marketplace selection itself happens server-side.'
+    ),
 })
 
 export type CovenantResponse = z.infer<typeof covenantResponseSchema>
+
+/**
+ * The response contract for one live turn, with scripture citation restricted
+ * to what retrieval actually supplied.
+ *
+ * This is the load-bearing half of the scripture guardrail. Narrowing the
+ * field to an enum makes an off-allowlist citation unrepresentable rather than
+ * merely discouraged -- the same move as the composite foreign key that makes
+ * a clinical extension row unable to attach to a pastoral counselor.
+ *
+ * It has to be built per request because the allowlist is per request. The
+ * unconstrained covenantResponseSchema above stays exactly as it was: scripted
+ * crisis and firewall turns are authored by us, not generated, and are not
+ * subject to this check.
+ */
+export function covenantResponseSchemaFor(allowlist: string[]) {
+  // z.enum needs a non-empty tuple. An empty allowlist is a normal turn -- it
+  // means retrieval found nothing -- and the right shape for it is a field
+  // that can only ever be the empty array.
+  //
+  // Deliberately z.array(z.string()).max(0) rather than z.array(z.never()).
+  // The AI SDK converts this schema to JSON Schema for the model, and z.never
+  // has no clean JSON Schema representation; .max(0) becomes a plain
+  // {"type":"array","maxItems":0}, which every provider understands. Both
+  // reject a non-empty array, so the guarantee is identical and only the
+  // serialisation differs.
+  const references =
+    allowlist.length === 0
+      ? z.array(z.string()).max(0)
+      : z.array(z.enum(allowlist as [string, ...string[]]))
+
+  return covenantResponseSchema.extend({
+    scripture_references: references.describe(
+      'Only these exact references may be cited, and only when genuinely relevant: ' +
+        (allowlist.length === 0 ? '(none available this turn)' : allowlist.join('; '))
+    ),
+    // Required and nullable rather than optional. OpenAI's strict decoding
+    // requires every property in `required`, and @ai-sdk/openai defaults
+    // strictJsonSchema to true. An invalid schema fails every turn -- and the
+    // tempting fix, turning strict off, would quietly remove the enum's power
+    // to stop a fabricated citation being generated in the first place.
+    //
+    // The base schema above keeps them optional, because scripted crisis,
+    // care-redirect and upgrade replies are authored by us and never generated.
+    extracted_facts: extractedFactsSchema
+      .nullable()
+      .describe('Updated assessment fields, or null if nothing new emerged this turn.'),
+    upgrade_required: z
+      .boolean()
+      .nullable()
+      .describe('Always null here; the server decides tier limits.'),
+    recommend_counselors: z
+      .boolean()
+      .nullable()
+      .describe('True when the member is asking for human help, otherwise false or null.'),
+  })
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=MyVow cron: church dashboard metrics, daily
+
+[Timer]
+# The route writes YESTERDAY in UTC (now minus 24 hours), so it must run after
+# UTC midnight, not after local midnight. 00:30 leaves room for late writes to
+# the day that just ended. The rollup upserts, so a repeat run is harmless.
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-church-metrics.service
+
+[Install]
+WantedBy=timers.target

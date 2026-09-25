@@ -29,7 +29,11 @@ function assertBps(value: number, label: string): void {
 }
 
 /**
- * Splits a booking between the platform and the counselor.
+ * Splits a booking between the platform's take and the counselor's share.
+ *
+ * The counselor's share here is BEFORE the payment processor's fee, which is
+ * also theirs to bear but is not known until the charge settles; see
+ * `settleProcessorFee`. So `counselorPayoutCents` is not what is transferred.
  *
  * The platform's share is floored and the counselor takes the remainder, so
  * the two always sum back to the input exactly. Cents can neither vanish nor
@@ -78,4 +82,89 @@ export function splitRefund(input: {
   const counselorGivebackCents = clientRefundCents - platformGivebackCents
 
   return { clientRefundCents, platformGivebackCents, counselorGivebackCents }
+}
+
+/**
+ * Settles what the counselor is actually paid, net of the payment
+ * processor's fee.
+ *
+ * The marketplace fee is 17% platform take PLUS the processor's actual
+ * transaction fee, both deducted from the counselor. `splitFee` covers the
+ * take at booking; this covers the processor fee, which is only known once
+ * the charge settles.
+ *
+ * `counselorRetainedCents` is the counselor's share before the processor fee,
+ * less anything they gave back in a refund. `refundBps` is the share of the
+ * charge returned to the client (0 for an ordinary release).
+ *
+ * Refunds: the processor does not return its fee when a charge is refunded,
+ * so the fee is split in the same proportion as the money. The counselor
+ * bears the fee on the part of the charge that is NOT refunded; the platform
+ * bears the fee on the part that is. At refundBps 0 the counselor bears the
+ * whole fee (the release formula); at 10000 they bear none of it (the client
+ * got everything back and the counselor keeps nothing to deduct it from).
+ * The platform's portion is floored, as in `splitRefund`, so any rounding
+ * cent falls to the counselor's side exactly as it does there.
+ *
+ * Fee larger than the counselor's share: the payout never goes below zero.
+ * The counselor bears the fee only up to what they retain, and the platform
+ * bears the excess. It is reported as `platformProcessorFeeCents` (and the
+ * caller logs it) rather than silently producing a negative transfer or a
+ * debt nobody agreed to. This can only happen on very small charges, where a
+ * fixed per-charge fee outweighs 83% of the amount.
+ *
+ * Every output is an integer, and
+ *   counselorProcessorFeeCents + platformProcessorFeeCents === processorFeeCents
+ *   counselorPayoutCents + counselorProcessorFeeCents === counselorRetainedCents
+ * always hold.
+ */
+export function settleProcessorFee(input: {
+  counselorRetainedCents: number
+  processorFeeCents: number
+  refundBps: number
+}): {
+  counselorProcessorFeeCents: number
+  platformProcessorFeeCents: number
+  counselorPayoutCents: number
+} {
+  const { counselorRetainedCents, processorFeeCents, refundBps } = input
+  assertMinorUnits(counselorRetainedCents, 'counselorRetainedCents')
+  assertMinorUnits(processorFeeCents, 'processorFeeCents')
+  assertBps(refundBps, 'refundBps')
+
+  const platformPortion = Math.floor((processorFeeCents * refundBps) / BPS_DENOMINATOR)
+  const counselorNominal = processorFeeCents - platformPortion
+  const counselorProcessorFeeCents = Math.min(counselorNominal, counselorRetainedCents)
+
+  return {
+    counselorProcessorFeeCents,
+    platformProcessorFeeCents: processorFeeCents - counselorProcessorFeeCents,
+    counselorPayoutCents: counselorRetainedCents - counselorProcessorFeeCents,
+  }
+}
+
+/**
+ * Divides one processor fee across the escrows a single charge funded (the
+ * sessions of a package), in proportion to each escrow's amount.
+ *
+ * Each share is floored and the last escrow takes what the floors left, the
+ * same discipline `splitPackage` uses, so the shares always sum to exactly
+ * the fee the processor charged.
+ */
+export function apportionFee(feeCents: number, amountsCents: readonly number[]): number[] {
+  assertMinorUnits(feeCents, 'feeCents')
+  if (amountsCents.length === 0) throw new Error('apportionFee needs at least one amount')
+  amountsCents.forEach((a, i) => assertMinorUnits(a, `amountsCents[${i}]`))
+
+  const total = amountsCents.reduce((sum, a) => sum + a, 0)
+  if (total === 0) {
+    // Nothing was charged, so no share is larger than another; the fee (if a
+    // processor ever charged one on a zero charge) lands on the last escrow.
+    return amountsCents.map((_, i) => (i === amountsCents.length - 1 ? feeCents : 0))
+  }
+
+  const shares = amountsCents.map((a) => Math.floor((feeCents * a) / total))
+  const assigned = shares.slice(0, -1).reduce((sum, s) => sum + s, 0)
+  shares[shares.length - 1] = feeCents - assigned
+  return shares
 }

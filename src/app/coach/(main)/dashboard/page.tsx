@@ -16,7 +16,7 @@ export default async function CoachDashboard() {
   const session = await getServerSession(authOptions)
   const userId = (session?.user as any)?.id as string | undefined
 
-  // Real case profile written by the MyVow AI chat pipeline.
+  // Real case profile written by the ChatRestore chat pipeline.
   const profile = userId
     ? await prisma.covenantCaseProfile.findUnique({ where: { userId } })
     : null
@@ -81,7 +81,7 @@ export default async function CoachDashboard() {
         <div className="grid md:grid-cols-3 gap-8">
           {/* Left Column: Learning Path */}
           <div className="md:col-span-2 space-y-6">
-              {/* Case Profile (MyVow AI) */}
+              {/* Case Profile (ChatRestore) */}
               {profile && (
                 <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-100 mb-6">
                   <div className="flex items-center justify-between mb-4">
@@ -89,10 +89,24 @@ export default async function CoachDashboard() {
                       <Shield className="w-5 h-5 text-plum-800" />
                       Your Case Status
                     </h2>
-                    <Badge>{profile.riskLevel?.toUpperCase() || 'EVALUATING'}</Badge>
+                    {/* The grade the assistant gave this member's last turn,
+                        now that chat/route.ts actually persists it. It read
+                        "EVALUATING" for every member forever, because nothing
+                        wrote the column -- a status that implies work in
+                        progress and so gives a member no reason to ask why it
+                        never finishes. An old case, graded before that writer
+                        landed, says plainly that it has not been assessed. */}
+                    <Badge className={riskBadgeClass(profile.riskLevel)}>
+                      {profile.riskLevel?.toUpperCase() || 'NOT YET ASSESSED'}
+                    </Badge>
                   </div>
-                  <p className="text-slate-600 mb-4">{profile.crisisClassification}</p>
-                  
+                  {/* Rendered only when there is something to render. This was
+                      an unconditional <p> around a column nothing writes: a
+                      permanently empty paragraph holding open its own margin. */}
+                  {profile.crisisClassification && (
+                    <p className="text-slate-600 mb-4">{profile.crisisClassification}</p>
+                  )}
+
                   {profile.knownFacts && JSON.parse(profile.knownFacts).length > 0 && (
                     <div className="bg-slate-50 p-4 rounded-xl text-sm border border-slate-100">
                       <p className="font-semibold text-slate-700 mb-2">Confirmed Facts:</p>
@@ -123,9 +137,9 @@ export default async function CoachDashboard() {
                   <p className="text-slate-500 text-sm mb-4">
                     You do not have an active restoration plan yet.
                   </p>
-                  <Link href="/myvow-ai/chat">
+                  <Link href="/chatrestore/chat">
                     <Button className="bg-mv-plum hover:bg-mv-plum-soft text-white">
-                      Talk to MyVow AI to build one
+                      Talk to ChatRestore to build one
                     </Button>
                   </Link>
                 </div>
@@ -168,7 +182,7 @@ export default async function CoachDashboard() {
                       </div>
                       
                       {mod.current && (
-                        <Link href="/myvow-ai/plan">
+                        <Link href="/chatrestore/plan">
                           <Button className="mt-4 w-full bg-blue-600 hover:bg-blue-700 shadow-sm">
                             Open today&apos;s day
                           </Button>
@@ -190,12 +204,12 @@ export default async function CoachDashboard() {
               <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
               <h3 className="text-xl font-bold mb-2 flex items-center gap-2">
                 <MessageCircle className="w-5 h-5" />
-                MyVow AI Coach
+                ChatRestore Coach
               </h3>
               <p className="text-blue-100 text-sm mb-6 leading-relaxed">
-                Need immediate guidance or someone to pray with? MyVow AI is available 24/7 to listen.
+                Need immediate guidance or someone to pray with? ChatRestore is available 24/7 to listen.
               </p>
-              <Link href="/myvow-ai/chat">
+              <Link href="/chatrestore/chat">
                 <Button variant="secondary" className="w-full font-bold text-blue-700 bg-white hover:bg-slate-50">
                   Open Chat
                 </Button>
@@ -237,10 +251,34 @@ export default async function CoachDashboard() {
   )
 }
 
-function Badge({ children }: { children: React.ReactNode }) {
+function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <span className="inline-block px-3 py-1 rounded-full text-xs font-bold tracking-wide border bg-slate-100 text-slate-600 border-slate-200">
+    <span
+      className={`inline-block px-3 py-1 rounded-full text-xs font-bold tracking-wide border ${
+        className ?? 'bg-slate-100 text-slate-600 border-slate-200'
+      }`}
+    >
       {children}
     </span>
   )
+}
+
+/**
+ * The colour of a member's own case badge.
+ *
+ * Only the top of the scale is coloured. This is the member's own dashboard,
+ * not a triage screen -- "moderate" in red would tell a woman already in
+ * distress that her marriage is an emergency, and an ungraded case in red
+ * would say it about a case nobody has read. The neutral default doubles as
+ * the honest rendering of an absent grade.
+ */
+function riskBadgeClass(riskLevel: string | null): string | undefined {
+  switch (riskLevel?.toLowerCase()) {
+    case 'urgent':
+      return 'bg-red-100 text-red-800 border-red-200'
+    case 'high':
+      return 'bg-orange-100 text-orange-800 border-orange-200'
+    default:
+      return undefined
+  }
 }

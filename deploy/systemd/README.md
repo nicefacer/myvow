@@ -1,0 +1,104 @@
+# Cron schedulers (systemd)
+
+Nothing schedules the cron routes on the Contabo host except these units.
+`vercel.json` was removed when the app left Vercel. Every route under
+`src/app/api/cron/` needs a service and timer pair here, and
+`__tests__/cron-schedules.test.ts` fails if one is missing.
+
+| Route | Timer | Schedule | Why |
+|---|---|---|---|
+| `POST /api/cron/release-escrow` | `myvow-cron-release-escrow.timer` | hourly, on the hour | The old Vercel schedule. `ledger.ts` assumes hourly batches of up to 200. If this never runs, funds stay held and counselors go unpaid. |
+| `POST /api/cron/sermon-jobs` | `myvow-cron-sermon-jobs.timer` | every 2 minutes | `docs/sermon-ingestion.md`: "every minute or two". Takes up to 10 jobs per run. |
+| `POST /api/cron/church-metrics` | `myvow-cron-church-metrics.timer` | daily, 00:30 UTC | Writes *yesterday* in UTC, so it must run after UTC midnight. |
+
+Each service runs `myvow-cron-call`, which POSTs to the route with
+`Authorization: Bearer $CRON_SECRET`. The secret comes from
+`/etc/myvow/cron.env` and reaches curl on stdin, so it never appears in a unit
+file or in any process's argument list. A response that isn't 2xx fails the
+unit. The route's JSON counts go to the journal either way.
+
+## Requirements
+
+systemd 236 or newer (for the `UTC` suffix in `OnCalendar`) and curl 7.76 or
+newer (for `--fail-with-body`). Ubuntu 22.04 and Debian 12 both qualify.
+
+## Install
+
+From a checkout of the repository on the host:
+
+```sh
+sudo install -d -m 0755 /usr/local/libexec/myvow
+sudo install -m 0755 deploy/systemd/myvow-cron-call /usr/local/libexec/myvow/myvow-cron-call
+
+sudo install -d -m 0755 /etc/myvow
+sudo install -m 0600 -o root -g root deploy/systemd/cron.env.example /etc/myvow/cron.env
+sudoedit /etc/myvow/cron.env   # set CRON_SECRET to the app's value; check MYVOW_CRON_BASE_URL
+
+sudo install -m 0644 deploy/systemd/myvow-cron-*.service deploy/systemd/myvow-cron-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+`CRON_SECRET` must match the app's own value exactly. If it's empty, every run
+fails with a message saying so.
+
+## Enable
+
+```sh
+sudo systemctl enable --now \
+  myvow-cron-release-escrow.timer \
+  myvow-cron-sermon-jobs.timer \
+  myvow-cron-church-metrics.timer
+```
+
+## Verify
+
+```sh
+# All three timers are listed, with a next run time
+systemctl list-timers 'myvow-cron-*'
+
+# Run each one now, without waiting for its schedule
+sudo systemctl start myvow-cron-release-escrow.service
+sudo systemctl start myvow-cron-sermon-jobs.service
+sudo systemctl start myvow-cron-church-metrics.service
+
+# Each run ends with the route's JSON and "HTTP 200 in ...s"
+journalctl -u 'myvow-cron-*' -n 50 --no-pager
+
+# Nothing failed
+systemctl --failed 'myvow-cron-*'
+```
+
+What a failure in the journal usually means:
+
+- **HTTP 401**: `CRON_SECRET` in `/etc/myvow/cron.env` doesn't match the app's.
+- **HTTP 503 from sermon-jobs**: Azure Blob Storage isn't configured in the
+  app (`AZURE_STORAGE_*`) and audio sermons are waiting to be transcribed; the
+  body gives the count as `transcriptionWaiting`. Without storage the route
+  still embeds pasted transcripts and answers 200 when no audio is waiting.
+- **HTTP 000 or a curl connect error**: `MYVOW_CRON_BASE_URL` is wrong, or the
+  app is down.
+
+A 200 can still hide partial trouble: `release-escrow` and `sermon-jobs` both
+report a `failed` count, and `church-metrics` reports `failed` churches. Alert
+on those counts in the journal, not just on the unit's state.
+
+## Missed runs
+
+`Persistent=true` makes a timer that missed its time while the host was down
+fire once at boot. That covers release-escrow and sermon-jobs completely. It
+doesn't fully cover church-metrics. The route always writes the UTC day before
+the moment it runs, so if the host is down across more than one 00:30 UTC, the
+single catch-up run fills in only the latest day. Earlier days stay empty,
+because the route has no way to backfill a chosen date.
+
+## Changing a schedule
+
+Edit the `.timer` in this directory, reinstall it, then run
+`sudo systemctl daemon-reload`. Check a new expression with
+`systemd-analyze calendar '<expression>'`.
+
+## Adding a cron route
+
+Add `myvow-cron-<name>.service` and `myvow-cron-<name>.timer` here. Copy an
+existing service unchanged apart from the description, route, and timeouts.
+Add a row to the table above and to `docs/PRE-LAUNCH-CHECKLIST.md`.

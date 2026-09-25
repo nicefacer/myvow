@@ -7,23 +7,66 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
-  HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings,
-  BookMarked, MessagesSquare, Milestone
+  HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import '../globals.css'
 
-const ADMIN_NAV = [
+interface AdminNavItem {
+  href: string
+  icon: LucideIcon
+  label: string
+  /**
+   * Set on the one destination that is outside the /admin layout, so the row
+   * can say so before it is clicked rather than the chrome changing unexplained
+   * afterwards.
+   */
+  leavesAdmin?: boolean
+}
+
+const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/admin/myvow-ai-quality', icon: ShieldCheck, label: 'MyVow AI: Quality' },
-  { href: '/admin/myvow-ai-pathways', icon: FileText, label: 'MyVow AI: Pathways' },
-  { href: '/admin/myvow-ai-cases', icon: HeartHandshake, label: 'MyVow AI: Case Reviews' },
-  { href: '/admin/myvow-ai-moderation', icon: Users, label: 'MyVow AI: Moderation' },
-  { href: '/admin/myvow-ai-revenue', icon: Wallet, label: 'MyVow AI: Revenue' },
-  { href: '/admin/myvow-ai-milestones', icon: Milestone, label: 'MyVow AI: Milestones' },
+  { href: '/admin/mission-critical', icon: BarChart3, label: 'Mission-Critical Metrics' },
+  { href: '/admin/chatrestore-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
+  { href: '/admin/chatrestore-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
+  // The queue itself lives in the staff tree, because STAFF works it and the
+  // /admin tree admits only ADMIN and SUPER_ADMIN. Linked directly rather than
+  // through the /admin/chatrestore-cases redirect so the sidebar does not cost
+  // an extra hop.
+  //
+  // `leavesAdmin` is why it is marked. This is the one item that navigates out
+  // of the /admin layout, so following it takes the admin sidebar away and puts
+  // the staff chrome in its place. That is the accepted cost of having one
+  // queue instead of two, but an admin who clicks a sidebar link and watches
+  // the sidebar disappear has every reason to read it as a bug and go looking
+  // for the page that broke -- so the row says beforehand that it is going
+  // somewhere else.
+  {
+    href: '/staff/dashboard/reviews',
+    icon: HeartHandshake,
+    label: 'ChatRestore: Case Reviews',
+    leavesAdmin: true,
+  },
+  // The supply side of the case-review queue above: approved pastoral coaches
+  // and their caseloads. Kept inside /admin (ADMIN and SUPER_ADMIN only) because
+  // it is read-only oversight, not a step staff take to route a case.
+  { href: '/admin/on-demand-pastors', icon: Gauge, label: 'Pastoral Coach Supply' },
+  { href: '/admin/chatrestore-moderation', icon: Users, label: 'ChatRestore: Moderation' },
+  { href: '/admin/chatrestore-revenue', icon: Wallet, label: 'ChatRestore: Revenue' },
+  { href: '/admin/chatrestore-milestones', icon: Milestone, label: 'ChatRestore: Milestones' },
+  // Leads from the public /church form. Nothing emails them anywhere, so this
+  // is the only place they surface.
+  { href: '/admin/church-briefings', icon: HeartHandshake, label: 'Church Briefing Requests' },
+  // Messages from the public /contact form. Same reasoning: nothing emails
+  // them anywhere, so this is the only place they surface. Some are marked as
+  // counseling or prayer requests, so the queue is not purely administrative.
+  { href: '/admin/contact-messages', icon: Mail, label: 'Contact Messages' },
+  { href: '/admin/access-grants', icon: ShieldCheck, label: 'Access Grants' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
@@ -41,6 +84,7 @@ const ADMIN_NAV = [
   { href: '/admin/users', icon: Users, label: 'Users' },
   { href: '/admin/media', icon: Image, label: 'Media' },
   { href: '/admin/reports', icon: BarChart3, label: 'Reports' },
+  { href: '/admin/audit-log', icon: ScrollText, label: 'Audit Log' },
   { href: '/admin/settings', icon: Settings, label: 'Settings' },
 ]
 
@@ -106,10 +150,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     : 'hover:bg-gray-800 hover:text-white',
                   collapsed && 'justify-center px-2'
                 )}
-                title={collapsed ? item.label : undefined}
+                title={
+                  item.leavesAdmin
+                    ? `${item.label} (opens in the staff area, outside the admin panel)`
+                    : collapsed
+                      ? item.label
+                      : undefined
+                }
               >
                 <item.icon className="h-4 w-4 flex-shrink-0" />
                 {!collapsed && <span>{item.label}</span>}
+                {/*
+                  The affordance for the one link that changes the chrome. It
+                  reads as "this goes somewhere else" the way an external-link
+                  mark does, so the admin sidebar vanishing on arrival is the
+                  announced outcome rather than a page that looks broken. The
+                  title above says it in words for anyone who cannot see the
+                  mark, and it is kept when collapsed because that is exactly
+                  when the label is not there to explain it.
+                */}
+                {item.leavesAdmin && (
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className={cn('h-3 w-3 flex-shrink-0 opacity-60', !collapsed && 'ml-auto')}
+                  />
+                )}
               </Link>
             )
           })}

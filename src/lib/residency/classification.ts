@@ -97,13 +97,65 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CounselorTrainingRecord: 'REGIONAL',
   TrainingSubscription: 'REGIONAL',
   DisclosureDocument: 'GLOBAL',
+  // Names the person who signed and is legal evidence about them, the same way
+  // SermonAttestation is: signerName, signerTitle and signerEmail, plus
+  // ipAddress and userAgent, which are personal data in their own right. Being
+  // a business contact rather than a member does not make a named natural
+  // person somebody else's data subject, and a counselor-signed agreement is
+  // evidence about a counselor, who is REGIONAL. Left GLOBAL, this table would
+  // be missing from the inventory a regulator reads to answer an EU signer's
+  // access or erasure request.
+  BusinessAssociateAgreement: 'REGIONAL',
   KnowledgeBaseArticle: 'GLOBAL',
+  // Public-domain Bible text. No data subject anywhere in the table, and the
+  // rows are byte-identical in every region by design -- the guardrail's whole
+  // guarantee is that a quoted verse matches this corpus exactly, so a
+  // per-region copy would be a way for them to diverge.
+  ScriptureVerse: 'GLOBAL',
 
   // --- Church ------------------------------------------------------------
   // An organisation, not a person.
   Church: 'GLOBAL',
   // Links a named person to an affiliation inside their own congregation.
   ChurchMembership: 'REGIONAL',
+  // A pseudonym, but one the User table resolves, beside the church the person
+  // belongs to -- a row about an identifiable person, the same reasoning as
+  // CaseAccessEvent. It moves with the member.
+  ChurchMemberProxy: 'REGIONAL',
+  // Per-church daily counts, no subject column. Arguable, so REGIONAL per the
+  // rule above: the counts are stored before small-cell suppression is
+  // applied (suppression happens when they are shown), so in a small
+  // congregation "one escalation to a human today" describes an identifiable
+  // person. And like Sermon, it is a congregation's own data and moves with
+  // the congregation.
+  ChurchDashboardMetric: 'REGIONAL',
+  // A named church leader's name and email, sent from the public /church
+  // page. A row about an identifiable person, so it moves with them.
+  ChurchBriefingRequest: 'REGIONAL',
+  // A visitor's name, email and free text from the public /contact form. The
+  // subject list includes "Counseling request" and "Prayer request", so the
+  // message body can carry whatever someone chose to tell us about their
+  // marriage -- personal data about an identifiable person, and sensitive
+  // besides. It moves with them.
+  ContactMessage: 'REGIONAL',
+  // A church's SCIM provisioning credential. Only a hash is stored, but it is a
+  // church-scoped secret that provisions that congregation's roster, so it
+  // moves with the church, the same as the roster it acts on.
+  ScimToken: 'REGIONAL',
+  // A saved ChatRestore prompt. A CHURCH-scoped one is a congregation's own
+  // content and moves with it; a PRIVATE one is its author's. REGIONAL either way.
+  SavedPrompt: 'REGIONAL',
+  // A church's doctrinal emphasis text. Org content, but updatedByUserId names
+  // an admin, so REGIONAL on the safe side.
+  ChurchDoctrinalProfile: 'REGIONAL',
+  // A church's own crisis contact (its care line), shown to its members. Org
+  // config, no member data; REGIONAL on the safe side as church-scoped content.
+  ChurchCrisisContact: 'REGIONAL',
+
+  // --- Case handoff ------------------------------------------------------
+  // A proposed transfer of a client's case between counselors. About a client
+  // and two counselors, all data subjects.
+  CaseHandoff: 'REGIONAL',
 
   // --- Money -------------------------------------------------------------
   EscrowTransaction: 'REGIONAL',
@@ -125,6 +177,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Platform configuration, identical everywhere.
   PlatformFeeSetting: 'GLOBAL',
   BoostPricing: 'GLOBAL',
+  // Roadmap and milestones access. Arguable, so REGIONAL per the rule above: `label` is free
+  // text an admin writes to identify the recipient and will in practice hold
+  // people's names, `issuedByUserId` names the admin who granted it, and
+  // lastViewedAt/viewCount describe an identifiable person's behaviour.
+  ContentAccessGrant: 'REGIONAL',
   // Shop catalogue.
   Product: 'GLOBAL',
   // Product reviews carry an author name and email.
@@ -185,6 +242,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   SermonAttestation: 'REGIONAL',
   // Points at one church's sermon and nothing else.
   SermonJob: 'REGIONAL',
+  // A caller name and a random nonce. Names, describes and belongs to nobody.
+  WebhookNonce: 'GLOBAL',
 
   // --- Operations ----------------------------------------------------------
   // Records actions taken by identifiable people.
@@ -192,6 +251,27 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Names the staff member who ran the query. The results it describes are
   // de-identified; the record of who asked is not.
   AnalyticsRun: 'REGIONAL',
+  // Two identifiable people per row, which by the rule above settles it twice
+  // over: staffUserId is the staff member who looked, and subjectId is the
+  // member whose name they were given -- a pseudonym, but one the User table
+  // resolves, so the row describes a real person's case being read. `reason`
+  // is free text a reviewer writes about that person's circumstances, and
+  // ipAddress is personal data about the reviewer in its own right. Left
+  // GLOBAL, an EU member's access request could not be answered with the one
+  // record that says who read their identity.
+  CaseAccessEvent: 'REGIONAL',
+  // The same two identifiable people per row as CaseAccessEvent -- staffUserId
+  // who looked, and subjectId whose identity they were given -- from a general
+  // admin surface rather than a clinical case. `reason` is free text about that
+  // person, and ipAddress is personal data about the staff member. It moves
+  // with the member, so REGIONAL for the same reasons.
+  IdentityAccessEvent: 'REGIONAL',
+  // Carries the member's subjectId beside a named staff account and the
+  // reviewer whose claim was released: a row about two identifiable people,
+  // the same reasoning as CaseAccessEvent. It moves with the member.
+  ReviewClaimEvent: 'REGIONAL',
+  // A couple's milestones, keyed on their pseudonymous subject token.
+  MarriageMilestone: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {

@@ -2,10 +2,12 @@ import Link from 'next/link'
 import { Sparkles, Lock, Check } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
-import { ChatInterface } from '@/components/myvow-ai/ChatInterface'
+import { ChatInterface } from '@/components/chatrestore/ChatInterface'
+import { resumeConversation } from '@/lib/conversation-resume'
+import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { PAID_TIERS } from '@/lib/pricing'
 
-export const metadata = { title: 'MyVow AI | MyVow' }
+export const metadata = { title: 'ChatRestore | MyVow' }
 
 export const dynamic = 'force-dynamic'
 
@@ -13,6 +15,16 @@ export const dynamic = 'force-dynamic'
 
 export default async function CoachAIPage() {
   const user = await requireUser('/auth/o/login')
+
+  // A thread id is what makes turns persist: without one the chat route
+  // writes nothing, so there is never anything to come back to. A coach's
+  // default class is the provider workbench, so this never resumes a personal
+  // thread into their professional screen.
+  const resumed = await resumeConversation(
+    user.id,
+    user.role,
+    defaultContextClassFor(user.role)
+  )
 
   const subscription = await prisma.covenantSubscription.findUnique({
     where: { userId: user.id },
@@ -36,7 +48,7 @@ export default async function CoachAIPage() {
 
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-3">
-              Unlock MyVow AI
+              Unlock ChatRestore
             </h1>
             <p className="text-slate-500 leading-relaxed">
               Draft coaching materials, analyse session notes and prepare exercises with the same
@@ -54,7 +66,9 @@ export default async function CoachAIPage() {
             {[
               'Unlimited messaging',
               'Deep Scripture Vault retrieval',
-              'Handoff-ready session summaries',
+              // This list is what a counsellor is PAYING for, so an
+              // unbuilt feature may not sit in it unmarked.
+              'Session summaries (planned, not yet available)',
               'Priority safety review',
             ].map((feature) => (
               <li key={feature} className="flex items-start gap-2 text-sm text-slate-700">
@@ -65,7 +79,7 @@ export default async function CoachAIPage() {
           </ul>
 
           <Link
-            href="/myvow-ai#pricing"
+            href="/chatrestore#pricing"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-plum hover:bg-mv-plum-soft text-white px-6 py-3.5 font-semibold transition-colors min-h-[48px]"
           >
             <Sparkles className="w-4 h-4" />
@@ -81,14 +95,21 @@ export default async function CoachAIPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
           <Sparkles className="w-6 h-6 text-mv-rose" />
-          MyVow AI
+          ChatRestore
         </h1>
         <p className="text-slate-500 mt-1">
           Draft materials, analyse notes, and prepare exercises for the couples you serve.
         </p>
       </div>
 
-      <ChatInterface />
+      {/* Keyed on the thread, so the refresh after a passkey unlock remounts
+          the chat with the history the closed state withheld. */}
+      <ChatInterface
+        key={resumed.id ?? 'closed'}
+        conversationId={resumed.id ?? undefined}
+        initialMessages={resumed.messages}
+        locked={resumed.closed}
+      />
     </div>
   )
 }

@@ -1,6 +1,10 @@
 import Link from 'next/link'
-import { ArrowRight, Check, Lock } from 'lucide-react'
-import { MARKETPLACE_BENEFITS, TAKE_RATE_LABEL } from '@/lib/coach-marketplace'
+import { ArrowRight, Check, Clock, Lock } from 'lucide-react'
+import {
+  MARKETPLACE_BENEFITS,
+  TAKE_RATE_LABEL,
+  TAKE_RATE_SHORT_TERMS,
+} from '@/lib/coach-marketplace'
 
 /**
  * Condensed clinician CTA for the directory page.
@@ -31,10 +35,23 @@ export function MarketplaceSummaryCard() {
       </h2>
 
       <ul className="mt-3.5 space-y-1.5">
+        {/* This card shows titles only, so a tick beside a title is the whole
+            claim a reader gets. A benefit that is partly on the roadmap must
+            not get a tick here, or the short form asserts more than the long
+            form it summarises. */}
         {MARKETPLACE_BENEFITS.map((benefit) => (
           <li key={benefit.title} className="flex gap-2">
-            <Check className="mt-[3px] h-3.5 w-3.5 shrink-0 text-mv-rose" aria-hidden />
-            <span className="text-[13px] leading-snug text-mv-ink/75">{benefit.title}</span>
+            {benefit.status === 'planned' ? (
+              <Clock className="mt-[3px] h-3.5 w-3.5 shrink-0 text-mv-ink/40" aria-hidden />
+            ) : (
+              <Check className="mt-[3px] h-3.5 w-3.5 shrink-0 text-mv-rose" aria-hidden />
+            )}
+            <span className="text-[13px] leading-snug text-mv-ink/75">
+              {benefit.title}
+              {benefit.status === 'planned' && (
+                <span className="text-mv-ink/50"> (partly on the roadmap)</span>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -50,8 +67,7 @@ export function MarketplaceSummaryCard() {
         <div className="mt-3 flex items-baseline gap-2">
           <span className="font-serif text-3xl font-bold text-mv-plum">{TAKE_RATE_LABEL}</span>
           <span className="text-xs leading-tight text-mv-ink/55">
-            flat take-rate,
-            <br className="hidden sm:inline lg:hidden" /> merchant fees included
+            {TAKE_RATE_SHORT_TERMS}
           </span>
         </div>
 

@@ -24,6 +24,14 @@ model User {
   lastName          String
   phone             String?
   address           String?
+  /// Public pen name, shown wherever this person's name appears in public --
+  /// blog post bylines and comment authorship. Deliberately NOT the sealed
+  /// firstName/lastName: a public byline must not read PHI, and once the
+  /// plaintext columns are dropped the name lives only in users_phi, which a
+  /// public page must never open. Nullable, with a safe fallback at the render
+  /// site ("MyVow Team" / "Member"); set from the person's name at signup and
+  /// seeded for existing authors by scripts/backfill-display-names.ts.
+  displayName       String?
   /// Where this person is, as ISO-3166 alpha-2. The legal fact: data
   /// protection law attaches to where the data subject is.
   ///
@@ -67,6 +75,19 @@ model User {
   covenantProfile      CovenantCaseProfile?
   covenantSubscription CovenantSubscription?
   humanReviews         HumanReview[]
+  /// Reveals this person performed as staff, not reveals performed about them.
+  caseAccessEvents     CaseAccessEvent[]
+  /// Identity reveals this person performed as staff from a general admin
+  /// surface (not tied to a clinical case). Reveals performed BY them, not
+  /// about them.
+  identityAccessEvents IdentityAccessEvent[]
+  /// Queue moves this person made as staff: claims, answers, withdrawals and
+  /// releases they performed.
+  claimMoves           ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
+  /// Releases that took a case away from this person. Kept apart from the
+  /// relation above because the two answer different questions: what did this
+  /// reviewer do, and what was undone to them.
+  claimsReleased       ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
   // Community + journal + payments + gamification
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
@@ -87,6 +108,7 @@ model User {
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
   churchMemberships    ChurchMembership[]
+  savedPrompts         SavedPrompt[]
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
   counselorRecord      Counselor?
@@ -115,8 +137,8 @@ model Staff {
   hireDate         DateTime
   salary           Decimal
   paymentSchedule  PaymentSchedule @default(MONTHLY)
-  bankAccount      String? // encrypted
-  taxInfo          String?
+  bankAccount      Bytes?
+  taxInfo          Bytes?
   emergencyContact String?
   status           StaffStatus     @default(ACTIVE)
 
@@ -149,7 +171,7 @@ model PayrollRecord {
   periodStart   DateTime
   periodEnd     DateTime
   grossSalary   Decimal
-  deductions    String // {tax, insurance, pension, other}
+  deductions    Bytes // {tax, insurance, pension, other}
   netSalary     Decimal
   paymentDate   DateTime?
   paymentMethod PaymentMethod?
@@ -797,6 +819,13 @@ model CovenantCaseProfile {
   crisisClassification     String?
   escalationStatus         String? // e.g. PENDING, RESOLVED, null
   escalationReason         String?
+  /// Where the escalation came from, which decides who works it:
+  /// 'CHAT_ASSISTANT' escalations (the safety layer flagged a crisis in the AI
+  /// conversation) are routed to the assigned coach; 'SUPPORT' escalations (a
+  /// member asked a person to review the case) are routed to staff. The coach
+  /// dashboard shows only CHAT_ASSISTANT ones, and the coach reveal is scoped to
+  /// them. Null on cases with no active escalation.
+  escalationSource         String?
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
 
@@ -884,19 +913,265 @@ model KnowledgeBaseArticle {
   @@map("knowledge_base_articles")
 }
 
+/// Where a request for a human reviewer has got to.
+///
+/// Was a free-text String. A queue worked by hand acquires several spellings of
+/// "done" the moment it has more than one operator, and every count of what is
+/// outstanding then disagrees with every other. CANCELLED exists so a request
+/// withdrawn or superseded leaves the queue without pretending it was answered.
+enum ReviewStatus {
+  PENDING
+  CLAIMED
+  COMPLETED
+  CANCELLED
+}
+
+/// How long a request can wait. Read from the assistant's own assessment of the
+/// case at the moment a human was asked for.
+enum ReviewPriority {
+  URGENT
+  HIGH
+  NORMAL
+}
+
 model HumanReview {
   id               String              @id @default(cuid())
   caseProfileId    String
   caseProfile      CovenantCaseProfile @relation(fields: [caseProfileId], references: [id])
   reviewerId       String?
   reviewer         User?               @relation(fields: [reviewerId], references: [id])
-  status           String              @default("PENDING") // PENDING, REVIEWED
+  status           ReviewStatus        @default(PENDING)
+  /// Derived from the case's own assessment when the request is made, then
+  /// frozen. Recomputing it later would let a case quietly change places in the
+  /// queue after a reviewer had already sized their day around it.
+  priority         ReviewPriority      @default(NORMAL)
+  /// When this should have been answered by. Stored rather than computed so a
+  /// later change to the SLA does not silently restate how late the queue was.
+  dueAt            DateTime            @db.Timestamptz(6)
+  /// When a reviewer took it. Null while it waits.
+  claimedAt        DateTime?           @db.Timestamptz(6)
+  completedAt      DateTime?           @db.Timestamptz(6)
+  cancelledAt      DateTime?           @db.Timestamptz(6)
   submittedSummary String
+  /// Structured clinical intake brief synthesized from the case profile.
+  briefText        String?             @db.Text
+  /// When the brief was drafted.
+  briefGeneratedAt DateTime?           @db.Timestamptz(6)
+  /// Model used to synthesize the intake brief.
+  briefModel       String?             @db.VarChar(64)
   reviewerFeedback String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
+  accessEvents CaseAccessEvent[]
+  claimEvents  ReviewClaimEvent[]
+
+  @@index([status, createdAt])
+  @@index([status, priority, dueAt])
   @@map("human_reviews")
+}
+
+/// A record that a staff member asked for, and was given, the name behind a
+/// pseudonymous case.
+///
+/// The queue is deliberately pseudonymous -- see src/lib/reviews/queue.ts --
+/// so a reviewer works a case by its subject token and never sees who it
+/// belongs to. That is not the same as saying nobody may ever know: a
+/// safeguarding referral or a phone call to a member in danger needs a name.
+/// This table is what makes the difference between the two. Identity stops
+/// being a column somebody browses and becomes an act somebody performs, and
+/// every performance leaves a row saying who looked, whose case, why, from
+/// where, and when.
+///
+/// Append-only by trigger, with no exception whatsoever -- not even the
+/// revocation that business_associate_agreements admits. There is no
+/// legitimate edit to "this person read that name at that time", and a log its
+/// own readers can rewrite is not a log.
+model CaseAccessEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The review the reveal was performed from. The queue names a row by this
+  /// id, so it is the only handle a reviewer ever has on a case.
+  reviewId String
+  review   HumanReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+  /// The member's pseudonym, copied at reveal time so that accounting for
+  /// every access to one person's case is a single indexed read rather than a
+  /// join through a case profile whose own columns can change afterwards.
+  ///
+  /// Required, and read from User.subjectId rather than from the nullable
+  /// mirror on CovenantCaseProfile. A null here is not a gap in one row: it is
+  /// a row the @@index([subjectId, createdAt]) accounting query below never
+  /// returns, so "every time this member's identity was read" would silently
+  /// answer for the mirrored members only, and nothing would fail while it did.
+  /// The authoritative column is NOT NULL and generated for every user, so
+  /// there is no case this column cannot be filled for.
+  subjectId String @db.Uuid
+
+  /// Who looked. Restrict, because an audit row whose actor has been deleted
+  /// accounts for nobody.
+  staffUserId String
+  staffUser   User   @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  /// Why, in the reviewer's own words. A CHECK constraint enforces the same
+  /// ten-character floor the route does: a reveal with no stated reason is not
+  /// accountable, and this is the column an investigation actually reads.
+  reason String @db.VarChar(500)
+
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  // Accounting for one case rather than one person, and it also covers the
+  // foreign key, which Postgres does not index on its own.
+  @@index([reviewId, createdAt])
+  @@map("case_access_events")
+}
+
+/// The record of every time a staff member was told who someone is from a
+/// general admin surface -- the user list, the reports, a church roster,
+/// payroll -- as opposed to from a clinical case (that is CaseAccessEvent).
+///
+/// The admin lists were made pseudonymous the same way the review queue was:
+/// they render a subject token and operational columns, never a name. Staff
+/// still sometimes need the name, so the answer is not to put it back on the
+/// list but to make asking for it leave a record. This table is that record,
+/// and holds no name itself -- only who asked, whose identity, from which
+/// surface, why, from where, and when.
+///
+/// Append-only by trigger, with no exception, exactly like CaseAccessEvent.
+model IdentityAccessEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The member's pseudonym, copied at reveal time, so accounting for every
+  /// access to one person's identity is one indexed read. Read from
+  /// User.subjectId (NOT NULL, generated for every user), never from a nullable
+  /// mirror, for the reason CaseAccessEvent.subjectId spells out: a null here
+  /// would drop the row out of the accounting index silently.
+  subjectId String @db.Uuid
+
+  /// Who looked. Restrict, because an audit row whose actor has been deleted
+  /// accounts for nobody.
+  staffUserId String
+  staffUser   User   @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  /// Which admin surface the reveal was performed from -- 'admin_users',
+  /// 'reports', 'church_members', 'staff', 'volunteers', 'moderation',
+  /// 'payroll'. Not a foreign key: the point is a single accountable log across
+  /// surfaces, and the surface is context for an investigation, not a join.
+  surface String @db.VarChar(64)
+
+  /// Why, in the staff member's own words. A CHECK enforces the same
+  /// ten-character floor the route and UI do.
+  reason String @db.VarChar(500)
+
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  @@index([staffUserId, createdAt])
+  @@map("identity_access_events")
+}
+
+/// Which queue move a ReviewClaimEvent records. The status each one leads to is
+/// fixed by the kind, so it is not stored twice.
+enum ReviewClaimEventKind {
+  /// PENDING -> CLAIMED
+  CLAIM
+  /// CLAIMED -> COMPLETED
+  COMPLETE
+  /// PENDING or CLAIMED -> CANCELLED
+  CANCEL
+  /// CLAIMED -> PENDING, by a supervisor
+  RELEASE
+}
+
+/// Who performed a queue move. A member may only ever withdraw their own
+/// request; every other move is staff, except the one the system makes when a
+/// member deletes their account.
+enum ReviewClaimEventActor {
+  STAFF
+  MEMBER
+  /// The member's account was deleted while the case was still open. The case
+  /// cannot be deleted with the account -- this table holds a Restrict key on
+  /// it and is append-only -- so it is withdrawn and de-identified instead,
+  /// and the withdrawal is recorded as what it was rather than as a member or
+  /// staff decision. See src/lib/account-deletion.ts.
+  ACCOUNT_DELETION
+}
+
+/// The durable history of who held a member's case, and who moved it.
+///
+/// `human_reviews` can only say what a case is now. Its CHECK forces a release
+/// to null `reviewerId` and `claimedAt`, so a released row is bit-identical to
+/// one nobody ever opened, and the fact that a named reviewer held a member's
+/// clinical case is gone from it. Before this table the only other record was
+/// a logAudit line, and logAudit swallows its own write failures -- a release
+/// could succeed while its only evidence was silently lost.
+///
+/// So every transition writes one row here inside the same transaction as the
+/// UPDATE it describes, and the transition fails if the row cannot be written.
+/// A move that cannot be accounted for does not happen.
+///
+/// Append-only by trigger with no exception, the same as CaseAccessEvent:
+/// "this person released that reviewer's claim at that time" has no later
+/// revision, and the people able to reach the table are the people it records.
+model ReviewClaimEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  reviewId String
+  review   HumanReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+  /// The member's pseudonym, read off User.subjectId and never off the
+  /// nullable CovenantCaseProfile mirror, for the reason CaseAccessEvent gives:
+  /// a null here drops the row out of the per-person accounting index without
+  /// anything failing.
+  subjectId String @db.Uuid
+
+  kind ReviewClaimEventKind
+
+  /// The status the row held when the move was made. CANCEL can start from
+  /// PENDING or CLAIMED, and withdrawing a case nobody had opened is a
+  /// different fact from pulling one out from under a reviewer.
+  fromStatus ReviewStatus
+
+  actorKind ReviewClaimEventActor
+
+  /// The staff account that made the move. Null exactly when the actor is not
+  /// staff: the member is already named by `subjectId`, and writing their
+  /// User.id here would put an identity key beside a clinical event for no
+  /// gain. A CHECK ties the two columns together.
+  staffUserId String?
+  staffUser   User?   @relation("ReviewClaimEventActor", fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  /// The reviewer the row named immediately before the move. For RELEASE this
+  /// is the whole point of the table -- the one column that survives the
+  /// release nulling `human_reviews.reviewerId` -- and a CHECK requires it.
+  /// For CLAIM it is always null, since only a waiting case can be claimed.
+  previousHolderId String?
+  previousHolder   User?   @relation("ReviewClaimEventPreviousHolder", fields: [previousHolderId], references: [id], onDelete: Restrict)
+
+  /// Why, trimmed. Required, with a floor, for staff cancel and release: those
+  /// are decisions about somebody else's clinical case. Always null otherwise.
+  /// A member's own note about withdrawing is never written here: this table
+  /// cannot be erased, and a member's words must not outlive their account
+  /// deletion. Claim and complete collect no reason -- a completion's answer
+  /// lives in reviewerFeedback and must not be copied here either.
+  reason String? @db.VarChar(1000)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([subjectId, createdAt])
+  @@index([reviewId, createdAt])
+  // "Every case taken away from this reviewer" -- and it also covers the
+  // foreign key, which Postgres does not index on its own.
+  @@index([previousHolderId, createdAt])
+  @@index([staffUserId, createdAt])
+  @@map("review_claim_events")
 }
 
 // === COMMUNITY (Safe Rooms) — covenathelp.md §community ===
@@ -1461,6 +1736,12 @@ model CoachApplication {
   /// The take-rate on screen when this applicant accepted, so later changes to
   /// the platform rate never rewrite what someone already agreed to.
   acceptedTakeRate       Int?
+  /// Which version of the fee terms (FEE_TERMS_VERSION in
+  /// src/lib/coach-marketplace.ts) was accepted, and when. The rate alone
+  /// does not say how the processor fee is treated; the version does, so a
+  /// future change to the terms can tell who agreed to what.
+  acceptedFeeTermsVersion String?   @db.VarChar(60)
+  acceptedFeeTermsAt      DateTime?
 
   status        CoachApplicationStatus @default(PENDING)
   reviewerId    String?
@@ -1599,6 +1880,18 @@ enum AiContextClass {
   BUSINESS_OPERATIONS
 }
 
+enum AiConversationStatus {
+  ACTIVE
+  /// Set by the panic control. The thread is intact and resumable; it is
+  /// simply not the thing on screen any more.
+  SUSPENDED_BY_USER
+  /// Set by the safety pipeline when severe danger language is detected. The
+  /// difference from SUSPENDED_BY_USER is who decided: the user chose to hide
+  /// the screen, this one the system closed. Both need the same passkey to
+  /// reopen.
+  LOCKED_BY_SAFETY
+}
+
 model AiConversation {
   id     String @id @default(cuid())
   userId String
@@ -1624,6 +1917,9 @@ model AiConversation {
   principalRoleAtCreation Role @default(MEMBER)
 
   pinned Boolean @default(false)
+
+  status      AiConversationStatus @default(ACTIVE)
+  suspendedAt DateTime?            @db.Timestamptz(6)
 
   messages AiChatMessage[]
 
@@ -1684,6 +1980,10 @@ model AiChatMessage {
 enum ProviderType {
   CLINICAL_THERAPIST
   PASTORAL_COACH
+  /// The automated triage assistant. Not a person, and never matched to one:
+  /// it exists here so the AI's own disclosure lives in the same sealed
+  /// ledger as the human ones rather than in a parallel mechanism.
+  AI_COMPANION
 }
 
 enum CounselingSessionStatus {
@@ -1726,6 +2026,12 @@ model UserPhi {
   encryptedRealName     Bytes
   encryptedEmailAddress Bytes
   encryptedPhoneNumber  Bytes?
+  /// AES-256-GCM ciphertext of the JSON contact address (see
+  /// src/lib/contact-address.ts). Physical-location PII -- the most dangerous
+  /// field to leak for someone fleeing an abuser -- so it lives here, sealed,
+  /// never in a plaintext column. Nullable while members without one on file
+  /// have not yet been asked for it.
+  encryptedAddress      Bytes?
 
   emailHmac String  @unique
   phoneHmac String?
@@ -1775,6 +2081,10 @@ model Counselor {
   retainers             RetainerSubscription[]
   trainingRecords       CounselorTrainingRecord[]
   trainingSubscriptions TrainingSubscription[]
+  handoffsInitiated     CaseHandoff[]             @relation("HandoffFrom")
+  handoffsReceived      CaseHandoff[]             @relation("HandoffTo")
+
+  businessAssociateAgreements BusinessAssociateAgreement[]
 
   /// Stripe Connect (Express). Stripe holds the counselor's banking details
   /// and KYC and files their 1099s; MyVow never sees any of it, because
@@ -1821,6 +2131,14 @@ model ClinicalExtension {
   requiresHipaaBaa     Boolean   @default(true)
   baaSignedAt          DateTime? @db.Timestamptz(6)
   lastVerificationDate DateTime  @db.Date
+
+  /// The result of the last NPI check against the national registry (NPPES),
+  /// written by src/lib/verification/clinical.ts. One of NpiVerdict:
+  /// verified | mismatch | not_found | error. Null before the first check.
+  npiVerificationStatus String? @db.VarChar(20)
+  /// The one-line detail from that check, shown to an admin. Never null once a
+  /// check has run.
+  npiVerificationDetail String? @db.Text
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -1894,6 +2212,7 @@ model CounselingSession {
   retentionExpiresAt DateTime? @db.Timestamptz(6)
 
   messages CounselingMessage[]
+  handoffs CaseHandoff[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -1902,6 +2221,54 @@ model CounselingSession {
   @@index([counselorId, status])
   @@index([status, openedAt])
   @@map("counseling_sessions")
+}
+
+/// A counselor's proposal to hand a client's case to another counselor.
+///
+/// It records and proposes; it never silently transfers access. Consent in this
+/// product is per-engagement and frozen to the counselor it was given for, so
+/// reassigning a session's counselorId would attach a client's consent-for-A to
+/// counselor B -- exactly what the @unique consentId guarantee forbids. A
+/// handoff therefore does NOT move counselorId. It creates this append-only
+/// record, notifies the client, and leaves the access transfer to the normal
+/// consent flow: counselor B gains nothing until the client accepts B. That is
+/// what keeps a handoff from becoming a way to move a client's counseling to
+/// someone they never agreed to.
+model CaseHandoff {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The client, pseudonymous. Matches User.subjectId; resolved server-side
+  /// only to notify them, never exposed to either counselor.
+  subjectId String @db.Uuid
+
+  counselingSessionId String            @db.Uuid
+  session             CounselingSession @relation(fields: [counselingSessionId], references: [id], onDelete: Cascade)
+
+  fromCounselorId String    @db.Uuid
+  fromCounselor   Counselor @relation("HandoffFrom", fields: [fromCounselorId], references: [id], onDelete: Cascade)
+
+  toCounselorId String    @db.Uuid
+  toCounselor   Counselor @relation("HandoffTo", fields: [toCounselorId], references: [id], onDelete: Cascade)
+
+  /// A short, non-clinical reason (e.g. "going on leave"). NOT a clinical note:
+  /// a case note is PHI and does not belong in a plaintext transfer record.
+  reason String @db.VarChar(300)
+
+  status            CaseHandoffStatus @default(PROPOSED)
+  initiatedByUserId String?
+  respondedAt       DateTime?         @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@index([toCounselorId, status])
+  @@index([subjectId, createdAt])
+  @@map("case_handoffs")
+}
+
+enum CaseHandoffStatus {
+  PROPOSED
+  ACCEPTED
+  DECLINED
+  CANCELLED
 }
 
 /// Encrypted row storage for the human-counseling channel only.
@@ -1944,7 +2311,10 @@ model FirewallEvent {
 
   /// Null for the unauthenticated marketing chat.
   subjectId   String? @db.Uuid
-  verdictKind String  @db.VarChar(20)
+  /// 40 rather than 20: 'scripture_integrity' is already 19, and
+  /// recordFirewallEvent swallows write errors, so one longer name would stop
+  /// recording violations without anyone noticing.
+  verdictKind String  @db.VarChar(40)
   /// Which rule fired, e.g. "hard_block.surveillance".
   ruleId      String  @db.VarChar(60)
   route       String  @db.VarChar(80)
@@ -1956,13 +2326,26 @@ model FirewallEvent {
   @@map("firewall_events")
 }
 
+/// What a sealed document *is*. One ledger holds three sorts: the engagement
+/// disclosure a member reads before meeting a provider, the Notice of Privacy
+/// Practices the clinical lane owes under 45 CFR 164.520, and the business
+/// associate agreement a provider signs. Without this, seeding an NPP for
+/// CLINICAL_THERAPIST collides with the engagement disclosure on version and
+/// activeDisclosureFor returns whichever sorts higher.
+enum DisclosureKind {
+  ENGAGEMENT
+  NOTICE_OF_PRIVACY_PRACTICES
+  BUSINESS_ASSOCIATE_AGREEMENT
+}
+
 /// A versioned legal-protection disclosure, one active document per provider
 /// type. Never edited in place: revising means inserting a new version and
 /// retiring the old one, so any past consent still points at the exact text
 /// the user actually saw.
 model DisclosureDocument {
-  id           String       @id @default(uuid()) @db.Uuid
+  id           String         @id @default(uuid()) @db.Uuid
   providerType ProviderType
+  kind         DisclosureKind @default(ENGAGEMENT)
   version      Int
 
   title        String @db.VarChar(200)
@@ -1978,10 +2361,12 @@ model DisclosureDocument {
 
   consents EngagementConsent[]
 
+  businessAssociateAgreements BusinessAssociateAgreement[]
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  @@unique([providerType, version])
-  @@index([providerType, retiredAt])
+  @@unique([providerType, kind, version])
+  @@index([providerType, kind, retiredAt])
   @@map("disclosure_documents")
 }
 
@@ -2002,8 +2387,11 @@ model EngagementConsent {
   /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
   subjectId String @db.Uuid
 
-  counselorId String    @db.Uuid
-  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+  /// Null only for AI_COMPANION consent, which has no human provider. A check
+  /// constraint keeps it non-null for the two human provider types, so this
+  /// cannot go null for a real engagement by accident.
+  counselorId String?    @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: Restrict)
 
   disclosureDocumentId String             @db.Uuid
   disclosureDocument   DisclosureDocument @relation(fields: [disclosureDocumentId], references: [id], onDelete: Restrict)
@@ -2012,6 +2400,11 @@ model EngagementConsent {
   /// evidentiary chain must not depend on another row staying unchanged.
   disclosureContentHash String       @db.VarChar(64)
   providerTypeAtConsent ProviderType
+
+  /// Snapshot of what sort of document this acknowledged. Denormalised for the
+  /// same reason as the hash: the evidentiary chain must not depend on another
+  /// row staying unchanged.
+  disclosureKind DisclosureKind @default(ENGAGEMENT)
 
   acknowledgedAt DateTime @default(now()) @db.Timestamptz(6)
   /// Retained deliberately. With the timestamp, these establish that a
@@ -2025,6 +2418,53 @@ model EngagementConsent {
   @@index([subjectId, acknowledgedAt])
   @@index([counselorId])
   @@map("engagement_consents")
+}
+
+/// Evidence that a named person, on behalf of a named business associate,
+/// agreed to specific BAA text on a specific date.
+///
+/// Deliberately NOT folded into EngagementConsent. That table is keyed on a
+/// pseudonymous subjectId because re-linking identity to clinical engagement is
+/// the harm it exists to prevent. A BAA is the opposite: the signer must be
+/// identified, by name and title, or the agreement binds nobody.
+///
+/// Append-only, enforced by a database trigger. Ending an agreement means
+/// setting revokedAt -- the one column the trigger admits a change to -- not
+/// editing or deleting the row.
+model BusinessAssociateAgreement {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Exactly one of these is set. A clinical therapist signs as an individual
+  /// associate; a church signs for its congregation's staff.
+  counselorId String?    @db.Uuid
+  counselor   Counselor? @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+  churchId    String?    @db.Uuid
+  church      Church?    @relation(fields: [churchId], references: [id], onDelete: Restrict)
+
+  disclosureDocumentId String             @db.Uuid
+  disclosureDocument   DisclosureDocument @relation(fields: [disclosureDocumentId], references: [id], onDelete: Restrict)
+
+  /// Snapshot of the hash at signature, for the same reason the consent ledger
+  /// denormalises it: the chain must not depend on another row staying put.
+  agreementContentHash String @db.VarChar(64)
+
+  /// Who signed, in their own words. An agreement attributed only to an
+  /// account id is an agreement no counterparty is bound by.
+  signerName  String @db.VarChar(150)
+  signerTitle String @db.VarChar(150)
+  signerEmail String @db.VarChar(200)
+
+  signedAt  DateTime  @default(now()) @db.Timestamptz(6)
+  ipAddress String?   @db.VarChar(45)
+  userAgent String?   @db.VarChar(300)
+  /// Set when the relationship ends. The row itself never goes away: HHS
+  /// expects six years of retention from the date the agreement was last in
+  /// effect.
+  revokedAt DateTime? @db.Timestamptz(6)
+
+  @@index([counselorId, signedAt])
+  @@index([churchId, signedAt])
+  @@map("business_associate_agreements")
 }
 
 // ===========================================================================
@@ -2155,7 +2595,32 @@ model EscrowTransaction {
   /// what a past booking charged.
   platformFeeBps       Int
   platformTakeCents    Int
+  /// The counselor's share BEFORE the payment processor's fee: always
+  /// grossAmountSourceCents - platformTakeCents. The processor fee is not
+  /// known at booking, so it cannot be netted off here; what is actually
+  /// transferred is counselorTransferCents, settled at release.
   counselorPayoutCents Int
+
+  /// The fee the payment processor actually charged for this escrow's share
+  /// of the charge, read from the gateway once the charge settles (Stripe:
+  /// the charge's balance transaction). Null until then. Never estimated:
+  /// release refuses to pay while this is null, because the counselor's
+  /// payout is net of it.
+  processorFeeCents      Int?
+  /// The currency the processor charged its fee in. Recorded so a fee in a
+  /// different currency from the payout can never be subtracted as if it
+  /// were the same unit.
+  processorFeeCurrency   String?   @db.VarChar(3)
+  /// The gateway's own record of the fee (Stripe: txn_...), for reconciliation.
+  processorFeeRef        String?   @db.VarChar(100)
+  processorFeeRecordedAt DateTime? @db.Timestamptz(6)
+  /// How much of processorFeeCents was deducted from the counselor, settled
+  /// at release or partial refund. The rest was borne by the platform.
+  counselorProcessorFeeCents Int?
+  /// What the counselor is paid: counselorPayoutCents, less any refund
+  /// giveback, less counselorProcessorFeeCents. Written when the payout is
+  /// claimed, before the transfer, so a stranded payout states its amount.
+  counselorTransferCents     Int?
 
   paymentGateway     PaymentGateway @default(STRIPE_CONNECT)
   gatewayPaymentRef  String         @unique @db.VarChar(100)
@@ -2690,6 +3155,15 @@ model Course {
   /// introducing a second percentage style. 7000 = 70%.
   passMarkBps Int @default(7000)
 
+  /// Whether a member's progress in this course may be COUNTED, in
+  /// aggregate, on their church's dashboard. False by default, so a new course
+  /// stays out until someone decides it is a preparation or learning course.
+  /// A restoration or crisis course must never be marked: a count of members
+  /// taking one tells a pastor that someone in the congregation is in trouble.
+  /// Deliberately a flag rather than a title match -- a course called
+  /// "Healing After Betrayal" would pass any keyword test for "restoration".
+  shownInChurchAggregates Boolean @default(false)
+
   isPublished Boolean @default(false)
 
   modules         CourseModule[]
@@ -2953,10 +3427,24 @@ model Church {
 
   isActive Boolean @default(true)
 
+  /// One of CHURCH_TIERS' ids in src/lib/pricing.ts (COMMUNITY, IMPACT,
+  /// ENTERPRISE). Defaults to the entry-level plan so a new church names a real
+  /// published plan; it used to default to 'Standard', which named none.
+  subscriptionTier  String @default("COMMUNITY") @db.VarChar(30)
+  maxMemberLicenses Int    @default(50)
+
   memberships        ChurchMembership[]
+  memberProxies      ChurchMemberProxy[]
+  dashboardMetrics   ChurchDashboardMetric[]
   discountCodes      DiscountCode[]
   pastoralExtensions PastoralExtension[]
   sermons            Sermon[]
+
+  businessAssociateAgreements BusinessAssociateAgreement[]
+  scimTokens                  ScimToken[]
+  savedPrompts                SavedPrompt[]
+  doctrinalProfile            ChurchDoctrinalProfile?
+  crisisContacts              ChurchCrisisContact[]
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
@@ -2968,6 +3456,131 @@ model Church {
 
   @@index([isActive, slug])
   @@map("churches")
+}
+
+/// A bearer credential an identity provider (Entra ID, Okta) uses to provision
+/// members into one church over SCIM 2.0.
+///
+/// Per church, not per platform: a token resolves to exactly one churchId, so
+/// one organisation's IdP can never provision into another's roster. Only the
+/// SHA-256 of the token is stored; the secret is shown once at creation and
+/// never again. Revoking sets revokedAt rather than deleting, so a revoked
+/// token's use is still attributable.
+model ScimToken {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  /// SHA-256 hex of the bearer token. The plaintext is never stored.
+  tokenHash String @unique @db.VarChar(64)
+  /// A human label, e.g. "Entra ID production".
+  label String @db.VarChar(100)
+
+  createdByUserId String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  lastUsedAt      DateTime? @db.Timestamptz(6)
+  /// Set when revoked; a revoked token authenticates nothing.
+  revokedAt DateTime? @db.Timestamptz(6)
+
+  @@index([churchId, revokedAt])
+  @@map("scim_tokens")
+}
+
+/// Whether a saved ChatRestore prompt is the author's alone or shared with a church.
+enum SavedPromptScope {
+  PRIVATE
+  CHURCH
+}
+
+/// A reusable ChatRestore prompt a team saves and shares.
+///
+/// The "shared workspace" of the Team plan: a prompt a church's staff writes
+/// once and everyone on that church's roster can reach. Scope decides the reach
+/// -- PRIVATE is the author's alone; CHURCH is visible to every ACTIVE member
+/// of the church named here. A CHURCH prompt therefore carries a churchId; a
+/// PRIVATE one does not, and the two are kept consistent by the write path,
+/// which only sets a churchId when the scope is CHURCH.
+model SavedPrompt {
+  id String @id @default(uuid()) @db.Uuid
+
+  authorUserId String
+  author       User   @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  /// Set only when scope is CHURCH. The sharing boundary.
+  churchId String? @db.Uuid
+  church   Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  scope SavedPromptScope @default(PRIVATE)
+  title String           @db.VarChar(120)
+  body  String           @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([authorUserId])
+  @@index([churchId, scope])
+  @@map("saved_prompts")
+}
+
+/// A church's doctrinal emphasis, injected into ChatRestore for its members.
+///
+/// The Ministry plan's "custom doctrinal alignment profile". It refines the
+/// assistant's tone and emphasis for one congregation -- it does NOT get to
+/// override the operational constraints (no fabricated scripture, do not speak
+/// for God, never weaken a safety step), and it cannot, because every citation
+/// is still verified against the corpus and the safety pipeline runs regardless
+/// of the prompt. One profile per church.
+model ChurchDoctrinalProfile {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @unique @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  /// e.g. "Reformed Baptist", "Pentecostal". Optional, shown as framing.
+  tradition String? @db.VarChar(120)
+  /// The emphasis text. Bounded at the write path so it cannot crowd out the
+  /// rest of the prompt.
+  guidance String @db.Text
+  /// Off by default until a church admin turns it on, so an empty draft never
+  /// reaches a member.
+  active Boolean @default(false)
+
+  updatedByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("church_doctrinal_profiles")
+}
+
+/// A church's own crisis contact, shown to ITS members on the crisis screen.
+///
+/// The Ministry plan's "dedicated crisis-escalation routing", built to respect
+/// the promise the whole product rests on: a church never learns which of its
+/// members is in crisis. This routes the MEMBER to the church's own care line;
+/// it does not route the member's crisis to the church. The row is the church's
+/// static configuration -- a pastoral after-hours number, a chaplain line --
+/// and it is fetched by the member and shown beside the national hotlines. The
+/// church is never told who saw it, so nothing about a member's state leaves
+/// the member. The national hotlines are always shown regardless of this.
+model ChurchCrisisContact {
+  id       String @id @default(uuid()) @db.Uuid
+  churchId String @db.Uuid
+  church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  /// e.g. "Grace Church after-hours pastoral care".
+  label String @db.VarChar(120)
+  /// A phone number, a URL, or both -- at least one, enforced at the write path.
+  phone  String? @db.VarChar(40)
+  url    String? @db.VarChar(300)
+  detail String? @db.VarChar(200)
+
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([churchId, active])
+  @@map("church_crisis_contacts")
 }
 
 /// Somebody's affiliation with a church.
@@ -3195,16 +3808,29 @@ model SermonChunk {
   ordinal Int
   content String
 
-  /// vector(1536), text-embedding-3-small. Prisma has no vector type, so reads
-  /// and writes for this column go through raw SQL.
-  embedding Unsupported("vector(1536)")?
+  /// vector(384), self-hosted BAAI/bge-small-en-v1.5. Prisma has no vector
+  /// type, so reads and writes for this column go through raw SQL. The width
+  /// must equal EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
+  embedding Unsupported("vector(384)")?
 
   startsAtSeconds Int?
+
+  /// Scripture in this passage the corpus could not vouch for, as
+  /// ChunkFinding[] (src/lib/scripture/sermon-scan.ts). Read at answer time
+  /// to cut those sentences, and listed to the church so the transcript can
+  /// be corrected. The stored content itself is never altered.
+  scriptureFindings      Json?
+  scriptureFindingCount  Int       @default(0)
+  /// Which revision of the check produced the findings; null means the
+  /// passage has never been checked. A newer checker re-judges older rows.
+  scriptureCheckRevision Int?
+  scriptureCheckedAt     DateTime? @db.Timestamptz(6)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   @@unique([sermonId, ordinal])
   @@index([churchId])
+  @@index([scriptureCheckRevision])
   @@map("sermon_chunks")
 }
 
@@ -3249,6 +3875,24 @@ model SermonJob {
   @@map("sermon_jobs")
 }
 
+/// A signed webhook request already accepted (src/lib/webhooks/signed-request.ts).
+///
+/// A signature alone does not stop a captured request being sent again inside
+/// its time window; refusing a nonce seen before does. The unique index makes
+/// that hold under concurrent deliveries. Rows expire after the window.
+model WebhookNonce {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// Which caller, so two services can never collide on a nonce.
+  source     String   @db.VarChar(64)
+  nonce      String   @db.VarChar(128)
+  receivedAt DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt  DateTime @db.Timestamptz(6)
+
+  @@unique([source, nonce])
+  @@index([expiresAt])
+  @@map("webhook_nonces")
+}
+
 /// Who ran which named analytics query, and when.
 ///
 /// A de-identified aggregate is not a disclosure, so this is not a HIPAA
@@ -3271,4 +3915,256 @@ model AnalyticsRun {
 
   @@index([ranByUserId, ranAt])
   @@map("analytics_runs")
+}
+
+/// Which gated pages a grant opens.
+enum AccessScope {
+  ROADMAP
+  MILESTONES
+}
+
+/// One outside viewer, one row.
+///
+/// A single shared password would be unrevocable per person and
+/// un-auditable: the moment one recipient forwards it, everyone holding it is
+/// indistinguishable. A grant per viewer can be revoked alone, and records who
+/// issued it and when it was last used.
+model ContentAccessGrant {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Who this was issued to, in the admin's own words. Deliberately not an
+  /// email, so the table carries no contact data.
+  label String @db.VarChar(120)
+
+  /// Which pages this password opens. An investor usually gets both, so they
+  /// carry one password rather than two; revoking the grant closes both at
+  /// once, which is the behaviour you want when a relationship ends.
+  scopes AccessScope[]
+
+  /// bcrypt hash. The plaintext is shown once at creation and never stored.
+  passwordHash String @db.VarChar(72)
+
+  issuedByUserId String    @db.VarChar(64)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt      DateTime? @db.Timestamptz(6)
+  revokedAt      DateTime? @db.Timestamptz(6)
+
+  lastViewedAt DateTime? @db.Timestamptz(6)
+  viewCount    Int       @default(0)
+
+  @@index([revokedAt, expiresAt])
+  @@map("content_access_grants")
+}
+
+/// What a couple has reached, as distinct from what they have ticked.
+enum MarriageMilestoneKind {
+  PREMARITAL_COURSE_COMPLETED
+  RESTORATION_COURSE_COMPLETED
+  RESTORATION_PLAN_COMPLETED
+  FIRST_COUNSELING_SESSION
+  CUSTOM
+}
+
+/// Division 1's milestone ledger: progress through pre-marital and
+/// restoration work, at the level a couple would recognise.
+///
+/// Layered over the existing tables rather than duplicating them.
+/// CourseProgress already records module-by-module completion inside one
+/// enrollment, and RestorationPlan records the seven-day plan; neither gives a
+/// durable, couple-scoped record of milestones reached across both. This does,
+/// and every row points back at whatever produced it.
+///
+/// Append-only by convention and keyed on subjectId, never userId, matching
+/// the separation the rest of the clinical schema keeps.
+model MarriageMilestone {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId        String  @db.Uuid
+  /// The other spouse, when the milestone belongs to both of them.
+  partnerSubjectId String? @db.Uuid
+
+  kind  MarriageMilestoneKind
+  /// Human-readable, for the timeline. Never contains clinical detail.
+  label String                @db.VarChar(200)
+
+  /// What produced this milestone, e.g. "CourseEnrollment".
+  sourceType String? @db.VarChar(60)
+  sourceId   String? @db.VarChar(64)
+
+  achievedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([subjectId, kind, sourceId])
+  @@index([subjectId, achievedAt])
+  @@map("marriage_milestone_ledger")
+}
+
+/// The verified verse corpus the scripture guardrail checks model citations
+/// against. Seeded from prisma/data/scripture/web-protestant.txt.gz -- see
+/// prisma/data/scripture/SOURCE.md for origin, checksums and license.
+///
+/// Text is stored verbatim. Nothing in this system rewrites or normalises it:
+/// the whole guarantee is that a quoted verse matches this table exactly, and
+/// the WEB trademark permits any use of the public-domain text but not the
+/// name on altered text.
+model ScriptureVerse {
+  id          String @id @default(uuid()) @db.Uuid
+  translation String @db.VarChar(16)
+  book        String @db.VarChar(32)
+  chapter     Int
+  verse       Int
+  text        String
+
+  /// Attribution and license terms, carried per row so a licensed translation
+  /// can be seeded alongside a public-domain one without a migration.
+  licenseNote String @db.VarChar(255)
+
+  @@unique([translation, book, chapter, verse])
+  @@index([translation, book, chapter])
+  @@map("scripture_verses")
+}
+
+/// Multi-Tenant Church Users Mapping (Anonymized Proxy IDs): a church's
+/// members, named only by their pseudonymous subject token.
+///
+/// Keyed on subjectId, never User.id. The specification describes this table
+/// as anonymized and isolated from the chat tables, and it sits beside a
+/// churchId: holding the real user id here would re-link identity to church
+/// engagement, which is exactly what keying the analytic and clinical tables
+/// on subjectId exists to prevent. It was first created with the real id in
+/// a column called globalUserId; 20260916000000_pseudonymous_church_member_proxy
+/// renamed it so the column name says what it holds.
+///
+/// No foreign key to User, by design, matching every other subjectId column.
+///
+/// One row per church and member, not one per member: a person can belong to
+/// more than one congregation, and the original global unique on the member
+/// column would have made a second church's enrolment fail.
+///
+/// ChurchMembership is the named roster and the lifecycle (role, invitation,
+/// acceptance, removal); this table carries none of that and nothing writes it
+/// yet. Anything that fills it must follow ChurchMembership's status, or a
+/// removed member keeps being counted as the church's.
+model ChurchMemberProxy {
+  proxyId    String   @id @default(uuid()) @db.Uuid
+  churchId   String   @db.Uuid
+  church     Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design.
+  subjectId  String   @db.Uuid
+  joinedDate DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([churchId, subjectId])
+  // Every church a subject belongs to, for erasure and for moving a person's
+  // rows between regions. The composite unique leads with churchId and cannot
+  // answer that.
+  @@index([subjectId])
+  @@map("church_member_proxies")
+}
+
+/// Daily per-church engagement rollup, written by
+/// src/lib/church/analytics.ts (rollupChurchDashboardMetrics) from the same
+/// computation the church dashboard shows.
+///
+/// The counts are stored BEFORE small-cell suppression, so in a small church a
+/// stored 1 points at a person. That is why this table is REGIONAL and why no
+/// church-facing surface may read it: the dashboard computes its figures live
+/// and suppresses them, and __tests__/church-analytics.test.ts
+/// fails if anything outside analytics.ts touches this model.
+///
+/// The five count columns come from the original specification. Only the
+/// first two are ever written. The other three describe members in
+/// restoration, conflict or escalation to a human -- exactly what the
+/// dashboard promises a church it will never learn, even in aggregate -- so
+/// they are nullable and stay NULL. NULL means "not collected", which a
+/// default of 0 ("nobody") would have misstated.
+model ChurchDashboardMetric {
+  metricId     String   @id @default(uuid()) @db.Uuid
+  churchId     String   @db.Uuid
+  church       Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  trackingDate DateTime @db.Date
+
+  /// ACTIVE memberships whose user is not deleted, as of the rollup.
+  activeUsersCount                 Int  @default(0)
+  /// Distinct active members who completed a module or answered a question in
+  /// a course marked shownInChurchAggregates, in the 30 days ending with
+  /// trackingDate. The column name is the specification's; the value is
+  /// members, not sessions.
+  preMaritalSessionsCount          Int  @default(0)
+  /// Never written. See the model comment.
+  marriageRestorationSessionsCount Int?
+  /// Never written. See the model comment.
+  conflictResolutionSessionsCount  Int?
+  /// Never written. See the model comment.
+  escalationsToHumanCount          Int?
+
+  // The unique is also the (churchId, trackingDate) lookup index. A second,
+  // identical btree index (idx_metrics_church_date) was dropped in
+  // 20260916120000_church_metrics_truthful_columns: it cost a write per row
+  // and served no query the unique does not.
+  @@unique([churchId, trackingDate])
+  @@map("church_dashboard_metrics")
+}
+
+/// A church leader's request for a briefing, sent from the public /church page.
+///
+/// Churches arrive through a conversation with platform staff (see Church), so
+/// this is where that conversation starts. It exists because the page's form
+/// used to submit nowhere: a pastor's name and email were collected and lost.
+///
+/// Holds only what the form asks for, plus the version of the privacy notice
+/// shown beside it, so what the person was told at collection is on record.
+/// No IP address or user agent: rate limiting does not need them stored, and
+/// data the notice does not mention should not be kept.
+model ChurchBriefingRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  leaderName       String  @db.VarChar(120)
+  /// Stored lower-cased and trimmed, so the per-address limit cannot be
+  /// sidestepped by changing case.
+  email            String  @db.VarChar(254)
+  churchName       String? @db.VarChar(200)
+  weeklyAttendance Int
+
+  privacyNoticeVersion String @db.VarChar(40)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([email, createdAt])
+  @@index([createdAt])
+  @@map("church_briefing_requests")
+}
+
+/// A message sent from the public /contact form.
+///
+/// The form used to discard what a visitor typed and tell them "Message
+/// Sent!" regardless. This table is where a message goes now, so the claim on
+/// the page is true. Read by platform administrators at /admin/contact-messages.
+model ContactMessage {
+  id String @id @default(uuid()) @db.Uuid
+
+  name String @db.VarChar(120)
+
+  /// Stored lower-cased and trimmed, so the per-address limit cannot be
+  /// sidestepped by changing case.
+  email String @db.VarChar(254)
+
+  /// One of CONTACT_SUBJECTS. Stored as text rather than an enum so adding a
+  /// subject to the form is a code change, not a migration; the route
+  /// validates it against the same list the form renders.
+  subject String @db.VarChar(40)
+
+  message String @db.Text
+
+  /// The version of the collection notice the sender was shown.
+  privacyNoticeVersion String @db.VarChar(40)
+
+  /// Set when an administrator has dealt with the message, so the queue can be
+  /// worked without deleting anything.
+  handledAt DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([email, createdAt])
+  @@index([handledAt, createdAt])
+  @@map("contact_messages")
 }

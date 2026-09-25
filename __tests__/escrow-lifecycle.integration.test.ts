@@ -58,6 +58,7 @@ function fakeGateway() {
   }
 
   const gateway: PaymentGatewayAdapter = {
+    gatewayId: 'STRIPE_CONNECT',
     async createCheckout(req) {
       calls.checkouts.push(req)
       // Unique per call. gatewayPaymentRef is unique in the schema -- a real
@@ -81,6 +82,19 @@ function fakeGateway() {
     },
     async isPayoutReady() {
       return true
+    },
+    // Stripe's standard 2.9% + 30 cents on the $100 bookings these tests use.
+    // The release tests here are about ordering and races, not the fee; the
+    // fee's own rules are pinned in escrow-fee-settlement.integration.test.ts.
+    async settledProcessorFee() {
+      return {
+        status: 'settled' as const,
+        feeCents: 320,
+        feeCurrency: 'usd',
+        chargeAmountCents: 10_000,
+        chargeCurrency: 'usd',
+        feeRef: 'txn_test',
+      }
     },
     async createSubscriptionCheckout() {
       return { checkoutUrl: 'https://checkout.test/sub' }
@@ -144,7 +158,6 @@ async function book(overrides: Partial<{ grossCents: number; discountCents: numb
     discountCents: overrides.discountCents ?? 0,
     discountCodeId: null,
     currency: 'USD',
-    productName: 'Test session',
     clientEmail: 'client@test.invalid',
     successUrl: 'https://myvow.test/ok',
     cancelUrl: 'https://myvow.test/cancel',
@@ -209,7 +222,6 @@ describe('booking', () => {
         discountCents: 0,
         discountCodeId: null,
         currency: 'USD',
-        productName: 'Test session',
         clientEmail: 'client@test.invalid',
         successUrl: 'https://myvow.test/ok',
         cancelUrl: 'https://myvow.test/cancel',
@@ -262,8 +274,8 @@ describe('release', () => {
 
     expect(calls.transfers).toHaveLength(1)
     const transfer = calls.transfers[0] as { amountCents: number; escrowId: string }
-    // 17% platform fee on 10000 leaves 8300 for the counselor.
-    expect(transfer.amountCents).toBe(8_300)
+    // 17% platform fee on 10000 leaves 8300; Stripe's 320 fee leaves 7980.
+    expect(transfer.amountCents).toBe(7_980)
     expect(transfer.escrowId).toBe(escrowId)
 
     const escrow = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
@@ -296,8 +308,37 @@ describe('release', () => {
     ).rejects.toThrow(/RELEASED -> RELEASED/)
 
     // The assertion that matters. Before the guard in releaseEscrow, this was
-    // 1, and a 10000 booking paid out 16600 in total.
+    // 1, and a 10000 booking paid the counselor twice.
     expect(second.calls.transfers).toHaveLength(0)
+  })
+
+  it('leaves the escrow HELD when the counselor cannot receive payouts', async () => {
+    // bookAndFund builds its own gateway internally, so the release gets a
+    // separate one whose readiness can be steered.
+    const { escrowId } = await bookAndFund()
+
+    const { gateway, calls } = fakeGateway()
+    gateway.isPayoutReady = async () => false
+
+    await expect(
+      ledger.releaseEscrow({
+        escrowId,
+        action: 'AUTO_RELEASE',
+        actorClass: 'SYSTEM',
+        gateway,
+      })
+    ).rejects.toThrow('cannot currently receive payouts')
+
+    const after = await prisma.escrowTransaction.findUnique({
+      where: { id: escrowId },
+      select: { status: true, gatewayTransferRef: true, releasedAt: true },
+    })
+    // Untouched and genuinely retryable on the next cron pass, rather than
+    // RELEASED with a null transfer ref needing manual chasing.
+    expect(after.status).toBe('HELD')
+    expect(after.gatewayTransferRef).toBeNull()
+    expect(after.releasedAt).toBeNull()
+    expect(calls.transfers).toHaveLength(0)
   })
 })
 
@@ -325,7 +366,7 @@ describe('concurrency', () => {
 
     // The assertion that matters: the money moved once.
     expect(calls.transfers).toHaveLength(1)
-    expect((calls.transfers[0] as { amountCents: number }).amountCents).toBe(8_300)
+    expect((calls.transfers[0] as { amountCents: number }).amountCents).toBe(7_980)
 
     // Exactly one caller wins; the loser fails rather than silently no-opping,
     // so a caller is never told a payout happened when it did not.
@@ -362,3 +403,8 @@ describe('audit trail', () => {
     ).rejects.toThrow()
   })
 })
+
+// Makes this file a module. Without it TypeScript treats it as a global
+// script, and its top-level TEST_DB/prisma collide with the identically named
+// declarations in sibling integration suites.
+export {}

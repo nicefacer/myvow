@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { getIdentity } from '@/lib/identity'
 import { rateLimit } from '@/lib/rate-limit'
 import { consumeToken, createToken } from '@/lib/tokens'
 import { sendVerificationEmail } from '@/lib/email'
@@ -68,7 +69,9 @@ export async function PUT(request: NextRequest) {
   if (user && !user.emailVerified) {
     const token = await createToken('verify-email', user.email)
     try {
-      await sendVerificationEmail({ to: user.email, name: user.firstName, token })
+      // Greeting name from the sealed identity record, not off User.
+      const identity = await getIdentity(user.id)
+      await sendVerificationEmail({ to: user.email, name: identity?.firstName ?? '', token })
     } catch (err) {
       console.error('[verify-email] resend failed', err)
     }

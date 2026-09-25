@@ -15,7 +15,7 @@ import { MYVOW_AI_TIERS } from '@/lib/pricing'
 import { MODEL_CARD } from '@/lib/ai-model'
 
 export const metadata = {
-  title: 'MyVow AI — a restoration model, not a chatbot',
+  title: 'ChatRestore — a restoration model, not a chatbot',
 }
 
 const PILLARS = [
@@ -90,7 +90,7 @@ export default function AiLandingPage() {
 
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
             General-purpose assistants will tell a woman in a collapsing marriage whatever keeps the
-            conversation pleasant. MyVow AI is built to do the harder thing: name the risk, ground
+            conversation pleasant. ChatRestore is built to do the harder thing: name the risk, ground
             the answer in Scripture it can cite, and hand her to a human when she needs one.
           </p>
 
@@ -99,7 +99,7 @@ export default function AiLandingPage() {
               href="/app"
               className="inline-flex items-center gap-2 rounded-xl bg-mv-rose px-6 py-3 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
             >
-              Open MyVow AI <ArrowRight className="h-4 w-4" />
+              Open ChatRestore <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               href="/model"
@@ -150,7 +150,7 @@ export default function AiLandingPage() {
             <div>
               <h2 className="font-serif text-3xl font-bold md:text-4xl">Built in the open</h2>
               <p className="mt-4 leading-relaxed text-white/60">
-                MyVow AI is a fine-tune of Meta&apos;s Llama 3.1, not a wrapper around someone
+                ChatRestore is a fine-tune of Meta&apos;s Llama 3.1, not a wrapper around someone
                 else&apos;s API. That means we can state exactly what it is, train it on pastoral
                 preference data our own reviewers ranked, and run it where the data has to stay.
               </p>
@@ -163,10 +163,20 @@ export default function AiLandingPage() {
             </div>
 
             <dl className="grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-2">
+              {/* The first six are the current facts (see MODEL_CARD's
+                  ordering); the planned rows are shown in full on /ai/model
+                  with their marker. */}
               {MODEL_CARD.slice(0, 6).map((spec) => (
                 <div key={spec.label} className="bg-mv-ink p-5">
                   <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
-                  <dd className="mt-1.5 font-semibold text-white">{spec.value}</dd>
+                  <dd className="mt-1.5 font-semibold text-white">
+                    {spec.value}
+                    {spec.status === 'planned' && (
+                      <span className="ml-2 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 align-middle text-[10px] font-medium uppercase tracking-wide text-amber-200">
+                        Planned
+                      </span>
+                    )}
+                  </dd>
                   {spec.note && <p className="mt-1 text-xs text-white/45">{spec.note}</p>}
                 </div>
               ))}
@@ -271,7 +281,7 @@ export default function AiLandingPage() {
           href="/app"
           className="mt-9 inline-flex items-center gap-2 rounded-xl bg-mv-rose px-7 py-3.5 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
         >
-          Open MyVow AI <ArrowRight className="h-4 w-4" />
+          Open ChatRestore <ArrowRight className="h-4 w-4" />
         </Link>
       </section>
     </>

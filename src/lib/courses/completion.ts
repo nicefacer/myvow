@@ -1,11 +1,12 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { getIdentities } from '@/lib/identity'
 import { scoreObjective, hasPassed } from '@/lib/courses/scoring'
 import { mintCertificateToken, hashCertificate } from '@/lib/courses/certificates'
 import { recordTrainingCompletion } from '@/lib/training/records'
 import { runDraftAssessment } from '@/lib/courses/draft-assessment'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { recordMarriageMilestone, milestoneKindForCourse } from '@/lib/marriage-milestones'
 
-const prisma = new PrismaClient()
 
 /**
  * Submits a finished course for review.
@@ -21,6 +22,8 @@ export async function requestCompletion(
     select: {
       id: true,
       status: true,
+      purchaserSubjectId: true,
+      partnerSubjectId: true,
       course: {
         select: {
           title: true,
@@ -81,6 +84,21 @@ export async function requestCompletion(
     where: { id: enrollmentId },
     data: { status: 'COMPLETED', completedAt: new Date() },
   })
+
+  // The couple-level record, alongside the module-level one CourseProgress
+  // already holds. Only on a pass: reaching the end of a course you did not
+  // pass is not a milestone. Never throws, so the ledger cannot fail the
+  // completion it is describing.
+  if (passed) {
+    await recordMarriageMilestone({
+      subjectId: enrollment.purchaserSubjectId,
+      partnerSubjectId: enrollment.partnerSubjectId,
+      kind: milestoneKindForCourse(enrollment.course.title),
+      label: `Completed ${enrollment.course.title}`,
+      sourceType: 'CourseEnrollment',
+      sourceId: enrollmentId,
+    })
+  }
 
   return { reviewId: review.id, scoreBps, passed }
 }
@@ -213,12 +231,17 @@ async function recipientNamesFor(enrollment: {
   const subjectIds = [enrollment.purchaserSubjectId, enrollment.partnerSubjectId].filter(
     (s): s is string => s !== null
   )
+  // Resolve ids from the pseudonyms, then read names through the sealed
+  // identity record rather than off User -- so this survives the plaintext
+  // drop. A certificate holder's own name on their own certificate, so a
+  // straight resolve, not a reveal.
   const users = await prisma.user.findMany({
     where: { subjectId: { in: subjectIds } },
-    select: { firstName: true, lastName: true },
+    select: { id: true },
   })
-  const names = users
-    .map((u) => [u.firstName, u.lastName].filter(Boolean).join(' ').trim())
+  const identities = await getIdentities(users.map((u) => u.id))
+  const names = [...identities.values()]
+    .map((i) => [i.firstName, i.lastName].filter(Boolean).join(' ').trim())
     .filter((n) => n.length > 0)
   return names.length > 0 ? names.join(' & ') : 'Certificate holder'
 }

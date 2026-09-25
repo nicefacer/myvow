@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
+import { clientIpFrom } from '@/lib/client-headers'
 
 const bodySchema = z.object({
   recipientName: z.string().min(2).max(150),
@@ -62,7 +63,7 @@ export async function POST(
       recipientName: parsed.data.recipientName,
       recipientEmail: parsed.data.recipientEmail,
       authorizedBySubjectId: user.subjectId,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+      ipAddress: clientIpFrom(req.headers),
     },
     select: { id: true, recipientName: true, recipientEmail: true, authorizedAt: true },
   })

@@ -86,9 +86,10 @@ export function careRedirectResponse(topic: CareTopic): CovenantResponse {
 }
 
 /**
- * The same content as prose, for /api/chat, which streams plain text rather
- * than a structured object. Two renderings of one message beats returning JSON
- * to a client that expects paragraphs.
+ * The same content as prose. This served /api/chat, which streamed plain text
+ * rather than a structured object and is now retired -- the structured
+ * variant above is the only one left. Kept for whatever still imports it
+ * rather than removed as part of that retirement.
  */
 export function careRedirectText(topic: CareTopic): string {
   const copy = COPY[topic]

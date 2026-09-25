@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { isSsoEnabled } from '@/lib/auth'
 
 export const metadata: Metadata = {
   title: 'Member Portal · MyVow',
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 }
 
 const BENEFITS = [
-  { title: 'MyVow AI, any hour', body: 'A scripture-anchored companion that answers at 2am without a waiting room.' },
+  { title: 'ChatRestore, any hour', body: 'A scripture-anchored companion that answers at 2am without a waiting room.' },
   { title: 'A private journal', body: 'Track what you are carrying week to week, visible only to you.' },
   { title: 'The community', body: 'Walk alongside others in restoration, moderated and safe.' },
   { title: 'Real coaches when you need one', body: 'Escalate from AI to a trained human counsellor in a click.' },
@@ -32,6 +33,7 @@ export default function ClientLoginPage() {
           title="Member Portal"
           callbackUrl="/client/dashboard"
           registerHref="/register"
+          ssoEnabled={isSsoEnabled()}
         />
       </Suspense>
     </AuthShell>

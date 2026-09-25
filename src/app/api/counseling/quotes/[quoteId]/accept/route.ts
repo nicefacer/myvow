@@ -5,6 +5,8 @@ import { authOptions } from '@/lib/auth'
 import { canAcceptQuote } from '@/lib/pricing/quotes'
 import { createBooking } from '@/lib/escrow/ledger'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
+import { requireClinicalGates } from '@/lib/consent'
+import { clinicalGateRefusal } from '@/lib/clinical-gate-response'
 
 /**
  * Turns an accepted quote into an ordinary escrow booking.
@@ -58,6 +60,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ quoteId
     )
   }
 
+  // Before the escrow exists and before the quote is marked accepted. A quote
+  // is a price, not a different kind of engagement: accepting one from a
+  // clinical therapist starts the same covered-entity relationship a booking
+  // does, so it owes the same notice under 45 CFR 164.520(c)(2)(i) and the
+  // same signed business associate agreement. The counselor comes off the
+  // quote, never the request. Pastoral quotes pass straight through.
+  try {
+    await requireClinicalGates({
+      counselorId: quote.counselorId,
+      subjectId: user.subjectId,
+    })
+  } catch (err) {
+    const refusal = clinicalGateRefusal(err, {
+      subjectId: user.subjectId,
+      route: 'counseling/quotes/accept',
+    })
+    if (refusal) return refusal
+    console.error('[quote] clinical gate failed', err)
+    return NextResponse.json({ error: 'Could not start this booking.' }, { status: 500 })
+  }
+
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
 
   try {
@@ -71,7 +94,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ quoteId
       discountCents: 0,
       discountCodeId: null,
       currency: quote.currency,
-      productName: quote.title,
       clientEmail: session.user.email,
       successUrl: `${baseUrl}/counseling/booking/success?session={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${baseUrl}/coach`,

@@ -3,6 +3,8 @@ import { Badge } from '@/components/ui/badge'
 import { Users } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { format } from 'date-fns'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { REASON_MIN_LENGTH } from '@/lib/identity-reveal'
 
 export const metadata = {
   title: 'Ambassador Applications | MyVow',
@@ -31,7 +33,8 @@ export default async function AmbassadorApplicationsPage() {
       orderBy: { joinedDate: 'desc' },
       take: 50,
       include: {
-        user: { select: { firstName: true, lastName: true, email: true } },
+        // Name and email revealed on demand and recorded, never joined.
+        user: { select: { id: true } },
       },
     }),
     prisma.volunteer.count({ where: { backgroundCheckStatus: 'PENDING' } }),
@@ -87,11 +90,17 @@ export default async function AmbassadorApplicationsPage() {
                 >
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-gray-900">
-                      {application.user
-                        ? `${application.user.firstName} ${application.user.lastName}`
-                        : 'Unlinked volunteer record'}
+                      {application.user ? 'Ambassador' : 'Unlinked volunteer record'}
                     </p>
-                    <p className="text-xs text-gray-500">{application.user?.email ?? '—'}</p>
+                    {application.user && (
+                      <div className="mt-1">
+                        <RevealMemberIdentity
+                          userId={application.user.id}
+                          surface="volunteers"
+                          reasonMinLength={REASON_MIN_LENGTH}
+                        />
+                      </div>
+                    )}
 
                     {application.interests && (
                       <p className="text-sm text-gray-600 mt-2 max-w-2xl">

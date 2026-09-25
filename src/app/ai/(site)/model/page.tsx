@@ -13,7 +13,7 @@ import { API_PRICING } from '@/lib/pricing'
 export const metadata = {
   title: 'Model & benchmarks',
   description:
-    'The MyVow AI model card: base model, training pipeline, serving variants, and how the model is evaluated on both general capability and domain safety.',
+    'The ChatRestore model card: base model, training pipeline, serving variants, and how the model is evaluated on both general capability and domain safety.',
 }
 
 /** Renders a score, or an explicit placeholder when none has been measured. */
@@ -39,7 +39,7 @@ export default function AiModelPage() {
             What the model is, and how we know it works
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
-            MyVow AI is a fine-tune of Meta&apos;s Llama 3.1, served in two sizes. Because the
+            ChatRestore is a fine-tune of Meta&apos;s Llama 3.1, served in two sizes. Because the
             weights are open, we can tell you exactly what was changed, what it was trained on, and
             what it scores — rather than asking you to trust a black box.
           </p>
@@ -78,7 +78,14 @@ export default function AiModelPage() {
             {MODEL_CARD.map((spec) => (
               <div key={spec.label} className="bg-mv-ink p-5">
                 <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
-                <dd className="mt-1.5 font-semibold text-white">{spec.value}</dd>
+                <dd className="mt-1.5 font-semibold text-white">
+                  {spec.value}
+                  {spec.status === 'planned' && (
+                    <span className="ml-2 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 align-middle text-[10px] font-medium uppercase tracking-wide text-amber-200">
+                      Planned
+                    </span>
+                  )}
+                </dd>
                 {spec.note && <p className="mt-1 text-xs leading-relaxed text-white/45">{spec.note}</p>}
               </div>
             ))}
@@ -119,7 +126,7 @@ export default function AiModelPage() {
             <h2 className="font-serif text-3xl font-bold">How it is trained</h2>
           </div>
           <p className="mt-3 max-w-2xl text-white/55">
-            Four stages take the base model to MyVow AI. No user conversation is used at any stage.
+            Four stages take the base model to ChatRestore. No user conversation is used at any stage.
           </p>
 
           <ol className="mt-12 space-y-4">
@@ -202,7 +209,7 @@ export default function AiModelPage() {
                   <th className="px-5 py-3.5 font-medium">Benchmark</th>
                   <th className="px-5 py-3.5 font-medium">What it measures</th>
                   <th className="px-5 py-3.5 font-medium">Llama 3.1 base</th>
-                  <th className="px-5 py-3.5 font-medium">MyVow AI</th>
+                  <th className="px-5 py-3.5 font-medium">ChatRestore</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.07]">

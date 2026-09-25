@@ -1,0 +1,15 @@
+[Unit]
+Description=MyVow cron: release escrows, hourly
+
+[Timer]
+# Hourly, on the hour -- the schedule the route had on Vercel ("0 * * * *"),
+# and the cadence ledger.ts assumes ("Releases run hourly in batches of at
+# most 200"). If it never runs, funds stay held: safe, but counselors go
+# unpaid, so a missed run is caught up on boot.
+OnCalendar=*-*-* *:00:00
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-release-escrow.service
+
+[Install]
+WantedBy=timers.target

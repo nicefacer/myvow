@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   ArrowUp,
@@ -22,6 +23,9 @@ import {
   X,
 } from 'lucide-react'
 import { API_PRICING } from '@/lib/pricing'
+import { shouldLockForCrisis } from '@/lib/crisis-lock'
+import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
+import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 
 /* ===========================================================================
    Types
@@ -96,13 +100,26 @@ const RISK_STYLE: Record<string, string> = {
    Workspace
    =========================================================================== */
 
+/**
+ * Whether a response is the server's refusal to read closed counseling
+ * (src/lib/closed-conversation.ts). The routes send 423 with this code for a
+ * panic and a safety lock alike, and never name a thread in it.
+ */
+function isClosedRefusal(res: Response, payload: { code?: string } | null): boolean {
+  return res.status === 423 && payload?.code === 'CONVERSATION_CLOSED'
+}
+
 export function Workspace({
   user,
   initialConversations,
+  locked = false,
 }: {
   user: WorkspaceUser
   initialConversations: ConversationSummary[]
+  /** The member's counseling is closed; the server sent no threads. */
+  locked?: boolean
 }) {
+  const router = useRouter()
   const [conversations, setConversations] = useState(initialConversations)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -114,6 +131,17 @@ export function Workspace({
   const [model, setModel] = useState(API_PRICING[1].model)
   const [mode, setMode] = useState<string>('NORMAL')
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // The safety lock. On this surface the app IS the chat, so locking the
+  // conversation locks everything the user can reach.
+  //
+  // '' rather than null when opening locked: CrisisLock shows for any non-null
+  // reason and prints no reason line for '', which is also what the chat
+  // route's refusal sends, so a panic and a lock look the same here.
+  const [crisisReason, setCrisisReason] = useState<string | null>(locked ? '' : null)
+  // True while the server is withholding the thread list. The sidebar then
+  // says conversations are paused -- never "nothing here", which would be
+  // false -- and names none of them.
+  const [paused, setPaused] = useState(locked)
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -132,14 +160,50 @@ export function Workspace({
 
   /* ------------------------------------------------------------- Threads */
 
+  // Drops everything conversational from state and raises the crisis screen.
+  // Called when a read comes back closed mid-session, e.g. a panic on another
+  // tab: what this tab already holds must not stay behind the overlay.
+  const enterClosed = useCallback(() => {
+    setActiveId(null)
+    setMessages([])
+    setConversations([])
+    setPaused(true)
+    setCrisisReason('')
+  }, [])
+
+  // After the passkey unlock the server lists threads again. Fetched here
+  // because the page rendered without them.
+  const leaveClosed = useCallback(async () => {
+    setCrisisReason(null)
+    if (!paused) return
+    try {
+      const res = await fetch('/api/chatrestore/conversations', { cache: 'no-store' })
+      const payload = await res.json().catch(() => null)
+      if (isClosedRefusal(res, payload)) {
+        enterClosed()
+        return
+      }
+      if (!res.ok) throw new Error(`conversations: ${res.status}`)
+      setConversations(payload.conversations ?? [])
+      setPaused(false)
+    } catch (err) {
+      console.error(err)
+      setError('Your conversations could not be loaded. Please refresh the page.')
+    }
+  }, [paused, enterClosed])
+
   const openThread = useCallback(async (id: string) => {
     setActiveId(id)
     setLoadingThread(true)
     setError(null)
     try {
-      const res = await fetch(`/api/myvow-ai/conversations/${id}`)
-      if (!res.ok) throw new Error('load failed')
-      const data = await res.json()
+      const res = await fetch(`/api/chatrestore/conversations/${id}`)
+      const data = await res.json().catch(() => null)
+      if (isClosedRefusal(res, data)) {
+        enterClosed()
+        return
+      }
+      if (!res.ok || !data) throw new Error('load failed')
       setModel(data.conversation.model)
       setMode(data.conversation.mode)
       setMessages(
@@ -155,7 +219,7 @@ export function Workspace({
     } finally {
       setLoadingThread(false)
     }
-  }, [])
+  }, [enterClosed])
 
   const newThread = useCallback(() => {
     setActiveId(null)
@@ -167,30 +231,39 @@ export function Workspace({
   const renameThread = useCallback(async (id: string, current: string) => {
     const title = window.prompt('Rename this conversation', current)
     if (!title || title.trim() === current) return
-    const res = await fetch(`/api/myvow-ai/conversations/${id}`, {
+    const res = await fetch(`/api/chatrestore/conversations/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim() }),
     })
+    setMenuFor(null)
+    if (isClosedRefusal(res, await res.clone().json().catch(() => null))) {
+      enterClosed()
+      return
+    }
     if (res.ok) {
       setConversations((prev) =>
         prev.map((c) => (c.id === id ? { ...c, title: title.trim() } : c))
       )
     }
-    setMenuFor(null)
-  }, [])
+  }, [enterClosed])
 
   const deleteThread = useCallback(
     async (id: string) => {
       if (!window.confirm('Delete this conversation? This cannot be undone.')) return
-      const res = await fetch(`/api/myvow-ai/conversations/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/chatrestore/conversations/${id}`, { method: 'DELETE' })
+      if (isClosedRefusal(res, await res.clone().json().catch(() => null))) {
+        setMenuFor(null)
+        enterClosed()
+        return
+      }
       if (res.ok) {
         setConversations((prev) => prev.filter((c) => c.id !== id))
         if (activeId === id) newThread()
       }
       setMenuFor(null)
     },
-    [activeId, newThread]
+    [activeId, newThread, enterClosed]
   )
 
   /* ---------------------------------------------------------------- Send */
@@ -211,19 +284,27 @@ export function Workspace({
       // A thread is created on the first message so the sidebar can show it.
       let threadId = activeId
       if (!threadId) {
-        const created = await fetch('/api/myvow-ai/conversations', {
+        const created = await fetch('/api/chatrestore/conversations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ model, mode }),
         })
-        if (!created.ok) throw new Error('thread')
-        const { conversation } = await created.json()
+        const createdPayload = await created.json().catch(() => null)
+        if (isClosedRefusal(created, createdPayload)) {
+          // Closed since the page loaded. Keep the draft so the member does
+          // not have to retype it once the passkey reopens things.
+          enterClosed()
+          setInput(trimmed)
+          return
+        }
+        if (!created.ok || !createdPayload) throw new Error('thread')
+        const { conversation } = createdPayload
         threadId = conversation.id
         setActiveId(threadId)
         setConversations((prev) => [conversation, ...prev])
       }
 
-      const res = await fetch('/api/myvow-ai/chat', {
+      const res = await fetch('/api/chatrestore/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -232,7 +313,26 @@ export function Workspace({
           mode,
         }),
       })
-      if (!res.ok || !res.body) throw new Error('chat')
+      // The route refuses a caller it cannot serve with a machine-readable
+      // code. Throwing on all of them alike sent a member with no disclosure
+      // on file, and a member whose session had expired, to the same dead
+      // sentence -- when each has somewhere useful to be.
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => ({}))) as {
+          code?: string
+          error?: string
+        }
+        const destination = gateRedirect(payload)
+        if (destination) {
+          router.push(destination)
+          return
+        }
+        // Rate limits, length refusals and care redirects carry wording
+        // written for the person reading it. Show that, not our generic line.
+        if (payload?.error) throw new ChatGateError(payload.error)
+        throw new Error(`chat: ${res.status}`)
+      }
+      if (!res.body) throw new Error('chat: empty body')
 
       // streamObject sends partial JSON; the complete object is the accumulated text.
       const reader = res.body.getReader()
@@ -255,6 +355,12 @@ export function Workspace({
         },
       ])
 
+      // Raised after the turn is stored, so the conversation is intact
+      // underneath once the passkey reopens it.
+      if (shouldLockForCrisis(structured)) {
+        setCrisisReason(structured?.human_escalation?.reason ?? null)
+      }
+
       // Reflect the auto-generated title the server derived.
       setConversations((prev) =>
         prev.map((c) =>
@@ -263,8 +369,18 @@ export function Workspace({
             : c
         )
       )
-    } catch {
-      setError('That message did not go through. Please try again.')
+    } catch (err) {
+      // The server's own wording where there is one, because it is written for
+      // the member: how long to wait, that the message was too long, or the
+      // care redirect. Anything else -- a dropped connection, a body that would
+      // not parse -- carries a developer's wording, so it stays in the console
+      // and the member gets the generic line.
+      if (!(err instanceof ChatGateError)) console.error(err)
+      setError(
+        err instanceof ChatGateError
+          ? err.message
+          : 'That message did not go through. Please try again.'
+      )
       setMessages((prev) => prev.filter((m) => m.id !== outgoing.id))
       setInput(trimmed)
     } finally {
@@ -277,6 +393,15 @@ export function Workspace({
   /* ================================================================ Render */
 
   return (
+    <>
+      {/*
+        On this surface the app is only the chat, so a locked conversation is a
+        locked app: the overlay covers the sidebar and thread list too, and the
+        passkey is the only way through.
+      */}
+      {crisisReason !== null && (
+        <CrisisLock reason={crisisReason} onUnlocked={() => void leaveClosed()} />
+      )}
     <div className="flex h-full">
       {/* ------------------------------------------------------- Sidebar */}
       <aside
@@ -314,8 +439,14 @@ export function Workspace({
 
           <nav className="mt-4 flex-1 overflow-y-auto px-2.5">
             <p className="px-2.5 pb-2 text-xs font-medium text-[#8f8f8f]">Chats</p>
-            {conversations.length === 0 && (
-              <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">Nothing here yet.</p>
+            {paused ? (
+              <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">
+                Your conversations are paused. Unlock with your passkey to see them.
+              </p>
+            ) : (
+              conversations.length === 0 && (
+                <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">Nothing here yet.</p>
+              )
             )}
             <ul className="space-y-0.5">
               {conversations.map((conversation) => (
@@ -501,7 +632,7 @@ export function Workspace({
                 }}
                 rows={1}
                 maxLength={4000}
-                placeholder="Tell MyVow AI what is happening…"
+                placeholder="Tell ChatRestore what is happening…"
                 aria-label="Message"
                 className="max-h-[200px] flex-1 resize-none bg-transparent px-3 py-2 text-[15px] leading-relaxed placeholder:text-[#8f8f8f] focus:outline-none"
               />
@@ -520,13 +651,14 @@ export function Workspace({
             </form>
 
             <p className="mt-2.5 text-center text-xs text-[#8f8f8f]">
-              MyVow AI offers pastoral guidance, not legal, medical or clinical advice. In immediate
+              ChatRestore offers pastoral guidance, not legal, medical or clinical advice. In immediate
               danger, contact your local emergency number.
             </p>
           </div>
         </div>
       </div>
     </div>
+    </>
   )
 }
 

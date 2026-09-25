@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic'
 async function loadPost(slug: string): Promise<AiPost | null> {
   const row = await prisma.blogPost.findFirst({
     where: { slug, status: 'PUBLISHED' },
-    include: { author: { select: { firstName: true, lastName: true } } },
+    include: { author: { select: { displayName: true } } },
   })
 
   if (row) {
@@ -89,7 +89,7 @@ export default async function AiBlogPostPage({ params }: { params: Promise<{ slu
             {post.readMinutes} min read
           </span>
           <span>
-            {post.author.firstName} {post.author.lastName}
+            {post.author?.displayName ?? 'MyVow Team'}
           </span>
         </div>
       </header>
@@ -113,7 +113,7 @@ export default async function AiBlogPostPage({ params }: { params: Promise<{ slu
           href="/app"
           className="mt-5 inline-block rounded-xl bg-mv-rose px-6 py-3 text-sm font-semibold text-plum-950 transition-colors hover:bg-mv-rose-soft"
         >
-          Open MyVow AI
+          Open ChatRestore
         </Link>
       </footer>
     </article>

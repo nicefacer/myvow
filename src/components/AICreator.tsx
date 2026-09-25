@@ -23,7 +23,7 @@ interface AICreatorProps {
 
 export function AICreator({ contentType, onSubmit }: AICreatorProps) {
   const [messages, setMessages] = useState<Message[]>([
-    { id: '1', role: 'ai', content: `Hello! I'm MyVow AI. How can I help you brainstorm your next ${contentType.slice(0, -1)} today?` }
+    { id: '1', role: 'ai', content: `Hello! I'm ChatRestore. How can I help you brainstorm your next ${contentType.slice(0, -1)} today?` }
   ])
   const [input, setInput] = useState('')
   const [editorContent, setEditorContent] = useState('')
@@ -71,7 +71,7 @@ export function AICreator({ contentType, onSubmit }: AICreatorProps) {
       <Card className="flex-1 flex flex-col h-full overflow-hidden shadow-md border-plum-100">
         <CardHeader className="bg-plum-50/50 border-b pb-4">
           <CardTitle className="flex items-center gap-2 text-plum-950">
-            <Sparkles className="w-5 h-5 text-plum-600" /> MyVow AI Assistant
+            <Sparkles className="w-5 h-5 text-plum-600" /> ChatRestore Assistant
           </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 p-0 overflow-hidden flex flex-col">

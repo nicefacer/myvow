@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     prisma.blogPost.findMany({
       where,
       include: {
-        author: { select: { firstName: true, lastName: true, avatar: true } },
+        author: { select: { displayName: true, avatar: true } },
         _count: { select: { comments: true } },
       },
       orderBy: { publishedAt: 'desc' },

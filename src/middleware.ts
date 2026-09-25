@@ -1,6 +1,7 @@
 // Routing, role authorisation, and the passkey second-factor gate.
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import { COMPANY } from '@/lib/company'
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -18,7 +19,7 @@ const ROLE_HIERARCHY: Record<string, number> = {
  */
 const PORTALS = [
   {
-    // The ChatGPT-style MyVow AI workspace, served at myvowai.<host>/app.
+    // The ChatGPT-style ChatRestore workspace, served at chatrestore.<host>/app.
     prefix: '/ai/app',
     login: '/auth/c/login',
     roles: ['MEMBER', 'VOLUNTEER', 'COACH', 'STAFF', 'ADMIN', 'SUPER_ADMIN'],
@@ -54,9 +55,49 @@ const PORTALS = [
 const ADMIN_API_PREFIX = '/api/admin'
 
 /**
+ * The part of the admin API that staff are supposed to reach.
+ *
+ * The human review queue is worked by STAFF. Every one of its handlers says so
+ * -- listing, claiming, completing and revealing all gate on STAFF_ROLES in
+ * src/lib/reviews/transition-response.ts, which is STAFF, ADMIN, SUPER_ADMIN --
+ * and the two that need more ask for more themselves: release is gated on
+ * SUPERVISOR_ROLES inside the handler, and the identity reveal is additionally
+ * rate limited per account and writes an append-only row before it returns a
+ * name.
+ *
+ * The blanket ADMIN floor on /api/admin therefore did not add a layer to those
+ * checks; it contradicted them. STAFF never reached the endpoints at all, the
+ * STAFF branch of four handlers was unreachable, and the queue built for
+ * pastors could only be worked by administrators. This exception drops the
+ * floor to STAFF for this subtree and nothing else, leaving each handler's own
+ * gate as the thing that actually decides.
+ *
+ * /api/admin/escalations is here for the same reason and was missed the first
+ * time. Its handler gates on the same STAFF_ROLES, and the list it serves --
+ * cases the safety layer flagged, and the one endpoint anywhere that can mark
+ * one handled -- is pastoral triage work, the same job as the queue beside it.
+ * Left out, that handler's STAFF branch was unreachable: the widening was done
+ * precisely to remove branches like it, and stopped one endpoint short. It
+ * failed closed, so nothing leaked; what it cost is a pastor being unable to
+ * clear a case the safety layer raised. Widening it rather than narrowing the
+ * handler, because STAFF already claims, answers and reveals identities on the
+ * queue -- a two-value status flag on a pseudonymous list is less reach than
+ * they hold already, and narrowing would take the endpoint away from the people
+ * whose job it is.
+ *
+ * Matched as a path segment and never as a bare string prefix, so a future
+ * /api/admin/reviewsomething does not inherit this audience by accident.
+ */
+const STAFF_API_PREFIXES = ['/api/admin/reviews', '/api/admin/escalations']
+
+function isStaffApi(pathname: string): boolean {
+  return STAFF_API_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
+/**
  * Paths that mean the same thing on every host, so a subdomain must serve them
  * as-is instead of rewriting them into its own prefix. Without this, signing in
- * from myvowai.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
+ * from chatrestore.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
  */
 const SHARED_PATHS = [
   '/api',
@@ -83,7 +124,7 @@ function isAssetPath(pathname: string): boolean {
 
 /**
  * Portal trees only the main site serves. A product subdomain rewrites unknown
- * paths into its own prefix, so reaching one of these from myvowai.<host> would
+ * paths into its own prefix, so reaching one of these from chatrestore.<host> would
  * 404 rather than land anywhere useful. They are sent to the main site instead.
  */
 const MAIN_ONLY_PREFIXES = [
@@ -118,6 +159,29 @@ function isStepUpExempt(pathname: string): boolean {
 }
 
 /**
+ * The ` https://*.<domain>` entry for `img-src`, or an empty string.
+ *
+ * MyVow serves images from its own host and from sibling subdomains (the coach
+ * host and the AI host), so the allow-list needs the registrable domain. It is
+ * DERIVED from the canonical origin rather than written here, because a
+ * hardcoded domain is a silent failure: this directive named `*.myvow.app`
+ * while the company owns `myvow.online`, so on the real site the entry matched
+ * nothing and every subdomain image would have been blocked with no error
+ * anywhere except a visitor's console.
+ *
+ * The registrable domain is taken as the last two labels. That is right for
+ * `myvow.online` and for any subdomain of it; it would be wrong under a
+ * multi-part public suffix such as `.co.uk`, which MyVow does not use. A
+ * single-label host -- `localhost` in development -- has no subdomains to
+ * allow, so it contributes nothing.
+ */
+function ownSubdomainImages(): string {
+  const labels = COMPANY.siteHostname.split('.')
+  if (labels.length < 2) return ''
+  return ` https://*.${labels.slice(-2).join('.')}`
+}
+
+/**
  * Builds a per-request Content Security Policy.
  *
  * `script-src` needs no 'unsafe-inline' escape hatch because this app mounts
@@ -138,7 +202,7 @@ function contentSecurityPolicy(nonce: string): string {
     // Unsplash serves the blog and marketing imagery. It is a third party that
     // sees a visitor's IP and referring page, so it is scoped to images only
     // and must not be extended to any other directive.
-    "img-src 'self' data: blob: https://*.myvow.app https://images.unsplash.com",
+    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com`,
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",
@@ -189,12 +253,24 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   const { pathname } = url
   const hostname = request.headers.get('host') || ''
 
+  // The assistant's old subdomain, forwarded rather than left to 404.
+  //
+  // next.config.js redirects every old /myvow-ai path; a host cannot be
+  // expressed there, so the equivalent for myvowai.<host> lives here. Anyone
+  // holding an old link or DNS entry lands on the same page under the new
+  // name, with the path and query intact.
+  if (hostname.startsWith('myvowai.')) {
+    const target = new URL(request.url)
+    target.host = hostname.replace(/^myvowai\./, 'chatrestore.')
+    return NextResponse.redirect(target, 308)
+  }
+
   // --- SUBDOMAIN ROUTING (Monolith) ---------------------------------------
   // Each product subdomain is served by rewriting into a path prefix on this
   // same app. `routePath` is where the request actually resolves, and it — not
   // `pathname` — is what the portal guards below must be matched against.
   const isCoachHost = hostname.startsWith('coach.')
-  const isAiHost = hostname.startsWith('myvowai.')
+  const isAiHost = hostname.startsWith('chatrestore.')
 
   let routePath = pathname
   let prefix: string | null = null
@@ -271,7 +347,11 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   }
 
   const userRole = (token.role as string) || 'GUEST'
-  const requiredRoles: readonly string[] = portal ? portal.roles : ['ADMIN', 'SUPER_ADMIN']
+  const requiredRoles: readonly string[] = portal
+    ? portal.roles
+    : isStaffApi(pathname)
+      ? ['STAFF', 'ADMIN', 'SUPER_ADMIN']
+      : ['ADMIN', 'SUPER_ADMIN']
 
   // --- Role check ----------------------------------------------------------
   const userLevel = ROLE_HIERARCHY[userRole] ?? 0
@@ -298,6 +378,12 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     gateUrl.searchParams.set('callbackUrl', pathname)
     return NextResponse.redirect(gateUrl)
   }
+
+  // Contact address and phone are NOT gated at login. Everyone lands on their
+  // dashboard straight after the passkey ceremony; the details are added or
+  // edited in Settings whenever the member chooses. The requirement for paid
+  // clients, ambassadors, coaches and staff is enforced at the paid/role action
+  // itself (checkout, applications, staff onboarding), never here.
 
   return prefix
     ? NextResponse.rewrite(new URL(routePath, request.url), {

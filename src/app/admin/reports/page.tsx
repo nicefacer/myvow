@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/utils'
 import { BarChart3, TrendingUp, Users, ShoppingBag, Heart, Download, Calendar, DollarSign } from 'lucide-react'
+import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 export default function ReportsPage() {
   const [data, setData] = useState<any>(null)
@@ -53,7 +54,7 @@ export default function ReportsPage() {
             <CardContent className="flex items-center gap-4 pt-6">
               <div className="p-3 bg-rose-100 rounded-lg"><DollarSign className="h-6 w-6 text-plum-800" /></div>
               <div>
-                <p className="text-sm text-gray-500">MyVow AI Revenue</p>
+                <p className="text-sm text-gray-500">ChatRestore Revenue</p>
                 <p className="text-2xl font-bold">{formatCurrency(overview?.subscriptions?.total ?? 0)}</p>
                 <p className="text-xs text-gray-400">{overview?.subscriptions?.count ?? 0} payments</p>
               </div>
@@ -92,7 +93,7 @@ export default function ReportsPage() {
         {/* Monthly subscription revenue */}
         <Card className="mb-8">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><BarChart3 className="h-5 w-5" />Monthly MyVow AI Revenue (12 Months)</CardTitle>
+            <CardTitle className="flex items-center gap-2"><BarChart3 className="h-5 w-5" />Monthly ChatRestore Revenue (12 Months)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-end gap-2 h-48">
@@ -125,8 +126,12 @@ export default function ReportsPage() {
               {data?.recentPayments?.map((p: any) => (
                 <div key={p.id} className="flex items-center justify-between py-3">
                   <div>
-                    <p className="font-medium">{p.user?.email ?? 'Unknown member'}</p>
-                    <p className="text-xs text-gray-500">{p.description ?? 'MyVow AI'} · {new Date(p.createdAt).toLocaleDateString()}</p>
+                    {p.user?.id ? (
+                      <RevealMemberIdentity userId={p.user.id} surface="reports" />
+                    ) : (
+                      <p className="font-medium">Unknown member</p>
+                    )}
+                    <p className="text-xs text-gray-500">{p.description ?? 'ChatRestore'} · {new Date(p.createdAt).toLocaleDateString()}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-plum-800">{formatCurrency(Number(p.amount))}</p>

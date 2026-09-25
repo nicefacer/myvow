@@ -19,10 +19,16 @@
  * one place the filter could be got wrong by hand. That is why the integration
  * test constructs another church's chunk to be the NEARER match and asserts it
  * is never returned.
+ *
+ * Every passage leaves this function screened for scripture
+ * (scripture-check.ts): a sentence carrying a verse the corpus cannot vouch
+ * for has been cut. Screening lives here rather than at a call site so that
+ * nothing -- the chat grounding today, an excerpt shown directly tomorrow --
+ * can reach a passage without it.
  */
-import { PrismaClient, Prisma } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { screenSermonPassages, type VerseLookup } from '@/lib/sermons/scripture-check'
 
 export interface SermonHit {
   sermonId: string
@@ -33,7 +39,10 @@ export interface SermonHit {
   similarity: number
 }
 
-export const EMBEDDING_DIMENSIONS = 1536
+// One source of truth for the width, so a query vector and a stored vector can
+// never be checked against two different numbers.
+export { EMBEDDING_DIMENSIONS } from './embedding-config'
+import { EMBEDDING_DIMENSIONS } from './embedding-config'
 export const DEFAULT_SEARCH_LIMIT = 6
 /** One question can never pull a church's whole corpus into a prompt. */
 export const MAX_SEARCH_LIMIT = 50
@@ -42,6 +51,8 @@ export async function searchSermons(input: {
   churchId: string
   queryEmbedding: number[]
   limit?: number
+  /** Seam for tests. Defaults to the seeded corpus. */
+  lookupVerses?: VerseLookup
 }): Promise<SermonHit[]> {
   if (input.queryEmbedding.length !== EMBEDDING_DIMENSIONS) {
     throw new Error(
@@ -58,13 +69,14 @@ export async function searchSermons(input: {
   // Parameterised throughout. Only READY, non-taken-down sermons are visible,
   // so a partially embedded sermon cannot surface a fragment of itself and a
   // taken-down one is unreachable from the moment of takedown.
-  return prisma.$queryRaw<SermonHit[]>(Prisma.sql`
+  const rows = await prisma.$queryRaw<Array<SermonHit & { storedFindings: unknown }>>(Prisma.sql`
     SELECT
       c."sermonId"                            AS "sermonId",
       s."title"                               AS "sermonTitle",
       s."preacher"                            AS "preacher",
       c."ordinal"                             AS "ordinal",
       c."content"                             AS "content",
+      c."scriptureFindings"                   AS "storedFindings",
       1 - (c."embedding" <=> ${vector}::vector) AS "similarity"
     FROM "sermon_chunks" c
     JOIN "sermons" s
@@ -77,4 +89,8 @@ export async function searchSermons(input: {
     ORDER BY c."embedding" <=> ${vector}::vector
     LIMIT ${limit}
   `)
+
+  // A passage left with nothing after screening is dropped, so a caller may
+  // receive fewer hits than the limit.
+  return screenSermonPassages(rows, input.lookupVerses)
 }

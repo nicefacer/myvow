@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/components/ui/use-toast'
-import { Loader2, Fingerprint } from 'lucide-react'
+import { Loader2, Fingerprint, Building2 } from 'lucide-react'
 import { startAuthentication } from '@simplewebauthn/browser'
 import { resolveDestination } from '@/lib/portal-home'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
@@ -20,9 +20,15 @@ interface LoginFormProps {
   callbackUrl: string
   /** Registration link, when this portal accepts self sign-up. */
   registerHref?: string
+  /**
+   * Whether enterprise SSO (Auth0/Entra ID) is configured. Passed from the
+   * server page, which can read the Auth0 env; false hides the SSO button
+   * entirely rather than offering one that would dead-end.
+   */
+  ssoEnabled?: boolean
 }
 
-export function LoginForm({ title, callbackUrl, registerHref }: LoginFormProps) {
+export function LoginForm({ title, callbackUrl, registerHref, ssoEnabled = false }: LoginFormProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [captchaToken, setCaptchaToken] = useState('')
@@ -249,6 +255,18 @@ export function LoginForm({ title, callbackUrl, registerHref }: LoginFormProps) 
           >
             <Fingerprint className="mr-2 h-4 w-4" /> Sign in with passkey
           </Button>
+
+          {ssoEnabled && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full border-mv-plum/20 text-mv-plum hover:bg-mv-mist min-h-[48px]"
+              onClick={() => signIn('auth0', { callbackUrl: destination })}
+              disabled={loading}
+            >
+              <Building2 className="mr-2 h-4 w-4" /> Sign in with your organisation (SSO)
+            </Button>
+          )}
         </div>
       </form>
 

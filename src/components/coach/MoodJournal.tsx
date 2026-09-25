@@ -15,21 +15,29 @@ export function MoodJournal() {
   const [selectedMood, setSelectedMood] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!selectedMood) return
     
+    setSubmitError(null)
     try {
-      await fetch('/api/coach/mood', {
+      const res = await fetch('/api/coach/mood', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mood: selectedMood.toUpperCase(), note })
       })
+      // "Mood Logged Successfully" used to show whether or not it was.
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null)
+        setSubmitError(payload?.error ?? 'Your check-in was not saved. Please try again.')
+        return
+      }
       setSubmitted(true)
     } catch (error) {
       console.error('Failed to log mood', error)
-      setSubmitted(true) // Show success anyway for UI testing UX
+      setSubmitError('Your check-in was not saved. Please try again.')
     }
   }
 
@@ -39,7 +47,7 @@ export function MoodJournal() {
         <CheckCircle2 className="w-12 h-12 text-mv-rose mb-3" />
         <h3 className="font-bold text-mv-plum text-lg">Mood Logged Successfully</h3>
         <p className="text-sm text-mv-ink/70 mt-1">
-          Thank you for checking in. MyVow AI is analyzing your mood trends to provide better support.
+          Thank you for checking in. ChatRestore is analyzing your mood trends to provide better support.
         </p>
       </div>
     )
@@ -75,6 +83,9 @@ export function MoodJournal() {
               onChange={(e) => setNote(e.target.value)}
               className="w-full h-24 rounded-2xl border-mv-plum/20 focus:border-mv-rose focus:ring-mv-rose text-sm p-4 mb-4 resize-none bg-mv-mist-soft"
             />
+            {submitError && (
+              <p role="alert" className="mb-3 text-sm text-red-600">{submitError}</p>
+            )}
             <button 
               type="submit"
               className="w-full bg-mv-plum text-mv-mist font-bold py-3 rounded-xl hover:bg-mv-plum/90 transition-colors"
