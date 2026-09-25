@@ -13,6 +13,10 @@ import {
   BookMarked,
   MessagesSquare,
   Sparkles,
+  Users,
+  LifeBuoy,
+  Quote,
+  HeartHandshake,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -24,6 +28,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'ChatRestore', href: '/client/dashboard/chatrestore', icon: Sparkles },
       { name: 'Journal', href: '/client/dashboard/journal', icon: BookMarked },
       { name: 'Community', href: '/client/dashboard/community', icon: MessagesSquare },
+      { name: 'Friends', href: '/client/dashboard/friends', icon: Users },
     ],
   },
   {
@@ -33,7 +38,18 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Blog', href: '/client/dashboard/blog', icon: FileText },
       { name: 'Events', href: '/client/dashboard/events', icon: CalendarDays },
       { name: 'Programs', href: '/client/dashboard/programs', icon: Target },
+      { name: 'Testimonials', href: '/client/dashboard/testimonials', icon: Quote },
+      {
+        name: 'Start Your Restoration',
+        href: '/client/dashboard/start-your-restoration',
+        icon: HeartHandshake,
+        soon: true,
+      },
     ],
+  },
+  {
+    label: 'Help',
+    items: [{ name: 'Support', href: '/client/dashboard/support', icon: LifeBuoy }],
   },
 ]
 
@@ -46,6 +62,7 @@ export default function ClientDashboardLayout({ children }: { children: ReactNod
         settingsHref="/client/dashboard/settings"
         roleLabel="Member"
         sections={SECTIONS}
+        upgradeHref="/client/dashboard/upgrade"
       >
         {children}
       </PortalShell>

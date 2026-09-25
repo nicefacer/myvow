@@ -14,6 +14,9 @@ import {
   BookMarked,
   MessagesSquare,
   Sparkles,
+  LifeBuoy,
+  Quote,
+  HeartHandshake,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -25,6 +28,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'ChatRestore', href: '/ambassador/dashboard/chatrestore', icon: Sparkles },
       { name: 'Journal', href: '/ambassador/dashboard/journal', icon: BookMarked },
       { name: 'Community', href: '/ambassador/dashboard/community', icon: MessagesSquare },
+      { name: 'Friends', href: '/ambassador/dashboard/friends', icon: Users },
     ],
   },
   {
@@ -35,7 +39,18 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Host Events', href: '/ambassador/dashboard/events', icon: CalendarDays },
       { name: 'Shop / Merch', href: '/ambassador/dashboard/shop', icon: ShoppingBag },
       { name: 'Programs', href: '/ambassador/dashboard/programs', icon: Target },
+      { name: 'Testimonials', href: '/ambassador/dashboard/testimonials', icon: Quote },
+      {
+        name: 'Start Your Restoration',
+        href: '/ambassador/dashboard/start-your-restoration',
+        icon: HeartHandshake,
+        soon: true,
+      },
     ],
+  },
+  {
+    label: 'Help',
+    items: [{ name: 'Support', href: '/ambassador/dashboard/support', icon: LifeBuoy }],
   },
 ]
 
@@ -48,6 +63,7 @@ export default function AmbassadorDashboardLayout({ children }: { children: Reac
         settingsHref="/ambassador/dashboard/settings"
         roleLabel="Ambassador"
         sections={SECTIONS}
+        upgradeHref="/ambassador/dashboard/upgrade"
       >
         {children}
       </PortalShell>

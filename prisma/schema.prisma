@@ -112,6 +112,10 @@ model User {
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
   counselorRecord      Counselor?
+  // Slice 1 foundation: support tickets and the testimonials wall.
+  supportTickets       SupportTicket[]
+  supportMessagesSent  SupportMessage[]
+  testimonials         Testimonial[]
 
   @@index([dataRegion])
 }
@@ -4167,4 +4171,94 @@ model ContactMessage {
   @@index([email, createdAt])
   @@index([handledAt, createdAt])
   @@map("contact_messages")
+}
+
+// === SLICE 1 FOUNDATION: SUPPORT TICKETS ===
+// Basic support tickets, available to every plan. Priority defaults from the
+// member's plan (STANDER/MIRACLE -> PRIORITY) via src/lib/plans.ts; live chat
+// and the instant AI agent are Slice 6 and are advertised here as "coming
+// soon", gated by the 'support.livechat' feature for paid plans.
+enum SupportTicketStatus {
+  OPEN
+  PENDING
+  ANSWERED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  NORMAL
+  PRIORITY
+}
+
+model SupportTicket {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+  subject  String @db.VarChar(200)
+  body     String @db.Text
+  /// Free-text category chosen by the member, e.g. "Billing", "Account".
+  category String? @db.VarChar(60)
+
+  status   SupportTicketStatus   @default(OPEN)
+  priority SupportTicketPriority @default(NORMAL)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages SupportMessage[]
+
+  @@index([userId, createdAt])
+  @@index([status, priority, createdAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id           String        @id @default(cuid())
+  ticketId     String
+  ticket       SupportTicket @relation(fields: [ticketId], references: [id])
+  authorUserId String
+  author       User          @relation(fields: [authorUserId], references: [id])
+  body         String        @db.Text
+  /// True when the author replied as staff, so the thread can render the two
+  /// sides distinctly without a second lookup.
+  isStaff      Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+// === SLICE 1 FOUNDATION: TESTIMONIALS WALL ===
+// Available to every plan, both posting and reading. The byline is the
+// non-PHI User.displayName (or "A MyVow member" when posted anonymously) --
+// never the sealed name from identity.ts, because this wall is public within
+// the app and must not read PHI.
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Testimonial {
+  id                String @id @default(cuid())
+  userId            String
+  user              User   @relation(fields: [userId], references: [id])
+  authorDisplayName String @db.VarChar(120)
+  title             String? @db.VarChar(160)
+  body              String @db.Text
+  imageUrl          String?
+
+  status TestimonialStatus @default(PENDING)
+
+  /// Advisory note from the moderation agent (src/lib/ai/agents.ts
+  /// moderateTestimonial()) when content looks off-policy or unsafe. Shown to
+  /// admins only; never blocks submission and never auto-rejects.
+  moderationFlag String? @db.Text
+
+  createdAt  DateTime  @default(now())
+  approvedAt DateTime?
+
+  @@index([status, approvedAt])
+  @@index([userId, createdAt])
+  @@map("testimonials")
 }
