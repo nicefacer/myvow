@@ -249,6 +249,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // --- Slice 5: friends, referral attribution, social graph --------------
   // Names both the referrer and the referred member.
   ReferralAttribution: 'REGIONAL',
+  // Names the referrer the milestone reward was granted to.
+  AffiliateReward: 'REGIONAL',
   // A follow relationship between two named people.
   Follow: 'REGIONAL',
   FriendPost: 'REGIONAL',

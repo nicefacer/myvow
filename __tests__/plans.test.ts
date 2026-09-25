@@ -81,3 +81,36 @@ describe('resolvePlan (grace + GUEST->FREE)', () => {
     expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE' })).toBe('FREE')
   })
 })
+
+describe('resolvePlan (compUntil affiliate-reward comp floor, Slice 5 Friends owner-confirmed 2026-09-25)', () => {
+  const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+  const past = new Date(Date.now() - 24 * 60 * 60 * 1000)
+
+  it('an active compUntil floors a FREE/no-row user at STANDER', () => {
+    expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE', compUntil: future })).toBe('STANDER')
+    expect(resolvePlan({ tier: 'GUEST', status: 'CANCELED', compUntil: future })).toBe('STANDER')
+  })
+
+  it('a compUntil in the past lapses on its own -- no different from having none', () => {
+    expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE', compUntil: past })).toBe('FREE')
+  })
+
+  it('an active compUntil is immune to the Stripe downgrade path clobbering tier/status', () => {
+    // downgradeAiSubscriptionToFree (src/lib/ai-subscription.ts) only ever
+    // writes tier: 'FREE', status: 'CANCELED' -- exactly this shape.
+    expect(resolvePlan({ tier: 'FREE', status: 'CANCELED', compUntil: future })).toBe('STANDER')
+  })
+
+  it('stacks as credit rather than downgrading: a higher real-billed tier wins over the STANDER comp floor', () => {
+    expect(resolvePlan({ tier: 'MIRACLE', status: 'ACTIVE', compUntil: future })).toBe('MIRACLE')
+  })
+
+  it('accepts compUntil as an ISO string (as it comes back from JSON), not only a Date', () => {
+    expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE', compUntil: future.toISOString() })).toBe('STANDER')
+  })
+
+  it('no compUntil at all behaves exactly as before', () => {
+    expect(resolvePlan({ tier: 'STANDER', status: 'ACTIVE' })).toBe('STANDER')
+    expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE', compUntil: null })).toBe('FREE')
+  })
+})

@@ -80,15 +80,29 @@ export function canAccess(plan: Plan, feature: Feature): boolean {
 }
 
 /**
- * Resolves a plan from a subscription row, applying the grace rule: ACTIVE or
- * PAST_DUE (grace period on a failed renewal) keeps the paid tier;
- * CANCELED, any other status, or no row at all falls back to FREE.
- *
- * Pure and DB-free on purpose, so the grace/GUEST logic is unit-testable
- * without a database -- `getUserPlan` below is the only thing that touches
- * Prisma.
+ * Resolves a plan from a subscription row: the higher of the billed plan
+ * (tier/status, with the ACTIVE/PAST_DUE grace rule) and the affiliate-reward
+ * comp plan (compUntil). Pure and DB-free on purpose, so the grace/GUEST/comp
+ * logic is unit-testable without a database -- `getUserPlan` below is the
+ * only thing that touches Prisma.
  */
 export function resolvePlan(
+  subscription:
+    | { tier: string; status: string; compUntil?: Date | string | null }
+    | null
+    | undefined
+): Plan {
+  const billed = resolveBilledPlan(subscription)
+  const comp = resolveCompPlan(subscription?.compUntil)
+  return PLAN_RANK[comp] > PLAN_RANK[billed] ? comp : billed
+}
+
+/**
+ * The plan implied by Stripe billing state alone: ACTIVE or PAST_DUE (grace
+ * period on a failed renewal) keeps the paid tier; CANCELED, any other
+ * status, or no row at all falls back to FREE.
+ */
+function resolveBilledPlan(
   subscription: { tier: string; status: string } | null | undefined
 ): Plan {
   if (!subscription) return 'FREE'
@@ -100,6 +114,27 @@ export function resolvePlan(
 }
 
 /**
+ * Slice 5 Friends affiliate reward (owner-confirmed 2026-09-25): 10 paid
+ * referrals earns the referrer 1 month free of Covenant Stander, granted as a
+ * `compUntil` timestamp on CovenantSubscription (see
+ * src/lib/referral-rewards.ts) rather than a real Stripe subscription.
+ *
+ * This floor is computed independently of `tier`/`status` on purpose: the
+ * Stripe webhook downgrade path (downgradeAiSubscriptionToFree in
+ * src/lib/ai-subscription.ts) only ever writes tier/status, so it can never
+ * observe or clobber compUntil, and a referrer who already has an equal or
+ * higher paid tier from real billing simply keeps it -- `resolvePlan` above
+ * takes the higher of the two, which is the "stack as credit, never
+ * downgrade" rule the reward promises. Once compUntil passes, this floor
+ * lapses on its own on the next read; no expiry job is needed.
+ */
+function resolveCompPlan(compUntil: Date | string | null | undefined): Plan {
+  if (!compUntil) return 'FREE'
+  const until = compUntil instanceof Date ? compUntil : new Date(compUntil)
+  return until.getTime() > Date.now() ? 'STANDER' : 'FREE'
+}
+
+/**
  * A user's current plan. GUEST/unauthenticated callers and anyone without a
  * subscription row resolve to FREE -- there is no separate GUEST plan in the
  * gating engine, only in the caller's own auth state.
@@ -108,7 +143,7 @@ export async function getUserPlan(userId: string | null | undefined): Promise<Pl
   if (!userId) return 'FREE'
   const subscription = await prisma.covenantSubscription.findUnique({
     where: { userId },
-    select: { tier: true, status: true },
+    select: { tier: true, status: true, compUntil: true },
   })
   return resolvePlan(subscription)
 }

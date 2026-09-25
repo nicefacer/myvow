@@ -212,9 +212,20 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
   )
 }
 
+type AffiliateReward = {
+  paidReferralCount: number
+  rewardsGranted: number
+  progressCurrent: number
+  progressNeeded: number
+  compUntil: string | null
+  compActive: boolean
+}
+
 // ---------------------------------------------------------------------------
 function InviteTab() {
-  const [link, setLink] = useState<{ url: string; clicks: number; conversions: number } | null>(null)
+  const [link, setLink] = useState<
+    { url: string; clicks: number; conversions: number; reward: AffiliateReward } | null
+  >(null)
 
   useEffect(() => {
     fetch('/api/friends/referral').then((r) => r.json()).then((d) => setLink(d))
@@ -283,7 +294,51 @@ function InviteTab() {
           <p className="text-xs text-slate-400">{link.clicks} clicks · {link.conversions} joined</p>
         </CardContent>
       </Card>
+
+      <AffiliateRewardCard reward={link.reward} />
     </div>
+  )
+}
+
+/**
+ * Affiliate reward progress (Slice 5, owner-confirmed 2026-09-25): every 10
+ * distinct referred friends who upgrade to a paid ChatRestore plan earns 1
+ * month free of Covenant Stander. Shows progress toward the next reward and
+ * how many have already been granted.
+ */
+function AffiliateRewardCard({ reward }: { reward: AffiliateReward }) {
+  const pct = Math.min(100, Math.round((reward.progressCurrent / reward.progressNeeded) * 100))
+
+  return (
+    <Card>
+      <CardContent className="p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium text-slate-900">Affiliate reward</p>
+          {reward.rewardsGranted > 0 && (
+            <span className="text-xs font-medium text-mv-leaf">
+              {reward.rewardsGranted} free {reward.rewardsGranted === 1 ? 'month' : 'months'} earned
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-slate-500">
+          Every {reward.progressNeeded} friends who join and upgrade to a paid ChatRestore plan earns you
+          1 month of Covenant Stander, free.
+        </p>
+        <div className="space-y-1">
+          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-full rounded-full bg-mv-leaf" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="text-xs text-slate-500">
+            {reward.progressCurrent}/{reward.progressNeeded} paid referrals toward your next reward
+          </p>
+        </div>
+        {reward.compActive && reward.compUntil && (
+          <p className="text-xs text-mv-leaf">
+            Your free Covenant Stander month is active through {formatDate(reward.compUntil)}.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
