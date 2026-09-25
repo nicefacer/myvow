@@ -55,9 +55,12 @@ NOTE - Start Your Restoration: it is NOT a tier feature. It is a SEPARATE MONTHL
 (founder-led training + progress tracker, 7 days to 9 months). Implement LATER. For now show it in
 the sidebar as "coming soon" (no purchase yet). Do not gate it via the FREE/STANDER/MIRACLE matrix.
 
-ChatRestore volume: implement three levels via `covenantSubscription.messageCount` limits -
-VERY LIMITED (Free), LIMITED (Stander), UNLIMITED (Miracle). Confirm exact numeric caps with the
-owner before enforcing; until then wire the three-tier structure with placeholder caps.
+ChatRestore volume (owner-confirmed 2026-09-24, ChatGPT-style rolling MESSAGE caps, not tokens):
+ROLLING 3-hour window; FREE = 12 msgs/3h, STANDER = 80 msgs/3h, MIRACLE = unlimited (fair-use guard
+600/3h + 1s spacing). Safety (SOS / human-help / coach handoff) never counts and is never blocked.
+On limit: structured 429-style state with reset time + Upgrade CTA, never a dead-end. Full spec and
+enforcement (rolling-window count, not the fixed counter) in `2026-09-24-slice-3-chatrestore-restoration.md`.
+These are production values - implement exactly, no placeholders.
 
 ## Slices (build in this order)
 - Slice 1 - Foundation: `2026-09-24-slice-1-foundation.md`. Gating engine + `<FeatureLock>` +
