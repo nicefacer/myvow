@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
 import { requireUser } from '@/lib/session'
-import { FriendsComingSoon } from '@/components/friends/FriendsComingSoon'
+import { FriendsHub } from '@/components/friends/FriendsHub'
 
 export const metadata: Metadata = { title: 'Friends · MyVow' }
 export const dynamic = 'force-dynamic'
 
 export default async function ClientFriendsPage() {
-  await requireUser('/auth/c/login')
-  return <FriendsComingSoon />
+  const user = await requireUser('/auth/c/login')
+  return <FriendsHub basePath="/client/dashboard" currentUserId={user.id} />
 }

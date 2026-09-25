@@ -195,3 +195,62 @@ export async function moderatePromotionRequest(input: {
     return { flagged: false }
   }
 }
+
+export type CommunityModerationResult = {
+  /** Maps straight onto the post/comment's moderationStatus column. */
+  status: 'APPROVED' | 'PENDING' | 'REJECTED'
+  reason?: string
+}
+
+/**
+ * The Village / Group post-and-comment moderator: "only marriage/home-
+ * building, Christian, educative, wholesome content" (Slice 4 spec). Unlike
+ * moderateTestimonial/moderatePromotionRequest, this one CAN auto-remove --
+ * REJECTED means the content never reaches the feed, no admin step in
+ * between, because this is explicitly not a social network and off-policy
+ * content should not sit visible while waiting on a queue. PENDING is for
+ * content that is sensitive but not a confident violation, and still goes
+ * to the staff review queue. On any error, or when no model key is
+ * configured, defaults to APPROVED -- the same "never let the AI layer be
+ * the reason nobody can post" posture as the rest of this module; a human
+ * moderator remains the backstop via reports, not this call.
+ */
+export async function moderateCommunityContent(input: { content: string }): Promise<CommunityModerationResult> {
+  if (!hasTogetherKey()) return { status: 'APPROVED' }
+
+  try {
+    const client = togetherClient()
+    const completion = await client.chat.completions.create({
+      model: togetherModelFor(RESTORE_8B),
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You moderate posts for a Christian marriage-restoration community. This is not a general ' +
+            'social network: only marriage/home-building, Christian faith, educative, and wholesome ' +
+            "content belongs here. Classify the post as \"CLEAR\" (belongs, publish immediately), " +
+            '"SENSITIVE" (borderline, off-topic, or needs a human to look at it before it is shown), or ' +
+            '"OFF_POLICY" (hate speech, sexual content, harassment, spam, solicitation, or clearly ' +
+            "unrelated to the community's purpose -- remove outright). Ordinary hard content -- " +
+            'infidelity, divorce, grief, requests for prayer -- is CLEAR, not SENSITIVE; that is the ' +
+            'point of the community. Reply with one JSON object: ' +
+            '{"verdict": "CLEAR" | "SENSITIVE" | "OFF_POLICY", "reason": string | null}.',
+        },
+        { role: 'user', content: input.content.slice(0, 4000) },
+      ],
+    })
+
+    const raw = completion.choices[0]?.message?.content
+    if (!raw) return { status: 'APPROVED' }
+    const parsed = JSON.parse(raw) as { verdict?: string; reason?: string | null }
+
+    if (parsed.verdict === 'OFF_POLICY') return { status: 'REJECTED', reason: parsed.reason ?? undefined }
+    if (parsed.verdict === 'SENSITIVE') return { status: 'PENDING', reason: parsed.reason ?? undefined }
+    return { status: 'APPROVED' }
+  } catch (err) {
+    console.error('[ai/agents] moderateCommunityContent failed, defaulting to approved', err)
+    return { status: 'APPROVED' }
+  }
+}

@@ -7,17 +7,20 @@ import { moderatePromotionRequest } from '@/lib/ai/agents'
 import { slugify } from '@/lib/utils'
 
 const bodySchema = z.object({
-  entityType: z.enum(['EVENT', 'PROGRAM']),
+  entityType: z.enum(['EVENT', 'PROGRAM', 'GROUP']),
   title: z.string().min(3).max(200),
   description: z.string().min(10).max(5000),
   category: z.string().max(80).optional(),
-  // Event-only fields; ignored for PROGRAM.
+  // Event-only fields; ignored for PROGRAM/GROUP.
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   location: z.string().optional(),
-  // Program-only fields; ignored for EVENT.
+  // Program-only fields; ignored for EVENT/GROUP.
   website: z.string().url().optional(),
   contactInfo: z.string().max(300).optional(),
+  // Group-only: the caller's own EXISTING group (Groups are not created by
+  // promoting them, unlike Event/ProgramListing -- see PromotionEntityType).
+  groupId: z.string().optional(),
 })
 
 /**
@@ -72,7 +75,14 @@ export async function POST(req: NextRequest) {
   const slug = `${slugify(data.title)}-${suffix}`
 
   let entityId: string
-  if (data.entityType === 'EVENT') {
+  if (data.entityType === 'GROUP') {
+    if (!data.groupId) return NextResponse.json({ error: 'groupId is required for a group' }, { status: 400 })
+    const group = await prisma.group.findUnique({ where: { id: data.groupId }, select: { id: true, createdByUserId: true } })
+    if (!group || group.createdByUserId !== user.id) {
+      return NextResponse.json({ error: 'You can only promote a group you own.' }, { status: 403 })
+    }
+    entityId = group.id
+  } else if (data.entityType === 'EVENT') {
     if (!data.startDate || !data.endDate) {
       return NextResponse.json({ error: 'startDate and endDate are required for an event' }, { status: 400 })
     }

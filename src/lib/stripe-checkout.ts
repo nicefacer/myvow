@@ -13,6 +13,7 @@ import {
   isPaidAiTier,
 } from '@/lib/ai-subscription'
 import { feeTierFor, isPromotionFeeTier } from '@/lib/pricing/promotion-fees'
+import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
 
 /**
  * Checkout dispatch, lifted out of the route module.
@@ -123,6 +124,10 @@ export async function handleCheckoutCompleted(
         stripeCustomerId: typeof session.customer === 'string' ? session.customer : null,
         stripeSubscriptionId: typeof session.subscription === 'string' ? session.subscription : null,
       })
+      // Slice 5 affiliate payout: only ChatRestore (paid-tier) purchases
+      // qualify, which is exactly this payment kind. A no-op for anyone not
+      // referred, and idempotent against a redelivered webhook.
+      await payAffiliateRewardIfDue(userId)
       return
     }
 
@@ -181,6 +186,15 @@ export async function handleCheckoutCompleted(
         await prisma.programListing.update({
           where: { id: request.entityId },
           data: { status: 'PUBLISHED', boostedUntil },
+        })
+      } else if (request.entityType === 'GROUP') {
+        // A group is already usable pre-promotion (private by default); the
+        // fee only makes it discoverable in the public directory. isPrivate
+        // is left untouched -- listed and private are independent, joining
+        // still needs the invite code either way.
+        await prisma.group.update({
+          where: { id: request.entityId },
+          data: { isListed: true, boostedUntil },
         })
       }
 

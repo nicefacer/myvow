@@ -6,13 +6,16 @@ import Image from 'next/image'
 import { useCart } from '@/hooks/use-cart'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { formatCurrency } from '@/lib/utils'
-import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft, Loader2 } from 'lucide-react'
+import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft, Loader2, Gift } from 'lucide-react'
 
 export function CartPanel({ basePath }: { basePath: string }) {
   const { items, updateQuantity, removeItem, clearCart, total, itemCount } = useCart()
   const [checkingOut, setCheckingOut] = useState(false)
   const [error, setError] = useState('')
+  const [isGift, setIsGift] = useState(false)
+  const [beneficiaryEmail, setBeneficiaryEmail] = useState('')
 
   const tax = total * 0.08
   const shipping = total > 50 ? 0 : 7.99
@@ -31,6 +34,10 @@ export function CartPanel({ basePath }: { basePath: string }) {
 
   async function handleCheckout() {
     setError('')
+    if (isGift && !beneficiaryEmail.trim()) {
+      setError("Enter your friend's email to pay for their order.")
+      return
+    }
     setCheckingOut(true)
     try {
       const res = await fetch('/api/checkout', {
@@ -39,6 +46,7 @@ export function CartPanel({ basePath }: { basePath: string }) {
         body: JSON.stringify({
           type: 'shop',
           items: items.map((i) => ({ productId: i.productId, name: i.name, price: i.price, quantity: i.quantity })),
+          ...(isGift ? { beneficiaryEmail: beneficiaryEmail.trim() } : {}),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -119,8 +127,28 @@ export function CartPanel({ basePath }: { basePath: string }) {
               <div className="border-t pt-3 flex justify-between font-bold text-lg">
                 <span>Total</span><span>{formatCurrency(grandTotal)}</span>
               </div>
+
+              <label className="flex items-center gap-2 text-sm text-slate-600 pt-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isGift}
+                  onChange={(e) => setIsGift(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <Gift className="w-4 h-4" />
+                Pay for a friend
+              </label>
+              {isGift && (
+                <Input
+                  type="email"
+                  value={beneficiaryEmail}
+                  onChange={(e) => setBeneficiaryEmail(e.target.value)}
+                  placeholder="Friend's MyVow account email"
+                />
+              )}
+
               <Button className="w-full mt-4" size="lg" onClick={handleCheckout} disabled={checkingOut}>
-                {checkingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Proceed to Checkout'}
+                {checkingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : isGift ? 'Pay for your friend' : 'Proceed to Checkout'}
               </Button>
             </CardContent>
           </Card>

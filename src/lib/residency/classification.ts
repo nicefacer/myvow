@@ -232,6 +232,30 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A timestamp of one member's chat turn -- describes their usage pattern.
   ChatUsageEvent: 'REGIONAL',
 
+  // --- Slice 4: community engagement, Groups, Prayer Circles ------------
+  // Each names the member who liked/followed a post.
+  CommunityPostLike: 'REGIONAL',
+  CommunityPostFollow: 'REGIONAL',
+  // createdByUserId names the founder; member-run and member-populated.
+  Group: 'REGIONAL',
+  GroupMembership: 'REGIONAL',
+  GroupPost: 'REGIONAL',
+  GroupComment: 'REGIONAL',
+  // leaderUserId names the leader; staff-curated but still about a person.
+  PrayerCircle: 'REGIONAL',
+  PrayerCircleMembership: 'REGIONAL',
+  PrayerCirclePost: 'REGIONAL',
+
+  // --- Slice 5: friends, referral attribution, social graph --------------
+  // Names both the referrer and the referred member.
+  ReferralAttribution: 'REGIONAL',
+  // A follow relationship between two named people.
+  Follow: 'REGIONAL',
+  FriendPost: 'REGIONAL',
+  FriendPostLike: 'REGIONAL',
+  FriendPostComment: 'REGIONAL',
+  FriendPostTag: 'REGIONAL',
+
   // --- Employment ----------------------------------------------------------
   // Employees are data subjects, and these are among the most sensitive rows
   // in the schema: salary, bank details, tax information, appraisals.
