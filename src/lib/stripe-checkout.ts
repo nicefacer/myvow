@@ -182,6 +182,15 @@ export async function handleCheckoutCompleted(
           where: { id: request.entityId },
           data: { status: 'PUBLISHED', boostedUntil },
         })
+      } else if (request.entityType === 'GROUP') {
+        // A group is already usable pre-promotion (private by default); the
+        // fee only makes it discoverable in the public directory. isPrivate
+        // is left untouched -- listed and private are independent, joining
+        // still needs the invite code either way.
+        await prisma.group.update({
+          where: { id: request.entityId },
+          data: { isListed: true, boostedUntil },
+        })
       }
 
       await prisma.promotionRequest.update({

@@ -10,5 +10,5 @@ export const dynamic = 'force-dynamic'
 
 export default async function DashboardCommunityPage() {
   await requireUser('/auth/c/login')
-  return <CommunityPanel chrome="embedded" />
+  return <CommunityPanel chrome="embedded" basePath="/client/dashboard" />
 }

@@ -19,6 +19,7 @@ import {
   ShoppingBag,
   FileText,
   Target,
+  UsersRound,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -30,6 +31,8 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'ChatRestore', href: '/staff/dashboard/chatrestore', icon: Sparkles },
       { name: 'Journal', href: '/staff/dashboard/journal', icon: BookMarked },
       { name: 'Community', href: '/staff/dashboard/community', icon: MessagesSquare },
+      { name: 'Groups', href: '/staff/dashboard/groups', icon: UsersRound },
+      { name: 'Prayer Circles', href: '/staff/dashboard/prayer-circles', icon: HeartHandshake },
       { name: 'Friends', href: '/staff/dashboard/friends', icon: Users },
     ],
   },

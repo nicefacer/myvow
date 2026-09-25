@@ -1,0 +1,81 @@
+import { NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { getIdentities } from '@/lib/identity'
+
+/** GET the group's own feed -- member-only. */
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const user = await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } })
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const membership = await prisma.groupMembership.findUnique({
+    where: { groupId_userId: { groupId: id, userId: user.id } },
+  })
+  if (!membership) return NextResponse.json({ error: 'You are not a member of this group.' }, { status: 403 })
+
+  const group = await prisma.group.findUnique({
+    where: { id },
+    include: {
+      posts: {
+        where: { moderationStatus: 'APPROVED' },
+        orderBy: { createdAt: 'desc' },
+        include: { comments: { orderBy: { createdAt: 'asc' } }, _count: { select: { comments: true } } },
+      },
+      _count: { select: { memberships: true } },
+    },
+  })
+  if (!group) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  const identities = await getIdentities([
+    ...group.posts.map((p) => p.authorId),
+    ...group.posts.flatMap((p) => p.comments.map((c) => c.authorId)),
+  ])
+  const nameFor = (userId: string, anon = false) =>
+    anon ? 'Anonymous' : identities.get(userId)?.firstName ?? 'A member'
+
+  return NextResponse.json({
+    group: {
+      id: group.id,
+      name: group.name,
+      description: group.description,
+      inviteCode: group.inviteCode,
+      isOwner: membership.role === 'OWNER',
+      memberCount: group._count.memberships,
+      posts: group.posts.map((p) => ({
+        id: p.id,
+        content: p.content,
+        author: nameFor(p.authorId, p.isAnonymous),
+        createdAt: p.createdAt,
+        comments: p.comments.map((c) => ({
+          id: c.id,
+          content: c.content,
+          author: nameFor(c.authorId),
+          createdAt: c.createdAt,
+        })),
+      })),
+    },
+  })
+}
+
+/** DELETE the group -- owner only. */
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const user = await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } })
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const membership = await prisma.groupMembership.findUnique({
+    where: { groupId_userId: { groupId: id, userId: user.id } },
+  })
+  if (!membership || membership.role !== 'OWNER') {
+    return NextResponse.json({ error: 'Only the group owner can delete it.' }, { status: 403 })
+  }
+
+  await prisma.group.delete({ where: { id } })
+  return NextResponse.json({ deleted: true })
+}

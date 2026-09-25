@@ -122,6 +122,16 @@ model User {
   programListings      ProgramListing[]
   // Slice 3 ChatRestore volume: rolling 3h window usage events.
   chatUsageEvents      ChatUsageEvent[]
+  // Slice 4 community: Village engagement, Groups, Prayer Circles.
+  communityPostLikes   CommunityPostLike[]
+  communityPostFollows CommunityPostFollow[]
+  groupsCreated        Group[]
+  groupMemberships     GroupMembership[]
+  groupPosts           GroupPost[]
+  groupComments        GroupComment[]
+  prayerCirclesLed     PrayerCircle[]
+  prayerCircleMemberships PrayerCircleMembership[]
+  prayerCirclePosts    PrayerCirclePost[]
 
   @@index([dataRegion])
 }
@@ -1226,12 +1236,29 @@ model CovenantCommunityPost {
   content          String
   isAnonymous      Boolean               @default(false)
   moderationStatus String                @default("PENDING") // PENDING, APPROVED, REJECTED
+  /// Advisory note from moderateCommunityContent() (src/lib/ai/agents.ts) when
+  /// the agent flagged this post for a human to look at (PENDING) rather than
+  /// auto-removing it outright (REJECTED, moderationStatus alone says that).
+  moderationFlag  String? @db.Text
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
+  // Slice 4 community: like/repost/follow, and the engagement score that
+  // orders the feed ("more-liked content is shown more").
+  likeCount       Int     @default(0)
+  repostCount     Int     @default(0)
+  engagementScore Int     @default(0)
+  /// Set when this row is itself a repost of another post.
+  repostOfId String?
+  repostOf   CovenantCommunityPost?  @relation("CommunityPostReposts", fields: [repostOfId], references: [id])
+  reposts    CovenantCommunityPost[] @relation("CommunityPostReposts")
+
   comments CovenantCommunityComment[]
+  likes    CommunityPostLike[]
+  follows  CommunityPostFollow[]
 
   @@index([roomId, moderationStatus, createdAt])
+  @@index([roomId, moderationStatus, engagementScore])
   @@map("covenant_community_posts")
 }
 
@@ -1244,11 +1271,42 @@ model CovenantCommunityComment {
   content          String
   isAnonymous      Boolean               @default(false)
   moderationStatus String                @default("PENDING")
+  moderationFlag   String?               @db.Text
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
   @@index([postId, moderationStatus, createdAt])
   @@map("covenant_community_comments")
+}
+
+/// Slice 4 community: one like per member per post. The post's likeCount is
+/// a denormalised counter kept in sync at write time, so ranking never needs
+/// an aggregate join.
+model CommunityPostLike {
+  id        String                @id @default(cuid())
+  postId    String
+  post      CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+
+  @@unique([postId, userId])
+  @@map("community_post_likes")
+}
+
+/// Slice 4 community: "follow a thread" -- a member subscribing to a post,
+/// distinct from a room-level subscription (rooms have none; follow is
+/// per-thread only for this slice).
+model CommunityPostFollow {
+  id        String                @id @default(cuid())
+  postId    String
+  post      CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+
+  @@unique([postId, userId])
+  @@map("community_post_follows")
 }
 
 // === PRIVATE JOURNAL + MARRIAGE TIMELINE — covenathelp.md §journal ===
@@ -4298,6 +4356,11 @@ enum PromotionEntityType {
   PROGRAM
   PRODUCT
   BLOG_POST
+  /// A member's own Community Group (Slice 4), promoted online+offline via
+  /// the same pay-per-listing PromotionRequest spine as events/programs.
+  /// Unlike EVENT/PROGRAM, the entity already exists before the inquiry --
+  /// the group is promoted, not created by promoting.
+  GROUP
 }
 
 enum PromotionStatus {
@@ -4391,4 +4454,140 @@ model ChatUsageEvent {
 
   @@index([userId, createdAt])
   @@map("chat_usage_events")
+}
+
+// === SLICE 4: COMMUNITY GROUPS (WhatsApp-style, member-run) ===
+// Deliberately NOT the coach subsystem's CommunityGroup/CommunityPost above
+// (those key off CoachUser, an intentionally separate identity space -- see
+// the comment on the coach subsystem section). This is the member-facing
+// feature: any member can create/join/delete their own group, available on
+// every plan.
+model Group {
+  id              String  @id @default(cuid())
+  name            String
+  description     String?
+  createdByUserId String
+  createdBy       User    @relation(fields: [createdByUserId], references: [id])
+
+  /// Private by default -- the norm for this feature. A group only becomes
+  /// discoverable outside its own invite code once promoted (below).
+  isPrivate Boolean @default(true)
+  /// A short, shareable code -- the WhatsApp-style "join via link" flow.
+  /// Regenerable by the owner; never guessable-short.
+  inviteCode String @unique
+
+  /// Set true once a paid PromotionRequest (entityType GROUP) completes --
+  /// the group then appears in the public groups directory. Distinct from
+  /// isPrivate: an unlisted group's content is still member-only either way.
+  isListed     Boolean   @default(false)
+  boostedUntil DateTime?
+
+  memberships GroupMembership[]
+  posts       GroupPost[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isListed, boostedUntil])
+  @@map("groups")
+}
+
+enum GroupMemberRole {
+  OWNER
+  MEMBER
+}
+
+model GroupMembership {
+  id       String          @id @default(cuid())
+  groupId  String
+  group    Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     GroupMemberRole @default(MEMBER)
+  joinedAt DateTime        @default(now())
+
+  @@unique([groupId, userId])
+  @@map("group_memberships")
+}
+
+model GroupPost {
+  id               String   @id @default(cuid())
+  groupId          String
+  group            Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  authorId         String
+  author           User     @relation(fields: [authorId], references: [id])
+  content          String
+  isAnonymous      Boolean  @default(false)
+  moderationStatus String   @default("PENDING")
+  moderationFlag   String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  comments GroupComment[]
+
+  @@index([groupId, moderationStatus, createdAt])
+  @@map("group_posts")
+}
+
+model GroupComment {
+  id        String    @id @default(cuid())
+  postId    String
+  post      GroupPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime  @default(now())
+
+  @@index([postId, createdAt])
+  @@map("group_comments")
+}
+
+// === SLICE 4: PRAYER CIRCLES (MIRACLE ONLY, gated via src/lib/plans.ts) ===
+// Vetted, staff-curated communities led by an approved leader -- the
+// opposite of Group above (member-run): a circle is created by staff, who by
+// creating it are the vetting. Content is private to joined members; the
+// directory lists every published circle for a Miracle member to browse and
+// join. canAccess(plan, 'prayer_circles') gates the whole surface.
+model PrayerCircle {
+  id            String  @id @default(cuid())
+  name          String
+  description   String
+  leaderUserId  String?
+  leader        User?   @relation(fields: [leaderUserId], references: [id])
+  /// Unpublished circles are being set up and are not yet in the directory.
+  isPublished   Boolean @default(true)
+
+  memberships PrayerCircleMembership[]
+  posts       PrayerCirclePost[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isPublished, createdAt])
+  @@map("prayer_circles")
+}
+
+model PrayerCircleMembership {
+  id       String       @id @default(cuid())
+  circleId String
+  circle   PrayerCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime     @default(now())
+
+  @@unique([circleId, userId])
+  @@map("prayer_circle_memberships")
+}
+
+model PrayerCirclePost {
+  id        String       @id @default(cuid())
+  circleId  String
+  circle    PrayerCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User         @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime     @default(now())
+
+  @@index([circleId, createdAt])
+  @@map("prayer_circle_posts")
 }
