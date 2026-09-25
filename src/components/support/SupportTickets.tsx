@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
-import { Loader2, LifeBuoy, MessageCircle, Send } from 'lucide-react'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { Loader2, LifeBuoy, MessageCircle, Send, Hand, CheckCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,7 +11,11 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
 import { FeatureLock } from '@/components/plans/FeatureLock'
+import { SupportAIChat } from '@/components/support/SupportAIChat'
 import type { Plan } from '@/lib/plans'
+
+/** Light polling while a thread is open, for a near-live feel without a websocket. */
+const THREAD_POLL_MS = 5000
 
 type TicketSummary = {
   id: string
@@ -23,6 +27,8 @@ type TicketSummary = {
   updatedAt: string
   _count: { messages: number }
   user?: { displayName: string | null; email: string }
+  claimedByUserId?: string | null
+  claimedBy?: { displayName: string | null } | null
 }
 
 type Message = {
@@ -41,6 +47,7 @@ type TicketDetail = {
   priority: TicketSummary['priority']
   createdAt: string
   messages: Message[]
+  claimedByUserId?: string | null
 }
 
 function statusVariant(status: TicketSummary['status']) {
@@ -115,6 +122,13 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
     }
   }, [])
 
+  /** Same fetch as loadDetail, but silent -- no spinner flash on each poll. */
+  const refreshDetailSilently = useCallback(async (id: string) => {
+    const res = await fetch(`/api/support/tickets/${id}`)
+    const data = await res.json().catch(() => ({}))
+    if (data.ticket) setDetail(data.ticket)
+  }, [])
+
   useEffect(() => {
     loadMine()
   }, [loadMine])
@@ -169,6 +183,29 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
     }
   }
 
+  async function claimTicket() {
+    if (!selectedId) return
+    await fetch(`/api/support/tickets/${selectedId}/claim`, { method: 'POST' })
+    await loadDetail(selectedId)
+    loadQueue()
+  }
+
+  async function closeTicket() {
+    if (!selectedId) return
+    await fetch(`/api/support/tickets/${selectedId}/close`, { method: 'POST' })
+    await loadDetail(selectedId)
+    if (tab === 'queue') loadQueue()
+    else loadMine()
+  }
+
+  // Light polling while a thread is open -- the "live chat" feel without a
+  // websocket, per the roadmap's async-first real-time note.
+  useEffect(() => {
+    if (!selectedId) return
+    const interval = setInterval(() => refreshDetailSilently(selectedId), THREAD_POLL_MS)
+    return () => clearInterval(interval)
+  }, [selectedId, refreshDetailSilently])
+
   function TicketList({ tickets, loading, showRequester }: { tickets: TicketSummary[]; loading: boolean; showRequester?: boolean }) {
     if (loading) {
       return (
@@ -202,6 +239,7 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
               {t.category ? `${t.category} · ` : ''}
               {formatDate(t.updatedAt)} · {t._count.messages} message
               {t._count.messages === 1 ? '' : 's'}
+              {showRequester && t.claimedBy ? ` · claimed by ${t.claimedBy.displayName ?? 'staff'}` : ''}
             </p>
           </button>
         ))}
@@ -234,6 +272,18 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
             <p className="font-semibold text-slate-900">{detail.subject}</p>
             <Badge variant={statusVariant(detail.status)}>{detail.status}</Badge>
           </div>
+          {isStaff && detail.status !== 'CLOSED' && (
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={claimTicket}>
+                <Hand className="w-3.5 h-3.5 mr-1.5" />
+                {detail.claimedByUserId ? 'Re-claim' : 'Claim'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={closeTicket}>
+                <CheckCheck className="w-3.5 h-3.5 mr-1.5" />
+                Close
+              </Button>
+            </div>
+          )}
           <div className="space-y-3 max-h-96 overflow-y-auto">
             {detail.messages.map((m) => (
               <div
@@ -278,6 +328,15 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
         </p>
       </div>
 
+      {/* The instant AI agent is available to every plan; only real-time
+          live chat with a human staff member is paid-gated below. */}
+      <SupportAIChat
+        onTicketOpened={() => {
+          loadMine()
+          setTab('mine')
+        }}
+      />
+
       <FeatureLock
         plan={currentPlan}
         feature="support.livechat"
@@ -288,8 +347,10 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
           <CardContent className="p-5 flex items-center gap-3">
             <LifeBuoy className="w-5 h-5 text-plum-500" />
             <div>
-              <p className="font-medium text-slate-900">Live chat & instant AI support agent</p>
-              <p className="text-sm text-slate-500">Coming soon.</p>
+              <p className="font-medium text-slate-900">Live chat with a human</p>
+              <p className="text-sm text-slate-500">
+                Real-time back-and-forth on your ticket below, with priority routing.
+              </p>
             </div>
           </CardContent>
         </Card>

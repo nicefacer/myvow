@@ -116,6 +116,8 @@ model User {
   supportTickets       SupportTicket[]
   supportMessagesSent  SupportMessage[]
   testimonials         Testimonial[]
+  // Slice 6: tickets this staff member has claimed from the queue.
+  supportTicketsClaimed SupportTicket[] @relation("SupportTicketClaimedBy")
   // Slice 2 commerce-content: user-submitted events/programs + promotions.
   eventsSubmitted      Event[]           @relation("EventSubmittedBy")
   promotionRequests    PromotionRequest[]
@@ -4327,6 +4329,12 @@ model SupportTicket {
   status   SupportTicketStatus   @default(OPEN)
   priority SupportTicketPriority @default(NORMAL)
 
+  /// Slice 6: which staff member has this ticket in the queue. Null means
+  /// unclaimed. Staff claim before replying so two staff do not collide on
+  /// the same ticket in the queue.
+  claimedByUserId String?
+  claimedBy       User?   @relation("SupportTicketClaimedBy", fields: [claimedByUserId], references: [id])
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -4334,6 +4342,7 @@ model SupportTicket {
 
   @@index([userId, createdAt])
   @@index([status, priority, createdAt])
+  @@index([claimedByUserId])
   @@map("support_tickets")
 }
 

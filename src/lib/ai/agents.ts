@@ -254,3 +254,93 @@ export async function moderateCommunityContent(input: { content: string }): Prom
     return { status: 'APPROVED' }
   }
 }
+
+/**
+ * MyVow's own help knowledge, for the instant support agent (Slice 6). Kept
+ * as a written block in the system prompt rather than a database-backed,
+ * admin-curated knowledge base -- there is no content-management surface for
+ * one in this slice, and a short, accurate FAQ the model can quote from
+ * beats a CMS nobody has populated yet. Extend this block as real support
+ * questions come in; it costs no migration to do so.
+ */
+const SUPPORT_KNOWLEDGE_BASE = `
+- Plans: FREE, Covenant Stander (paid), Miracle Mirror (paid, top tier). Compare/upgrade at
+  the dashboard's Upgrade page.
+- ChatRestore message limits: FREE and Stander have a rolling 3-hour message cap; Miracle Mirror
+  is unlimited (with a fair-use guard against automated abuse). The limit resets gradually, not
+  all at once -- the oldest message in the window ages out and frees a slot.
+- Support channels: every plan gets tickets, email, and this AI agent. Stander and Miracle Mirror
+  get live chat with a human and faster/priority handling.
+- Billing/subscriptions are managed through Stripe; cancelling stops future renewal but does not
+  refund the current period. Contact support for anything Stripe's self-serve portal cannot do.
+- Safety: SOS / crisis support and "Request A Human Help Now" are available to every member, on
+  every plan, always -- never gated by plan or by this agent's own limits.
+- Community: The Village (public threads), Groups (private, invite-code based), and Prayer
+  Circles (Miracle Mirror only, vetted and led) are all reachable from the sidebar.
+`.trim()
+
+export type SupportAgentTurn = { role: 'user' | 'assistant'; content: string }
+
+export type SupportAgentResult = {
+  reply: string
+  /** True when the agent could not resolve this and a ticket should be opened for a human. */
+  shouldEscalate: boolean
+}
+
+/**
+ * The instant AI support agent (Slice 6 item 1): answers from
+ * SUPPORT_KNOWLEDGE_BASE, available on every plan, and flags when it cannot
+ * resolve something so the caller (POST /api/support/ai-chat) can open a
+ * ticket for a human. Degrades to a safe, honest fallback -- "I can't help
+ * automatically right now, please open a ticket" -- when no model key is
+ * configured, rather than pretending to answer.
+ */
+export async function supportAgent(input: {
+  message: string
+  history?: SupportAgentTurn[]
+}): Promise<SupportAgentResult> {
+  if (!hasTogetherKey()) {
+    return {
+      reply: "I'm not able to look things up automatically right now, but I've noted your question -- please submit a ticket and our team will follow up.",
+      shouldEscalate: true,
+    }
+  }
+
+  try {
+    const client = togetherClient()
+    const completion = await client.chat.completions.create({
+      model: togetherModelFor(RESTORE_8B),
+      temperature: 0.3,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You are MyVow\'s instant support agent, answering questions about using the MyVow app ' +
+            '(plans, billing, ChatRestore limits, community features) -- not marriage/pastoral ' +
+            'guidance, which is a different assistant\'s job; redirect those to ChatRestore. Answer ' +
+            "only from the knowledge below; if the question needs something you don't know (account " +
+            'specifics, a refund, anything requiring a human), say so plainly and set shouldEscalate ' +
+            `true. Never invent a policy or a number not in this knowledge.\n\nKNOWLEDGE:\n${SUPPORT_KNOWLEDGE_BASE}\n\n` +
+            'Reply with one JSON object: {"reply": string, "shouldEscalate": boolean}.',
+        },
+        ...(input.history ?? []).slice(-10).map((t) => ({ role: t.role, content: t.content })),
+        { role: 'user', content: input.message.slice(0, 2000) },
+      ],
+    })
+
+    const raw = completion.choices[0]?.message?.content
+    if (!raw) return { reply: 'Sorry, I could not process that. Please try again or open a ticket.', shouldEscalate: true }
+
+    const parsed = JSON.parse(raw) as { reply?: string; shouldEscalate?: boolean }
+    if (!parsed.reply) return { reply: 'Sorry, I could not process that. Please try again or open a ticket.', shouldEscalate: true }
+
+    return { reply: parsed.reply, shouldEscalate: Boolean(parsed.shouldEscalate) }
+  } catch (err) {
+    console.error('[ai/agents] supportAgent failed, escalating', err)
+    return {
+      reply: 'Something went wrong on my end. I have flagged this for our team to follow up.',
+      shouldEscalate: true,
+    }
+  }
+}

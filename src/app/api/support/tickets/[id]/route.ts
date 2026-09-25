@@ -28,6 +28,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       status: true,
       priority: true,
       createdAt: true,
+      claimedByUserId: true,
       messages: {
         orderBy: { createdAt: 'asc' },
         select: {

@@ -46,7 +46,13 @@ export async function GET(req: NextRequest) {
       createdAt: true,
       updatedAt: true,
       _count: { select: { messages: true } },
-      ...(all ? { user: { select: { displayName: true, email: true } } } : {}),
+      ...(all
+        ? {
+            user: { select: { displayName: true, email: true } },
+            claimedByUserId: true,
+            claimedBy: { select: { displayName: true } },
+          }
+        : {}),
     },
   })
 
