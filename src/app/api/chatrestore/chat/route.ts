@@ -107,6 +107,9 @@ import {
   permitsClinicalArtifacts,
   sealMessage,
 } from '@/lib/ai-chat-crypto';
+import { getUserPlan } from '@/lib/plans';
+import { checkChatVolume, recordChatUsage } from '@/lib/chatrestore/volume';
+import { isSafetyExemptMessage } from '@/lib/chatrestore/safety-exempt';
 
 /** The text of the newest user message, for storage. */
 function messageContentForStore(messages: { content?: string }[]): string {
@@ -247,55 +250,64 @@ export async function POST(req: Request) {
     const existingAssessmentData = profile?.assessmentData || {};
     const pathwayDay = profile?.pathwayDay || 1;
 
-    // Check Limits (Phase 4)
-    // Past the gate above, userId is always present: chat is authenticated-only.
-    let upgradeRequired = false;
-    {
-      // Free-tier cap: 200 messages/mo counting BOTH directions (user in + AI out).
-      // Each API call = 1 user message + 1 AI response = 2 counted messages.
-      const FREE_TIER_LIMIT = 200;
-      const MESSAGES_PER_EXCHANGE = 2;
-      const sub = await prisma.covenantSubscription.findUnique({ where: { userId } });
-      if (!sub) {
-        // Create free tier -- first exchange counts as 2 messages
-        await prisma.covenantSubscription.create({
-          data: { userId, tier: 'FREE', messageCount: MESSAGES_PER_EXCHANGE }
+    // ChatRestore volume: rolling 3h message caps (owner-confirmed 2026-09-24
+    // production values -- FREE 12/3h, STANDER 80/3h, MIRACLE unlimited with a
+    // fair-use guard). See src/lib/chatrestore/volume.ts. Safety exemption
+    // first: SOS, ambiguous-but-possibly-crisis, and "get me a human" messages
+    // never count and are never blocked, on any plan -- this check must run
+    // before the volume gate, not after it.
+    //
+    // CovenantSubscription.messageCount is kept as a cheap hint elsewhere in
+    // the app but is a FIXED window and is no longer authoritative for
+    // enforcement; ChatUsageEvent rows in the trailing 3h are.
+    const exemptFromVolumeCap = isSafetyExemptMessage(messageContent);
+    if (!exemptFromVolumeCap) {
+      const plan = await getUserPlan(userId);
+      const volume = await checkChatVolume(userId, plan);
+      if (!volume.ok) {
+        const resetAtIso = volume.resetAt.toISOString();
+        return NextResponse.json({
+          // Reuses the existing upgrade_required contract the client already
+          // reads (ChatInterface.tsx) -- false for the Miracle fair-use guard,
+          // which is never an upsell moment, just a "slow down" moment.
+          upgrade_required: !volume.fairUseGuard,
+          fair_use_guard: volume.fairUseGuard,
+          reset_at: resetAtIso,
+          cap: volume.cap,
+          plan: volume.plan,
+          acknowledgement: volume.fairUseGuard ? 'One moment.' : "You've reached your message limit for now.",
+          situation_summary: volume.fairUseGuard
+            ? 'Messages are arriving faster than we can safely process.'
+            : `You've used all ${volume.cap} messages available on your plan for this 3-hour window.`,
+          confirmed_facts: [],
+          important_unknowns: [],
+          emotional_state: 'N/A',
+          risk_level: 'low',
+          immediate_grounding_action: volume.fairUseGuard
+            ? 'Please wait a moment before sending another message.'
+            : 'This is never a dead end -- if you need a person right now, use "Request A Human Help Now" below, any time.',
+          next_steps: [],
+          avoid_actions: [],
+          biblical_principle: '',
+          scripture_references: [],
+          scripture_explanation: '',
+          practical_assignment: '',
+          personalised_prayer: '',
+          recommended_pathway: '',
+          follow_up_questions: [],
+          human_escalation: { required: false, category: null, reason: null },
         });
-      } else {
-        if (sub.tier === 'FREE' && sub.messageCount >= FREE_TIER_LIMIT) {
-          upgradeRequired = true;
-        } else {
-          // Increment for this exchange (user in + AI out)
-          await prisma.covenantSubscription.update({
-            where: { id: sub.id },
-            data: { messageCount: { increment: MESSAGES_PER_EXCHANGE } }
-          });
-        }
       }
     }
 
-    if (upgradeRequired) {
-      return NextResponse.json({
-        upgrade_required: true,
-        acknowledgement: "Limit Reached",
-        situation_summary: "You have reached the limit for your current tier.",
-        confirmed_facts: [],
-        important_unknowns: [],
-        emotional_state: "N/A",
-        risk_level: "low",
-        immediate_grounding_action: "Please upgrade to Covenant Stander to continue your personalized biblical guidance.",
-        next_steps: [],
-        avoid_actions: [],
-        biblical_principle: "Invest in your restoration.",
-        scripture_references: [],
-        scripture_explanation: "",
-        practical_assignment: "",
-        personalised_prayer: "",
-        recommended_pathway: "",
-        follow_up_questions: [],
-        human_escalation: { required: false, category: null, reason: null },
-      });
-    }
+    // A fixed-window hint only (see above) -- never gates anything. Skipped
+    // entirely for an exempt (safety/handoff) turn, both because it must not
+    // count and to avoid an empty Prisma `update` clause.
+    if (!exemptFromVolumeCap) await prisma.covenantSubscription.upsert({
+      where: { userId },
+      update: { messageCount: { increment: 1 } },
+      create: { userId, tier: 'FREE', messageCount: 1 },
+    });
 
     // Step 1: Pre-flight -- rate limit, length, safety, then the firewall.
     // Safety runs inside the guard, before firewall screening, so a crisis
@@ -638,6 +650,14 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     }
 
     await persistAssistantTurn(object);
+
+    // Counted only now that the turn is confirmed both non-exempt by the
+    // cheap pre-check AND not an emergency the full pipeline discovered on
+    // its own -- a message that turned out to be a crisis must never count
+    // against the cap just because the local classifier missed it.
+    if (!exemptFromVolumeCap && !escalation.emergency) {
+      recordChatUsage(userId).catch((err) => console.error('[chat] failed to record usage', err));
+    }
 
     return NextResponse.json(object);
 

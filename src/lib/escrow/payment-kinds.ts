@@ -88,6 +88,19 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'AI',
     settlement: 'PLATFORM',
   },
+  // Slice 2 commerce-content: paid event tickets and promote-to-directory fees.
+  event_ticket: {
+    metadataType: 'event_ticket',
+    label: 'MyVow event',
+    statementSuffix: 'EVENT',
+    settlement: 'PLATFORM',
+  },
+  promotion_fee: {
+    metadataType: 'promotion_fee',
+    label: 'MyVow listing',
+    statementSuffix: 'LISTING',
+    settlement: 'PLATFORM',
+  },
 } as const satisfies Record<string, PaymentKindSpec>
 
 export type PaymentKind = keyof typeof PAYMENT_KINDS

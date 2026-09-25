@@ -70,6 +70,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
+  { href: '/admin/promotions', icon: ArrowUpRight, label: 'Promotion Requests' },
   { href: '/admin/contents-management', icon: FileText, label: 'Contents Management' },
   { href: '/admin/boost-pricing', icon: Zap, label: 'Boost Pricing' },
   { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },

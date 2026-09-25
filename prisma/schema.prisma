@@ -116,6 +116,12 @@ model User {
   supportTickets       SupportTicket[]
   supportMessagesSent  SupportMessage[]
   testimonials         Testimonial[]
+  // Slice 2 commerce-content: user-submitted events/programs + promotions.
+  eventsSubmitted      Event[]           @relation("EventSubmittedBy")
+  promotionRequests    PromotionRequest[]
+  programListings      ProgramListing[]
+  // Slice 3 ChatRestore volume: rolling 3h window usage events.
+  chatUsageEvents      ChatUsageEvent[]
 
   @@index([dataRegion])
 }
@@ -325,6 +331,12 @@ model BlogPost {
   publishedAt  DateTime?
   scheduledFor DateTime?
 
+  /// COMMUNITY posts render only inside the dashboard community/blog views and
+  /// are excluded from GET /api/blog (the public site); they skip admin
+  /// approval since they never leave the community. PUBLIC posts keep the
+  /// existing non-admin -> PENDING_APPROVAL behavior. Slice 2 (commerce-content).
+  audience PostAudience @default(PUBLIC)
+
   categories String
   tags       String
 
@@ -351,6 +363,11 @@ enum PostStatus {
   PUBLISHED
   SCHEDULED
   ARCHIVED
+}
+
+enum PostAudience {
+  COMMUNITY
+  PUBLIC
 }
 
 // === PROGRAMS & BENEFICIARIES ===
@@ -460,6 +477,13 @@ model Event {
   agenda   String? // [{time, title, description, speaker}]
 
   status EventStatus @default(DRAFT)
+
+  /// Set when a member submitted this event through "Promote my event"
+  /// (Slice 2 commerce-content) rather than staff creating it directly. The
+  /// PromotionRequest with entityType EVENT and this event's id as entityId
+  /// is the approval/fee spine; null for NGO-created events.
+  submittedByUserId String?
+  submittedBy       User?   @relation("EventSubmittedBy", fields: [submittedByUserId], references: [id])
 
   registrations EventRegistration[]
   volunteers    EventVolunteer[]
@@ -4261,4 +4285,110 @@ model Testimonial {
   @@index([status, approvedAt])
   @@index([userId, createdAt])
   @@map("testimonials")
+}
+
+// === SLICE 2 COMMERCE-CONTENT: PROMOTE-TO-DIRECTORY FLOW ===
+// The inquiry/approval spine for "promote my event" and "promote my program":
+// click Promote -> fill inquiry -> admin approve/request-edit/reject -> user
+// pays a fee tier -> the underlying Event/ProgramListing is published and
+// boosted. One model serves both entity types so admins review both from one
+// queue.
+enum PromotionEntityType {
+  EVENT
+  PROGRAM
+  PRODUCT
+  BLOG_POST
+}
+
+enum PromotionStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+  REJECTED
+  PAID
+  LIVE
+}
+
+model PromotionRequest {
+  id         String              @id @default(cuid())
+  userId     String
+  user       User                @relation(fields: [userId], references: [id])
+  entityType PromotionEntityType
+  /// The Event.id or ProgramListing.id this inquiry is about.
+  entityId   String
+
+  /// The inquiry form's answers -- whatever the entity type asked for.
+  details Json
+
+  status   PromotionStatus @default(PENDING)
+  /// Set by the moderation agent (src/lib/ai/agents.ts
+  /// moderatePromotionRequest()) when the submission looks off-policy.
+  /// Advisory only; an admin still makes the call.
+  moderationFlag String?         @db.Text
+  adminNote      String?
+  feeTier        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("promotion_requests")
+}
+
+// === SLICE 2 COMMERCE-CONTENT: USER-FACING PROGRAM LISTINGS ===
+// `Program` (schema above) is the NGO's own internal record -- budget,
+// beneficiaries, staffing -- and stays that way. A member "promoting a
+// program" is a different, public-facing thing (a ministry or outreach they
+// run, listed in MyVow's directory), so it gets its own model rather than
+// overloading Program with user submissions. Mirrors Event's promote flow:
+// PromotionRequest with entityType PROGRAM points at a ProgramListing here.
+enum ProgramListingStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+model ProgramListing {
+  id          String @id @default(cuid())
+  submittedByUserId String
+  submittedBy User   @relation(fields: [submittedByUserId], references: [id])
+
+  title       String
+  slug        String  @unique
+  description String
+  category    String?
+  contactInfo String?
+  website     String?
+
+  status ProgramListingStatus @default(DRAFT)
+
+  // Content boost — see api/boost/payment
+  boostedUntil DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@map("program_listings")
+}
+
+// === SLICE 3: CHATRESTORE ROLLING-WINDOW VOLUME ===
+// One row per counted (non-safety) chat turn. The rolling 3h cap
+// (src/lib/chatrestore/volume.ts) counts rows in the trailing window rather
+// than relying on CovenantSubscription.messageCount/lastResetDate, which is a
+// FIXED window and cannot express "resets 3 hours after each message ages
+// out". messageCount may still be read as a cheap hint elsewhere; this table
+// is the authoritative count for enforcement.
+model ChatUsageEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("chat_usage_events")
 }

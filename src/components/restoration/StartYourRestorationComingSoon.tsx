@@ -17,9 +17,9 @@ export function StartYourRestorationComingSoon() {
           </span>
           <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Start Your Restoration</h1>
           <p className="text-slate-600 leading-relaxed">
-            A founder-led restoration program with a guided progress tracker — anywhere from 7 days to
-            9 months, depending on where you're starting from. This is a separate program from your
-            MyVow plan, and it's coming soon.
+            A step-by-step training led personally by MyVow's founder, Ivuoma Chimaobi, with a guided
+            progress tracker — anywhere from 7 days to 9 months, depending on where you're starting
+            from. This is a separate program from your MyVow plan, and it's coming soon.
           </p>
           <p className="text-sm text-slate-400">
             We'll let you know the moment enrollment opens. No purchase is available yet.
