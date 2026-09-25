@@ -3,13 +3,15 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
-import { Settings, LogOut } from 'lucide-react'
+import { Settings, LogOut, Sparkles } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface PortalNavItem {
   name: string
   href: string
   icon: LucideIcon
+  /** Shows a small "Soon" pill next to the label for not-yet-launched features. */
+  soon?: boolean
 }
 
 export interface PortalNavSection {
@@ -27,6 +29,8 @@ interface PortalShellProps {
   sections: PortalNavSection[]
   /** Sub-line under the profile name, e.g. "Member", "Ambassador". */
   roleLabel: string
+  /** Pinned at the bottom of the sidebar, visually distinct (rose accent). */
+  upgradeHref: string
   children: React.ReactNode
 }
 
@@ -59,6 +63,7 @@ export function PortalShell({
   settingsHref,
   sections,
   roleLabel,
+  upgradeHref,
   children,
 }: PortalShellProps) {
   const pathname = usePathname()
@@ -105,7 +110,12 @@ export function PortalShell({
                     <item.icon
                       className={`w-5 h-5 ${active ? 'text-white' : 'text-plum-400'}`}
                     />
-                    {item.name}
+                    <span className="flex-1">{item.name}</span>
+                    {item.soon && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-plum-300 bg-plum-900/60 px-1.5 py-0.5 rounded-full">
+                        Soon
+                      </span>
+                    )}
                   </Link>
                 )
               })}
@@ -114,6 +124,13 @@ export function PortalShell({
         </div>
 
         <div className="p-4 border-t border-plum-900/50 space-y-2 shrink-0">
+          <Link
+            href={upgradeHref}
+            className="flex items-center gap-3 px-3 py-2.5 mb-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 shadow-sm transition-colors"
+          >
+            <Sparkles className="w-4 h-4" />
+            Upgrade
+          </Link>
           <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-plum-900/30 rounded-xl border border-plum-900/50">
             <div className="w-9 h-9 rounded-full bg-plum-700 overflow-hidden shrink-0 flex items-center justify-center">
               {user?.image ? (

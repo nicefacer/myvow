@@ -1,0 +1,125 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { z } from 'zod'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { moderateTestimonial } from '@/lib/ai/agents'
+
+const bodySchema = z.object({
+  title: z.string().max(160).optional(),
+  body: z.string().min(20).max(5000),
+  imageUrl: z.string().url().optional(),
+  anonymous: z.boolean().optional(),
+})
+
+/**
+ * GET /api/testimonials
+ *   - default: APPROVED testimonials only, paginated — the public wall.
+ *   - ?mine=1: the signed-in caller's own submissions, any status.
+ */
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url)
+  const mine = searchParams.get('mine') === '1'
+
+  if (mine) {
+    const session = await getServerSession(authOptions)
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    const user = await prisma.user.findUnique({
+      where: { email: session.user.email },
+      select: { id: true },
+    })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+    const testimonials = await prisma.testimonial.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        body: true,
+        imageUrl: true,
+        status: true,
+        createdAt: true,
+        approvedAt: true,
+      },
+    })
+    return NextResponse.json({ testimonials })
+  }
+
+  const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1)
+  const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10) || 20))
+
+  const [testimonials, total] = await Promise.all([
+    prisma.testimonial.findMany({
+      where: { status: 'APPROVED' },
+      orderBy: { approvedAt: 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: {
+        id: true,
+        authorDisplayName: true,
+        title: true,
+        body: true,
+        imageUrl: true,
+        approvedAt: true,
+      },
+    }),
+    prisma.testimonial.count({ where: { status: 'APPROVED' } }),
+  ])
+
+  return NextResponse.json({ testimonials, total, page, totalPages: Math.ceil(total / limit) })
+}
+
+/**
+ * POST /api/testimonials — any signed-in member of any plan can share a
+ * testimony. Always lands PENDING; the moderation agent only leaves an
+ * advisory note for the admin queue, never auto-approves or blocks.
+ */
+export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, displayName: true },
+  })
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const parsed = bodySchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? 'Invalid request' },
+      { status: 400 }
+    )
+  }
+
+  // Never the sealed identity name -- displayName is the public, non-PHI pen
+  // name, the same field blog bylines use. Anonymous falls back to a fixed
+  // label rather than leaving the byline blank.
+  const authorDisplayName = parsed.data.anonymous
+    ? 'A MyVow member'
+    : user.displayName?.trim() || 'A MyVow member'
+
+  const moderation = await moderateTestimonial({
+    title: parsed.data.title,
+    body: parsed.data.body,
+  })
+
+  const testimonial = await prisma.testimonial.create({
+    data: {
+      userId: user.id,
+      authorDisplayName,
+      title: parsed.data.title,
+      body: parsed.data.body,
+      imageUrl: parsed.data.imageUrl,
+      status: 'PENDING',
+      moderationFlag: moderation.flagged ? moderation.reason ?? 'Flagged for review' : null,
+    },
+    select: { id: true, status: true, createdAt: true },
+  })
+
+  return NextResponse.json({ testimonial }, { status: 201 })
+}

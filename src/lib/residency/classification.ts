@@ -272,6 +272,14 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   ReviewClaimEvent: 'REGIONAL',
   // A couple's milestones, keyed on their pseudonymous subject token.
   MarriageMilestone: 'REGIONAL',
+
+  // --- Slice 1 foundation: support + testimonials -------------------------
+  // A member's own support request and its thread; the reply author is a
+  // named staff member or the member themself.
+  SupportTicket: 'REGIONAL',
+  SupportMessage: 'REGIONAL',
+  // A member's personal testimony, plus their chosen byline.
+  Testimonial: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {
