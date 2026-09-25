@@ -16,6 +16,9 @@ import {
   LifeBuoy,
   Quote,
   HeartHandshake,
+  ShoppingBag,
+  FileText,
+  Target,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -28,6 +31,15 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Journal', href: '/staff/dashboard/journal', icon: BookMarked },
       { name: 'Community', href: '/staff/dashboard/community', icon: MessagesSquare },
       { name: 'Friends', href: '/staff/dashboard/friends', icon: Users },
+    ],
+  },
+  {
+    label: 'Explore',
+    items: [
+      { name: 'Shop', href: '/staff/dashboard/shop', icon: ShoppingBag },
+      { name: 'Blog', href: '/staff/dashboard/blog', icon: FileText },
+      { name: 'Events', href: '/staff/dashboard/events', icon: CalendarDays },
+      { name: 'Programs', href: '/staff/dashboard/programs', icon: Target },
     ],
   },
   {

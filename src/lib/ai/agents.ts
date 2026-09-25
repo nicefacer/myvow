@@ -17,6 +17,7 @@
  */
 import { togetherClient, hasTogetherKey } from '@/lib/ai/together'
 import { togetherModelFor, RESTORE_8B } from '@/lib/ai/models'
+import { prisma } from '@/lib/prisma'
 
 export type ModerationResult = {
   flagged: boolean
@@ -69,6 +70,128 @@ export async function moderateTestimonial(input: {
     return { flagged: Boolean(parsed.flagged), reason: parsed.reason ?? undefined }
   } catch (err) {
     console.error('[ai/agents] moderateTestimonial failed, defaulting to unflagged', err)
+    return { flagged: false }
+  }
+}
+
+/**
+ * Ranks PUBLISHED, in-stock products for a shopper from their own recent
+ * signals (journal entries, community posts). Returns product ids, most
+ * relevant first, or an empty array on any error, missing key, or absent
+ * signals -- the caller (RecommendedForYou) falls back to featured/newest in
+ * that case, the same hasTogetherKey fallback pattern as covenant-plan.ts.
+ *
+ * Reads only the user's own content (a self-read, not a reveal) and never
+ * reads User PII directly -- no identity fields are used or needed here.
+ */
+export async function getProductRecommendations(
+  userId: string | null | undefined,
+  opts: { limit?: number } = {}
+): Promise<string[]> {
+  if (!userId || !hasTogetherKey()) return []
+  const limit = opts.limit ?? 4
+
+  try {
+    const catalogue = await prisma.product.findMany({
+      where: { status: 'PUBLISHED', inventory: { gt: 0 } },
+      select: { id: true, name: true, category: true, tags: true },
+      take: 60,
+    })
+    if (catalogue.length === 0) return []
+
+    const [journals, posts] = await Promise.all([
+      prisma.journalEntry
+        .findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 5, select: { content: true } })
+        .catch(() => []),
+      prisma.covenantCommunityPost
+        .findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 5, select: { content: true } })
+        .catch(() => []),
+    ])
+
+    const signalText = [...journals.map((j) => j.content), ...posts.map((p) => p.content)]
+      .join('\n')
+      .trim()
+      .slice(0, 3000)
+    // No signal to rank on -- let the caller fall back rather than ask the
+    // model to guess from nothing.
+    if (!signalText) return []
+
+    const client = togetherClient()
+    const completion = await client.chat.completions.create({
+      model: togetherModelFor(RESTORE_8B),
+      temperature: 0.2,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You recommend products from a Christian marriage-restoration ministry\'s shop to a ' +
+            'member, based only on the topics in their recent journal/community writing (never quote ' +
+            `or repeat that writing back). Pick up to ${limit} product ids from the given catalogue that ` +
+            'would genuinely help or encourage them. Reply with one JSON object: {"productIds": string[]}.',
+        },
+        {
+          role: 'user',
+          content: JSON.stringify({ signals: signalText, catalogue }),
+        },
+      ],
+    })
+
+    const raw = completion.choices[0]?.message?.content
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as { productIds?: unknown }
+    if (!Array.isArray(parsed.productIds)) return []
+
+    const validIds = new Set(catalogue.map((p) => p.id))
+    return parsed.productIds.filter((id): id is string => typeof id === 'string' && validIds.has(id)).slice(0, limit)
+  } catch (err) {
+    console.error('[ai/agents] getProductRecommendations failed, caller will fall back', err)
+    return []
+  }
+}
+
+/**
+ * Screens a "promote my event/program" inquiry the same way
+ * moderateTestimonial screens a testimony: advisory only, never blocks
+ * submission. MyVow only promotes marriage/Christian/business-relevant
+ * listings; this flags anything that reads as off-policy for the admin who
+ * reviews every PromotionRequest before it goes live.
+ */
+export async function moderatePromotionRequest(input: {
+  title: string
+  details: string
+}): Promise<ModerationResult> {
+  if (!hasTogetherKey()) return { flagged: false }
+
+  try {
+    const client = togetherClient()
+    const completion = await client.chat.completions.create({
+      model: togetherModelFor(RESTORE_8B),
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You screen "promote my event/program" submissions to a Christian marriage-restoration ' +
+            'ministry\'s public directory, before an admin reviews them. MyVow only promotes ' +
+            'marriage/family, Christian ministry, or small-business listings relevant to its community. ' +
+            'Flag anything off-topic, abusive, a scam, or unrelated to those categories. Reply with one ' +
+            'JSON object: {"flagged": boolean, "reason": string | null}.',
+        },
+        {
+          role: 'user',
+          content: JSON.stringify({ title: input.title, details: input.details.slice(0, 4000) }),
+        },
+      ],
+    })
+
+    const raw = completion.choices[0]?.message?.content
+    if (!raw) return { flagged: false }
+    const parsed = JSON.parse(raw) as { flagged?: boolean; reason?: string | null }
+    return { flagged: Boolean(parsed.flagged), reason: parsed.reason ?? undefined }
+  } catch (err) {
+    console.error('[ai/agents] moderatePromotionRequest failed, defaulting to unflagged', err)
     return { flagged: false }
   }
 }

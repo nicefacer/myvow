@@ -209,8 +209,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Media: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
-  // A scheduled event is organisational.
-  Event: 'GLOBAL',
+  // Mostly organisational, but Slice 2 (commerce-content) added
+  // submittedByUserId for member-submitted "promote my event" listings --
+  // arguable, so REGIONAL per the rule above, the same call already made for
+  // ChurchBriefingRequest and ContactMessage.
+  Event: 'REGIONAL',
   EventRegistration: 'REGIONAL',
   EventVolunteer: 'REGIONAL',
   // A programme and its activities describe work, not people.
@@ -222,6 +225,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Beneficiary: 'REGIONAL',
   BeneficiaryService: 'REGIONAL',
   Volunteer: 'REGIONAL',
+  // A member's own "promote my event/program" inquiry.
+  PromotionRequest: 'REGIONAL',
+  // A member-submitted public listing; submittedByUserId names them.
+  ProgramListing: 'REGIONAL',
 
   // --- Employment ----------------------------------------------------------
   // Employees are data subjects, and these are among the most sensitive rows
