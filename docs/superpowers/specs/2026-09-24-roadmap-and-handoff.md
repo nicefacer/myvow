@@ -78,6 +78,10 @@ These are production values - implement exactly, no placeholders.
   affiliate payout on ChatRestore referrals, private friend groups, pay-for-a-friend, moderation.
 - Slice 6 - Support & AI agents: `2026-09-24-slice-6-support-ai.md`. Tickets (done in Slice 1) +
   live chat (paid) + instant AI support agent; all via `src/lib/ai/agents.ts`.
+- Slice 7 - Postgres RLS (DB hardening): `2026-09-25-slice-7-postgres-rls.md`. Add DB-level
+  row-level-security as defense-in-depth (currently isolation is app-layer only). Designed change
+  (single Prisma role today; needs a per-request GUC + policies preserving staff/coach/public
+  access). Independent of the feature slices; owner has open questions to confirm first.
 
 ## Cloud-agent operating notes
 - Open ONE PR per slice against `scripture-integrity` (or the owner's chosen integration branch).
