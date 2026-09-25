@@ -1,4 +1,4 @@
-import { ShieldAlert, ArrowLeft, MessageSquare, Globe, HeartHandshake } from 'lucide-react'
+import { ShieldAlert, ArrowLeft, MessageSquare, Globe, HeartHandshake, Repeat2 } from 'lucide-react'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
@@ -6,6 +6,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { GeneralAnonymousPostForm } from '@/components/community/GeneralAnonymousPostForm'
+import { PostEngagementBar } from '@/components/community/PostEngagementBar'
+import { CommentForm } from '@/components/community/CommentForm'
 
 
 export default async function CovenantCommunityRoomPage({ params }: { params: Promise<{ roomId: string }> }) {
@@ -24,10 +26,13 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
     include: {
       posts: {
         where: { moderationStatus: 'APPROVED' },
-        orderBy: { createdAt: 'desc' },
+        // Engagement-ranked: more-liked (and more-reposted/replied) content
+        // is shown first, tied broken by recency.
+        orderBy: [{ engagementScore: 'desc' }, { createdAt: 'desc' }],
         include: {
           // First names come from the sealed identity record, not a User join.
           user: { select: { id: true } },
+          repostOf: { select: { id: true, content: true, userId: true, isAnonymous: true } },
           comments: {
             where: { moderationStatus: 'APPROVED' },
             orderBy: { createdAt: 'asc' },
@@ -42,11 +47,27 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
 
   // Community members are entitled to each other's first name (or the member
   // chose to post anonymously), so this is a straight resolve, not a reveal.
-  const communityIdentities = await getIdentities(
-    room.posts.flatMap((p) => [p.userId, ...p.comments.map((c) => c.userId)])
-  )
+  const communityIdentities = await getIdentities([
+    ...room.posts.flatMap((p) => [p.userId, ...p.comments.map((c) => c.userId)]),
+    ...room.posts.flatMap((p) => (p.repostOf ? [p.repostOf.userId] : [])),
+  ])
   const firstNameFor = (userId: string) =>
     communityIdentities.get(userId)?.firstName || 'Community Member'
+
+  // The caller's own likes/follows, so the engagement bar renders correctly
+  // on first paint rather than assuming "not liked" for everyone.
+  const [myLikes, myFollows] = await Promise.all([
+    prisma.communityPostLike.findMany({
+      where: { userId: user.id, postId: { in: room.posts.map((p) => p.id) } },
+      select: { postId: true },
+    }),
+    prisma.communityPostFollow.findMany({
+      where: { userId: user.id, postId: { in: room.posts.map((p) => p.id) } },
+      select: { postId: true },
+    }),
+  ])
+  const likedPostIds = new Set(myLikes.map((l) => l.postId))
+  const followedPostIds = new Set(myFollows.map((f) => f.postId))
 
   return (
     <div className="min-h-screen bg-mv-mist-soft py-8 px-4 sm:px-6 lg:px-8">
@@ -79,7 +100,14 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
           ) : (
             room.posts.map(post => (
               <div key={post.id} className="bg-white rounded-3xl p-6 border border-mv-plum/10 shadow-sm">
-                
+
+                {post.repostOf && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-mv-leaf mb-3">
+                    <Repeat2 className="w-3.5 h-3.5" />
+                    Reposted from {post.repostOf.isAnonymous ? 'Anonymous Sister' : firstNameFor(post.repostOf.userId)}
+                  </p>
+                )}
+
                 {/* Post Author & Content */}
                 <div className="mb-6">
                   <div className="flex items-center gap-2 text-sm font-semibold text-mv-plum mb-3">
@@ -88,7 +116,20 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
                       <Globe className="w-3 h-3" /> {new Date(post.createdAt).toLocaleString()}
                     </span>
                   </div>
-                  <p className="text-mv-ink/90 whitespace-pre-wrap">{post.content}</p>
+                  {post.content && <p className="text-mv-ink/90 whitespace-pre-wrap">{post.content}</p>}
+                  {post.repostOf?.content && (
+                    <div className="mt-3 rounded-xl border border-mv-plum/10 bg-mv-mist-soft/40 p-3 text-sm text-mv-ink/70 whitespace-pre-wrap">
+                      {post.repostOf.content}
+                    </div>
+                  )}
+
+                  <PostEngagementBar
+                    postId={post.id}
+                    initialLiked={likedPostIds.has(post.id)}
+                    initialLikeCount={post.likeCount}
+                    initialFollowing={followedPostIds.has(post.id)}
+                    initialRepostCount={post.repostCount}
+                  />
                 </div>
 
                 {/* Comments Section */}
@@ -96,7 +137,7 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
                   <h4 className="text-xs uppercase tracking-wider font-bold text-mv-ink/50 flex items-center gap-1.5 mb-2">
                     <MessageSquare className="w-3 h-3" /> {post.comments.length} Replies
                   </h4>
-                  
+
                   {post.comments.map(comment => (
                     <div key={comment.id} className="border-l-2 border-mv-rose/30 pl-4 py-1">
                       <div className="flex items-center gap-2 text-xs font-semibold text-mv-ink/70 mb-1">
@@ -109,10 +150,7 @@ export default async function CovenantCommunityRoomPage({ params }: { params: Pr
                     </div>
                   ))}
 
-                  {/* NOTE: MVP does not include the comment input form in the room view, but it could be added here later. */}
-                  <div className="pt-2 border-t border-mv-plum/5 mt-4">
-                    <p className="text-xs text-mv-ink/40 italic">Replying is temporarily disabled for MVP view.</p>
-                  </div>
+                  <CommentForm postId={post.id} />
                 </div>
 
               </div>

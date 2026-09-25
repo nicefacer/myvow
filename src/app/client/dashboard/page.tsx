@@ -80,7 +80,7 @@ export default async function ClientDashboardOverview() {
     { label: 'Talk to ChatRestore', href: '/client/dashboard/chatrestore' },
     { label: 'Write in your journal', href: '/client/dashboard/journal' },
     { label: 'Visit the community', href: '/client/dashboard/community' },
-    { label: 'View your 7-day plan', href: '/chatrestore/plan' },
+    { label: 'Share your testimony', href: '/client/dashboard/testimonials' },
   ]
 
   return (

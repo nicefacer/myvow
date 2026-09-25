@@ -96,8 +96,9 @@ export async function POST(request: NextRequest) {
     ipAddress: ip,
   })
 
-  // Attribute the ambassador referral, if the signup carried one.
-  await recordReferralConversion(referralCode)
+  // Attribute the referral, if the signup carried one -- both the aggregate
+  // counter and (Slice 5) the specific member, for the affiliate payout.
+  await recordReferralConversion(referralCode, user.id)
 
   // Verification email is the gate; the welcome note is a nicety.
   const token = await createToken('verify-email', normalizedEmail)

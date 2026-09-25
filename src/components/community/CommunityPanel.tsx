@@ -14,8 +14,11 @@ import { getIdentities } from '@/lib/identity'
  */
 export async function CommunityPanel({
   chrome = 'page',
+  basePath = '/client/dashboard',
 }: {
   chrome?: 'page' | 'embedded'
+  /** Where the Prayer Circles / Groups links point -- the caller's own dashboard root. */
+  basePath?: string
 }) {
   const rooms = await prisma.covenantCommunityRoom.findMany({
     where: { activeStatus: true },
@@ -30,7 +33,7 @@ export async function CommunityPanel({
   if (defaultRoom) {
     recentPosts = await prisma.covenantCommunityPost.findMany({
       where: { roomId: defaultRoom.id, moderationStatus: 'APPROVED' },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ engagementScore: 'desc' }, { createdAt: 'desc' }],
       take: 5,
       // First name from the sealed identity record, not a User join. Community
       // members are entitled to each other's first name -- a straight resolve.
@@ -142,9 +145,11 @@ export async function CommunityPanel({
                 Join a small, confidential weekly prayer circle to share burdens with a trusted group of sisters.
               </p>
               
-              <Button className="w-full bg-mv-rose hover:bg-mv-rose-soft text-plum-950 font-bold shadow-md hover:shadow-lg transition-all active:scale-95">
-                Join a Prayer Circle
-              </Button>
+              <Link href={`${basePath}/prayer-circles`}>
+                <Button className="w-full bg-mv-rose hover:bg-mv-rose-soft text-plum-950 font-bold shadow-md hover:shadow-lg transition-all active:scale-95">
+                  Join a Prayer Circle
+                </Button>
+              </Link>
             </div>
 
           </div>

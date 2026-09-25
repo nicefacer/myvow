@@ -209,8 +209,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Media: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
-  // A scheduled event is organisational.
-  Event: 'GLOBAL',
+  // Mostly organisational, but Slice 2 (commerce-content) added
+  // submittedByUserId for member-submitted "promote my event" listings --
+  // arguable, so REGIONAL per the rule above, the same call already made for
+  // ChurchBriefingRequest and ContactMessage.
+  Event: 'REGIONAL',
   EventRegistration: 'REGIONAL',
   EventVolunteer: 'REGIONAL',
   // A programme and its activities describe work, not people.
@@ -222,6 +225,36 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Beneficiary: 'REGIONAL',
   BeneficiaryService: 'REGIONAL',
   Volunteer: 'REGIONAL',
+  // A member's own "promote my event/program" inquiry.
+  PromotionRequest: 'REGIONAL',
+  // A member-submitted public listing; submittedByUserId names them.
+  ProgramListing: 'REGIONAL',
+  // A timestamp of one member's chat turn -- describes their usage pattern.
+  ChatUsageEvent: 'REGIONAL',
+
+  // --- Slice 4: community engagement, Groups, Prayer Circles ------------
+  // Each names the member who liked/followed a post.
+  CommunityPostLike: 'REGIONAL',
+  CommunityPostFollow: 'REGIONAL',
+  // createdByUserId names the founder; member-run and member-populated.
+  Group: 'REGIONAL',
+  GroupMembership: 'REGIONAL',
+  GroupPost: 'REGIONAL',
+  GroupComment: 'REGIONAL',
+  // leaderUserId names the leader; staff-curated but still about a person.
+  PrayerCircle: 'REGIONAL',
+  PrayerCircleMembership: 'REGIONAL',
+  PrayerCirclePost: 'REGIONAL',
+
+  // --- Slice 5: friends, referral attribution, social graph --------------
+  // Names both the referrer and the referred member.
+  ReferralAttribution: 'REGIONAL',
+  // A follow relationship between two named people.
+  Follow: 'REGIONAL',
+  FriendPost: 'REGIONAL',
+  FriendPostLike: 'REGIONAL',
+  FriendPostComment: 'REGIONAL',
+  FriendPostTag: 'REGIONAL',
 
   // --- Employment ----------------------------------------------------------
   // Employees are data subjects, and these are among the most sensitive rows
@@ -272,6 +305,14 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   ReviewClaimEvent: 'REGIONAL',
   // A couple's milestones, keyed on their pseudonymous subject token.
   MarriageMilestone: 'REGIONAL',
+
+  // --- Slice 1 foundation: support + testimonials -------------------------
+  // A member's own support request and its thread; the reply author is a
+  // named staff member or the member themself.
+  SupportTicket: 'REGIONAL',
+  SupportMessage: 'REGIONAL',
+  // A member's personal testimony, plus their chosen byline.
+  Testimonial: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {
