@@ -8,6 +8,7 @@ import {
   FileText,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -32,16 +33,23 @@ function relativeTime(date: Date): string {
 export default async function ClientDashboardOverview() {
   const user = await requireUser('/auth/c/login')
 
-  const [submissions, streak, journalCount, subscription, volunteer] = await Promise.all([
+  // streaks, journal_entries and covenant_subscriptions are Phase-1 RLS
+  // tables (Slice 7); read them through the restricted app role, scoped to
+  // this user's own dashboard.
+  const [submissions, [streak, journalCount, subscription], volunteer] = await Promise.all([
     prisma.blogPost.findMany({
       where: { authorId: user.id },
       orderBy: { createdAt: 'desc' },
       take: 10,
       select: { id: true, title: true, status: true, createdAt: true },
     }),
-    prisma.streak.findUnique({ where: { userId: user.id } }),
-    prisma.journalEntry.count({ where: { userId: user.id } }),
-    prisma.covenantSubscription.findUnique({ where: { userId: user.id } }),
+    withRls(user.id, user.role, (tx) =>
+      Promise.all([
+        tx.streak.findUnique({ where: { userId: user.id } }),
+        tx.journalEntry.count({ where: { userId: user.id } }),
+        tx.covenantSubscription.findUnique({ where: { userId: user.id } }),
+      ])
+    ),
     prisma.volunteer.findUnique({ where: { userId: user.id } }),
   ])
 

@@ -10,6 +10,7 @@ import {
   CalendarDays,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { getIdentity } from '@/lib/identity'
 import { formatCurrency } from '@/lib/utils'
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
@@ -56,6 +57,8 @@ export async function AccountSettings({ userId }: { userId: string }) {
 
   // Event registrations are keyed by email, not userId, so they are matched on
   // the sealed identity email — the same self-read used above, never a reveal.
+  // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
+  // viewer's own settings page, so it reads through the restricted app role.
   const [orders, subscription, registrations] = await Promise.all([
     prisma.order.findMany({
       where: { userId },
@@ -69,7 +72,7 @@ export async function AccountSettings({ userId }: { userId: string }) {
         createdAt: true,
       },
     }),
-    prisma.covenantSubscription.findUnique({ where: { userId } }),
+    withRls(userId, user.role, (tx) => tx.covenantSubscription.findUnique({ where: { userId } })),
     prisma.eventRegistration.findMany({
       where: { email: identity.email },
       orderBy: { createdAt: 'desc' },

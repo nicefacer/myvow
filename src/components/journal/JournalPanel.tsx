@@ -1,5 +1,6 @@
 import { Lock, CalendarClock, Target } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { JournalEntryForm } from '@/components/journal/JournalEntryForm'
 import { TimelineTracker } from '@/components/journal/TimelineTracker'
 
@@ -10,20 +11,33 @@ import { TimelineTracker } from '@/components/journal/TimelineTracker'
  *
  * `chrome` controls the outer padding: standalone pages supply their own
  * full-page background, dashboards are already inside a padded shell.
+ *
+ * `userId` is always the *viewing* user's own id (every caller passes
+ * `requireUser()`'s own `user.id` -- see the six dashboard `journal/page.tsx`
+ * callers), never someone else's, so `role` only matters for satisfying
+ * withRls's signature; journal_entries has no staff/coach policy branch.
  */
 export async function JournalPanel({
   userId,
+  role = 'MEMBER',
   chrome = 'page',
 }: {
   userId: string
+  role?: string
   chrome?: 'page' | 'embedded'
 }) {
+  // journal_entries has FORCE ROW LEVEL SECURITY (Slice 7); read it through
+  // the restricted app role rather than the elevated one, since this is
+  // squarely the "one user's own private data" case withRls exists for.
   const [entries, events] = await Promise.all([
-    prisma.journalEntry.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    }),
+    withRls(userId, role, (tx) =>
+      tx.journalEntry.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      })
+    ),
+    // marriage_events is not a Phase-1 RLS table; stays on the plain client.
     prisma.marriageEvent.findMany({
       where: { userId },
       orderBy: { eventDate: 'desc' },

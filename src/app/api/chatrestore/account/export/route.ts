@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { getIdentity } from '@/lib/identity'
 
 /**
@@ -65,13 +66,16 @@ export async function GET() {
     if (!session?.user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
     const userId = (session.user as any).id as string
 
+    // covenant_case_profiles, covenant_subscriptions, journal_entries and
+    // streaks are Phase-1 RLS tables (Slice 7). This is the member
+    // downloading their own data, so those four run together through the
+    // restricted app role; everything else here is not RLS-enabled yet and
+    // stays on the plain client.
     const [
       user,
       identity,
-      caseProfile,
-      subscription,
+      [caseProfile, subscription, journalEntries, streak],
       plans,
-      journalEntries,
       marriageEvents,
       communityPosts,
       communityComments,
@@ -79,7 +83,6 @@ export async function GET() {
       feedback,
       xpEvents,
       badges,
-      streak,
       humanReviews,
     ] = await Promise.all([
       prisma.user.findUnique({
@@ -91,39 +94,44 @@ export async function GET() {
         },
       }),
       getIdentity(userId),
-      prisma.covenantCaseProfile.findUnique({
-        where: { userId },
-        // Every scalar on the profile except `userId`, which the export already
-        // carries as `user.id`. Listed rather than defaulted so the next column
-        // added to this table -- this slice made `riskLevel` a graded value on
-        // every case rather than an occasional one -- arrives here as a
-        // decision instead of as a surprise.
-        select: {
-          id: true,
-          subjectId: true,
-          consentAcknowledgedAt: true,
-          originContextClass: true,
-          status: true,
-          assessmentData: true,
-          activePathway: true,
-          pathwayDay: true,
-          pathwayStartDate: true,
-          denominationalPreference: true,
-          riskLevel: true,
-          knownFacts: true,
-          crisisClassification: true,
-          escalationStatus: true,
-          escalationReason: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-      }),
-      prisma.covenantSubscription.findUnique({ where: { userId } }),
+      withRls(userId, 'MEMBER', (tx) =>
+        Promise.all([
+          tx.covenantCaseProfile.findUnique({
+            where: { userId },
+            // Every scalar on the profile except `userId`, which the export already
+            // carries as `user.id`. Listed rather than defaulted so the next column
+            // added to this table -- this slice made `riskLevel` a graded value on
+            // every case rather than an occasional one -- arrives here as a
+            // decision instead of as a surprise.
+            select: {
+              id: true,
+              subjectId: true,
+              consentAcknowledgedAt: true,
+              originContextClass: true,
+              status: true,
+              assessmentData: true,
+              activePathway: true,
+              pathwayDay: true,
+              pathwayStartDate: true,
+              denominationalPreference: true,
+              riskLevel: true,
+              knownFacts: true,
+              crisisClassification: true,
+              escalationStatus: true,
+              escalationReason: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+          tx.covenantSubscription.findUnique({ where: { userId } }),
+          tx.journalEntry.findMany({ where: { userId } }),
+          tx.streak.findUnique({ where: { userId } }),
+        ])
+      ),
       prisma.restorationPlan.findMany({
         where: { caseProfile: { userId } },
         include: { days: true },
       }),
-      prisma.journalEntry.findMany({ where: { userId } }),
       prisma.marriageEvent.findMany({ where: { userId } }),
       prisma.covenantCommunityPost.findMany({ where: { userId } }),
       prisma.covenantCommunityComment.findMany({ where: { userId } }),
@@ -131,7 +139,6 @@ export async function GET() {
       prisma.chatFeedback.findMany({ where: { userId } }),
       prisma.xPEvent.findMany({ where: { userId } }),
       prisma.userBadge.findMany({ where: { userId }, include: { badge: true } }),
-      prisma.streak.findUnique({ where: { userId } }),
       prisma.humanReview.findMany({
         where: { caseProfile: { userId } },
         // `reviewerId` and `briefText` are absent on purpose -- see the note at

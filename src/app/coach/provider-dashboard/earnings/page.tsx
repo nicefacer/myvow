@@ -1,5 +1,5 @@
 import { Wallet, TrendingUp, TrendingDown, ArrowRightLeft, ShieldCheck } from 'lucide-react'
-import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
 import { format } from 'date-fns'
@@ -23,27 +23,35 @@ export default async function EarningsPage() {
   monthStart.setDate(1)
   monthStart.setHours(0, 0, 0, 0)
 
-  const [wallet, incoming, outgoing, monthIncoming, monthOutgoing] = await Promise.all([
-    prisma.wallet.findUnique({ where: { userId: user.id } }),
-    prisma.ledgerTransaction.findMany({
-      where: { receiverId: user.id },
-      orderBy: { createdAt: 'desc' },
-      take: 25,
-    }),
-    prisma.ledgerTransaction.findMany({
-      where: { senderId: user.id },
-      orderBy: { createdAt: 'desc' },
-      take: 25,
-    }),
-    prisma.ledgerTransaction.aggregate({
-      where: { receiverId: user.id, status: 'COMPLETED', createdAt: { gte: monthStart } },
-      _sum: { amount: true },
-    }),
-    prisma.ledgerTransaction.aggregate({
-      where: { senderId: user.id, status: 'COMPLETED', createdAt: { gte: monthStart } },
-      _sum: { amount: true },
-    }),
-  ])
+  // wallets and ledger_transactions are Phase-1 RLS tables (Slice 7); this
+  // is the coach's own wallet and earnings, all read through the restricted
+  // app role in one transaction.
+  const [wallet, incoming, outgoing, monthIncoming, monthOutgoing] = await withRls(
+    user.id,
+    'COACH',
+    (tx) =>
+      Promise.all([
+        tx.wallet.findUnique({ where: { userId: user.id } }),
+        tx.ledgerTransaction.findMany({
+          where: { receiverId: user.id },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        }),
+        tx.ledgerTransaction.findMany({
+          where: { senderId: user.id },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        }),
+        tx.ledgerTransaction.aggregate({
+          where: { receiverId: user.id, status: 'COMPLETED', createdAt: { gte: monthStart } },
+          _sum: { amount: true },
+        }),
+        tx.ledgerTransaction.aggregate({
+          where: { senderId: user.id, status: 'COMPLETED', createdAt: { gte: monthStart } },
+          _sum: { amount: true },
+        }),
+      ])
+  )
 
   // Merge both directions into one ledger view, signed from this coach's side.
   const transactions = [

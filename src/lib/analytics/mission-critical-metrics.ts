@@ -17,7 +17,15 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import { classifyTier, classifyConcern } from '@/lib/safety/matcher'
+
+// covenant_subscriptions, ai_conversations and covenant_case_profiles are
+// Phase-1 RLS tables (Slice 7). Every metric in this module is a
+// cross-user, platform-wide aggregate for the admin analytics dashboard --
+// the opposite of the "one user's own data" case withRls exists for -- so
+// those three tables' reads here go through the elevated client
+// deliberately.
 
 export interface ArpuMetric {
   subscriptionRevenue: number
@@ -247,7 +255,7 @@ export async function calculateMissionCriticalMetrics(params?: {
     }),
 
     // Subscription counts by tier
-    prisma.covenantSubscription.groupBy({
+    prismaElevated.covenantSubscription.groupBy({
       by: ['tier'],
       _count: { id: true },
       where: {
@@ -256,7 +264,7 @@ export async function calculateMissionCriticalMetrics(params?: {
     }),
 
     // User cancellations in period
-    prisma.covenantSubscription.count({
+    prismaElevated.covenantSubscription.count({
       where: {
         status: 'CANCELED',
         updatedAt: { gte: startDate, lte: endDate },
@@ -279,14 +287,14 @@ export async function calculateMissionCriticalMetrics(params?: {
     }),
 
     // Total AI conversations in period
-    prisma.aiConversation.count({
+    prismaElevated.aiConversation.count({
       where: {
         createdAt: { gte: startDate, lte: endDate },
       },
     }),
 
     // Cases with human review or escalation triggered
-    prisma.covenantCaseProfile.count({
+    prismaElevated.covenantCaseProfile.count({
       where: {
         OR: [
           { escalationStatus: { not: null } },

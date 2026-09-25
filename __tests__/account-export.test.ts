@@ -44,6 +44,17 @@ jest.mock('@/lib/prisma', () => {
     },
   }
 })
+// The route reads covenant_case_profiles, covenant_subscriptions,
+// journal_entries and streaks (Phase-1 RLS tables, Slice 7) through
+// withRls() rather than the plain `prisma` mocked above. Route withRls's
+// callback straight at that same mock so the existing per-table jest.fn()s
+// above still see the calls and still control what comes back -- a real
+// withRls would instead open a genuine (unmockable) database connection,
+// which this unit test neither has nor wants.
+jest.mock('@/lib/rls', () => ({
+  withRls: (_userId: unknown, _role: unknown, fn: (tx: unknown) => unknown) =>
+    fn(jest.requireMock('@/lib/prisma').prisma),
+}))
 
 import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'

@@ -1,6 +1,15 @@
 import type { AiConversationStatus } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import { recordFirewallEvent } from '@/lib/firewall-events'
+
+// ai_conversations is a Phase-1 RLS table (Slice 7). This module is a gate
+// called from many request handlers before those handlers necessarily have
+// the caller's role in hand (only `{ id, subjectId }` is threaded through
+// refuseIfCounselingClosed), and it must never wrongly refuse a real owner
+// -- so it stays on the elevated client rather than risk a role-threading
+// mistake in a safety-relevant gate. Every call site scopes by userId
+// itself (see the comments below), which is the same scoping withRls would
+// enforce again at the DB layer; that second layer is deferred here.
 
 /**
  * The server half of "the conversation is frozen".
@@ -56,14 +65,14 @@ export async function findClosedConversation(
   conversationId?: string | null
 ): Promise<ClosedConversation | null> {
   if (conversationId) {
-    const requested = await prisma.aiConversation.findFirst({
+    const requested = await prismaElevated.aiConversation.findFirst({
       where: { id: conversationId, userId, status: { in: CLOSED_STATUSES } },
       select: { status: true },
     })
     if (requested) return { status: requested.status, requestedThread: true }
   }
 
-  const other = await prisma.aiConversation.findFirst({
+  const other = await prismaElevated.aiConversation.findFirst({
     where: { userId, status: { in: CLOSED_STATUSES } },
     orderBy: { suspendedAt: 'desc' },
     select: { status: true },

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Sparkles, Lock, Check } from 'lucide-react'
-import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 import { ChatInterface } from '@/components/chatrestore/ChatInterface'
 import { resumeConversation } from '@/lib/conversation-resume'
@@ -26,10 +26,14 @@ export default async function CoachAIPage() {
     defaultContextClassFor(user.role)
   )
 
-  const subscription = await prisma.covenantSubscription.findUnique({
-    where: { userId: user.id },
-    select: { tier: true, status: true },
-  })
+  // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
+  // coach's own AI subscription.
+  const subscription = await withRls(user.id, 'COACH', (tx) =>
+    tx.covenantSubscription.findUnique({
+      where: { userId: user.id },
+      select: { tier: true, status: true },
+    })
+  )
 
   const unlocked =
     subscription != null &&

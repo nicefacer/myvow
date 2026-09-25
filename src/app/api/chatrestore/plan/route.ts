@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { generatePlanForCase, getActivePlanForCase } from '@/lib/covenant-plan'
 import { openCaseProfile } from '@/lib/case-profile'
 import { refuseIfCounselingClosed } from '@/lib/closed-conversation'
@@ -43,7 +44,11 @@ async function ensureCaseProfile(userId: string) {
 }
 
 async function isPaidTier(userId: string): Promise<boolean> {
-  const sub = await prisma.covenantSubscription.findUnique({ where: { userId } })
+  // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
+  // caller checking their own tier.
+  const sub = await withRls(userId, 'MEMBER', (tx) =>
+    tx.covenantSubscription.findUnique({ where: { userId } })
+  )
   if (!sub) return false
   return sub.tier === 'STANDER' || sub.tier === 'MIRACLE'
 }

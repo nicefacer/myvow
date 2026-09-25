@@ -1,4 +1,10 @@
-import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
+
+// covenant_subscriptions is a Phase-1 RLS table (Slice 7). Every function
+// here is called from system/service contexts (the signed Stripe webhook),
+// never directly from a per-request, per-user handler with a userId/role to
+// scope through withRls, so this stays on the elevated (BYPASSRLS) client
+// deliberately.
 
 /** The ChatRestore tiers that require payment. FREE/GUEST are not sold. */
 export type PaidAiTier = 'STANDER' | 'MIRACLE'
@@ -30,7 +36,7 @@ export async function activateAiSubscription(input: {
   stripeCustomerId: string | null
   stripeSubscriptionId: string | null
 }): Promise<void> {
-  await prisma.covenantSubscription.upsert({
+  await prismaElevated.covenantSubscription.upsert({
     where: { userId: input.userId },
     update: {
       tier: input.tier,
@@ -57,7 +63,7 @@ export async function activateAiSubscription(input: {
  * subscription we do not track simply changes nothing.
  */
 export async function markAiSubscriptionPastDue(stripeSubscriptionId: string): Promise<void> {
-  await prisma.covenantSubscription.updateMany({
+  await prismaElevated.covenantSubscription.updateMany({
     where: { stripeSubId: stripeSubscriptionId },
     data: { status: 'PAST_DUE' },
   })
@@ -68,7 +74,7 @@ export async function markAiSubscriptionPastDue(stripeSubscriptionId: string): P
  * cancel-at-period-end subscription actually ends; the tier drops to FREE.
  */
 export async function downgradeAiSubscriptionToFree(stripeSubscriptionId: string): Promise<void> {
-  await prisma.covenantSubscription.updateMany({
+  await prismaElevated.covenantSubscription.updateMany({
     where: { stripeSubId: stripeSubscriptionId },
     data: { tier: 'FREE', status: 'CANCELED', stripeSubId: null },
   })

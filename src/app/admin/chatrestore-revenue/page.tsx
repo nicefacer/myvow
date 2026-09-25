@@ -1,11 +1,14 @@
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 
 
 export default async function CovenantRevenuePage() {
-  const subscriptions = await prisma.covenantSubscription.findMany({
+  // Cross-user, admin-wide listing -- deliberately on the elevated client
+  // (Slice 7 RLS; this page lists every subscriber, not one user's own).
+  const subscriptions = await prismaElevated.covenantSubscription.findMany({
     // Only the id off User -- name/email are revealed on demand and recorded.
     include: {
       user: { select: { id: true } }
