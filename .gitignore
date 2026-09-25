@@ -25,3 +25,6 @@ Thumbs.db
 
 # Provenance must travel with the data it describes.
 !prisma/data/**/*.md
+
+# Claude Code agent worktrees (never commit)
+.claude/worktrees/
