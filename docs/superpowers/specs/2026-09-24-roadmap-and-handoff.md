@@ -78,10 +78,20 @@ These are production values - implement exactly, no placeholders.
   affiliate payout on ChatRestore referrals, private friend groups, pay-for-a-friend, moderation.
 - Slice 6 - Support & AI agents: `2026-09-24-slice-6-support-ai.md`. Tickets (done in Slice 1) +
   live chat (paid) + instant AI support agent; all via `src/lib/ai/agents.ts`.
-- Slice 7 - Postgres RLS (DB hardening): `2026-09-25-slice-7-postgres-rls.md`. Add DB-level
-  row-level-security as defense-in-depth (currently isolation is app-layer only). Designed change
-  (single Prisma role today; needs a per-request GUC + policies preserving staff/coach/public
-  access). Independent of the feature slices; owner has open questions to confirm first.
+- Slice 7 - Postgres RLS (DB hardening): `2026-09-25-slice-7-postgres-rls.md`. Phase 1 BUILT on
+  branch `slice-7-postgres-rls` (9 sensitive tables, current_setting('app.user_id')). NOTE: superseded
+  by Slice 8 - its policies get REBASED onto Supabase-native `auth.uid()` and RLS completed system-wide
+  there. Do NOT implement Slice-7 Phase 2 standalone.
+- Slice 8 - Supabase migration (HIGH RISK, owner sign-off first): `2026-09-25-slice-8-supabase-migration.md`.
+  All DB -> Supabase (US-East); hybrid auth (KEEP passkey/next-auth, ADD Supabase identity so RLS keys on
+  auth.uid()); Supabase Storage replaces Azure Blob; keep Prisma + PHI encryption; system-wide RLS.
+
+## Confirmed product values (owner, 2026-09-25)
+- Promotion/listing fee tiers: $25 / $75 (the Slice-2 placeholders already match - no change needed).
+- Affiliate reward: 10 referred users who become PAID -> referrer gets 1 month free of Covenant Stander
+  (NOT the earlier $10 cash placeholder). Slice-5 (`slice-5-friends`) affiliate logic must be changed to this.
+- tiptap: keep the v3 upgrade (`chore/tiptap-v3`); do not remove.
+- ChatRestore volume caps: 12 / 80 / unlimited per rolling 3h (already implemented in Slice 3).
 
 ## Cloud-agent operating notes
 - Open ONE PR per slice against `scripture-integrity` (or the owner's chosen integration branch).
