@@ -55,14 +55,37 @@ export async function recordReferralClick(code: string) {
   }
 }
 
-/** Attribute a completed signup. Safe to call with an unknown or absent code. */
-export async function recordReferralConversion(code: string | undefined | null) {
+/**
+ * Attribute a completed signup. Safe to call with an unknown or absent code.
+ *
+ * When `referredUserId` is supplied (Slice 5 friends), this also records
+ * WHICH member came from WHICH link in ReferralAttribution -- the aggregate
+ * `conversions` counter above cannot answer "did this specific friend
+ * convert", which is what the affiliate payout on their first ChatRestore
+ * purchase needs (see activateAiSubscription's caller in stripe-checkout.ts).
+ * A member is attributed once, ever: the @@unique on referredUserId makes a
+ * second attempt (e.g. a duplicate webhook or re-registration edge case)
+ * a no-op rather than an error.
+ */
+export async function recordReferralConversion(
+  code: string | undefined | null,
+  referredUserId?: string
+) {
   if (!code) return
   try {
-    await prisma.referralLink.update({
+    const link = await prisma.referralLink.update({
       where: { code },
       data: { conversions: { increment: 1 } },
     })
+    if (referredUserId && referredUserId !== link.userId) {
+      await prisma.referralAttribution
+        .create({
+          data: { referralLinkId: link.id, referrerUserId: link.userId, referredUserId },
+        })
+        .catch(() => {
+          /* already attributed (or a race) — first attribution wins */
+        })
+    }
   } catch {
     /* unknown code — nothing to attribute */
   }

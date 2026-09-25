@@ -132,6 +132,16 @@ model User {
   prayerCirclesLed     PrayerCircle[]
   prayerCircleMemberships PrayerCircleMembership[]
   prayerCirclePosts    PrayerCirclePost[]
+  // Slice 5 friends: affiliate attribution, social graph, private feed.
+  referralAttributionsAsReferrer ReferralAttribution[] @relation("ReferralAttributionReferrer")
+  referralAttributionAsReferred  ReferralAttribution?  @relation("ReferralAttributionReferred")
+  following            Follow[]              @relation("FollowFollower")
+  followers            Follow[]              @relation("FollowFollowing")
+  friendPosts          FriendPost[]
+  friendPostLikes      FriendPostLike[]
+  friendPostComments   FriendPostComment[]
+  friendPostTags       FriendPostTag[]
+  ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
 
   @@index([dataRegion])
 }
@@ -267,9 +277,16 @@ enum ProductStatus {
 model Order {
   id          String  @id @default(cuid())
   orderNumber String  @unique
+  /// The recipient -- whose order this is. For a pay-for-a-friend checkout
+  /// (Slice 5), this is the FRIEND, not the payer; see paidByUserId.
   userId      String?
   user        User?   @relation(fields: [userId], references: [id])
   guestEmail  String?
+
+  /// Slice 5 pay-for-a-friend: set when someone other than `user` paid.
+  /// Null for an ordinary self-purchase.
+  paidByUserId String?
+  paidBy       User?   @relation("OrderPaidBy", fields: [paidByUserId], references: [id])
 
   items    OrderItem[]
   subtotal Decimal
@@ -1677,8 +1694,34 @@ model ReferralLink {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  attributions ReferralAttribution[]
+
   @@index([userId])
   @@map("referral_links")
+}
+
+/// Slice 5 friends: which specific member came from which referral link, so
+/// an affiliate reward can be paid when THAT member later buys a ChatRestore
+/// tier. ReferralLink.conversions (above) is only an aggregate counter and
+/// cannot answer "did this particular referred friend convert" -- this row
+/// can. @@unique on referredUserId: a member is attributed to the first link
+/// they arrived through, once, ever.
+model ReferralAttribution {
+  id             String       @id @default(cuid())
+  referralLinkId String
+  referralLink   ReferralLink @relation(fields: [referralLinkId], references: [id], onDelete: Cascade)
+  referrerUserId String
+  referrer       User         @relation("ReferralAttributionReferrer", fields: [referrerUserId], references: [id])
+  referredUserId String       @unique
+  referred       User         @relation("ReferralAttributionReferred", fields: [referredUserId], references: [id])
+
+  /// Set once the affiliate reward has been paid -- makes the payout
+  /// idempotent against a redelivered Stripe webhook.
+  rewardedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([referrerUserId])
+  @@map("referral_attributions")
 }
 
 // === COACH MARKETPLACE ===
@@ -4590,4 +4633,98 @@ model PrayerCirclePost {
 
   @@index([circleId, createdAt])
   @@map("prayer_circle_posts")
+}
+
+// === SLICE 5: FRIENDS SOCIAL GRAPH ===
+// Follow/feed/like/repost/tag, distinct from The Village (room-based,
+// Slice 4): this is a personal follow graph and each member's own feed,
+// same content policy and moderation agent (moderateCommunityContent) as
+// the rest of community. Friend chat and private friend groups reuse the
+// existing generic Conversation/Message and Group models respectively --
+// both already key off User with no Friends-specific schema needed.
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  follower    User     @relation("FollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User     @relation("FollowFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model FriendPost {
+  id          String  @id @default(cuid())
+  authorId    String
+  author      User    @relation(fields: [authorId], references: [id])
+  content     String
+  /// A single image/video URL. No upload pipeline in this slice -- a link
+  /// (e.g. to Media, or an external host) is pasted in; educative short
+  /// video is the same field, distinguished by mediaType.
+  mediaUrl    String?
+  mediaType   String? // IMAGE, VIDEO
+  isAnonymous Boolean @default(false)
+
+  moderationStatus String  @default("PENDING")
+  moderationFlag   String? @db.Text
+
+  likeCount       Int @default(0)
+  repostCount     Int @default(0)
+  engagementScore Int @default(0)
+
+  repostOfId String?
+  repostOf   FriendPost?  @relation("FriendPostReposts", fields: [repostOfId], references: [id])
+  reposts    FriendPost[] @relation("FriendPostReposts")
+
+  likes    FriendPostLike[]
+  comments FriendPostComment[]
+  tags     FriendPostTag[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId, moderationStatus, createdAt])
+  @@index([moderationStatus, engagementScore])
+  @@map("friend_posts")
+}
+
+model FriendPostLike {
+  id        String     @id @default(cuid())
+  postId    String
+  post      FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([postId, userId])
+  @@map("friend_post_likes")
+}
+
+model FriendPostComment {
+  id        String     @id @default(cuid())
+  postId    String
+  post      FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User       @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime   @default(now())
+
+  @@index([postId, createdAt])
+  @@map("friend_post_comments")
+}
+
+/// Tag/recommend a friend on a post -- e.g. "this reminded me of you" or
+/// recommending a product/testimony to them.
+model FriendPostTag {
+  id            String     @id @default(cuid())
+  postId        String
+  post          FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  taggedUserId  String
+  taggedUser    User       @relation(fields: [taggedUserId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+
+  @@unique([postId, taggedUserId])
+  @@map("friend_post_tags")
 }

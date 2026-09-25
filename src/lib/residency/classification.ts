@@ -246,6 +246,16 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   PrayerCircleMembership: 'REGIONAL',
   PrayerCirclePost: 'REGIONAL',
 
+  // --- Slice 5: friends, referral attribution, social graph --------------
+  // Names both the referrer and the referred member.
+  ReferralAttribution: 'REGIONAL',
+  // A follow relationship between two named people.
+  Follow: 'REGIONAL',
+  FriendPost: 'REGIONAL',
+  FriendPostLike: 'REGIONAL',
+  FriendPostComment: 'REGIONAL',
+  FriendPostTag: 'REGIONAL',
+
   // --- Employment ----------------------------------------------------------
   // Employees are data subjects, and these are among the most sensitive rows
   // in the schema: salary, bank details, tax information, appraisals.

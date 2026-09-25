@@ -17,8 +17,52 @@ export async function POST(request: NextRequest) {
   const { type } = body
 
   if (type === 'shop') {
-    const { items, orderId } = body
+    const { items, beneficiaryEmail } = body
+    let { orderId } = body
     if (!items?.length) return NextResponse.json({ error: 'No items provided' }, { status: 400 })
+
+    // Pay-for-a-friend (Slice 5 item 6): the signed-in caller pays, but the
+    // order -- and the goods -- belong to the friend. Requires an Order row
+    // to carry that attribution, so one is created here even though the
+    // ordinary self-checkout path today does not create one up front (a
+    // pre-existing gap; orderId stays optional for that path, unchanged).
+    if (beneficiaryEmail && typeof beneficiaryEmail === 'string') {
+      const payerSession = await getServerSession(authOptions)
+      const payer = payerSession?.user as any
+      if (!payer?.id) return NextResponse.json({ error: 'Sign in to pay for a friend.' }, { status: 401 })
+
+      const beneficiary = await prisma.user.findUnique({
+        where: { email: beneficiaryEmail.toLowerCase().trim() },
+        select: { id: true },
+      })
+      if (!beneficiary) {
+        return NextResponse.json({ error: 'No MyVow account found for that email.' }, { status: 404 })
+      }
+
+      const subtotal = items.reduce((sum: number, i: any) => sum + Number(i.price) * i.quantity, 0)
+      const order = await prisma.order.create({
+        data: {
+          orderNumber: `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+          userId: beneficiary.id,
+          paidByUserId: payer.id,
+          subtotal,
+          tax: 0,
+          shipping: 0,
+          total: subtotal,
+          shippingAddress: 'To be confirmed with the recipient',
+          billingAddress: 'To be confirmed with the payer',
+          items: {
+            create: items.map((i: any) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+              unitPrice: i.price,
+              totalPrice: Number(i.price) * i.quantity,
+            })),
+          },
+        },
+      })
+      orderId = order.id
+    }
 
     const session = await createShopCheckout({ items, customerEmail: body.email ?? '', metadata: { orderId } })
     return NextResponse.json({ sessionId: session.id, url: session.url })
