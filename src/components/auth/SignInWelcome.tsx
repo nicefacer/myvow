@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react'
-import { resolveDestination, resolveLabel } from '@/lib/portal-home'
+import { landingDestination, resolveLabel } from '@/lib/portal-home'
 
 /**
  * Confirmation screen shown once both factors are satisfied, so the user sees
@@ -18,6 +18,7 @@ export function SignInWelcome() {
 
   const [name, setName] = useState<string | null>(null)
   const [role, setRole] = useState<string>('MEMBER')
+  const [roleLoaded, setRoleLoaded] = useState(false)
   const [countdown, setCountdown] = useState(4)
 
   const callbackUrl = searchParams.get('callbackUrl')
@@ -29,7 +30,7 @@ export function SignInWelcome() {
   const [hostname, setHostname] = useState('')
   useEffect(() => setHostname(window.location.hostname), [])
 
-  const destination = resolveDestination(hostname, role, callbackUrl)
+  const destination = landingDestination(hostname, role, callbackUrl)
   const label = resolveLabel(hostname, role)
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export function SignInWelcome() {
         if (cancelled) return
         setName(data.user?.firstName ?? null)
         setRole(data.user?.role ?? 'MEMBER')
+        setRoleLoaded(true)
       } catch {
         /* fall through to the manual continue button */
       }
@@ -54,15 +56,18 @@ export function SignInWelcome() {
     }
   }, [router])
 
-  // Gentle auto-advance; the button below is always available.
+  // Gentle auto-advance; the button below is always available. Hold the redirect
+  // until the real role has loaded, so we never send a coach to the member
+  // dashboard on a fast countdown before /api/auth/me resolves.
   useEffect(() => {
+    if (!roleLoaded) return
     if (countdown <= 0) {
       router.replace(destination)
       return
     }
     const timer = setTimeout(() => setCountdown((c) => c - 1), 1000)
     return () => clearTimeout(timer)
-  }, [countdown, destination, router])
+  }, [countdown, destination, roleLoaded, router])
 
   return (
     <div className="min-h-screen mv-gradient-hero flex items-center justify-center p-4">
