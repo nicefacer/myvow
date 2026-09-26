@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs'
 import { verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { getOrigin, getRpId } from '@/lib/webauthn'
 import { getIdentity, userHasContactAddress } from '@/lib/identity'
+import { setSupabaseSessionCookie, clearSupabaseSessionCookie } from '@/lib/supabase/session-cookie'
 
 const providers: NextAuthOptions['providers'] = [
   CredentialsProvider({
@@ -202,6 +203,23 @@ export const authOptions: NextAuthOptions = {
           console.error('[auth] contact-address presence check failed at sign-in', err)
           token.hasContactAddress = false
         }
+
+        // Slice 8: Supabase Auth becomes authoritative the moment the passkey
+        // factor is satisfied -- mint a Supabase-compatible session JWT
+        // (sub = User.id, app_role = our Role) and set it via @supabase/ssr
+        // cookies, alongside (never instead of) this next-auth session. A
+        // password sign-in that has not yet completed the passkey step-up
+        // does not get one yet; the `update` branch below mints it the
+        // moment that step-up completes. No-op with no Supabase env
+        // configured, and never allowed to fail the sign-in itself.
+        if (token.passkeyVerified) {
+          await setSupabaseSessionCookie({
+            userId: user.id as string,
+            role: (user as any).role,
+            passkeyVerified: true,
+            hasContactAddress: Boolean(token.hasContactAddress),
+          })
+        }
       }
 
       // A client asking for a refresh (useSession().update()) can request the
@@ -217,6 +235,15 @@ export const authOptions: NextAuthOptions = {
         const loginAt = (token.loginAt as number) ?? 0
         if (verifiedAt > 0 && verifiedAt >= loginAt) {
           token.passkeyVerified = true
+          // The step-up that just completed is exactly "on passkey success"
+          // for a session that started as password-only -- mint the Supabase
+          // session now, same as the fresh-sign-in branch above.
+          await setSupabaseSessionCookie({
+            userId: token.id as string,
+            role: token.role as string,
+            passkeyVerified: true,
+            hasContactAddress: Boolean(token.hasContactAddress),
+          })
         }
       }
 
@@ -241,6 +268,16 @@ export const authOptions: NextAuthOptions = {
         ;(session.user as any).hasContactAddress = Boolean(token.hasContactAddress)
       }
       return session
+    },
+  },
+  events: {
+    // Sign-out clears next-auth's own cookie already; this clears the
+    // Supabase session cookie alongside it so the two never diverge (a
+    // stale Supabase session outliving a signed-out next-auth session would
+    // be a real, if narrow, RLS exposure). No-op with no Supabase env
+    // configured; never allowed to fail the sign-out itself.
+    async signOut() {
+      await clearSupabaseSessionCookie()
     },
   },
 }

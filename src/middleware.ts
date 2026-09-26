@@ -2,6 +2,39 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { COMPANY } from '@/lib/company'
+import { getSupabaseEdgeClaims } from '@/lib/supabase/middleware'
+
+/**
+ * The subset of the next-auth edge token this file actually reads, unified
+ * across both session sources (see getSessionUser() in src/lib/session.ts
+ * for the Node-context equivalent). When a verified Supabase session cookie
+ * is present, it is authoritative (Slice 8); otherwise this falls back to
+ * next-auth's own edge token exactly as before -- so with no Supabase env
+ * configured, or for a session that predates this slice, behaviour here is
+ * unchanged.
+ */
+interface EdgeSession {
+  role: string
+  passkeyVerified: boolean
+  email?: string
+}
+
+async function getEdgeSession(request: NextRequest): Promise<EdgeSession | null> {
+  const claims = await getSupabaseEdgeClaims(request)
+  if (claims) {
+    return {
+      role: claims.app_role || 'GUEST',
+      passkeyVerified: claims.passkey_verified,
+    }
+  }
+  const token = await getToken({ req: request })
+  if (!token) return null
+  return {
+    role: (token.role as string) || 'GUEST',
+    passkeyVerified: Boolean(token.passkeyVerified),
+    email: token.email ?? undefined,
+  }
+}
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -334,10 +367,10 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
       : NextResponse.next({ request: { headers: requestHeaders } })
   }
 
-  const token = await getToken({ req: request })
+  const session = await getEdgeSession(request)
 
   // --- Not signed in -------------------------------------------------------
-  if (!token) {
+  if (!session) {
     if (isAdminApi) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
@@ -346,7 +379,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     return NextResponse.redirect(loginUrl)
   }
 
-  const userRole = (token.role as string) || 'GUEST'
+  const userRole = session.role || 'GUEST'
   const requiredRoles: readonly string[] = portal
     ? portal.roles
     : isStaffApi(pathname)
@@ -362,7 +395,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     console.warn(
-      `Unauthorized access attempt: ${token.email} (${userRole}) tried to access ${pathname}`
+      `Unauthorized access attempt: ${session.email ?? '(supabase session)'} (${userRole}) tried to access ${pathname}`
     )
     return NextResponse.redirect(new URL('/unauthorized', request.url))
   }
@@ -370,7 +403,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   // --- Passkey second factor ----------------------------------------------
   // A password session alone is not enough to reach a dashboard. The gate
   // enrols a passkey on first login, then verifies it on every later one.
-  if (!token.passkeyVerified && !isStepUpExempt(pathname)) {
+  if (!session.passkeyVerified && !isStepUpExempt(pathname)) {
     if (isAdminApi) {
       return NextResponse.json({ error: 'Passkey verification required' }, { status: 401 })
     }
