@@ -90,6 +90,40 @@ export function resolveDestination(
   return ROLE_HOME[role] ?? '/client/dashboard'
 }
 
+/**
+ * Where a user lands AFTER both auth factors are satisfied, chosen by their
+ * actual ROLE, not by which login page they happened to use.
+ *
+ * The bug this fixes: `resolveDestination` returns any safe `callbackUrl`
+ * outright, so a COACH who signed in through the member login (callbackUrl
+ * `/client/dashboard`) was dropped on the client dashboard. Here the role's own
+ * home wins; a `callbackUrl` is honoured only when it is a deeper link INSIDE
+ * that same role's portal (so a coach deep-link to a coach page still works,
+ * but a generic/foreign callbackUrl never overrides the coach dashboard).
+ *
+ * Host pinning still applies first: a product subdomain serves exactly one
+ * dashboard.
+ */
+export function landingDestination(
+  hostname: string,
+  role: string,
+  callbackUrl: string | null | undefined
+): string {
+  const pinned = hostHome(hostname)
+  if (pinned) {
+    if (isSafePath(callbackUrl) && (callbackUrl === pinned || callbackUrl.startsWith(`${pinned}/`))) {
+      return callbackUrl
+    }
+    return pinned
+  }
+
+  const home = ROLE_HOME[role] ?? '/client/dashboard'
+  if (isSafePath(callbackUrl) && (callbackUrl === home || callbackUrl.startsWith(`${home}/`))) {
+    return callbackUrl
+  }
+  return home
+}
+
 /** The label for whatever resolveDestination picked. */
 export function resolveLabel(hostname: string, role: string): string {
   return hostLabel(hostname) ?? ROLE_LABEL[role] ?? 'your dashboard'
