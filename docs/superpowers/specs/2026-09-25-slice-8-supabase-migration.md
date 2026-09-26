@@ -113,3 +113,55 @@ KEEP the passkey factor, and change NOTHING in the user-facing login flow/screen
 - Supersedes the standalone Slice-7 RLS approach: Slice 7 (Phase 1) is REBASED onto auth.uid() as part
   of this, and RLS is completed system-wide here. Do not implement Slice-7 Phase 2 separately.
 - Independent of the feature slices' code; but every new slice table needs an RLS policy added here.
+
+## Implementation notes (branch `slice-8-supabase-migration`, code-only, 2026-09-26)
+
+CODE ONLY: no live cutover happened; every path below is guarded and inert until the owner sets real
+Supabase secrets (this repo has none). `npx tsc --noEmit` / the existing suite pass unchanged throughout.
+
+- **Scaffolding**: `src/lib/supabase/{env,client,server,admin,middleware,jwt,session-cookie,session-claims}.ts`.
+  The session JWT is minted/verified with a small dependency-free HS256 implementation (Web Crypto,
+  `src/lib/supabase/jwt.ts`) instead of `jose`, so it verifies edge-safely in `src/middleware.ts` with
+  no extra dependency.
+- **Auth**: `src/lib/session.ts` `getSessionUser()` is the abstraction -- Supabase session first (local
+  JWT verify, one DB hydration for email/name so every existing call site keeps working), next-auth
+  fallback otherwise. Wired into `requireUser()` and `src/middleware.ts` (via `getSupabaseEdgeClaims`).
+  `src/lib/auth.ts`'s `jwt` callback mints the Supabase cookie the moment the passkey factor is
+  satisfied (fresh sign-in and step-up), clears it on sign-out.
+  **Not yet done**: the other ~165 `getServerSession(authOptions)` call sites (routes, Server
+  Components) still call next-auth directly -- unaffected/unbroken, but not yet routed through
+  `getSessionUser()`. Left as an explicit, disclosed follow-up rather than a blind mechanical codemod
+  across that many files without per-file review.
+- **RLS**: `withRls()` sets a single `request.jwt.claims` GUC (matching what Supabase's own
+  PostgREST/Storage sets from a real user JWT) instead of the two `app.user_id`/`app.role` GUCs.
+  **Deviation from this doc's literal wording**: policies do NOT call Supabase's own `auth.uid()`.
+  `auth.uid()` casts the claim to `uuid`; this app's `User.id` is a Prisma `cuid()`, not a `uuid` --
+  the cast errors outright on every check, it does not just fail to match. Migration
+  `20260926010000_supabase_rls_auth_uid` instead adds `public.request_user_id()`/`request_app_role()`,
+  which read the identical claim as text. Functionally this *is* "keyed on auth.uid()" (same GUC, same
+  claim), portable to a real Supabase project too, without the incompatible cast. O2 (Supabase id ==
+  `User.id`) still stands; this only changes how the claim is read back, not the identity mapping.
+  FORCE RLS + policies now cover 38 tables (85 policies), re-keying Slice-7 Phase 1 plus the full list
+  in section 3. **Scope gap**: `CommunityGroup`/`CommunityPost`/`MoodLog` (`@@map`
+  community_groups/community_posts/mood_logs) are the older coach-portal community feature keyed off
+  `CoachUser`, a wholly separate identity model with no Supabase/User mapping in this slice -- excluded,
+  not policied. **Also not yet done**: most routes for the newly-policied tables (support tickets,
+  testimonials, community, groups, orders, ...) still query through the plain `prisma` client
+  (elevated/BYPASSRLS role), same as every table before Slice 7 Phase 1 -- the new policies are real and
+  verified (see below) but only actually enforced for a request once that route is threaded through
+  `withRls()`, exactly like Phase 1 only wired 9 tables into specific call sites rather than the whole
+  app. Wiring the new tables' routes through `withRls()` is the natural next slice.
+  Verified against real Postgres (Docker `myvow-pg`): migration applied cleanly to a scratch DB and to
+  `myvow_test`; queries run AS the restricted `myvow_app` role (never the superuser fallback) confirmed
+  cross-user isolation, public-read, staff override, and fail-closed-on-unset-claims. See
+  `__tests__/supabase-rls.integration.test.ts` (4/4).
+- **Storage**: `src/lib/storage/blob.ts` reimplemented on Supabase Storage (service-role client) behind
+  the exact same interface; `azureBlob` renamed `blobStore` (3 call sites). Buckets: `sermons` (this
+  file), plus `public-assets`/`user-files`/`payslips` per the layout above, not yet built (no code
+  currently touches them). `scripts/migrate-blobs-azure-to-supabase.ts` (provided, not run): idempotent,
+  `--dry-run`, `--verify-only` (SHA-256 compare both sides). `npm run blobs:migrate`.
+- **Env vars actually read** (names only; see "Env vars" above for the full intended list):
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `SUPABASE_JWT_SECRET`, `SUPABASE_STORAGE_BUCKET_SERMONS` (defaults to `sermons`),
+  `SUPABASE_STORAGE_BUCKET_PUBLIC`/`_USER_FILES`/`_PAYSLIPS` (read by `src/lib/supabase/env.ts` for the
+  layout above; not yet consumed by any bucket-specific code).
