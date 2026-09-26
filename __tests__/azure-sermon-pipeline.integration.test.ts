@@ -727,13 +727,14 @@ describe('ingestion', () => {
 })
 
 describe('sermon-jobs cron without storage', () => {
-  const STORAGE_VARS = ['AZURE_STORAGE_ACCOUNT_NAME', 'AZURE_STORAGE_ACCOUNT_KEY', 'AZURE_STORAGE_CONTAINER_NAME', 'CRON_SECRET']
+  // Slice 8: blob.ts is Supabase Storage-backed now (NEXT_PUBLIC_SUPABASE_URL
+  // + SUPABASE_SERVICE_ROLE_KEY), not Azure -- see src/lib/storage/blob.ts.
+  const STORAGE_VARS = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CRON_SECRET']
   const saved: Record<string, string | undefined> = {}
   beforeEach(() => {
     for (const v of STORAGE_VARS) saved[v] = process.env[v]
-    delete process.env.AZURE_STORAGE_ACCOUNT_NAME
-    delete process.env.AZURE_STORAGE_ACCOUNT_KEY
-    delete process.env.AZURE_STORAGE_CONTAINER_NAME
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY
     process.env.CRON_SECRET = 'cron-secret-for-tests'
   })
   afterEach(() => {

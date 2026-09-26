@@ -35,6 +35,7 @@
     "residency:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-residency.ts",
     "displaynames:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-display-names.ts",
     "test:db:reset": "npx ts-node --project scripts/tsconfig.json scripts/reset-test-db.ts",
+    "blobs:migrate": "npx ts-node --project scripts/tsconfig.json scripts/migrate-blobs-azure-to-supabase.ts",
     "test:integration": "npx jest --testPathPattern=integration"
   },
   "dependencies": {

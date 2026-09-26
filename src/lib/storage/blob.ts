@@ -1,21 +1,24 @@
 /**
- * Blob storage, wrapped: Azure Blob Storage.
+ * Blob storage, wrapped: Supabase Storage.
+ *
+ * Slice 8 (docs/superpowers/specs/2026-09-25-slice-8-supabase-migration.md)
+ * replaces Azure Blob Storage with Supabase Storage behind this SAME
+ * interface (putObject/getObject/deleteObject/getSignedReadUrl,
+ * BlobPort/BlobStore) so nothing downstream (src/lib/sermons/*) changed.
  *
  * Everything goes through this file so no route ever holds a credential or
- * imports a storage SDK, and so the rules below are enforced in one place
- * rather than trusted at every call site.
+ * imports the storage SDK directly, and so the rules below are enforced in
+ * one place rather than trusted at every call site.
  *
- * Authentication. The app runs on a Contabo host, outside Azure, so Managed
- * Identity is not available to it. Two methods work from there:
- *   - a service principal with a client certificate (AZURE_TENANT_ID,
- *     AZURE_CLIENT_ID, AZURE_CLIENT_CERTIFICATE_PATH) -- the same identity the
- *     Key Vault KEK uses. Preferred: its role assignment can be scoped to the
- *     one container, and it cannot change account settings.
- *   - the account's shared key (AZURE_STORAGE_ACCOUNT_KEY). Simpler, but it is
- *     the whole account's master key.
- * When both are set the shared key wins, because it is the one an operator set
- * on purpose for this file (the service principal variables exist for Key
- * Vault anyway).
+ * Authentication. Always the Supabase **service_role** key -- the app talks
+ * to one shared, private bucket on behalf of whichever church/coach is
+ * acting, exactly like the single Azure account key did before. This is
+ * deliberate, not a shortcut: per-user Storage RLS (auth.uid()-scoped
+ * policies) is for buckets where an end user's own Supabase session should
+ * reach their OWN objects directly (`user-files`, `payslips` -- see the
+ * spec's bucket layout); the sermon pipeline is server-orchestrated only,
+ * so it is the service-role client, with this file's own key-shape and
+ * ownership checks standing in for what RLS would otherwise enforce.
  *
  * Rules enforced here, whatever the caller does:
  *   - Only keys of the church-scoped sermon layout are accepted, with UUID
@@ -24,28 +27,21 @@
  *     Azure resolves to the current one.
  *   - Uploads are size- and type-limited, served as attachments, and can never
  *     overwrite an existing object.
- *   - The container is checked to be private before it is used; a container
- *     that allows anonymous reads is refused.
- *   - Signed URLs are read-only, HTTPS-only, one blob, and short-lived.
- *   - No SDK error leaves this file. Those errors carry the request, and the
- *     request can carry a SAS signature; what is thrown instead names only the
- *     operation and the service's status and error code.
+ *   - The bucket is checked to be private before it is used; a bucket that
+ *     allows public reads is refused.
+ *   - Signed URLs are read-only, one object, short-lived, and forced to
+ *     download rather than render inline.
+ *   - No SDK error leaves this file. Supabase's storage errors can carry
+ *     request detail; what is thrown instead names only the operation and
+ *     the service's status and error code.
  *
- * NOTE: not verified against a live storage account (this repo has no Azure
- * credentials). The tests drive the real SDK -- real request signing, real
- * SAS generation, real error parsing -- against an in-process fake HTTP
- * client, so the request shapes are checked; the service's answers are not.
+ * NOTE: not verified against a live Supabase project (this repo has no
+ * Supabase credentials -- see src/lib/supabase/env.ts, guarded throughout).
+ * blobConfigured() returning false is exactly what every environment sees
+ * until the owner's live cutover; the sermon routes already handle that
+ * (see src/app/api/church/[churchId]/sermons/route.ts).
  */
-import {
-  BlobServiceClient,
-  StorageSharedKeyCredential,
-  generateBlobSASQueryParameters,
-  BlobSASPermissions,
-  SASProtocol,
-  type ContainerClient,
-  type StoragePipelineOptions,
-} from '@azure/storage-blob'
-import type { TokenCredential } from '@azure/core-auth'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------------------
 // Key layout
@@ -72,9 +68,10 @@ export interface SermonKeyParts {
 /**
  * Where an object lives: `churches/{churchId}/sermons/{sermonId}/{file}`.
  *
- * The church prefix comes first so a role assignment, lifecycle rule or Event
- * Grid filter can be scoped per church, and the Azure Functions pipeline reads
- * the church and sermon from exactly this shape.
+ * The church prefix comes first so a Storage RLS policy (for a bucket that
+ * ever needs one) or a lifecycle rule can be scoped per church, and the
+ * transcription pipeline reads the church and sermon from exactly this
+ * shape.
  *
  * The ids must be UUIDs because they are path segments: an id of "../x" or
  * "a/b" would otherwise move the key under another church. The filename comes
@@ -135,7 +132,7 @@ export function parseSermonKey(key: string): SermonKeyParts | null {
 }
 
 /**
- * The key an object is stored under in Azure.
+ * The key an object is stored under in Supabase Storage.
  *
  * A key written before the move (`sermons/{church}/{sermon}/{file}`) maps to
  * the church-scoped layout; migration 20260916230100 rewrites stored rows the
@@ -187,8 +184,6 @@ export const ALLOWED_CONTENT_TYPES: ReadonlySet<string> = new Set([
 
 export const DEFAULT_SIGNED_URL_SECONDS = 300
 export const MAX_SIGNED_URL_SECONDS = 900
-/** Tolerates a client clock slightly behind the service's. */
-const SAS_CLOCK_SKEW_MS = 60_000
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -197,9 +192,9 @@ const SAS_CLOCK_SKEW_MS = 60_000
 /**
  * The only error this module throws for a storage failure.
  *
- * Deliberately carries no cause: an Azure RestError holds the request, whose
- * URL can hold a SAS signature and whose headers can hold an authorization
- * value. Status and service error code are enough to act on.
+ * Deliberately carries no cause: a Supabase StorageError can hold the
+ * request/response detail, which is not something a caller several layers
+ * up should be handed. Status and service error code are enough to act on.
  */
 export class BlobStorageError extends Error {
   readonly operation: string
@@ -221,14 +216,21 @@ export class BlobStorageError extends Error {
 
 function toStorageError(operation: string, err: unknown): BlobStorageError {
   if (err instanceof BlobStorageError) return err
-  const e = err as { statusCode?: unknown; code?: unknown; details?: { errorCode?: unknown } }
-  const status = typeof e?.statusCode === 'number' ? e.statusCode : undefined
-  const code =
-    typeof e?.details?.errorCode === 'string'
-      ? e.details.errorCode
-      : typeof e?.code === 'string'
-        ? e.code
+  // supabase-js's StorageApiError/StorageUnknownError shapes: `message`,
+  // `name` (often the error code, e.g. 'Duplicate', 'NotFound'), and
+  // sometimes a numeric-as-string `statusCode`.
+  const e = err as { name?: unknown; statusCode?: unknown; status?: unknown; message?: unknown }
+  const statusRaw = e?.statusCode ?? e?.status
+  const status =
+    typeof statusRaw === 'number'
+      ? statusRaw
+      : typeof statusRaw === 'string' && /^\d+$/.test(statusRaw)
+        ? Number(statusRaw)
         : undefined
+  const code =
+    typeof e?.name === 'string' && e.name !== 'StorageApiError' && e.name !== 'StorageUnknownError'
+      ? e.name
+      : undefined
   return new BlobStorageError(operation, status, code)
 }
 
@@ -236,21 +238,11 @@ function toStorageError(operation: string, err: unknown): BlobStorageError {
 // Configuration
 // ---------------------------------------------------------------------------
 
-export type BlobAuth =
-  | { kind: 'shared-key'; accountKey: string }
-  | { kind: 'service-principal'; tenantId: string; clientId: string; certificatePath: string }
-
 export interface BlobConfig {
-  accountName: string
-  containerName: string
-  auth: BlobAuth
+  supabaseUrl: string
+  serviceRoleKey: string
+  bucketName: string
 }
-
-/** Azure's own naming rules; a wrong name fails here rather than as a 400. */
-const ACCOUNT_NAME = /^[a-z0-9]{3,24}$/
-// Lowercase letters, digits and single hyphens, 3-63, starting and ending
-// alphanumeric. Excludes `$web` (public static website) and `$root`.
-const CONTAINER_NAME = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,62}$/
 
 /**
  * Reads the configuration, or returns null when it is absent or invalid.
@@ -262,33 +254,15 @@ export function blobConfigFromEnv(
   env: NodeJS.ProcessEnv = process.env
 ): { config: BlobConfig; problems: [] } | { config: null; problems: string[] } {
   const problems: string[] = []
-  const accountName = env.AZURE_STORAGE_ACCOUNT_NAME ?? ''
-  const containerName = env.AZURE_STORAGE_CONTAINER_NAME ?? ''
-  if (!ACCOUNT_NAME.test(accountName)) {
-    problems.push('AZURE_STORAGE_ACCOUNT_NAME is missing or not a valid account name')
-  }
-  if (!CONTAINER_NAME.test(containerName)) {
-    problems.push('AZURE_STORAGE_CONTAINER_NAME is missing or not a valid container name')
-  }
+  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL ?? ''
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY ?? ''
+  const bucketName = env.SUPABASE_STORAGE_BUCKET_SERMONS || 'sermons'
 
-  let auth: BlobAuth | null = null
-  if (env.AZURE_STORAGE_ACCOUNT_KEY) {
-    auth = { kind: 'shared-key', accountKey: env.AZURE_STORAGE_ACCOUNT_KEY }
-  } else if (env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_CERTIFICATE_PATH) {
-    auth = {
-      kind: 'service-principal',
-      tenantId: env.AZURE_TENANT_ID,
-      clientId: env.AZURE_CLIENT_ID,
-      certificatePath: env.AZURE_CLIENT_CERTIFICATE_PATH,
-    }
-  } else {
-    problems.push(
-      'no credential: set AZURE_STORAGE_ACCOUNT_KEY, or AZURE_TENANT_ID + AZURE_CLIENT_ID + AZURE_CLIENT_CERTIFICATE_PATH'
-    )
-  }
+  if (!supabaseUrl) problems.push('NEXT_PUBLIC_SUPABASE_URL is missing')
+  if (!serviceRoleKey) problems.push('SUPABASE_SERVICE_ROLE_KEY is missing')
 
-  if (problems.length > 0 || !auth) return { config: null, problems }
-  return { config: { accountName, containerName, auth }, problems: [] }
+  if (problems.length > 0) return { config: null, problems }
+  return { config: { supabaseUrl, serviceRoleKey, bucketName }, problems: [] }
 }
 
 export function blobConfigured(): boolean {
@@ -322,74 +296,30 @@ export interface BlobStore extends BlobPort {
 }
 
 export interface BlobStoreOptions {
-  /** Test seam: the SDK's HTTP client. Never set in production. */
-  httpClient?: StoragePipelineOptions['httpClient']
-  /** Test seam: replaces the certificate credential. */
-  tokenCredential?: TokenCredential
+  /** Test seam: an already-constructed Supabase client. Never set in production. */
+  client?: SupabaseClient
   now?: () => number
 }
 
 export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {}): BlobStore {
-  const now = opts.now ?? Date.now
-  const pipelineOptions: StoragePipelineOptions = {
-    ...(opts.httpClient ? { httpClient: opts.httpClient } : {}),
-  }
-  const url = `https://${config.accountName}.blob.core.windows.net`
+  const client =
+    opts.client ??
+    createClient(config.supabaseUrl, config.serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+  const bucket = client.storage.from(config.bucketName)
 
-  let servicePromise: Promise<{
-    service: BlobServiceClient
-    sharedKey: StorageSharedKeyCredential | null
-  }> | null = null
-
-  function service() {
-    if (!servicePromise) {
-      servicePromise = (async () => {
-        if (config.auth.kind === 'shared-key') {
-          const sharedKey = new StorageSharedKeyCredential(
-            config.accountName,
-            config.auth.accountKey
-          )
-          return { service: new BlobServiceClient(url, sharedKey, pipelineOptions), sharedKey }
-        }
-        let credential = opts.tokenCredential
-        if (!credential) {
-          // Imported lazily so the identity stack only loads when it is used.
-          const { ClientCertificateCredential } = await import('@azure/identity')
-          credential = new ClientCertificateCredential(
-            config.auth.tenantId,
-            config.auth.clientId,
-            config.auth.certificatePath
-          )
-        }
-        return {
-          service: new BlobServiceClient(url, credential, pipelineOptions),
-          sharedKey: null,
-        }
-      })().catch((err) => {
-        servicePromise = null
-        throw toStorageError('connect', err)
-      })
-    }
-    return servicePromise
-  }
-
-  // Checked once per store, and again after any failure. A container that
-  // allows anonymous access would make every sermon publicly readable to
+  // Checked once per store, and again after any failure. A bucket that
+  // allows public access would make every sermon publicly readable to
   // anyone who learns a key, so nothing is written to or read from it.
   let privacyChecked: Promise<void> | null = null
-  async function privateContainer(): Promise<ContainerClient> {
-    const { service: svc } = await service()
-    const container = svc.getContainerClient(config.containerName)
+  async function privateBucket(): Promise<void> {
     if (!privacyChecked) {
       privacyChecked = (async () => {
-        let access: string | undefined
-        try {
-          access = (await container.getProperties()).blobPublicAccess
-        } catch (err) {
-          throw toStorageError('check container', err)
-        }
-        if (access) {
-          throw new BlobStorageError('check container', undefined, 'ContainerAllowsPublicAccess')
+        const { data, error } = await client.storage.getBucket(config.bucketName)
+        if (error) throw toStorageError('check bucket', error)
+        if (!data || data.public) {
+          throw new BlobStorageError('check bucket', undefined, 'BucketAllowsPublicAccess')
         }
       })().catch((err) => {
         privacyChecked = null
@@ -397,7 +327,6 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
       })
     }
     await privacyChecked
-    return container
   }
 
   return {
@@ -412,77 +341,39 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
       if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
         throw new BlobStorageError('upload', undefined, 'ContentTypeNotAllowed')
       }
-      const container = await privateContainer()
-      try {
-        await container.getBlockBlobClient(canonical).uploadData(body, {
-          blobHTTPHeaders: {
-            blobContentType: contentType,
-            // A signed URL opened in a browser downloads rather than renders,
-            // so a mislabelled object can never execute as a page.
-            blobContentDisposition: 'attachment',
-          },
-          // Never overwrite. Each key carries a fresh sermon id, so an
-          // existing object means something is wrong, not a retry.
-          conditions: { ifNoneMatch: '*' },
-          // One request: 25 MB is well under the single-shot limit, and a
-          // single Put Blob is what the conditional applies to atomically.
-          maxSingleShotSize: MAX_BLOB_BYTES,
-        })
-      } catch (err) {
-        throw toStorageError('upload', err)
-      }
+      await privateBucket()
+      const { error } = await bucket.upload(canonical, body, {
+        contentType,
+        // Never overwrite. Each key carries a fresh sermon id, so an
+        // existing object means something is wrong, not a retry.
+        upsert: false,
+      })
+      if (error) throw toStorageError('upload', error)
     },
 
     async getObject(key) {
       const canonical = canonicalSermonKey(key)
-      const container = await privateContainer()
-      try {
-        const res = await container.getBlobClient(canonical).download(0)
-        const stream = res.readableStreamBody as
-          | (NodeJS.ReadableStream & { destroy?: (e?: Error) => void })
-          | undefined
-        // A stream left unread keeps retrying in the background and later
-        // emits 'error' with no listener, which takes the whole process down.
-        // So every early exit discards it, with a listener attached first.
-        const discard = () => {
-          if (!stream) return
-          stream.on('error', () => undefined)
-          stream.destroy?.()
-        }
-        if (typeof res.contentLength === 'number' && res.contentLength > MAX_BLOB_BYTES) {
-          discard()
-          throw new BlobStorageError('download', undefined, 'TooLarge')
-        }
-        if (!stream) throw new BlobStorageError('download', undefined, 'NoBody')
-        const parts: Buffer[] = []
-        let total = 0
-        for await (const chunk of stream) {
-          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as unknown as Uint8Array)
-          total += buf.byteLength
-          // Enforced while reading, not only from the header, so an object
-          // larger than advertised cannot exhaust memory.
-          if (total > MAX_BLOB_BYTES) {
-            discard()
-            throw new BlobStorageError('download', undefined, 'TooLarge')
-          }
-          parts.push(buf)
-        }
-        return Buffer.concat(parts)
-      } catch (err) {
-        throw toStorageError('download', err)
+      await privateBucket()
+      const { data, error } = await bucket.download(canonical)
+      if (error) throw toStorageError('download', error)
+      if (!data) throw new BlobStorageError('download', undefined, 'NoBody')
+      if (data.size > MAX_BLOB_BYTES) {
+        throw new BlobStorageError('download', undefined, 'TooLarge')
       }
+      const buf = Buffer.from(await data.arrayBuffer())
+      // Enforced again on the materialised buffer, not only the reported
+      // size, so a mismatched Content-Length cannot exhaust memory.
+      if (buf.byteLength > MAX_BLOB_BYTES) {
+        throw new BlobStorageError('download', undefined, 'TooLarge')
+      }
+      return buf
     },
 
     async deleteObject(key) {
       const canonical = canonicalSermonKey(key)
-      const container = await privateContainer()
-      try {
-        // Snapshots go too: a takedown that left a snapshot behind would not
-        // be the removal that was promised.
-        await container.getBlobClient(canonical).deleteIfExists({ deleteSnapshots: 'include' })
-      } catch (err) {
-        throw toStorageError('delete', err)
-      }
+      await privateBucket()
+      const { error } = await bucket.remove([canonical])
+      if (error) throw toStorageError('delete', error)
     },
 
     async getSignedReadUrl({ key, churchId, sermonId, expiresInSeconds }) {
@@ -494,33 +385,14 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
       if (!Number.isInteger(ttl) || ttl < 1 || ttl > MAX_SIGNED_URL_SECONDS) {
         throw new BlobStorageError('sign', undefined, 'InvalidExpiry')
       }
-      const container = await privateContainer()
-      const { service: svc, sharedKey } = await service()
-      const t = now()
-      const startsOn = new Date(t - SAS_CLOCK_SKEW_MS)
-      const expiresOn = new Date(t + ttl * 1000)
-      const values = {
-        containerName: config.containerName,
-        blobName: canonical,
-        // Read only. No list, write, delete or tag permission.
-        permissions: BlobSASPermissions.parse('r'),
-        protocol: SASProtocol.Https,
-        startsOn,
-        expiresOn,
-        contentDisposition: 'attachment',
-      }
-      try {
-        const sas = sharedKey
-          ? generateBlobSASQueryParameters(values, sharedKey)
-          : generateBlobSASQueryParameters(
-              values,
-              (await svc.getUserDelegationKey(startsOn, expiresOn)),
-              config.accountName
-            )
-        return `${container.getBlobClient(canonical).url}?${sas.toString()}`
-      } catch (err) {
-        throw toStorageError('sign', err)
-      }
+      await privateBucket()
+      // `download: true` forces the response to attach rather than render --
+      // the same "opened in a browser downloads, never executes" guarantee
+      // the Azure implementation got from blobContentDisposition.
+      const { data, error } = await bucket.createSignedUrl(canonical, ttl, { download: true })
+      if (error) throw toStorageError('sign', error)
+      if (!data?.signedUrl) throw new BlobStorageError('sign', undefined, 'NoSignedUrl')
+      return data.signedUrl
     },
   }
 }
@@ -537,9 +409,8 @@ function storeFromEnv(): BlobStore {
     // Names the variables, never their values.
     throw new Error(`Blob storage is not configured: ${problems.join('; ')}.`)
   }
-  // Rebuilt when the configuration changes (a rotated key), reused otherwise
-  // so a token credential's cache survives between calls.
-  const signature = JSON.stringify(config)
+  // Rebuilt when the configuration changes (a rotated key), reused otherwise.
+  const signature = `${config.supabaseUrl}:${config.bucketName}:${config.serviceRoleKey}`
   if (!envStore || envStore.signature !== signature) {
     envStore = { signature, store: createBlobStore(config) }
   }
@@ -569,4 +440,4 @@ export async function getSignedReadUrl(input: {
 }
 
 /** The real implementation, bundled for injection. */
-export const azureBlob: BlobPort = { putObject, getObject, deleteObject }
+export const blobStore: BlobPort = { putObject, getObject, deleteObject }

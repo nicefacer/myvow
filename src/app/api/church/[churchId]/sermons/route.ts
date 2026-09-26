@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { canAdminister, membershipFor } from '@/lib/church/membership'
 import { createSermon, AudioRejectedError } from '@/lib/sermons/ingest'
 import { sermonScriptureReport } from '@/lib/sermons/scripture-check'
-import { blobConfigured, azureBlob } from '@/lib/storage/blob'
+import { blobConfigured, blobStore } from '@/lib/storage/blob'
 import { MAX_AUDIO_BYTES, isDeclaredAudioType, validateAudioUpload } from '@/lib/sermons/audio-upload'
 import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 
@@ -179,7 +179,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ churchI
       attestation: { termsText, termsHash, acknowledged },
       ipAddress: clientIpFrom(req.headers),
       userAgent: userAgentFrom(req.headers),
-      blob: azureBlob,
+      blob: blobStore,
     })
     return NextResponse.json({ sermonId, status: 'PENDING' }, { status: 201 })
   } catch (err) {

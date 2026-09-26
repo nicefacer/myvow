@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { canAdminister, membershipFor } from '@/lib/church/membership'
 import { takedownSermon, recordInfringementStrike } from '@/lib/sermons/takedown'
-import { azureBlob } from '@/lib/storage/blob'
+import { blobStore } from '@/lib/storage/blob'
 
 const bodySchema = z.object({
   reason: z.string().min(1).max(500),
@@ -68,7 +68,7 @@ export async function POST(
     sermonId,
     reason: parsed.data.reason,
     requester: parsed.data.requester,
-    blob: azureBlob,
+    blob: blobStore,
   })
 
   let strikeCount: number | undefined
