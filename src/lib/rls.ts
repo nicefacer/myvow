@@ -37,17 +37,35 @@ const globalForRls = globalThis as unknown as { rlsPrisma?: PrismaClient; rlsPri
  * runtime role genuinely lives behind a different host (e.g. a read
  * replica) -- set it to override this derivation entirely.
  */
+let warnedNoRuntimeRole = false
+
 export function runtimeDatabaseUrl(): string {
   if (process.env.RUNTIME_DATABASE_URL) return process.env.RUNTIME_DATABASE_URL
   const base = process.env.DATABASE_URL
   if (!base) throw new Error('DATABASE_URL is not set.')
-  const user = process.env.RUNTIME_DB_USER || 'myvow_app'
   const password = process.env.RUNTIME_DB_PASSWORD
   if (!password) {
-    throw new Error(
-      'RUNTIME_DB_PASSWORD is not set (needed to connect as the restricted myvow_app role -- see .env.example).'
-    )
+    // Production MUST run RLS under the restricted, non-BYPASSRLS role: without
+    // it, RLS is not actually enforced, so refuse to start silently unprotected.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'RUNTIME_DB_PASSWORD is not set (needed to connect as the restricted myvow_app role in production -- see the Slice 7 spec / .env).'
+      )
+    }
+    // Dev/test: fall back to the DATABASE_URL role so the app runs without
+    // provisioning the myvow_app role. Local Postgres runs as a superuser, which
+    // bypasses RLS regardless -- policies are defense-in-depth on top of the
+    // app's own userId scoping, so this is safe locally. Set RUNTIME_DB_PASSWORD
+    // (and the myvow_app role) to exercise real RLS enforcement in dev/tests.
+    if (!warnedNoRuntimeRole) {
+      warnedNoRuntimeRole = true
+      console.warn(
+        '[rls] RUNTIME_DB_PASSWORD not set — using the DATABASE_URL role (RLS not enforced locally). Set it to test the restricted myvow_app role.'
+      )
+    }
+    return base
   }
+  const user = process.env.RUNTIME_DB_USER || 'myvow_app'
   const url = new URL(base)
   url.username = user
   url.password = password
