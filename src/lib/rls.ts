@@ -95,10 +95,21 @@ export type RlsRole = 'GUEST' | 'MEMBER' | 'VOLUNTEER' | 'COACH' | 'STAFF' | 'AD
 
 /**
  * Runs `fn` inside one transaction, on a connection authenticated as the
- * restricted `myvow_app` role, with the Postgres session GUCs `app.user_id`
- * and `app.role` set for that transaction's duration via `set_config(...,
- * true)` (transaction-local, per Postgres semantics -- it does not leak to
- * the next transaction on a pooled connection).
+ * restricted `myvow_app` role, with the Postgres session GUC
+ * `request.jwt.claims` set for that transaction's duration via
+ * `set_config(..., true)` (transaction-local, per Postgres semantics -- it
+ * does not leak to the next transaction on a pooled connection).
+ *
+ * Slice 8: this used to set two plain GUCs (`app.user_id`, `app.role`).
+ * It now sets the single `request.jwt.claims` GUC as a JSON object
+ * (`sub`, `role`, `app_role`) instead, because that is the GUC Supabase's
+ * own PostgREST/Storage API sets from a real end-user JWT -- so the exact
+ * same RLS policy SQL applies whether a query comes through Prisma (here)
+ * or through Supabase's own API with the user's own Supabase session token.
+ * `public.request_user_id()`/`public.request_app_role()` (see the RLS
+ * migration) read this GUC; policies do NOT call Supabase's own
+ * `auth.uid()` -- see that migration's comment for why (our `User.id` is a
+ * cuid, not a `uuid`, and `auth.uid()` casts to `uuid`).
  *
  * The GUC-setting query and every query `fn` runs MUST share this one
  * transaction. Prisma pools connections between separate top-level queries,
@@ -108,12 +119,12 @@ export type RlsRole = 'GUEST' | 'MEMBER' | 'VOLUNTEER' | 'COACH' | 'STAFF' | 'AD
  * and show nothing. That is not a bug in the policies; it is why this
  * helper exists, so nobody sets the GUC beside a query instead of around it.
  *
- * `userId`/`role` missing or empty still runs `fn` -- it just sets the GUC
- * to '' (not NULL), which happens to satisfy the SAME fail-closed behavior
- * as truly unset (`'' = "userId"` is never true for a real cuid), matching
- * an unauthenticated caller: sees nothing, on every Phase-1 table, rather
- * than throwing before the query it was headed to even had a chance to be
- * scoped correctly.
+ * `userId`/`role` missing or empty still runs `fn` -- `sub`/`app_role` are
+ * set to '' (not omitted), which happens to satisfy the SAME fail-closed
+ * behavior as truly unset (`'' = "userId"` is never true for a real cuid),
+ * matching an unauthenticated caller: sees nothing, on every RLS table,
+ * rather than throwing before the query it was headed to even had a chance
+ * to be scoped correctly.
  */
 export async function withRls<T>(
   userId: string | null | undefined,
@@ -121,9 +132,13 @@ export async function withRls<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> {
   const client = rlsClient()
+  const claims = JSON.stringify({
+    sub: userId ?? '',
+    role: userId ? 'authenticated' : 'anon',
+    app_role: role ?? '',
+  })
   return client.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.user_id', ${userId ?? ''}, true)`
-    await tx.$executeRaw`SELECT set_config('app.role', ${role ?? ''}, true)`
+    await tx.$executeRaw`SELECT set_config('request.jwt.claims', ${claims}, true)`
     return fn(tx)
   })
 }
