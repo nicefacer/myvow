@@ -38,14 +38,25 @@ const nextConfig = {
     // browser and has no web equivalent. HSTS preload plus a CAA DNS record is
     // the operative control. Pinning belongs in a native client, if one is
     // ever built.
+    // HSTS forces https for the whole host, with a two-year, preload-eligible
+    // max-age. That is correct in production and actively harmful in dev: the
+    // dev server is plain http on localhost, so a browser that caches this
+    // entry then upgrades every request (including next-auth's /api/auth/*
+    // fetches behind signOut) to https and fails with "Failed to fetch" -- and
+    // the poisoned entry persists for two years. Emit it only in production.
+    const isProd = process.env.NODE_ENV === 'production'
     return [
       {
         source: '/:path*',
         headers: [
-          {
-            key: 'Strict-Transport-Security',
-            value: 'max-age=63072000; includeSubDomains; preload',
-          },
+          ...(isProd
+            ? [
+                {
+                  key: 'Strict-Transport-Security',
+                  value: 'max-age=63072000; includeSubDomains; preload',
+                },
+              ]
+            : []),
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'DENY' },

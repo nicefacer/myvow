@@ -8,6 +8,7 @@ import { hasActivePlatformConsent } from '@/lib/consent'
 import { requiresReentry } from '@/lib/reentry'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
+import { encodeNext } from '@/lib/callback-url'
 import { ChatSessionContainer } from '@/components/chatrestore/ChatSessionContainer'
 
 /**
@@ -49,7 +50,8 @@ export default async function MyVowAISessionPage() {
   )
 
   if (requiresReentry(suspended, user.passkeyVerifiedAt?.getTime() ?? null)) {
-    redirect('/auth/passkey?callbackUrl=/chatrestore/chat')
+    // Opaque marker instead of the readable path, matching every other step-up.
+    redirect(`/auth/passkey?next=${encodeNext('/chatrestore/chat')}`)
   }
 
   // Past the gate the user has proved it is them, so the threads are theirs

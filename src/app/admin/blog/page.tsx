@@ -33,7 +33,7 @@ export default function AdminBlogPage() {
           <DataTable
             columns={[
               { header: 'Title', accessorKey: 'title' },
-              { header: 'Author', accessorKey: 'author', cell: (d: any) => `${d.author?.firstName ?? ''} ${d.author?.lastName ?? ''}` },
+              { header: 'Author', accessorKey: 'author', cell: (d: any) => d.author?.displayName ?? 'MyVow Team' },
               { header: 'Category', accessorKey: 'category', cell: (d: any) => d.category ? <Badge variant="outline">{d.category}</Badge> : '-' },
               { header: 'Status', accessorKey: 'status', cell: (d: any) => <Badge variant={d.status === 'PUBLISHED' ? 'success' : 'outline'}>{d.status}</Badge> },
               { header: 'Views', accessorKey: 'views' },

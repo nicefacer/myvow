@@ -7,6 +7,8 @@ import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
 import { dispatchCheckoutCompleted } from '@/lib/stripe-checkout'
+import { markSaleExpired, markSalePaid } from '@/lib/course-builder/sales'
+import { specFor } from '@/lib/escrow/payment-kinds'
 import {
   markAiSubscriptionPastDue,
   downgradeAiSubscriptionToFree,
@@ -30,6 +32,21 @@ export async function POST(request: NextRequest) {
   switch (event.type) {
     case 'checkout.session.completed': {
       await dispatchCheckoutCompleted(event.data.object as Stripe.Checkout.Session)
+      break
+    }
+
+    // Slice 11 coach courses: a delayed payment method (e.g. bank debit)
+    // completes checkout unpaid and settles here; an abandoned checkout
+    // expires. Scoped to coach_course so other kinds keep their behaviour.
+    case 'checkout.session.async_payment_succeeded': {
+      const session = event.data.object as Stripe.Checkout.Session
+      if (session.metadata?.type === specFor('coach_course').metadataType) await markSalePaid(session)
+      break
+    }
+
+    case 'checkout.session.expired': {
+      const session = event.data.object as Stripe.Checkout.Session
+      if (session.metadata?.type === specFor('coach_course').metadataType) await markSaleExpired(session)
       break
     }
 

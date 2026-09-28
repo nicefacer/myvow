@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   ShoppingBag,
   FileText,
-  CalendarDays,
   Target,
   BookMarked,
   MessagesSquare,
@@ -18,6 +17,7 @@ import {
   Quote,
   HeartHandshake,
   UsersRound,
+  GraduationCap,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -28,6 +28,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Overview', href: '/client/dashboard', icon: LayoutDashboard },
       { name: 'ChatRestore', href: '/client/dashboard/chatrestore', icon: Sparkles },
       { name: 'Journal', href: '/client/dashboard/journal', icon: BookMarked },
+      { name: 'My Courses', href: '/client/dashboard/courses', icon: GraduationCap },
       { name: 'Community', href: '/client/dashboard/community', icon: MessagesSquare },
       { name: 'Groups', href: '/client/dashboard/groups', icon: UsersRound },
       { name: 'Prayer Circles', href: '/client/dashboard/prayer-circles', icon: HeartHandshake },
@@ -39,7 +40,6 @@ const SECTIONS: PortalNavSection[] = [
     items: [
       { name: 'Shop', href: '/client/dashboard/shop', icon: ShoppingBag },
       { name: 'Blog', href: '/client/dashboard/blog', icon: FileText },
-      { name: 'Events', href: '/client/dashboard/events', icon: CalendarDays },
       { name: 'Programs', href: '/client/dashboard/programs', icon: Target },
       { name: 'Testimonials', href: '/client/dashboard/testimonials', icon: Quote },
       {

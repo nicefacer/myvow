@@ -1,11 +1,9 @@
-import type { Metadata } from 'next'
-import { requireUser } from '@/lib/session'
-import { EventsHub } from '@/components/events/EventsHub'
+import { redirect } from 'next/navigation'
 
-export const metadata: Metadata = { title: 'Events · MyVow' }
-export const dynamic = 'force-dynamic'
-
-export default async function ClientEventsPage() {
-  await requireUser('/auth/c/login')
-  return <EventsHub basePath="/client/dashboard" />
+/**
+ * Events are no longer part of the member dashboard. Old links and bookmarks
+ * that still point here land on the public events listing.
+ */
+export default function ClientEventsPage() {
+  redirect('/events')
 }

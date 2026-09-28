@@ -92,6 +92,7 @@ model User {
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
   journalEntries       JournalEntry[]
+  weeklyCheckIns       WeeklyCheckIn[]
   marriageEvents       MarriageEvent[]
   covenantPayments     CovenantPayment[]
   chatFeedback         ChatFeedback[]
@@ -145,6 +146,14 @@ model User {
   friendPostComments   FriendPostComment[]
   friendPostTags       FriendPostTag[]
   ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
+  // Slice 9 course builder: courses this coach authors, and uploaded media.
+  coachCoursesOwned    CoachCourse[]
+  mediaObjects         MediaObject[]
+  // Slice 10: AI course actions this person requested (usage and audit).
+  coachCourseAiJobs    CoachCourseAiJob[]
+  // Slice 11: courses this person is enrolled in, and course purchases.
+  coachCourseEnrollments CoachCourseEnrollment[]
+  coachCourseSales       CoachCourseSale[]
 
   @@index([dataRegion])
 }
@@ -4780,4 +4789,463 @@ model FriendPostTag {
 
   @@unique([postId, taggedUserId])
   @@map("friend_post_tags")
+}
+
+// === SLICE 9: COACH COURSE BUILDER ===
+// Counsellor-authored courses, built on the coach dashboard's My Courses page.
+// Deliberately separate from Course/CourseModule above: those are platform
+// curriculum (pre-marital preparation with human-approved certificates),
+// seeded by admins and sold by the platform. These are marketplace products a
+// coach authors, owns and sells, with a richer Course -> Section -> Lesson ->
+// Activity structure. Our own tables are the source of truth; H5P is only an
+// export format (src/lib/course-builder/h5p-export.ts), never storage.
+
+enum CoachCourseStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CoachCourseVisibility {
+  /// Only the owner (and admins) can see it.
+  PRIVATE
+  /// Reachable by direct link once published; not listed in the marketplace.
+  UNLISTED
+  /// Listed in the marketplace once published.
+  PUBLIC
+}
+
+enum CoachLessonType {
+  STANDARD
+  VIDEO
+  INTERACTIVE
+  ASSESSMENT
+}
+
+enum CoachActivityType {
+  LESSON
+  VIDEO
+  QUIZ
+  REFLECTION
+  WORKSHEET
+  JOURNAL
+  ASSIGNMENT
+  FLASHCARDS
+}
+
+model CoachCourse {
+  id          String @id @default(uuid()) @db.Uuid
+  ownerUserId String
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+
+  slug        String  @unique @db.VarChar(100)
+  title       String  @db.VarChar(150)
+  subtitle    String? @db.VarChar(200)
+  description String  @default("")
+  category    String? @db.VarChar(60)
+  /// Who the course is written for, e.g. "Couples", "Wives", "Parents".
+  audience    String? @db.VarChar(60)
+
+  /// A MediaObject id, never a URL: media is only ever served through the
+  /// access-checked /api/media/objects/[id] route.
+  thumbnailMediaId String? @db.Uuid
+
+  learningOutcomes String[] @default([])
+
+  /// Integer minor units, following the money convention. 0 is a free course.
+  priceCents Int    @default(0)
+  currency   String @default("USD") @db.VarChar(3)
+
+  status     CoachCourseStatus     @default(DRAFT)
+  /// Who can find the course once a release is live. Defaults to listed
+  /// (Slice 11); a PRIVATE course cannot be enrolled in, and readiness says so.
+  visibility CoachCourseVisibility @default(PUBLIC)
+
+  /// Optimistic concurrency for the builder: every structural write bumps it,
+  /// and a write carrying a stale value is refused rather than silently
+  /// overwriting a change made in another tab.
+  version Int @default(1)
+
+  submittedAt DateTime? @db.Timestamptz(6)
+  publishedAt DateTime? @db.Timestamptz(6)
+  archivedAt  DateTime? @db.Timestamptz(6)
+
+  /// Slice 11. The release students see. Independent of `status`, which is the
+  /// state of the coach's working draft: a published course can be back in
+  /// DRAFT (being edited) while its last approved release stays live.
+  liveReleaseId String?   @unique @db.Uuid
+  liveRelease   CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
+  /// Shown to the coach when a reviewer asks for changes.
+  reviewNote       String?
+  reviewedByUserId String?
+  reviewedAt       DateTime? @db.Timestamptz(6)
+
+  sections    CoachCourseSection[]
+  aiJobs      CoachCourseAiJob[]
+  releases    CoachCourseRelease[] @relation("CoachCourseReleases")
+  enrollments CoachCourseEnrollment[]
+  sales       CoachCourseSale[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([ownerUserId, status])
+  @@index([status, visibility, publishedAt])
+  @@map("coach_courses")
+}
+
+model CoachCourseSection {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  title       String  @db.VarChar(150)
+  description String?
+  /// Dense 0-based order within the course. Not @@unique: reorders rewrite
+  /// every position in one transaction, and a unique index would make the
+  /// intermediate states collide.
+  position    Int
+
+  lessons CoachCourseLesson[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([courseId, position])
+  @@map("coach_course_sections")
+}
+
+model CoachCourseLesson {
+  id        String             @id @default(uuid()) @db.Uuid
+  sectionId String             @db.Uuid
+  section   CoachCourseSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  title            String          @db.VarChar(150)
+  summary          String?
+  lessonType       CoachLessonType @default(STANDARD)
+  /// Minutes, as the coach estimates them.
+  estimatedMinutes Int             @default(0)
+  position         Int
+
+  activities CoachCourseActivity[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([sectionId, position])
+  @@map("coach_course_lessons")
+}
+
+model CoachCourseActivity {
+  id       String            @id @default(uuid()) @db.Uuid
+  lessonId String            @db.Uuid
+  lesson   CoachCourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  type     CoachActivityType
+  title    String            @db.VarChar(150)
+  position Int
+
+  /// The activity body, validated per type by src/lib/course-builder/schemas.ts
+  /// on every write. Rich text inside it is TipTap JSON restricted to the
+  /// allow-listed nodes in src/lib/course-builder/rich-text.ts.
+  content Json
+
+  /// True while the body is an unreviewed AI draft; cleared the first time the
+  /// coach saves it.
+  aiDraft Boolean @default(false)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([lessonId, position])
+  @@map("coach_course_activities")
+}
+
+enum MediaObjectStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+/// A file in the S3-compatible object store (src/lib/storage/object-store.ts).
+/// Browsers upload straight to storage with a short-lived presigned PUT and
+/// read through /api/media/objects/[id], which checks access and redirects to
+/// a short-lived presigned GET. Nothing stores or renders a raw storage URL.
+model MediaObject {
+  id          String @id @default(uuid()) @db.Uuid
+  ownerUserId String
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  /// What the file is for; decides the key prefix, the allowed types and size,
+  /// and who may read it. See src/lib/storage/media-policy.ts.
+  purpose      String            @db.VarChar(40)
+  /// The owning record for scoped purposes (a CoachCourse id for course media).
+  scopeId      String?           @db.VarChar(64)
+  key          String            @unique @db.VarChar(300)
+  contentType  String            @db.VarChar(100)
+  sizeBytes    Int
+  originalName String            @db.VarChar(200)
+  status       MediaObjectStatus @default(PENDING)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([ownerUserId, purpose])
+  @@index([purpose, scopeId])
+  @@map("media_objects")
+}
+
+// === SLICE 10: COURSE AI ===
+
+enum CoachAiJobKind {
+  /// Planner: prompt -> editable outline. Synchronous; recorded for usage.
+  OUTLINE
+  /// Outline -> lessons and activities, in the background.
+  BUILD_COURSE
+  /// One activity drafted from a lesson. Synchronous; recorded for usage.
+  ACTIVITY
+  /// Rewrite a passage in a chosen voice. Synchronous; recorded for usage.
+  REWRITE
+  /// Reviewer over a whole course, in the background.
+  REVIEW
+}
+
+enum CoachAiJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+/// Every AI action on a coach course, and the durable queue for the long ones.
+///
+/// Long jobs (BUILD_COURSE, REVIEW) are processed step by step by
+/// src/lib/course-builder/ai-jobs.ts: `state` is the checkpoint, so a job
+/// interrupted by a deploy or a crash resumes where it stopped. `lockedUntil`
+/// is the lease that stops two workers taking the same job. Short actions are
+/// recorded here too, as the per-coach usage ledger the daily quotas count.
+/// Stores no lesson text beyond what the course itself holds: input is the
+/// request, result is a summary or the review findings.
+model CoachCourseAiJob {
+  id                String       @id @default(uuid()) @db.Uuid
+  courseId          String?      @db.Uuid
+  course            CoachCourse? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  requestedByUserId String
+  requestedBy       User         @relation(fields: [requestedByUserId], references: [id], onDelete: Cascade)
+
+  kind   CoachAiJobKind
+  status CoachAiJobStatus @default(QUEUED)
+
+  input  Json
+  state  Json?
+  result Json?
+  error  String? @db.VarChar(500)
+
+  progress Int @default(0)
+  total    Int @default(0)
+  attempts Int @default(0)
+
+  lockedUntil DateTime? @db.Timestamptz(6)
+  startedAt   DateTime? @db.Timestamptz(6)
+  finishedAt  DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([requestedByUserId, kind, createdAt])
+  @@index([courseId, kind, status])
+  @@map("coach_course_ai_jobs")
+}
+
+// === SLICE 11: PUBLISHING, ENROLMENT, SALES ===
+
+/// An approved, immutable copy of a course. Students always study a release,
+/// never the live editing tables, so a coach can keep improving a published
+/// course without students seeing half-finished changes. Activity ids inside
+/// the snapshot are the builder's ids, so progress carries across releases
+/// for every activity that still exists.
+model CoachCourseRelease {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
+  liveFor  CoachCourse? @relation("CoachCourseLiveRelease")
+
+  /// 1, 2, 3... per course.
+  number   Int
+  /// src/lib/course-builder/releases.ts ReleaseSnapshot, validated on write.
+  snapshot Json
+  activityCount Int
+
+  approvedByUserId String
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  enrollments CoachCourseEnrollment[]
+
+  @@unique([courseId, number])
+  @@map("coach_course_releases")
+}
+
+enum CoachEnrollmentStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  REFUNDED
+  REVOKED
+}
+
+model CoachCourseEnrollment {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  userId   String
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The release this student studies; moved forward when a new one is approved.
+  releaseId String?             @db.Uuid
+  release   CoachCourseRelease? @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+
+  status CoachEnrollmentStatus @default(PENDING_PAYMENT)
+
+  enrolledAt     DateTime? @db.Timestamptz(6)
+  completedAt    DateTime? @db.Timestamptz(6)
+  lastActivityAt DateTime? @db.Timestamptz(6)
+
+  progress  CoachCourseProgress[]
+  responses CoachCourseResponse[]
+  sales     CoachCourseSale[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([courseId, userId])
+  @@index([userId, status])
+  @@index([courseId, status])
+  @@map("coach_course_enrollments")
+}
+
+/// One row per student per completed activity. `activityId` is the builder id
+/// carried in the release snapshot.
+model CoachCourseProgress {
+  id           String                @id @default(uuid()) @db.Uuid
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String                @db.Uuid
+
+  /// Quizzes only: whole percent, and whether it met the pass mark.
+  scorePct Int?
+  passed   Boolean?
+
+  completedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([enrollmentId, activityId])
+  @@map("coach_course_progress")
+}
+
+/// What a student wrote: reflection and journal answers, worksheet fields,
+/// assignment submissions, quiz answers. Sealed with the PHI data key -- a
+/// marriage-course journal is as sensitive as anything on the platform.
+/// Journals are never shown to the coach; assignments are (sharedWithCoach).
+model CoachCourseResponse {
+  id           String                @id @default(uuid()) @db.Uuid
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String                @db.Uuid
+
+  encryptedAnswers Bytes
+  keyVersion       Int     @default(2)
+  sharedWithCoach  Boolean @default(false)
+
+  submittedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([enrollmentId, activityId])
+  @@map("coach_course_responses")
+}
+
+enum CoachCourseSaleStatus {
+  /// Checkout created; not paid.
+  PENDING
+  /// Paid to the platform; the coach's share is held until transferAfter.
+  PAID
+  /// The coach's share has been transferred to their connected account.
+  TRANSFERRED
+  REFUNDED
+  /// Checkout expired or was abandoned.
+  EXPIRED
+}
+
+/// A coach course purchase. Money is charged to the platform account and the
+/// coach's share (gross - platform take - the processor's actual fee) is
+/// transferred to their Stripe connected account after a hold period, which
+/// leaves room for a refund before any money has moved to the coach.
+/// Amounts are integer minor units; the take rate is fixed at purchase.
+model CoachCourseSale {
+  id           String                 @id @default(uuid()) @db.Uuid
+  courseId     String                 @db.Uuid
+  course       CoachCourse            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollmentId String                 @db.Uuid
+  enrollment   CoachCourseEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  buyerUserId  String
+  buyer        User                   @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  /// The selling coach's registry row, whose connected account is paid.
+  counselorId  String                 @db.Uuid
+
+  grossCents        Int
+  currency          String @db.VarChar(3)
+  platformFeeBps    Int
+  platformTakeCents Int
+  processorFeeCents Int?
+  coachPayoutCents  Int?
+
+  status CoachCourseSaleStatus @default(PENDING)
+
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripePaymentIntentId   String? @unique @db.VarChar(255)
+  stripeTransferId        String? @unique @db.VarChar(255)
+  stripeRefundId          String? @unique @db.VarChar(255)
+
+  paidAt        DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
+  /// Why the last transfer attempt did not happen, for the payouts cron log.
+  lastTransferError String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, transferAfter])
+  @@index([courseId, status])
+  @@index([counselorId, status])
+  @@map("coach_course_sales")
+}
+
+/// A member's weekly self-assessment from the private journal. One row per
+/// member per week (weekStart is the Monday, UTC). Owner-only under Postgres
+/// row-level security, exactly like journal_entries; the free-text note is
+/// sealed with the PHI key.
+model WeeklyCheckIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart DateTime @db.Date
+
+  /// Each score is 1 (struggling) to 5 (strong).
+  emotionalStability  Int @db.SmallInt
+  boundaryConsistency Int @db.SmallInt
+  communication       Int @db.SmallInt
+  spiritualPractice   Int @db.SmallInt
+  hope                Int @db.SmallInt
+
+  encryptedNote Bytes?
+  keyVersion    Int    @default(2)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([userId, weekStart])
+  @@map("weekly_check_ins")
 }

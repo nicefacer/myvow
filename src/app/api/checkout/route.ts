@@ -92,8 +92,8 @@ export async function POST(request: NextRequest) {
       amount: Number(registration.amountPaid),
       customerEmail: registration.email,
       metadata: { type: 'event_ticket', registrationId: registration.id },
-      successUrl: successUrl ?? `${DEFAULT_BASE_URL}/client/dashboard/events?paid=1`,
-      cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}/client/dashboard/events`,
+      successUrl: successUrl ?? `${DEFAULT_BASE_URL}/events?paid=1`,
+      cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}/events`,
     })
     return NextResponse.json({ url: checkout.url })
   }
@@ -122,8 +122,8 @@ export async function POST(request: NextRequest) {
       amount,
       customerEmail: authSession.user.email ?? undefined,
       metadata: { type: 'promotion_fee', promotionRequestId, feeTier },
-      successUrl: successUrl ?? `${DEFAULT_BASE_URL}/client/dashboard/events?promoted=1`,
-      cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}/client/dashboard/events`,
+      successUrl: successUrl ?? `${DEFAULT_BASE_URL}/events?promoted=1`,
+      cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}/events`,
     })
     return NextResponse.json({ url: checkout.url })
   }

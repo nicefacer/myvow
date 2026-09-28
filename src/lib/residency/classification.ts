@@ -70,6 +70,7 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   AiMilestone: 'REGIONAL',
   ChatFeedback: 'REGIONAL',
   JournalEntry: 'REGIONAL',
+  WeeklyCheckIn: 'REGIONAL',
   MoodLog: 'REGIONAL',
   PrayerLog: 'REGIONAL',
   MarriageEvent: 'REGIONAL',
@@ -207,6 +208,25 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Comment: 'REGIONAL',
   // Uploads can contain anything, including a photograph of somebody.
   Media: 'REGIONAL',
+  // Slice 9: same reasoning as Media -- an uploaded file can show anybody.
+  MediaObject: 'REGIONAL',
+  // Slice 9 coach-authored courses. Published curriculum like BlogPost, but a
+  // draft is a coach's unpublished work tied to their account, and lesson
+  // bodies can quote a coach's own client stories. Arguable, so REGIONAL.
+  CoachCourse: 'REGIONAL',
+  CoachCourseSection: 'REGIONAL',
+  CoachCourseLesson: 'REGIONAL',
+  CoachCourseActivity: 'REGIONAL',
+  // Slice 10: which coach asked the AI for what, and when. A person's activity.
+  CoachCourseAiJob: 'REGIONAL',
+  // Slice 11. A release is published curriculum, but it embeds the author's
+  // course; kept with the course, like the course itself.
+  CoachCourseRelease: 'REGIONAL',
+  // Who studies what, their progress, what they wrote, what they paid.
+  CoachCourseEnrollment: 'REGIONAL',
+  CoachCourseProgress: 'REGIONAL',
+  CoachCourseResponse: 'REGIONAL',
+  CoachCourseSale: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
   // Mostly organisational, but Slice 2 (commerce-content) added

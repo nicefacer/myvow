@@ -35,6 +35,33 @@ export function hostHome(hostname: string): string | null {
   return null
 }
 
+/**
+ * Absolute URL for a path on the coach subdomain, derived from the current
+ * request host.
+ *
+ * The coach marketing and application pages are served on `coach.<host>` only --
+ * the main host rewrites `/coach/*` (bar the portal) to a 404. The coach login
+ * page is a shared page that can be opened on either host, so a link from it to
+ * the application must be absolute, or it 404s for anyone who reached the login
+ * on the main host. Given `localhost:3000` this returns
+ * `http://coach.localhost:3000/coach/apply`; given `myvow.online`,
+ * `https://coach.myvow.online/coach/apply`. A host already on the coach
+ * subdomain is left as-is.
+ */
+export function coachSubdomainUrl(
+  host: string | null | undefined,
+  path: string,
+  forwardedProto?: string | null
+): string {
+  const p = path.startsWith('/') ? path : `/${path}`
+  if (!host) return p
+  const h = host.toLowerCase()
+  const coachHost = h.startsWith('coach.') ? h : `coach.${h}`
+  const isLocal = coachHost.includes('localhost') || coachHost.startsWith('127.')
+  const proto = forwardedProto || (isLocal ? 'http' : 'https')
+  return `${proto}://${coachHost}${p}`
+}
+
 /** The label to show for a subdomain's one dashboard. */
 export function hostLabel(hostname: string): string | null {
   if (hostname.startsWith('chatrestore.')) return 'ChatRestore'
@@ -88,6 +115,40 @@ export function resolveDestination(
   if (isSafePath(callbackUrl)) return callbackUrl
   if (isSafePath(fallback)) return fallback
   return ROLE_HOME[role] ?? '/client/dashboard'
+}
+
+/**
+ * Where a user lands AFTER both auth factors are satisfied, chosen by their
+ * actual ROLE, not by which login page they happened to use.
+ *
+ * The bug this fixes: `resolveDestination` returns any safe `callbackUrl`
+ * outright, so a COACH who signed in through the member login (callbackUrl
+ * `/client/dashboard`) was dropped on the client dashboard. Here the role's own
+ * home wins; a `callbackUrl` is honoured only when it is a deeper link INSIDE
+ * that same role's portal (so a coach deep-link to a coach page still works,
+ * but a generic/foreign callbackUrl never overrides the coach dashboard).
+ *
+ * Host pinning still applies first: a product subdomain serves exactly one
+ * dashboard.
+ */
+export function landingDestination(
+  hostname: string,
+  role: string,
+  callbackUrl: string | null | undefined
+): string {
+  const pinned = hostHome(hostname)
+  if (pinned) {
+    if (isSafePath(callbackUrl) && (callbackUrl === pinned || callbackUrl.startsWith(`${pinned}/`))) {
+      return callbackUrl
+    }
+    return pinned
+  }
+
+  const home = ROLE_HOME[role] ?? '/client/dashboard'
+  if (isSafePath(callbackUrl) && (callbackUrl === home || callbackUrl.startsWith(`${home}/`))) {
+    return callbackUrl
+  }
+  return home
 }
 
 /** The label for whatever resolveDestination picked. */

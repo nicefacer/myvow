@@ -336,3 +336,49 @@ describe('Postgres RLS Phase 1 — fail-closed user isolation', () => {
     expect(all).toHaveLength(2)
   })
 })
+
+describe('weekly_check_ins (Slice 12) -- owner-only, same shape as journal_entries', () => {
+  const scores = { emotionalStability: 3, boundaryConsistency: 4, communication: 2, spiritualPractice: 5, hope: 4 }
+  // Distinct Mondays so the per-week unique key never collides across runs.
+  function monday(offsetWeeks: number): Date {
+    return new Date(Date.UTC(2026, 8, 28) + offsetWeeks * 7 * 86400000)
+  }
+
+  it('owner sees only her own check-ins', async () => {
+    const a = await makeUser()
+    const b = await makeUser()
+    await adminDb.weeklyCheckIn.create({ data: { userId: a.id, weekStart: monday(0), ...scores } })
+    await adminDb.weeklyCheckIn.create({ data: { userId: b.id, weekStart: monday(0), ...scores } })
+    const asA = await withRls(a.id, 'MEMBER', (tx: typeof adminDb) => tx.weeklyCheckIn.findMany({ where: {} }))
+    expect(asA).toHaveLength(1)
+    expect(asA[0].userId).toBe(a.id)
+  })
+
+  it("rejects writing a check-in under another user's id, and editing hers", async () => {
+    const a = await makeUser()
+    const b = await makeUser()
+    await expect(
+      withRls(a.id, 'MEMBER', (tx: typeof adminDb) =>
+        tx.weeklyCheckIn.create({ data: { userId: b.id, weekStart: monday(1), ...scores } })
+      )
+    ).rejects.toThrow()
+    const bRow = await adminDb.weeklyCheckIn.create({ data: { userId: b.id, weekStart: monday(2), ...scores } })
+    await expect(
+      withRls(a.id, 'MEMBER', (tx: typeof adminDb) =>
+        tx.weeklyCheckIn.update({ where: { id: bRow.id }, data: { hope: 1 } })
+      )
+    ).rejects.toThrow()
+  })
+
+  it('the database refuses out-of-range scores and non-Monday weeks', async () => {
+    const a = await makeUser()
+    await expect(
+      adminDb.weeklyCheckIn.create({ data: { userId: a.id, weekStart: monday(3), ...scores, hope: 6 } })
+    ).rejects.toThrow()
+    await expect(
+      adminDb.weeklyCheckIn.create({
+        data: { userId: a.id, weekStart: new Date(Date.UTC(2026, 8, 29)), ...scores },
+      })
+    ).rejects.toThrow()
+  })
+})

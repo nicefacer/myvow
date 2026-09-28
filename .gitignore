@@ -6,10 +6,9 @@ build/
 dist/
 coverage/
 
-# Environment / secrets — never commit
-.env
-.env.*
-!.env.example
+# Environment / secrets — never commit. Ignore ANY file starting with .env
+# (.env, .env.local, .env.example, .env.production, etc.). No exceptions.
+.env*
 
 # Implementation & working documents
 *.md

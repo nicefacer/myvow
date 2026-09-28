@@ -101,6 +101,15 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'LISTING',
     settlement: 'PLATFORM',
   },
+  // Slice 11: a coach-authored course. The coach's money, less the platform's
+  // take and the processor fee, transferred after a refund hold -- see
+  // src/lib/course-builder/sales.ts. The label never names the course.
+  coach_course: {
+    metadataType: 'coach_course',
+    label: 'MyVow learning',
+    statementSuffix: 'LEARNING',
+    settlement: 'COUNSELOR',
+  },
 } as const satisfies Record<string, PaymentKindSpec>
 
 export type PaymentKind = keyof typeof PAYMENT_KINDS

@@ -2,6 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { COMPANY } from '@/lib/company'
+import { objectStoreOrigin } from '@/lib/storage/object-store-origin'
+import { encodeNext } from '@/lib/callback-url'
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -195,6 +197,12 @@ function ownSubdomainImages(): string {
  */
 function contentSecurityPolicy(nonce: string): string {
   const isDev = process.env.NODE_ENV !== 'production'
+  // Course and user media live in the S3-compatible object store. Browsers
+  // upload to it with presigned PUTs and follow /api/media/objects redirects
+  // to it for reads, so its one origin is allowed for images, media and
+  // uploads -- and for nothing else.
+  const storage = objectStoreOrigin()
+  const storageSrc = storage ? ` ${storage}` : ''
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
@@ -202,14 +210,19 @@ function contentSecurityPolicy(nonce: string): string {
     // Unsplash serves the blog and marketing imagery. It is a third party that
     // sees a visitor's IP and referring page, so it is scoped to images only
     // and must not be extended to any other directive.
-    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com`,
+    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com${storageSrc}`,
+    `media-src 'self' blob:${storageSrc}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${storageSrc}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    'upgrade-insecure-requests',
+    // Only in production. The dev server is plain http on localhost, so
+    // upgrading same-origin requests to https makes every fetch (including
+    // next-auth's /api/auth/* calls behind signOut) fail with "Failed to
+    // fetch" on any host the browser does not treat as a secure context.
+    ...(isDev ? [] : ['upgrade-insecure-requests']),
   ].join('; ')
 }
 
@@ -277,7 +290,17 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
 
   if (isAiHost && !isSharedPath(pathname) && !isAssetPath(pathname)) {
     prefix = '/ai'
-  } else if (isCoachHost && !pathname.startsWith('/coach') && !pathname.startsWith('/api')) {
+  } else if (
+    isCoachHost &&
+    !isSharedPath(pathname) &&
+    !isAssetPath(pathname) &&
+    !pathname.startsWith('/coach')
+  ) {
+    // Shared paths (/auth, /register, /api, the legal pages) must be served
+    // as-is on the coach subdomain, exactly as they are on the AI subdomain.
+    // Without the isSharedPath guard, coach.<host>/auth/o/login was rewritten to
+    // /coach/auth/o/login and 404'd -- so the coach portal's own login link, the
+    // one shared in coach welcome emails, did not resolve on the coach host.
     prefix = '/coach'
   }
 
@@ -375,7 +398,10 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
       return NextResponse.json({ error: 'Passkey verification required' }, { status: 401 })
     }
     const gateUrl = new URL('/auth/passkey', request.url)
-    gateUrl.searchParams.set('callbackUrl', pathname)
+    // Opaque marker, not the readable path: the gate URL must not announce the
+    // dashboard it is about to open. Decoded and re-validated at /auth/welcome.
+    const next = encodeNext(pathname)
+    if (next) gateUrl.searchParams.set('next', next)
     return NextResponse.redirect(gateUrl)
   }
 
