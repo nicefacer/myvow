@@ -1,0 +1,215 @@
+/**
+ * Posting, commenting, liking and reposting in a coach forum.
+ *
+ * Every write resolves the caller's role first and refuses anyone who may not
+ * post. The engagement score mirrors the global community's weighting so the
+ * two feeds rank consistently.
+ */
+
+import { prisma } from '@/lib/prisma'
+import { moderateCommunityContent } from '@/lib/ai/agents'
+import { viewerRoleFor, canPost, type ForumRole } from './access'
+
+export class ForumError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message)
+    this.name = 'ForumError'
+  }
+}
+
+/** Likes weigh most, then reposts, then comments -- same as covenant-community. */
+export function scoreFor(likeCount: number, repostCount: number, commentCount: number): number {
+  return likeCount * 3 + repostCount * 5 + commentCount
+}
+
+async function recomputeEngagement(postId: string): Promise<void> {
+  const post = await prisma.coachForumPost.findUnique({
+    where: { id: postId },
+    select: { likeCount: true, repostCount: true, commentCount: true },
+  })
+  if (!post) return
+  await prisma.coachForumPost.update({
+    where: { id: postId },
+    data: { engagementScore: scoreFor(post.likeCount, post.repostCount, post.commentCount) },
+  })
+}
+
+async function assertCanPost(forumId: string, userId: string): Promise<ForumRole> {
+  const role = await viewerRoleFor(forumId, userId)
+  if (role === 'NONE') throw new ForumError(404, 'Forum not found.')
+  if (!canPost(role)) throw new ForumError(403, 'You cannot post in this forum.')
+  return role
+}
+
+export interface CreatePostInput {
+  title: string
+  content: string
+  categoryId?: string | null
+}
+
+/**
+ * Create a post. The status is decided by the forum's approval setting and the
+ * AI moderation pass: the owner's posts are always APPROVED; a member's post is
+ * PENDING when the forum requires approval, otherwise it follows moderation
+ * (which may hold or reject off-policy content). Submission itself never blocks.
+ */
+export async function createPost(forumId: string, userId: string, input: CreatePostInput) {
+  const role = await assertCanPost(forumId, userId)
+  if (!input.title.trim()) throw new ForumError(400, 'A post needs a title.')
+  if (!input.content.trim()) throw new ForumError(400, 'A post needs a body.')
+
+  if (input.categoryId) {
+    const category = await prisma.coachForumCategory.findFirst({
+      where: { id: input.categoryId, forumId },
+      select: { id: true },
+    })
+    if (!category) throw new ForumError(400, 'That category does not belong to this forum.')
+  }
+
+  const forum = await prisma.coachForum.findUnique({
+    where: { id: forumId },
+    select: { postApprovalRequired: true },
+  })
+  const moderation = await moderateCommunityContent({ content: `${input.title}\n\n${input.content}` })
+
+  let status = moderation.status
+  if (role !== 'OWNER' && forum?.postApprovalRequired && status === 'APPROVED') {
+    status = 'PENDING'
+  }
+  if (role === 'OWNER') status = 'APPROVED'
+
+  return prisma.coachForumPost.create({
+    data: {
+      forumId,
+      categoryId: input.categoryId ?? null,
+      authorUserId: userId,
+      title: input.title.trim(),
+      content: input.content.trim(),
+      moderationStatus: status,
+      moderationFlag: status !== 'APPROVED' ? moderation.reason ?? null : null,
+    },
+  })
+}
+
+/**
+ * The forum feed: approved posts plus the viewer's own pending ones, pinned
+ * first, then by engagement and recency. Optionally filtered to a category.
+ */
+export async function listPosts(
+  forumId: string,
+  viewerUserId: string,
+  opts: { categoryId?: string } = {}
+) {
+  return prisma.coachForumPost.findMany({
+    where: {
+      forumId,
+      ...(opts.categoryId ? { categoryId: opts.categoryId } : {}),
+      repostOfId: null,
+      // Approved posts for everyone, plus the viewer's own posts that are not
+      // rejected (so they still see something they wrote that is awaiting
+      // approval, but a rejected post disappears for them too).
+      OR: [
+        { moderationStatus: 'APPROVED' },
+        { authorUserId: viewerUserId, moderationStatus: 'PENDING' },
+      ],
+    },
+    orderBy: [{ isPinned: 'desc' }, { engagementScore: 'desc' }, { createdAt: 'desc' }],
+    include: {
+      author: { select: { firstName: true, lastName: true } },
+      category: { select: { id: true, name: true } },
+      comments: {
+        orderBy: { createdAt: 'asc' },
+        include: { author: { select: { firstName: true, lastName: true } } },
+      },
+      likes: { where: { userId: viewerUserId }, select: { id: true } },
+    },
+  })
+}
+
+export async function createComment(forumId: string, postId: string, userId: string, content: string) {
+  await assertCanPost(forumId, userId)
+  if (!content.trim()) throw new ForumError(400, 'A comment cannot be empty.')
+  const post = await prisma.coachForumPost.findFirst({
+    where: { id: postId, forumId },
+    select: { id: true },
+  })
+  if (!post) throw new ForumError(404, 'Post not found.')
+
+  const moderation = await moderateCommunityContent({ content })
+  const comment = await prisma.$transaction(async (tx) => {
+    const c = await tx.coachForumComment.create({
+      data: { postId, authorUserId: userId, content: content.trim() },
+    })
+    await tx.coachForumPost.update({
+      where: { id: postId },
+      data: { commentCount: { increment: 1 } },
+    })
+    return c
+  })
+  await recomputeEngagement(postId)
+  // Off-policy comments are recorded but the count still moves; a follow-up
+  // moderation UI can hide them. Kept simple and non-blocking, like posts.
+  void moderation
+  return comment
+}
+
+/** Toggle the caller's like. Returns the new liked state. */
+export async function toggleLike(forumId: string, postId: string, userId: string): Promise<{ liked: boolean }> {
+  await assertCanPost(forumId, userId)
+  const post = await prisma.coachForumPost.findFirst({
+    where: { id: postId, forumId },
+    select: { id: true },
+  })
+  if (!post) throw new ForumError(404, 'Post not found.')
+
+  const existing = await prisma.coachForumPostLike.findUnique({
+    where: { postId_userId: { postId, userId } },
+  })
+  if (existing) {
+    await prisma.$transaction([
+      prisma.coachForumPostLike.delete({ where: { id: existing.id } }),
+      prisma.coachForumPost.update({ where: { id: postId }, data: { likeCount: { decrement: 1 } } }),
+    ])
+  } else {
+    await prisma.$transaction([
+      prisma.coachForumPostLike.create({ data: { postId, userId } }),
+      prisma.coachForumPost.update({ where: { id: postId }, data: { likeCount: { increment: 1 } } }),
+    ])
+  }
+  await recomputeEngagement(postId)
+  return { liked: !existing }
+}
+
+/** Repost a thread with an optional comment, incrementing the original's count. */
+export async function repost(forumId: string, postId: string, userId: string, comment = '') {
+  await assertCanPost(forumId, userId)
+  const original = await prisma.coachForumPost.findFirst({
+    where: { id: postId, forumId },
+    select: { id: true, categoryId: true, title: true },
+  })
+  if (!original) throw new ForumError(404, 'Post not found.')
+
+  const created = await prisma.$transaction(async (tx) => {
+    const c = await tx.coachForumPost.create({
+      data: {
+        forumId,
+        categoryId: original.categoryId,
+        authorUserId: userId,
+        title: `Repost: ${original.title}`,
+        content: comment.trim(),
+        moderationStatus: 'APPROVED',
+        repostOfId: postId,
+      },
+    })
+    await tx.coachForumPost.update({
+      where: { id: postId },
+      data: { repostCount: { increment: 1 } },
+    })
+    return c
+  })
+  await recomputeEngagement(postId)
+  return created
+}

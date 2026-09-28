@@ -69,6 +69,13 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachProductMedia: 'REGIONAL',
   // A review names its author.
   CoachProductReview: 'REGIONAL',
+  // My Forum: a coach's community and its members/posts are people's data.
+  CoachForum: 'REGIONAL',
+  CoachForumCategory: 'REGIONAL',
+  CoachForumMember: 'REGIONAL',
+  CoachForumPost: 'REGIONAL',
+  CoachForumComment: 'REGIONAL',
+  CoachForumPostLike: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   ReferralLink: 'REGIONAL',

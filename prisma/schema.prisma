@@ -156,6 +156,11 @@ model User {
   coachCourseSales       CoachCourseSale[]
   // My Services: storefront product reviews this person has written.
   coachProductReviews    CoachProductReview[]
+  // My Forum: coach-forum participation.
+  coachForumMemberships  CoachForumMember[]
+  coachForumPosts        CoachForumPost[]
+  coachForumComments     CoachForumComment[]
+  coachForumPostLikes    CoachForumPostLike[]
 
   @@index([dataRegion])
 }
@@ -1821,6 +1826,7 @@ model CoachProfile {
   services     CoachService[]
   testimonials CoachTestimonial[]
   products     CoachProduct[]
+  forum        CoachForum?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2093,6 +2099,137 @@ model CoachProductReview {
   @@unique([productId, userId])
   @@index([productId, moderationStatus, createdAt])
   @@map("coach_product_reviews")
+}
+
+// === MY FORUM: coach-scoped community =======================================
+// One forum per coach profile. Distinct from the global CovenantCommunity: this
+// one has an owner, explicit membership, categories and coach moderation. The
+// global community is untouched.
+
+enum CoachForumMemberStatus {
+  ACTIVE
+  BANNED
+}
+
+model CoachForum {
+  id        String       @id @default(cuid())
+  profileId String       @unique
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  guidelines  String? @db.Text
+
+  /// When true, a member's new post starts PENDING and needs coach approval.
+  postApprovalRequired Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  categories CoachForumCategory[]
+  members    CoachForumMember[]
+  posts      CoachForumPost[]
+
+  @@map("coach_forums")
+}
+
+model CoachForumCategory {
+  id      String     @id @default(cuid())
+  forumId String
+  forum   CoachForum @relation(fields: [forumId], references: [id], onDelete: Cascade)
+
+  name        String
+  slug        String
+  description String?
+  sortOrder   Int    @default(0)
+
+  posts CoachForumPost[]
+
+  @@unique([forumId, slug])
+  @@index([forumId, sortOrder])
+  @@map("coach_forum_categories")
+}
+
+model CoachForumMember {
+  id      String     @id @default(cuid())
+  forumId String
+  forum   CoachForum @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status CoachForumMemberStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+
+  @@unique([forumId, userId])
+  @@index([userId])
+  @@map("coach_forum_members")
+}
+
+model CoachForumPost {
+  id         String              @id @default(cuid())
+  forumId    String
+  forum      CoachForum          @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  categoryId String?
+  category   CoachForumCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  authorUserId String
+  author       User   @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  title   String
+  content String @db.Text
+
+  moderationStatus String @default("APPROVED") // APPROVED, PENDING, REJECTED
+  moderationFlag   String? @db.Text
+
+  likeCount       Int     @default(0)
+  repostCount     Int     @default(0)
+  commentCount    Int     @default(0)
+  engagementScore Int     @default(0)
+  isPinned        Boolean @default(false)
+
+  repostOfId String?
+  repostOf   CoachForumPost?  @relation("CoachForumReposts", fields: [repostOfId], references: [id])
+  reposts    CoachForumPost[] @relation("CoachForumReposts")
+
+  comments CoachForumComment[]
+  likes    CoachForumPostLike[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([forumId, moderationStatus, createdAt])
+  @@index([forumId, moderationStatus, engagementScore])
+  @@map("coach_forum_posts")
+}
+
+model CoachForumComment {
+  id     String         @id @default(cuid())
+  postId String
+  post   CoachForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  authorUserId String
+  author       User   @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  content String @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+  @@map("coach_forum_comments")
+}
+
+model CoachForumPostLike {
+  id     String         @id @default(cuid())
+  postId String
+  post   CoachForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId String
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@map("coach_forum_post_likes")
 }
 
 // Intake for people applying to coach on MyVow. Kept separate from
