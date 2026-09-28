@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireUser } from '@/lib/session'
-import { CourseBuilderError, getCourseTree, lockedReason } from '@/lib/course-builder/repository'
+import { AI_BUILDING_REASON, CourseBuilderError, getCourseTree, lockedReason } from '@/lib/course-builder/repository'
+import { prisma } from '@/lib/prisma'
 import { CourseBuilder } from '@/components/course-builder/CourseBuilder'
 import type { BuilderCourse } from '@/components/course-builder/types'
 
@@ -21,5 +22,13 @@ export default async function CourseBuilderPage({ params }: { params: Promise<{ 
   // Dates become strings exactly as the JSON API would send them, so the
   // builder sees one shape whether it was server-rendered or reloaded.
   const initial = JSON.parse(JSON.stringify(course)) as BuilderCourse
-  return <CourseBuilder initialCourse={initial} initialLockedReason={lockedReason(course.status)} />
+  const building = await prisma.coachCourseAiJob.count({
+    where: { courseId: course.id, kind: 'BUILD_COURSE', status: { in: ['QUEUED', 'RUNNING'] } },
+  })
+  return (
+    <CourseBuilder
+      initialCourse={initial}
+      initialLockedReason={lockedReason(course.status) ?? (building > 0 ? AI_BUILDING_REASON : null)}
+    />
+  )
 }

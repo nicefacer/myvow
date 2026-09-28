@@ -8,6 +8,7 @@ jest.mock('@/lib/prisma', () => ({
     user: { findUnique: jest.fn() },
     coachCourse: { findMany: jest.fn(), create: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
     mediaObject: { findUnique: jest.fn() },
+    coachCourseAiJob: { count: jest.fn().mockResolvedValue(0) },
     $transaction: jest.fn(),
   },
 }))

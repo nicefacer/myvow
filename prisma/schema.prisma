@@ -148,6 +148,8 @@ model User {
   // Slice 9 course builder: courses this coach authors, and uploaded media.
   coachCoursesOwned    CoachCourse[]
   mediaObjects         MediaObject[]
+  // Slice 10: AI course actions this person requested (usage and audit).
+  coachCourseAiJobs    CoachCourseAiJob[]
 
   @@index([dataRegion])
 }
@@ -4865,6 +4867,7 @@ model CoachCourse {
   archivedAt  DateTime? @db.Timestamptz(6)
 
   sections CoachCourseSection[]
+  aiJobs   CoachCourseAiJob[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -4973,4 +4976,67 @@ model MediaObject {
   @@index([ownerUserId, purpose])
   @@index([purpose, scopeId])
   @@map("media_objects")
+}
+
+// === SLICE 10: COURSE AI ===
+
+enum CoachAiJobKind {
+  /// Planner: prompt -> editable outline. Synchronous; recorded for usage.
+  OUTLINE
+  /// Outline -> lessons and activities, in the background.
+  BUILD_COURSE
+  /// One activity drafted from a lesson. Synchronous; recorded for usage.
+  ACTIVITY
+  /// Rewrite a passage in a chosen voice. Synchronous; recorded for usage.
+  REWRITE
+  /// Reviewer over a whole course, in the background.
+  REVIEW
+}
+
+enum CoachAiJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+/// Every AI action on a coach course, and the durable queue for the long ones.
+///
+/// Long jobs (BUILD_COURSE, REVIEW) are processed step by step by
+/// src/lib/course-builder/ai-jobs.ts: `state` is the checkpoint, so a job
+/// interrupted by a deploy or a crash resumes where it stopped. `lockedUntil`
+/// is the lease that stops two workers taking the same job. Short actions are
+/// recorded here too, as the per-coach usage ledger the daily quotas count.
+/// Stores no lesson text beyond what the course itself holds: input is the
+/// request, result is a summary or the review findings.
+model CoachCourseAiJob {
+  id                String       @id @default(uuid()) @db.Uuid
+  courseId          String?      @db.Uuid
+  course            CoachCourse? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  requestedByUserId String
+  requestedBy       User         @relation(fields: [requestedByUserId], references: [id], onDelete: Cascade)
+
+  kind   CoachAiJobKind
+  status CoachAiJobStatus @default(QUEUED)
+
+  input  Json
+  state  Json?
+  result Json?
+  error  String? @db.VarChar(500)
+
+  progress Int @default(0)
+  total    Int @default(0)
+  attempts Int @default(0)
+
+  lockedUntil DateTime? @db.Timestamptz(6)
+  startedAt   DateTime? @db.Timestamptz(6)
+  finishedAt  DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([requestedByUserId, kind, createdAt])
+  @@index([courseId, kind, status])
+  @@map("coach_course_ai_jobs")
 }

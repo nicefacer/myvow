@@ -106,6 +106,18 @@ export function createBuilderClient(courseId: string, initialVersion: number, on
       write((v) => request<VersionedResult>(`${base}/reorder`, { method: 'POST', body: json({ ...body, expectedVersion: v }) })),
     move: (body: Record<string, unknown>) =>
       write((v) => request<VersionedResult>(`${base}/move`, { method: 'POST', body: json({ ...body, expectedVersion: v }) })),
+    aiActivity: (lessonId: string, type: string) =>
+      write((v) =>
+        request<VersionedResult & { activity: any }>(`${base}/ai/activity`, {
+          method: 'POST',
+          body: json({ lessonId, type, expectedVersion: v }),
+        })
+      ),
+    aiRewrite: (text: string, style: string) =>
+      request<{ text: string }>(`${base}/ai/rewrite`, { method: 'POST', body: json({ text, style }) }),
+    aiReview: () => request<{ jobId: string }>(`${base}/ai/review`, { method: 'POST' }),
+    aiJobs: () => request<{ build: AiJob | null; review: AiJob | null }>(`${base}/ai/jobs`),
+    cancelJob: (jobId: string) => request<{ job: AiJob }>(`/api/coach/ai-jobs/${jobId}`, { method: 'DELETE' }),
     duplicate: (level: 'section' | 'lesson' | 'activity', id: string) =>
       write((v) =>
         request<VersionedResult & { id: string }>(`${base}/duplicate`, {
@@ -117,6 +129,26 @@ export function createBuilderClient(courseId: string, initialVersion: number, on
 }
 
 export type BuilderClient = ReturnType<typeof createBuilderClient>
+
+export type AiJob = {
+  id: string
+  kind: 'BUILD_COURSE' | 'REVIEW'
+  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
+  progress: number
+  total: number
+  result: any
+  error: string | null
+  createdAt: string
+  finishedAt: string | null
+}
+
+export async function aiOutlineRequest(input: { prompt: string; audience?: string; sectionCount: number; lessonsPerSection: number }) {
+  return request<{ outline: any }>('/api/coach/courses/ai/outline', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export async function aiBuildRequest(input: { outline: unknown; activityTypes: string[]; wordsPerLesson: number; audience?: string }) {
+  return request<{ courseId: string; jobId: string }>('/api/coach/courses/ai/build', { method: 'POST', body: JSON.stringify(input) })
+}
 
 export async function createCourseRequest(input: { title: string; subtitle?: string; audience?: string }) {
   return request<{ course: { id: string } }>('/api/coach/courses', { method: 'POST', body: JSON.stringify(input) })

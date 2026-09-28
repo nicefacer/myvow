@@ -10,7 +10,8 @@
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BookOpen, FileUp, GraduationCap, Layers, Loader2, Plus, Search } from 'lucide-react'
+import { BookOpen, FileUp, GraduationCap, Layers, Loader2, Plus, Search, Sparkles } from 'lucide-react'
+import { AiCourseWizard } from './AiCourseWizard'
 import { createCourseRequest, importCourseRequest, mediaUrl } from './builder-api'
 import { STATUS_LABEL, STATUS_STYLE, type CourseStatus } from './types'
 import { formatMinutes } from '@/lib/course-builder/structure'
@@ -46,6 +47,7 @@ const FILTERS: { key: 'ALL' | CourseStatus; label: string }[] = [
 export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [audience, setAudience] = useState('')
   const [busy, setBusy] = useState(false)
@@ -98,7 +100,7 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Courses</h1>
           <p className="mt-1 text-slate-500">Build courses with lessons, videos, quizzes, reflections, worksheets and more.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={busy}
@@ -120,6 +122,13 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
           />
           <button
             type="button"
+            onClick={() => setAiOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-mv-rose/40 bg-mv-rose/10 px-4 py-2 text-sm font-semibold text-mv-plum hover:bg-mv-rose/20"
+          >
+            <Sparkles className="w-4 h-4" /> Generate with AI
+          </button>
+          <button
+            type="button"
             onClick={() => setCreating(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-plum-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-plum-900"
           >
@@ -127,6 +136,8 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
           </button>
         </div>
       </div>
+
+      {aiOpen && <AiCourseWizard onClose={() => setAiOpen(false)} />}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat icon={GraduationCap} label="Courses" value={stats.total} />

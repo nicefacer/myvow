@@ -16,7 +16,21 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { togetherClient, hasTogetherKey } from '@/lib/ai/together'
-import { togetherModelFor, RESTORE_8B } from '@/lib/ai/models'
+import { togetherModelFor, RESTORE_8B, RESTORE_70B } from '@/lib/ai/models'
+import type { z } from 'zod'
+import {
+  outlineOutputSchema,
+  lessonOutputSchema,
+  quizOutputSchema,
+  reflectionOutputSchema,
+  journalOutputSchema,
+  worksheetOutputSchema,
+  assignmentOutputSchema,
+  flashcardsOutputSchema,
+  rewriteOutputSchema,
+  reviewOutputSchema,
+  toActivityContent,
+} from '@/lib/course-builder/ai-schemas'
 import { prisma } from '@/lib/prisma'
 
 export type ModerationResult = {
@@ -343,4 +357,250 @@ export async function supportAgent(input: {
       shouldEscalate: true,
     }
   }
+}
+
+
+// ===========================================================================
+// Course builder agents (Slice 10)
+// ===========================================================================
+//
+// Planner, Lesson Writer, Quiz, Reflection, Journal, Worksheet, Assignment,
+// Flashcards, Rewrite and Reviewer. Unlike the moderation helpers above, these
+// GENERATE content, so there is no safe default to fall back to: with no key
+// they throw CourseAiUnavailableError and the caller tells the coach AI is
+// unavailable -- never a placeholder lesson presented as a real one.
+//
+// Every output is schema-checked (src/lib/course-builder/ai-schemas.ts) and
+// then converted into ordinary course content, so an agent can never write
+// anything a coach could not. Every drafted activity is stored with
+// aiDraft=true and blocks review until a person has read and saved it.
+
+export class CourseAiUnavailableError extends Error {
+  constructor() {
+    super('AI course tools are not configured on this server.')
+    this.name = 'CourseAiUnavailableError'
+  }
+}
+
+export class CourseAiOutputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CourseAiOutputError'
+  }
+}
+
+/** Shared framing for every course agent: who MyVow is and the lines it does not cross. */
+export const COURSE_AGENT_CHARTER =
+  'You help Christian marriage and family coaches on MyVow write courses. MyVow is a ' +
+  'scripture-anchored marriage-restoration ministry. Write warmly, hopefully and practically, in ' +
+  'plain language, for adults. Rules you never break: do not diagnose any condition or suggest ' +
+  'medication; do not present yourself or the course as therapy or medical care; never advise ' +
+  'anyone to stay in, or return to, an abusive or unsafe situation -- where abuse, violence, ' +
+  'self-harm or danger could be involved, tell the reader to reach safety and contact emergency ' +
+  'services or a qualified professional; do not name real people. For scripture, cite by reference ' +
+  'only (for example Ephesians 4:32) and only when you are certain the reference is correct; do not ' +
+  'quote verse wording. Reply with one JSON object and nothing else.'
+
+type CourseModel = typeof RESTORE_8B | typeof RESTORE_70B
+
+/**
+ * One JSON completion, validated. A reply that is not JSON or fails the
+ * schema gets exactly one retry with the validation error fed back; a second
+ * failure is a CourseAiOutputError.
+ */
+async function courseJson<S extends z.ZodTypeAny>(opts: {
+  schema: S
+  system: string
+  user: string
+  maxTokens: number
+  temperature?: number
+  model?: CourseModel
+}): Promise<z.infer<S>> {
+  if (!hasTogetherKey()) throw new CourseAiUnavailableError()
+  const client = togetherClient()
+  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
+    { role: 'system', content: `${COURSE_AGENT_CHARTER}\n\n${opts.system}` },
+    { role: 'user', content: opts.user },
+  ]
+  let lastError = 'no reply'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const completion = await client.chat.completions.create(
+      {
+        model: togetherModelFor(opts.model ?? RESTORE_70B),
+        temperature: opts.temperature ?? 0.4,
+        max_tokens: opts.maxTokens,
+        response_format: { type: 'json_object' },
+        messages,
+      },
+      // A hung call must not hold a job lease or a request forever.
+      { timeout: 90_000, maxRetries: 1 }
+    )
+    const raw = completion.choices[0]?.message?.content ?? ''
+    let json: unknown
+    try {
+      json = JSON.parse(raw)
+    } catch {
+      lastError = 'the reply was not valid JSON'
+      messages.push({ role: 'assistant', content: raw.slice(0, 4000) }, { role: 'user', content: 'That was not valid JSON. Reply again with only the JSON object.' })
+      continue
+    }
+    const parsed = opts.schema.safeParse(json)
+    if (parsed.success) return parsed.data
+    const issue = parsed.error.issues[0]
+    lastError = `${issue?.path?.join('.') ?? ''}: ${issue?.message ?? 'invalid'}`
+    messages.push(
+      { role: 'assistant', content: raw.slice(0, 4000) },
+      { role: 'user', content: `The JSON did not match the required shape (${lastError}). Reply again with the corrected JSON object only.` }
+    )
+  }
+  throw new CourseAiOutputError(`The AI reply could not be used (${lastError}).`)
+}
+
+function clip(text: string | null | undefined, max: number): string {
+  return (text ?? '').slice(0, max)
+}
+
+export async function planCourseOutline(input: {
+  prompt: string
+  audience?: string | null
+  sectionCount: number
+  lessonsPerSection: number
+}) {
+  return courseJson({
+    schema: outlineOutputSchema,
+    maxTokens: 4000,
+    system:
+      'You are the Planner. Design a course outline. JSON shape: {"title": string, "subtitle": string, ' +
+      '"description": string (2-4 sentences), "learningOutcomes": string[] (3-6, each starting with a verb), ' +
+      '"sections": [{"title": string, "description": string, "lessons": [{"title": string, "summary": string ' +
+      '(1-2 sentences), "estimatedMinutes": number, "objectives": string[]}]}]}.',
+    user:
+      `Coach's request: ${clip(input.prompt, 2000)}\n` +
+      `Written for: ${clip(input.audience, 60) || 'couples'}\n` +
+      `Make exactly ${input.sectionCount} sections with ${input.lessonsPerSection} lessons each.`,
+  })
+}
+
+export async function writeLessonDraft(input: {
+  courseTitle: string
+  audience?: string | null
+  sectionTitle: string
+  lessonTitle: string
+  summary?: string | null
+  objectives?: string[]
+  targetWords: number
+}) {
+  return courseJson({
+    schema: lessonOutputSchema,
+    maxTokens: 4000,
+    temperature: 0.6,
+    system:
+      'You are the Lesson Writer. Write one lesson as typed blocks. JSON shape: {"blocks": [{"kind": ' +
+      '"heading"|"paragraph"|"bullets"|"numbered"|"learningObjective"|"reflection"|"journalPrompt"|"homework"|' +
+      '"callout"|"scripture", "text": string, "items": string[]}]}. Start with a learningObjective block. Use ' +
+      'headings to structure the lesson, short paragraphs, at least one reflection block, and end with a ' +
+      'homework block giving one concrete practice for the week. "scripture" blocks name a reference and ' +
+      'explain it in your own words.',
+    user:
+      `Course: ${clip(input.courseTitle, 150)} (written for ${clip(input.audience, 60) || 'couples'})\n` +
+      `Section: ${clip(input.sectionTitle, 150)}\nLesson: ${clip(input.lessonTitle, 150)}\n` +
+      `Summary: ${clip(input.summary, 1000)}\n` +
+      (input.objectives?.length ? `Objectives: ${input.objectives.map((o) => clip(o, 300)).join('; ')}\n` : '') +
+      `Length: about ${input.targetWords} words.`,
+  })
+}
+
+const ACTIVITY_INSTRUCTIONS: Record<string, string> = {
+  QUIZ:
+    'You are the Quiz agent. Write 5 questions that check understanding of the lesson (not trivia). JSON: ' +
+    '{"questions": [{"kind": "MULTIPLE_CHOICE"|"MULTI_SELECT"|"TRUE_FALSE"|"FILL_BLANK", "prompt": string, ' +
+    '"options": string[] (3-4 choices for choice kinds, omit otherwise), "correct": number[] (0-based indexes ' +
+    'into options; for TRUE_FALSE 0 = true, 1 = false), "acceptedAnswers": string[] (FILL_BLANK only), ' +
+    '"explanation": string}]}. Mix kinds; mostly MULTIPLE_CHOICE.',
+  REFLECTION:
+    'You are the Reflection agent. JSON: {"intro": string (1-2 sentences), "prompts": string[] (3-4 open ' +
+    'reflection questions), "selfAssessment": string[] (3-5 first-person statements to rate 1-5, e.g. "I ' +
+    'listen without interrupting")}.',
+  JOURNAL:
+    'You are the Journal agent. The journal is private to the reader. JSON: {"intro": string, "prompts": ' +
+    'string[] (3-4 gentle prompts)}.',
+  WORKSHEET:
+    'You are the Worksheet agent. Create a practical printable worksheet. JSON: {"instructions": string, ' +
+    '"fields": [{"label": string, "kind": "SHORT_TEXT"|"LONG_TEXT"|"CHECKLIST"|"SCALE", "options": string[] ' +
+    '(CHECKLIST only)}]} with 4-8 fields.',
+  ASSIGNMENT:
+    'You are the Homework agent. Create one practical assignment to do during the week. JSON: {"instructions": ' +
+    '[{"kind": "paragraph"|"bullets"|"numbered"|"homework", "text": string, "items": string[]}], ' +
+    '"dueDaysAfterEnrollment": number}.',
+  FLASHCARDS:
+    'You are the Flashcards agent. JSON: {"cards": [{"front": string (a term or question), "back": string ' +
+    '(a short answer)}]} with 6-10 cards on the lesson\'s key ideas.',
+}
+
+/** Draft one activity from a lesson's text. Returns validated activity content. */
+export async function draftActivity(input: {
+  type: 'QUIZ' | 'REFLECTION' | 'JOURNAL' | 'WORKSHEET' | 'ASSIGNMENT' | 'FLASHCARDS'
+  courseTitle: string
+  lessonTitle: string
+  lessonText: string
+  audience?: string | null
+}) {
+  const schema = {
+    QUIZ: quizOutputSchema,
+    REFLECTION: reflectionOutputSchema,
+    JOURNAL: journalOutputSchema,
+    WORKSHEET: worksheetOutputSchema,
+    ASSIGNMENT: assignmentOutputSchema,
+    FLASHCARDS: flashcardsOutputSchema,
+  }[input.type] as z.ZodTypeAny
+  const output = await courseJson({
+    schema,
+    maxTokens: 2500,
+    system: ACTIVITY_INSTRUCTIONS[input.type],
+    user:
+      `Course: ${clip(input.courseTitle, 150)} (for ${clip(input.audience, 60) || 'couples'})\n` +
+      `Lesson: ${clip(input.lessonTitle, 150)}\n\nLesson text:\n${clip(input.lessonText, 12_000)}`,
+  })
+  try {
+    return toActivityContent(input.type, output)
+  } catch (err) {
+    throw new CourseAiOutputError((err as Error).message)
+  }
+}
+
+const REWRITE_BRIEF: Record<string, string> = {
+  PROFESSIONAL: 'a polished, professional tone for adult learners',
+  SIMPLE: 'Simple English: short sentences and everyday words, about a 6th-grade reading level',
+  TEEN: 'a version for teenagers: direct, respectful, relatable examples, no slang that will date',
+  PARENT: 'a version for parents, framed around family life and children',
+  CLINICIAN: 'a version for clinicians and pastors: precise, concise, uses accurate professional terms',
+}
+
+export async function rewriteCourseText(input: { text: string; style: keyof typeof REWRITE_BRIEF }) {
+  const out = await courseJson({
+    schema: rewriteOutputSchema,
+    maxTokens: 3000,
+    temperature: 0.5,
+    system: `You are the Rewrite agent. Rewrite the text as ${REWRITE_BRIEF[input.style]}. Keep the meaning, keep any scripture references exactly as written, do not add new claims. JSON: {"text": string}.`,
+    user: clip(input.text, 8000),
+  })
+  return out.text
+}
+
+/** Model-judged review of one piece of course text. Reading level and scripture are checked in code. */
+export async function reviewCourseText(input: { title: string; text: string; audience?: string | null }) {
+  const out = await courseJson({
+    schema: reviewOutputSchema,
+    maxTokens: 2500,
+    temperature: 0,
+    system:
+      'You are the Reviewer. Check the course text for: GRAMMAR (errors), TONE (harsh, shaming, preachy, or ' +
+      'not suited to the audience), MEDICAL_SAFETY (diagnosis, medication advice, therapy claims, or anything ' +
+      'that could keep someone in danger -- always HIGH), ACCURACY (statements presented as fact that are ' +
+      'false or unsupported), CONSISTENCY (contradictions within the text). Report real problems only; an ' +
+      'empty list is a good answer. JSON: {"issues": [{"category": string, "severity": "LOW"|"MEDIUM"|"HIGH", ' +
+      '"excerpt": string (a short quote of the problem text), "problem": string, "suggestion": string}]}.',
+    user: `Audience: ${clip(input.audience, 60) || 'couples'}\nTitle: ${clip(input.title, 150)}\n\n${clip(input.text, 12_000)}`,
+  })
+  return out.issues
 }

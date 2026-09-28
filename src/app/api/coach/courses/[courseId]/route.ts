@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 import { courseUpdateSchema } from '@/lib/course-builder/schemas'
-import { deleteCourse, getCourseTree, lockedReason, updateCourse } from '@/lib/course-builder/repository'
+import { AI_BUILDING_REASON, deleteCourse, getCourseTree, lockedReason, updateCourse } from '@/lib/course-builder/repository'
 import { readinessIssues } from '@/lib/course-builder/readiness'
 import { handle, limitWrites, parseBody, requireActor } from '@/lib/course-builder/http'
 import { purgeCourseMedia } from '@/lib/storage/media-service'
+import { prisma } from '@/lib/prisma'
 import { objectStoreConfigured } from '@/lib/storage/object-store'
 import type { ActivityType } from '@/lib/course-builder/schemas'
 
@@ -27,7 +28,14 @@ export async function GET(_req: Request, { params }: Params) {
         })),
       })),
     })
-    return NextResponse.json({ course, readiness, lockedReason: lockedReason(course.status) })
+    const building = await prisma.coachCourseAiJob.count({
+      where: { courseId: course.id, kind: 'BUILD_COURSE', status: { in: ['QUEUED', 'RUNNING'] } },
+    })
+    return NextResponse.json({
+      course,
+      readiness,
+      lockedReason: lockedReason(course.status) ?? (building > 0 ? AI_BUILDING_REASON : null),
+    })
   })
 }
 

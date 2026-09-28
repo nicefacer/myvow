@@ -42,6 +42,7 @@ beforeEach(() => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ url, method, body })
     const ok = (data: unknown, status = 200) => ({ ok: true, status, json: async () => data }) as Response
+    if (method === 'GET' && url.endsWith('/ai/jobs')) return ok({ build: null, review: null })
     if (method === 'GET') return ok({ course: server, readiness: [], lockedReason: null })
     if (url.endsWith('/sections') && method === 'POST') {
       server = {
@@ -82,7 +83,7 @@ describe('CourseBuilder', () => {
     try {
       render(<CourseBuilder initialCourse={course()} initialLockedReason={null} />)
       fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rebuilding Trust Together' } })
-      expect(calls).toHaveLength(0)
+      expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0)
       await act(async () => {
         jest.advanceTimersByTime(1300)
       })
@@ -154,6 +155,7 @@ describe('CourseBuilder', () => {
     ;(global.fetch as jest.Mock).mockImplementation(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ url, method: init?.method ?? 'GET', body })
+      if (url.endsWith('/ai/jobs')) return { ok: true, status: 200, json: async () => ({ build: null, review: null }) } as Response
       return { ok: true, status: 200, json: async () => ({ version: 2, activity: { id: ACT } }) } as Response
     })
     jest.useFakeTimers()

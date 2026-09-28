@@ -13,6 +13,7 @@ import { currentCourseActor, type CourseActor } from './access'
 import { CourseBuilderError } from './repository'
 import { MediaError } from '@/lib/storage/media-service'
 import { ObjectStoreError, ObjectStoreNotConfiguredError } from '@/lib/storage/object-store'
+import { CourseAiOutputError, CourseAiUnavailableError } from '@/lib/ai/agents'
 
 export class HttpError extends Error {
   readonly status: number
@@ -61,6 +62,12 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
   } catch (err) {
     if (err instanceof HttpError || err instanceof CourseBuilderError || err instanceof MediaError) {
       return NextResponse.json({ error: err.message }, { status: err.status })
+    }
+    if (err instanceof CourseAiUnavailableError) {
+      return NextResponse.json({ error: 'AI course tools are not available right now.' }, { status: 503 })
+    }
+    if (err instanceof CourseAiOutputError) {
+      return NextResponse.json({ error: 'The AI could not produce a usable draft. Please try again.' }, { status: 502 })
     }
     if (err instanceof ObjectStoreNotConfiguredError) {
       console.error('[course-builder] object storage not configured')

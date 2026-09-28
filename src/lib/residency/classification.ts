@@ -216,6 +216,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachCourseSection: 'REGIONAL',
   CoachCourseLesson: 'REGIONAL',
   CoachCourseActivity: 'REGIONAL',
+  // Slice 10: which coach asked the AI for what, and when. A person's activity.
+  CoachCourseAiJob: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
   // Mostly organisational, but Slice 2 (commerce-content) added

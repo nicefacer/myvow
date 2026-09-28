@@ -27,6 +27,7 @@ jest.mock('@/lib/prisma', () => {
     coachCourseLesson: model(),
     coachCourseActivity: model(),
     mediaObject: model(),
+    coachCourseAiJob: model(),
   }
   prisma.$transaction = jest.fn((fn: (tx: unknown) => unknown) => fn(prisma))
   return { prisma }
@@ -67,6 +68,7 @@ const member = { userId: 'member-1', role: 'MEMBER' as const }
 function ownedCourse(over: Record<string, unknown> = {}) {
   p.coachCourse.findUnique.mockResolvedValue({ id: COURSE, ownerUserId: 'coach-1', status: 'DRAFT', version: 4, ...over })
   p.coachCourse.updateMany.mockResolvedValue({ count: 1 })
+  p.coachCourseAiJob.count.mockResolvedValue(0)
 }
 
 async function expectError(promise: Promise<unknown>, status: number, message?: RegExp) {
@@ -136,6 +138,13 @@ describe('edit guards', () => {
     await expectError(updateCourse(coach, COURSE, { expectedVersion: 3, title: 'x' }), 409, /another window/)
     expect(p.coachCourse.updateMany).toHaveBeenCalledWith({ where: { id: COURSE, version: 3 }, data: { version: { increment: 1 } } })
     expect(p.coachCourse.update).not.toHaveBeenCalled()
+  })
+
+  it('refuses edits while the AI is building the course', async () => {
+    ownedCourse()
+    p.coachCourseAiJob.count.mockResolvedValue(1)
+    await expectError(updateCourse(coach, COURSE, { expectedVersion: 4, title: 'x' }), 409, /AI is building/)
+    expect(p.coachCourse.updateMany).not.toHaveBeenCalled()
   })
 
   it('treats a malformed id as not found without querying', async () => {

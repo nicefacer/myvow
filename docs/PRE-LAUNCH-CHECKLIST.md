@@ -82,6 +82,8 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     church dashboard history stops.
   - `POST /api/cron/media-cleanup`: daily at 03:15 UTC. If it never runs,
     abandoned course-media uploads accumulate in object storage.
+  - `POST /api/cron/course-ai-jobs`: every minute. If it never runs, an AI
+    course build or review interrupted by a restart never finishes.
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
   `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
   it is empty every route answers 401. Then check with
@@ -100,6 +102,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   `MEDIA_MAX_COURSE_VIDEO_BYTES`, `MEDIA_MAX_COURSE_FILE_BYTES`,
   `COURSE_EXPORT_MAX_MEDIA_BYTES`, `COURSE_MAX_PRICE_CENTS`,
   `NEXT_PUBLIC_COURSE_CURRENCIES` (comma-separated, default `USD`).
+- [ ] Course AI (Slice 10) uses the existing `TOGETHER_API_KEY`; without it the
+  AI buttons answer "not available" and nothing else changes. Optional daily
+  per-coach limits: `COURSE_AI_DAILY_BUILDS` (5), `COURSE_AI_DAILY_REVIEWS`
+  (20), `COURSE_AI_DAILY_ACTIONS` (200). Reading-level targets:
+  `COURSE_READING_GRADE_GENERAL` (8), `COURSE_READING_GRADE_PROFESSIONAL` (14).
 - [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
   operative pinning control).
 

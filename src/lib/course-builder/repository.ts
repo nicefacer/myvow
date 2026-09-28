@@ -53,6 +53,9 @@ export const EDITABLE_STATUSES: ReadonlySet<CoachCourseStatus> = new Set<CoachCo
   'CHANGES_REQUESTED',
 ])
 
+export const AI_BUILDING_REASON =
+  'The AI is building this course. You can edit it as soon as it finishes, or cancel the build.'
+
 export function lockedReason(status: CoachCourseStatus): string | null {
   switch (status) {
     case 'IN_REVIEW':
@@ -80,6 +83,14 @@ async function beginEdit(tx: Tx, actor: CourseActor, courseId: string, expectedV
   if (!course || !canEditCourse(actor, course)) throw notFound()
   const locked = lockedReason(course.status)
   if (locked) throw new CourseBuilderError(409, locked)
+  // While the AI is building the course it owns the structure; a coach edit
+  // landing between two of its steps would be overwritten or orphaned.
+  const building = await tx.coachCourseAiJob.count({
+    where: { courseId, kind: 'BUILD_COURSE', status: { in: ['QUEUED', 'RUNNING'] } },
+  })
+  if (building > 0) {
+    throw new CourseBuilderError(409, AI_BUILDING_REASON)
+  }
   const bumped = await tx.coachCourse.updateMany({
     where: { id: courseId, version: expectedVersion },
     data: { version: { increment: 1 } },
@@ -391,6 +402,40 @@ export async function createActivity(
         title: input.title || ACTIVITY_LABEL[input.type],
         position: nextPosition(existing.map((a) => a.position)),
         content: defaultActivityContent(input.type) as Prisma.InputJsonValue,
+      },
+    })
+    return { version: course.version, activity }
+  })
+}
+
+/**
+ * Add an AI-drafted activity to a lesson. Same guards as any edit; the
+ * content has already been validated by the agent layer and is validated
+ * again here, and it is stored with aiDraft=true so review is blocked until
+ * the coach has read and saved it.
+ */
+export async function insertAiActivity(
+  actor: CourseActor,
+  courseId: string,
+  input: { expectedVersion: number; lessonId: string; type: ActivityType; title: string; content: unknown }
+) {
+  return prisma.$transaction(async (tx) => {
+    const course = await beginEdit(tx, actor, courseId, input.expectedVersion)
+    await lessonOf(tx, courseId, input.lessonId)
+    const parsed = parseActivityContent(input.type, input.content)
+    if (!parsed.ok) throw new CourseBuilderError(400, parsed.error)
+    const existing = await tx.coachCourseActivity.findMany({ where: { lessonId: input.lessonId }, select: { position: true } })
+    if (existing.length >= MAX_ACTIVITIES_PER_LESSON) {
+      throw new CourseBuilderError(400, `A lesson can have at most ${MAX_ACTIVITIES_PER_LESSON} activities.`)
+    }
+    const activity = await tx.coachCourseActivity.create({
+      data: {
+        lessonId: input.lessonId,
+        type: input.type,
+        title: input.title.slice(0, 150),
+        position: nextPosition(existing.map((a) => a.position)),
+        content: parsed.content as Prisma.InputJsonValue,
+        aiDraft: true,
       },
     })
     return { version: course.version, activity }

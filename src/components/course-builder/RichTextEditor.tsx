@@ -41,6 +41,9 @@ import { courseEditorExtensions } from './editor-extensions'
 import { COUNSELLING_BLOCKS, COUNSELLING_BLOCK_LABEL, type RichTextDoc } from '@/lib/course-builder/rich-text'
 import { uploadMedia } from './builder-api'
 import { toast } from '@/components/ui/use-toast'
+import { useCourseAi } from './ai-context'
+import { REWRITE_STYLES, REWRITE_STYLE_LABEL, type RewriteStyle } from '@/lib/course-builder/ai-schemas'
+import { docFromPlainText } from '@/lib/course-builder/rich-text'
 
 type Props = {
   value: RichTextDoc | undefined
@@ -127,6 +130,25 @@ function ToolButton({
 
 function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: string; allowMedia: boolean }) {
   const [uploading, setUploading] = useState<null | number>(null)
+  const [rewriting, setRewriting] = useState(false)
+  const ai = useCourseAi()
+  const { from, to, empty } = editor.state.selection
+
+  async function rewriteSelection(style: RewriteStyle) {
+    if (!ai || empty) return
+    const text = editor.state.doc.textBetween(from, to, '\n\n', ' ')
+    setRewriting(true)
+    try {
+      const rewritten = await ai.rewrite(text, style)
+      // Plain text from the model re-enters as our own safe nodes, replacing
+      // exactly the range that was selected. Undo restores the original.
+      editor.chain().focus().insertContentAt({ from, to }, docFromPlainText(rewritten).content).run()
+    } catch (err) {
+      toast({ title: 'Rewrite failed', description: (err as Error).message, variant: 'destructive' })
+    } finally {
+      setRewriting(false)
+    }
+  }
   const imageInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
   const inTable = editor.isActive('table')
@@ -279,6 +301,32 @@ function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: s
           </option>
         ))}
       </select>
+      {ai && (
+        <>
+          <label className="sr-only" htmlFor="course-rewrite-select">
+            AI rewrite selection
+          </label>
+          <select
+            id="course-rewrite-select"
+            className="ml-1 h-8 rounded-md border border-mv-rose/40 bg-mv-rose/5 px-2 text-xs text-mv-plum disabled:opacity-40"
+            value=""
+            disabled={empty || rewriting}
+            title={empty ? 'Select some text to rewrite' : 'Rewrite the selected text'}
+            onChange={(e) => {
+              const style = e.target.value as RewriteStyle
+              e.target.value = ''
+              if (style) void rewriteSelection(style)
+            }}
+          >
+            <option value="">{rewriting ? 'Rewriting...' : 'AI rewrite'}</option>
+            {REWRITE_STYLES.map((s) => (
+              <option key={s} value={s}>
+                {REWRITE_STYLE_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       <span className="ml-auto" />
       <ToolButton label="Undo" disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}>
         <Undo2 className="w-4 h-4" />

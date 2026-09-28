@@ -33,6 +33,9 @@ import { CourseMap } from './CourseMap'
 import { CourseSettingsPanel, type CourseDetailsPatch } from './CourseSettingsPanel'
 import { ActivityContentEditor } from './ActivityEditors'
 import { useAutosave, type SaveStatus } from './useAutosave'
+import { BuildBanner, ReviewPanel, useCourseAiJobs } from './AiPanels'
+import { CourseAiContext, type CourseAi } from './ai-context'
+import { GENERATABLE_TYPES } from '@/lib/course-builder/ai-schemas'
 import { STATUS_LABEL, STATUS_STYLE, type BuilderActivity, type BuilderCourse, type BuilderLesson, type BuilderSection, type Selection } from './types'
 import { readinessIssues } from '@/lib/course-builder/readiness'
 import { ACTIVITY_LABEL, LESSON_TYPES, type ActivityType } from '@/lib/course-builder/schemas'
@@ -265,6 +268,33 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
     }
   }
 
+  // --- AI --------------------------------------------------------------------
+  const { jobs, refresh: refreshJobs } = useCourseAiJobs(client, () => {
+    void reload().then(() => setEditorKey((k) => k + 1))
+  })
+  const courseAi = useMemo<CourseAi>(
+    () => ({
+      rewrite: async (text, style) => (await client.aiRewrite(text, style)).text,
+    }),
+    [client]
+  )
+  const [generating, setGenerating] = useState<string | null>(null)
+
+  async function generate(lessonId: string, type: string) {
+    setGenerating(`${lessonId}:${type}`)
+    try {
+      await flushAll()
+      const result = await client.aiActivity(lessonId, type)
+      await reload()
+      setSelection({ kind: 'activity', id: result.activity.id })
+    } catch (err) {
+      toast({ title: 'The AI could not draft that', description: (err as Error).message, variant: 'destructive' })
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) await reload().catch(() => undefined)
+    } finally {
+      setGenerating(null)
+    }
+  }
+
   const readiness = useMemo(() => readinessIssues(course), [course])
   const found = find(course, selection)
   const totalMinutes = course.sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + l.estimatedMinutes, 0), 0)
@@ -275,6 +305,7 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
   }, [found])
 
   return (
+    <CourseAiContext.Provider value={readOnly ? null : courseAi}>
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -339,6 +370,8 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
         </div>
       )}
 
+      <BuildBanner job={jobs.build} client={client} onChanged={() => void refreshJobs().then(() => reload())} />
+
       {view === 'map' ? (
         <CourseMap
           course={course}
@@ -354,7 +387,16 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
 
           <main className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             {found?.kind === 'course' && (
-              <CourseSettingsPanel course={course} readOnly={readOnly} readiness={readiness} onChange={updateCourseDetails} onSelect={(s) => void onIntent({ type: 'select', selection: s })} />
+              <div className="space-y-8">
+                <CourseSettingsPanel course={course} readOnly={readOnly} readiness={readiness} onChange={updateCourseDetails} onSelect={(s) => void onIntent({ type: 'select', selection: s })} />
+                <ReviewPanel
+                  job={jobs.review}
+                  client={client}
+                  readOnly={readOnly || course.sections.length === 0}
+                  onStarted={() => void refreshJobs()}
+                  onSelect={(s) => void onIntent({ type: 'select', selection: s })}
+                />
+              </div>
             )}
 
             {found?.kind === 'section' && (
@@ -444,6 +486,37 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
                     {found.lesson.activities.length === 0 && <li className="px-4 py-3 text-sm text-slate-500">No activities yet. Add one from the outline.</li>}
                   </ul>
                 </div>
+                {!readOnly && (
+                  <div className="rounded-xl border border-mv-rose/30 bg-mv-rose/5 p-4">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-mv-plum">
+                      <Sparkles className="w-4 h-4" /> Draft with AI
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {found.lesson.activities.some((a) => a.type === 'LESSON')
+                        ? 'Activities are drafted from this lesson\'s content. Every draft is marked for you to review.'
+                        : 'Start by writing the lesson content from its title and summary; activities are then drafted from it.'}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {(['LESSON', ...GENERATABLE_TYPES] as const).map((t) => {
+                        const key = `${found.lesson.id}:${t}`
+                        const hasContent = found.lesson.activities.some((a) => a.type === 'LESSON')
+                        const disabled = generating !== null || (t !== 'LESSON' && !hasContent)
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => void generate(found.lesson.id, t)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-mv-plum hover:text-mv-plum disabled:opacity-40"
+                          >
+                            {generating === key ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-mv-rose" />}
+                            {t === 'LESSON' ? 'Lesson content' : t === 'ASSIGNMENT' ? 'Homework' : ACTIVITY_LABEL[t]}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -503,6 +576,7 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
         </div>
       )}
     </div>
+    </CourseAiContext.Provider>
   )
 }
 
