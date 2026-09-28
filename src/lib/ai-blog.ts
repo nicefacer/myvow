@@ -31,7 +31,8 @@ export interface AiPost {
   tags: string
   publishedAt: string
   readMinutes: number
-  author: { firstName: string; lastName: string }
+  /** Public pen name only -- a byline never reads the sealed first/last name. */
+  author: { displayName: string | null }
 }
 
 function daysAgo(days: number): string {
@@ -59,7 +60,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     tags: 'llama, fine-tuning, architecture',
     publishedAt: daysAgo(4),
     readMinutes: 4,
-    author: { firstName: 'MyVow', lastName: 'Research' },
+    author: { displayName: 'MyVow Research' },
   },
   {
     id: 'ai-sample-2',
@@ -73,7 +74,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     tags: 'safety, crisis, architecture',
     publishedAt: daysAgo(11),
     readMinutes: 3,
-    author: { firstName: 'MyVow', lastName: 'Safety' },
+    author: { displayName: 'MyVow Safety' },
   },
   {
     id: 'ai-sample-3',
@@ -87,7 +88,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     tags: 'rag, scripture, evaluation',
     publishedAt: daysAgo(19),
     readMinutes: 3,
-    author: { firstName: 'MyVow', lastName: 'Engineering' },
+    author: { displayName: 'MyVow Engineering' },
   },
   {
     id: 'ai-sample-4',
@@ -101,7 +102,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     tags: 'design, handoff, counsellors',
     publishedAt: daysAgo(27),
     readMinutes: 3,
-    author: { firstName: 'MyVow', lastName: 'Product' },
+    author: { displayName: 'MyVow Product' },
   },
   {
     id: 'ai-sample-5',
@@ -115,7 +116,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     tags: 'privacy, training data, policy',
     publishedAt: daysAgo(38),
     readMinutes: 2,
-    author: { firstName: 'MyVow', lastName: 'Team' },
+    author: { displayName: 'MyVow Team' },
   },
   {
     id: 'ai-sample-6',
@@ -129,7 +130,7 @@ export const SAMPLE_AI_POSTS: AiPost[] = [
     tags: 'inference, cost, routing',
     publishedAt: daysAgo(46),
     readMinutes: 3,
-    author: { firstName: 'MyVow', lastName: 'Engineering' },
+    author: { displayName: 'MyVow Engineering' },
   },
 ]
 

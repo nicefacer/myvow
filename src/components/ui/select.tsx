@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils'
 
 interface SelectProps {
   value?: string
+  /** Initial value when the Select is uncontrolled (no `value` passed). */
+  defaultValue?: string
   onValueChange?: (value: string) => void
   children: React.ReactNode
 }
@@ -16,9 +18,19 @@ const SelectContext = React.createContext<{
   setOpen: (v: boolean) => void
 }>({ open: false, setOpen: () => {} })
 
-export function Select({ value, onValueChange, children }: SelectProps) {
+export function Select({ value, defaultValue, onValueChange, children }: SelectProps) {
   const [open, setOpen] = React.useState(false)
-  return <SelectContext.Provider value={{ value, onValueChange, open, setOpen }}><div className="relative">{children}</div></SelectContext.Provider>
+  const [internal, setInternal] = React.useState(defaultValue)
+  const controlled = value !== undefined
+  const current = controlled ? value : internal
+  const change = React.useCallback(
+    (next: string) => {
+      if (!controlled) setInternal(next)
+      onValueChange?.(next)
+    },
+    [controlled, onValueChange]
+  )
+  return <SelectContext.Provider value={{ value: current, onValueChange: change, open, setOpen }}><div className="relative">{children}</div></SelectContext.Provider>
 }
 
 export function SelectTrigger({ className, children, ...props }: React.HTMLAttributes<HTMLButtonElement>) {
