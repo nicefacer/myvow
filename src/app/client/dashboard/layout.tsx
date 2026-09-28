@@ -30,6 +30,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Journal', href: '/client/dashboard/journal', icon: BookMarked },
       { name: 'My Courses', href: '/client/dashboard/courses', icon: GraduationCap },
       { name: 'Community', href: '/client/dashboard/community', icon: MessagesSquare },
+      { name: 'Coach Forums', href: '/client/dashboard/coach-forums', icon: Users },
       { name: 'Groups', href: '/client/dashboard/groups', icon: UsersRound },
       { name: 'Prayer Circles', href: '/client/dashboard/prayer-circles', icon: HeartHandshake },
       { name: 'Friends', href: '/client/dashboard/friends', icon: Users },
