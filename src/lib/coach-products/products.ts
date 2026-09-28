@@ -15,6 +15,7 @@ import type {
   CoachProductVisibility,
   CoachProductType,
   CoachPackageTier,
+  CoachProductMediaKind,
   Prisma,
 } from '@prisma/client'
 import { slugify, uniqueSlug } from './slug'
@@ -293,6 +294,106 @@ export async function replaceExtras(
       })),
     }),
   ])
+  return true
+}
+
+/** Map a MediaObject content type to the product media kind. */
+export function mediaKindForContentType(contentType: string): CoachProductMediaKind {
+  const ct = contentType.toLowerCase()
+  if (ct.startsWith('image/')) return 'IMAGE'
+  if (ct.startsWith('video/')) return 'VIDEO'
+  if (ct.startsWith('audio/')) return 'AUDIO'
+  return 'PDF'
+}
+
+/**
+ * Record a completed upload as product media. The MediaObject must be READY,
+ * owned by the caller, and scoped to this product — so a coach cannot attach
+ * another coach's file, or a half-finished upload, to their storefront.
+ */
+export async function attachMedia(
+  profileId: string,
+  productId: string,
+  input: { mediaObjectId: string; caption?: string | null }
+): Promise<{ id: string } | null> {
+  const owned = await prisma.coachProduct.findFirst({
+    where: { id: productId, profileId },
+    select: { id: true, profile: { select: { userId: true } } },
+  })
+  if (!owned) return null
+
+  const media = await prisma.mediaObject.findUnique({
+    where: { id: input.mediaObjectId },
+    select: { ownerUserId: true, purpose: true, scopeId: true, status: true, contentType: true },
+  })
+  if (
+    !media ||
+    media.ownerUserId !== owned.profile.userId ||
+    media.scopeId !== productId ||
+    !media.purpose.startsWith('coach-product-') ||
+    media.status !== 'READY'
+  ) {
+    throw new ProductValidationError('That upload cannot be attached to this product.', 'media')
+  }
+
+  const count = await prisma.coachProductMedia.count({ where: { productId } })
+  const row = await prisma.coachProductMedia.create({
+    data: {
+      productId,
+      mediaObjectId: input.mediaObjectId,
+      kind: mediaKindForContentType(media.contentType),
+      caption: input.caption ?? null,
+      sortOrder: count,
+    },
+    select: { id: true },
+  })
+  return row
+}
+
+/** Detach a product media row the caller owns. Returns false if not owner. */
+export async function removeMedia(
+  profileId: string,
+  productId: string,
+  mediaRowId: string
+): Promise<boolean> {
+  const owned = await prisma.coachProduct.findFirst({
+    where: { id: productId, profileId },
+    select: { id: true, heroMediaId: true },
+  })
+  if (!owned) return false
+  const row = await prisma.coachProductMedia.findFirst({
+    where: { id: mediaRowId, productId },
+    select: { id: true },
+  })
+  if (!row) return false
+  await prisma.$transaction(async (tx) => {
+    await tx.coachProductMedia.delete({ where: { id: mediaRowId } })
+    if (owned.heroMediaId === mediaRowId) {
+      await tx.coachProduct.update({ where: { id: productId }, data: { heroMediaId: null } })
+    }
+  })
+  return true
+}
+
+/** Set (or clear) the hero image. The row must belong to the product. */
+export async function setHeroMedia(
+  profileId: string,
+  productId: string,
+  mediaRowId: string | null
+): Promise<boolean> {
+  const owned = await prisma.coachProduct.findFirst({
+    where: { id: productId, profileId },
+    select: { id: true },
+  })
+  if (!owned) return false
+  if (mediaRowId) {
+    const row = await prisma.coachProductMedia.findFirst({
+      where: { id: mediaRowId, productId },
+      select: { id: true },
+    })
+    if (!row) return false
+  }
+  await prisma.coachProduct.update({ where: { id: productId }, data: { heroMediaId: mediaRowId } })
   return true
 }
 
