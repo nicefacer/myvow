@@ -26,7 +26,8 @@ export class MediaError extends Error {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scopeId: string) {
-  if (MEDIA_PURPOSES[purpose].scope === 'course') {
+  const scope = MEDIA_PURPOSES[purpose].scope
+  if (scope === 'course') {
     if (!UUID_RE.test(scopeId)) throw new MediaError(404, 'Course not found.')
     const course = await prisma.coachCourse.findUnique({
       where: { id: scopeId },
@@ -35,6 +36,17 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
     if (!course || !canEditCourse(actor, course)) throw new MediaError(404, 'Course not found.')
     if (!EDITABLE_STATUSES.has(course.status)) {
       throw new MediaError(409, 'This course cannot be changed in its current state.')
+    }
+  } else if (scope === 'coach-product') {
+    // Only the coach who owns the product's profile may upload to it. Resolved
+    // by profile.userId rather than a role check, so an admin cannot silently
+    // add media to someone else's storefront.
+    const product = await prisma.coachProduct.findUnique({
+      where: { id: scopeId },
+      select: { profile: { select: { userId: true } } },
+    })
+    if (!product || product.profile.userId !== actor.userId) {
+      throw new MediaError(404, 'Product not found.')
     }
   }
 }
@@ -126,6 +138,15 @@ export async function canReadMedia(
       return cover === media.id
     }
     return false
+  }
+  if (media.purpose.startsWith('coach-product-') && media.scopeId) {
+    // A product's media is public once the product is PUBLISHED (the gallery on
+    // its public page); otherwise only its owner (handled above) may read it.
+    const product = await prisma.coachProduct.findUnique({
+      where: { id: media.scopeId },
+      select: { visibility: true },
+    })
+    return product?.visibility === 'PUBLISHED'
   }
   return false
 }

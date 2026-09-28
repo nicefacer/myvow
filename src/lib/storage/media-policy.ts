@@ -13,7 +13,13 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 
-export type MediaPurpose = 'course-image' | 'course-video' | 'course-file'
+export type MediaPurpose =
+  | 'course-image'
+  | 'course-video'
+  | 'course-file'
+  | 'coach-product-image'
+  | 'coach-product-video'
+  | 'coach-product-file'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -22,8 +28,8 @@ type PurposeRule = {
   types: Record<string, string>
   defaultMaxBytes: number
   envVar: string
-  /** Whether scopeId must be a course the uploader can edit. */
-  scope: 'course'
+  /** Which owning record scopeId points at, and who may upload to it. */
+  scope: 'course' | 'coach-product'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -50,6 +56,27 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 25 * 1024 * 1024,
     envVar: 'MEDIA_MAX_COURSE_FILE_BYTES',
     scope: 'course',
+  },
+  'coach-product-image': {
+    prefix: 'product-images',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COACH_PRODUCT_IMAGE_BYTES',
+    scope: 'coach-product',
+  },
+  'coach-product-video': {
+    prefix: 'product-videos',
+    types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
+    defaultMaxBytes: 2_000_000_000,
+    envVar: 'MEDIA_MAX_COACH_PRODUCT_VIDEO_BYTES',
+    scope: 'coach-product',
+  },
+  'coach-product-file': {
+    prefix: 'product-files',
+    types: { 'application/pdf': 'pdf', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/wav': 'wav' },
+    defaultMaxBytes: 50 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COACH_PRODUCT_FILE_BYTES',
+    scope: 'coach-product',
   },
 }
 
@@ -91,13 +118,25 @@ export function checkUpload(input: {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** A Prisma cuid: 'c' followed by 24 base-36 chars. Server-generated, path-safe. */
+const CUID_RE = /^c[a-z0-9]{20,32}$/
 
-/** `<prefix>/<scopeId>/<objectId>.<ext>` -- UUIDs and a fixed extension only. */
+/**
+ * A scope id is safe to place in a storage path only if it is a server-generated
+ * identifier -- a UUID (course ids) or a cuid (coach product ids) -- never
+ * anything a client supplied. The object id is always a UUID.
+ */
+function isSafeScopeId(value: string): boolean {
+  return UUID_RE.test(value) || CUID_RE.test(value)
+}
+
+/** `<prefix>/<scopeId>/<objectId>.<ext>` -- generated ids and a fixed extension only. */
 export function mediaKey(input: { purpose: MediaPurpose; scopeId: string; objectId: string; extension: string }): string {
   const rule = MEDIA_PURPOSES[input.purpose]
   const scopeId = input.scopeId.toLowerCase()
   const objectId = input.objectId.toLowerCase()
-  if (!UUID_RE.test(scopeId) || !UUID_RE.test(objectId)) throw new Error('Media keys are built from UUIDs only.')
+  if (!isSafeScopeId(scopeId)) throw new Error('Media key scopeId must be a generated id (UUID or cuid).')
+  if (!UUID_RE.test(objectId)) throw new Error('Media key objectId must be a UUID.')
   if (!Object.values(rule.types).includes(input.extension)) throw new Error('Unexpected extension for this purpose.')
   return `${rule.prefix}/${scopeId}/${objectId}.${input.extension}`
 }
