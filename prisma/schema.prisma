@@ -154,6 +154,8 @@ model User {
   // Slice 11: courses this person is enrolled in, and course purchases.
   coachCourseEnrollments CoachCourseEnrollment[]
   coachCourseSales       CoachCourseSale[]
+  // My Services: storefront product reviews this person has written.
+  coachProductReviews    CoachProductReview[]
 
   @@index([dataRegion])
 }
@@ -1818,6 +1820,7 @@ model CoachProfile {
 
   services     CoachService[]
   testimonials CoachTestimonial[]
+  products     CoachProduct[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1883,6 +1886,213 @@ model CoachTestimonial {
 
   @@index([profileId, isPublished])
   @@map("coach_testimonials")
+}
+
+// === MY SERVICES: coach storefront products ================================
+// A CoachProduct is the marketing/authoring entity a coach builds in the
+// 8-step "My Services" wizard, with its own public page. It is deliberately
+// separate from CoachService: services carry the escrow / PackagePurchase /
+// scope-agreement plumbing, and are left untouched. A product's bookable unit
+// is a CoachProductPackage, whose id is handed to checkout.
+
+enum CoachProductType {
+  ONE_ON_ONE
+  GROUP
+  COURSE
+  WEBINAR
+  WORKBOOK
+  SUBSCRIPTION
+  PACKAGE
+  CUSTOM
+}
+
+enum CoachProductVisibility {
+  DRAFT
+  PUBLISHED
+  PRIVATE
+}
+
+enum CoachPackageTier {
+  BASIC
+  STANDARD
+  PREMIUM
+}
+
+enum CoachProductMediaKind {
+  IMAGE
+  VIDEO
+  PDF
+  AUDIO
+}
+
+model CoachProduct {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  slug        String
+  productType CoachProductType
+  title       String
+  tagline     String?
+  category    String?
+  subcategory String?
+  language    String?
+  /// Delivery channels, validated against the enum in
+  /// src/lib/coach-products/enums.ts (ZOOM, GOOGLE_MEET, PHONE, WHATSAPP,
+  /// TELEGRAM, IN_PERSON, RECORDED, DOWNLOAD).
+  deliveryMethods String[] @default([])
+
+  description String @db.Text
+
+  /// Which product image is the hero on the public page. References
+  /// CoachProductMedia.id (not a MediaObject directly).
+  heroMediaId String?
+
+  visibility CoachProductVisibility @default(DRAFT)
+
+  metaTitle       String?
+  metaDescription String?
+
+  // Availability (stored + displayed; not wired to a live calendar this slice).
+  bookingRequired Boolean  @default(false)
+  timezone        String?
+  workingDays     String[] @default([])
+  hoursStart      String?
+  hoursEnd        String?
+
+  // Denormalised review aggregates, recomputed when a review is written.
+  ratingAverage Float @default(0)
+  ratingCount   Int   @default(0)
+
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  packages CoachProductPackage[]
+  benefits CoachProductBenefit[]
+  extras   CoachProductExtra[]
+  faqs     CoachProductFaq[]
+  media    CoachProductMedia[]
+  reviews  CoachProductReview[]
+
+  @@unique([profileId, slug])
+  @@index([profileId, visibility])
+  @@map("coach_products")
+}
+
+model CoachProductPackage {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  tier        CoachPackageTier
+  name        String
+  description String?
+
+  /// Integer minor units, matching CoachService.priceCents.
+  priceCents Int
+  currency   String @default("USD")
+
+  sessionLengthMinutes Int?
+  sessionCount         Int?
+  deliveryDays         Int?
+  emailSupport         Boolean  @default(false)
+  resources            String[] @default([])
+
+  // Optional discount. originalPriceCents is the struck-through price shown
+  // beside the sale price; discountPercent drives the "% OFF" badge.
+  originalPriceCents Int?
+  discountPercent    Int?
+  discountEndsAt     DateTime?
+  couponCode         String?
+
+  sortOrder Int @default(0)
+
+  @@unique([productId, tier])
+  @@map("coach_product_packages")
+}
+
+model CoachProductBenefit {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  text      String
+  sortOrder Int    @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_benefits")
+}
+
+model CoachProductExtra {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  title      String
+  priceCents Int
+  currency   String @default("USD")
+  sortOrder  Int    @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_extras")
+}
+
+model CoachProductFaq {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  question  String
+  answer    String @db.Text
+  sortOrder Int    @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_faqs")
+}
+
+model CoachProductMedia {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  /// The completed upload in the object store. kind is derived from
+  /// MediaObject.contentType at read time.
+  mediaObjectId String      @db.Uuid
+  mediaObject   MediaObject @relation(fields: [mediaObjectId], references: [id], onDelete: Cascade)
+
+  kind      CoachProductMediaKind
+  caption   String?
+  sortOrder Int                   @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_media")
+}
+
+model CoachProductReview {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Dimension ratings, 1-5.
+  overall       Int
+  communication Int
+  knowledge     Int
+  helpfulness   Int
+  wouldRecommend Boolean
+
+  comment String @db.Text
+
+  moderationStatus String @default("APPROVED") // APPROVED, PENDING, REJECTED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, moderationStatus, createdAt])
+  @@map("coach_product_reviews")
 }
 
 // Intake for people applying to coach on MyVow. Kept separate from
@@ -4991,6 +5201,8 @@ model MediaObject {
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  productMedia CoachProductMedia[]
 
   @@index([ownerUserId, purpose])
   @@index([purpose, scopeId])

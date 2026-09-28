@@ -96,7 +96,10 @@ PHI).
 - `overall Int`, `communication Int`, `knowledge Int`, `helpfulness Int` (1–5)
 - `wouldRecommend Boolean`
 - `comment String @db.Text`
-- `moderationStatus String @default("PENDING")` (reuses community convention)
+- `moderationStatus String @default("APPROVED")` — visible on publish; a
+  future moderation UI can flip to `REJECTED`/`PENDING`. (No product-review
+  moderation surface this slice, so `PENDING` would mean reviews never show.)
+  Public loader/aggregate exclude `REJECTED`.
 - `createdAt`, `updatedAt`, unique `[productId, userId]`
 - `@@index([productId, moderationStatus, createdAt])`
 

@@ -60,6 +60,15 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachService: 'REGIONAL',
   // Testimonials name real couples.
   CoachTestimonial: 'REGIONAL',
+  // My Services storefront products belong to one coach and move with them.
+  CoachProduct: 'REGIONAL',
+  CoachProductPackage: 'REGIONAL',
+  CoachProductBenefit: 'REGIONAL',
+  CoachProductExtra: 'REGIONAL',
+  CoachProductFaq: 'REGIONAL',
+  CoachProductMedia: 'REGIONAL',
+  // A review names its author.
+  CoachProductReview: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   ReferralLink: 'REGIONAL',
