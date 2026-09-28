@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
+import { headers } from 'next/headers'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { coachSubdomainUrl } from '@/lib/portal-home'
 
 export const metadata: Metadata = {
   title: 'Coach Portal · MyVow',
@@ -17,7 +19,18 @@ const BENEFITS = [
   { title: 'Earnings you control', body: 'Set your rates, track payouts, own your practice.' },
 ]
 
-export default function CoachLoginPage() {
+export default async function CoachLoginPage() {
+  // The application lives on the coach subdomain only, but this login page is
+  // shared and can be opened on the main host too. Build an absolute coach-host
+  // link so "Apply as a coach" resolves from either host instead of 404ing on
+  // the main host.
+  const requestHeaders = await headers()
+  const applyHref = coachSubdomainUrl(
+    requestHeaders.get('host'),
+    '/coach/apply',
+    requestHeaders.get('x-forwarded-proto')
+  )
+
   return (
     <AuthShell
       portal="Coach Portal"
@@ -33,7 +46,9 @@ export default function CoachLoginPage() {
         <LoginForm
           title="Coach Portal"
           callbackUrl="/coach/provider-dashboard"
-          registerHref="/register"
+          registerHref={applyHref}
+          registerPrompt="Want to coach with MyVow?"
+          registerCta="Apply as a coach"
         />
       </Suspense>
     </AuthShell>

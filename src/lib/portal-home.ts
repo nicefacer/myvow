@@ -35,6 +35,33 @@ export function hostHome(hostname: string): string | null {
   return null
 }
 
+/**
+ * Absolute URL for a path on the coach subdomain, derived from the current
+ * request host.
+ *
+ * The coach marketing and application pages are served on `coach.<host>` only --
+ * the main host rewrites `/coach/*` (bar the portal) to a 404. The coach login
+ * page is a shared page that can be opened on either host, so a link from it to
+ * the application must be absolute, or it 404s for anyone who reached the login
+ * on the main host. Given `localhost:3000` this returns
+ * `http://coach.localhost:3000/coach/apply`; given `myvow.online`,
+ * `https://coach.myvow.online/coach/apply`. A host already on the coach
+ * subdomain is left as-is.
+ */
+export function coachSubdomainUrl(
+  host: string | null | undefined,
+  path: string,
+  forwardedProto?: string | null
+): string {
+  const p = path.startsWith('/') ? path : `/${path}`
+  if (!host) return p
+  const h = host.toLowerCase()
+  const coachHost = h.startsWith('coach.') ? h : `coach.${h}`
+  const isLocal = coachHost.includes('localhost') || coachHost.startsWith('127.')
+  const proto = forwardedProto || (isLocal ? 'http' : 'https')
+  return `${proto}://${coachHost}${p}`
+}
+
 /** The label to show for a subdomain's one dashboard. */
 export function hostLabel(hostname: string): string | null {
   if (hostname.startsWith('chatrestore.')) return 'ChatRestore'

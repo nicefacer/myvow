@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { Loader2, Fingerprint, Building2 } from 'lucide-react'
 import { startAuthentication } from '@simplewebauthn/browser'
 import { resolveDestination } from '@/lib/portal-home'
+import { encodeNext } from '@/lib/callback-url'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
 
 interface LoginFormProps {
@@ -20,6 +21,10 @@ interface LoginFormProps {
   callbackUrl: string
   /** Registration link, when this portal accepts self sign-up. */
   registerHref?: string
+  /** Lead-in text before the register link. Defaults to the member wording. */
+  registerPrompt?: string
+  /** The register link's label. Defaults to "Create one". */
+  registerCta?: string
   /**
    * Whether enterprise SSO (Auth0/Entra ID) is configured. Passed from the
    * server page, which can read the Auth0 env; false hides the SSO button
@@ -28,7 +33,14 @@ interface LoginFormProps {
   ssoEnabled?: boolean
 }
 
-export function LoginForm({ title, callbackUrl, registerHref, ssoEnabled = false }: LoginFormProps) {
+export function LoginForm({
+  title,
+  callbackUrl,
+  registerHref,
+  registerPrompt,
+  registerCta,
+  ssoEnabled = false,
+}: LoginFormProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [captchaToken, setCaptchaToken] = useState('')
@@ -43,12 +55,17 @@ export function LoginForm({ title, callbackUrl, registerHref, ssoEnabled = false
   // dashboard, and any other path would be rewritten into its tree and 404.
   const [hostname, setHostname] = useState('')
   useEffect(() => setHostname(window.location.hostname), [])
-  const destination = resolveDestination(
-    hostname,
-    'MEMBER',
-    searchParams.get('callbackUrl'),
-    callbackUrl
-  )
+
+  // The page the user originally asked for, if middleware bounced them here from
+  // one. It stays readable on THIS login URL (they requested it), but is carried
+  // onward to the step-up stages as an opaque token so those URLs never announce
+  // the destination.
+  const deepLink = searchParams.get('callbackUrl')
+  const nextToken = encodeNext(deepLink)
+  const stepUpQuery = nextToken ? `?next=${nextToken}` : ''
+
+  // Only used for the SSO hand-off, which redirects through the provider.
+  const destination = resolveDestination(hostname, 'MEMBER', deepLink, callbackUrl)
 
   const handleCaptcha = useCallback((token: string) => setCaptchaToken(token), [])
 
@@ -106,8 +123,10 @@ export function LoginForm({ title, callbackUrl, registerHref, ssoEnabled = false
         return
       }
 
-      // Hand off to the passkey gate — it decides enrol vs. verify.
-      router.push(`/auth/passkey?callbackUrl=${encodeURIComponent(destination)}`)
+      // Hand off to the passkey gate — it decides enrol vs. verify. The
+      // destination is resolved from role + host at /auth/welcome; only an
+      // opaque deep-link token rides along, never the readable path.
+      router.push(`/auth/passkey${stepUpQuery}`)
     } catch {
       toast({
         title: 'Error',
@@ -153,7 +172,7 @@ export function LoginForm({ title, callbackUrl, registerHref, ssoEnabled = false
 
       if (signInRes?.error) throw new Error('Passkey login failed.')
 
-      router.push(`/auth/welcome?callbackUrl=${encodeURIComponent(destination)}`)
+      router.push(`/auth/welcome${stepUpQuery}`)
     } catch (err: any) {
       toast({
         title: 'Login failed',
@@ -272,12 +291,12 @@ export function LoginForm({ title, callbackUrl, registerHref, ssoEnabled = false
 
       {registerHref && (
         <p className="text-sm text-mv-ink/60 text-center">
-          Don&apos;t have an account?{' '}
+          {registerPrompt ?? 'Don’t have an account?'}{' '}
           <Link
             href={registerHref}
             className="font-semibold text-mv-plum hover:text-mv-rose transition"
           >
-            Create one
+            {registerCta ?? 'Create one'}
           </Link>
         </p>
       )}

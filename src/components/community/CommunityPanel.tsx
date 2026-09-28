@@ -15,10 +15,13 @@ import { getIdentities } from '@/lib/identity'
 export async function CommunityPanel({
   chrome = 'page',
   basePath = '/client/dashboard',
+  communityBasePath = '/community',
 }: {
   chrome?: 'page' | 'embedded'
   /** Where the Prayer Circles / Groups links point -- the caller's own dashboard root. */
   basePath?: string
+  /** URL of the community section this panel is mounted under -- where room links point. */
+  communityBasePath?: string
 }) {
   const rooms = await prisma.covenantCommunityRoom.findMany({
     where: { activeStatus: true },
@@ -96,7 +99,7 @@ export async function CommunityPanel({
                         <span className="flex items-center gap-1.5 text-mv-plum">
                           {post.isAnonymous ? "Anonymous Sister" : firstNameFor(post.userId)}
                         </span>
-                        <Link href={`/community/${post.roomId}/${post.id}`} className="flex items-center gap-1.5 hover:text-mv-rose transition-colors ml-4">
+                        <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 hover:text-mv-rose transition-colors ml-4">
                           <MessageSquare className="w-4 h-4" /> {post.comments.length} Replies
                         </Link>
                         <span className="flex items-center gap-1 ml-auto">
@@ -119,7 +122,7 @@ export async function CommunityPanel({
               <h3 className="text-xl font-serif font-bold text-mv-plum mb-6">Safe Rooms</h3>
               <div className="space-y-3">
                 {rooms.map(room => (
-                  <Link href={`/community/${room.id}`} key={room.id} className="block group relative p-3 rounded-xl hover:bg-mv-mist-soft transition-colors border border-transparent hover:border-mv-plum/5 cursor-pointer">
+                  <Link href={`${communityBasePath}/${room.id}`} key={room.id} className="block group relative p-3 rounded-xl hover:bg-mv-mist-soft transition-colors border border-transparent hover:border-mv-plum/5 cursor-pointer">
                     <div className="flex items-center justify-between mb-1">
                       <div className="font-semibold text-mv-plum text-sm flex items-center gap-1.5">
                         {room.name}

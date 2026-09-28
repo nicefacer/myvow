@@ -54,3 +54,59 @@ export function safeCallbackPath(
 export function callbackQuery(raw: string | null | undefined, fallback: string): string {
   return encodeURIComponent(safeCallbackPath(raw, fallback))
 }
+
+/* ---------------------------------------------------------------------------
+ * Opaque step-up marker (`?next=`)
+ *
+ * The step-up stages (/auth/passkey, /auth/welcome) used to carry the exact
+ * destination in a readable query parameter -- so the address bar announced
+ * where the flow was about to send you (`?callbackUrl=%2Fcoach%2Fprovider-
+ * dashboard`). The final destination is derived server-side from the account's
+ * role and host anyway, so the path does not need to be legible in the URL.
+ *
+ * These helpers replace it with an opaque, reversible token. It is NOT a
+ * secret -- decoding needs no key -- but it is not human-legible, and the
+ * decoded value is re-validated through safeCallbackPath, so a tampered token
+ * can never widen into an off-origin redirect. base64url over UTF-8 bytes,
+ * using only globals (btoa/atob, TextEncoder/TextDecoder) that exist in the
+ * edge middleware runtime, the browser and Node alike.
+ * ------------------------------------------------------------------------- */
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function fromBase64Url(token: string): Uint8Array {
+  const base64 = token.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+/**
+ * Encode a same-origin path into an opaque `next` token, or `''` when there is
+ * nothing safe to carry. An empty return means "append no marker" -- the far
+ * side then falls back to the role/host destination.
+ */
+export function encodeNext(raw: string | null | undefined): string {
+  const safe = safeCallbackPath(raw, '')
+  if (!safe) return ''
+  return toBase64Url(new TextEncoder().encode(safe))
+}
+
+/**
+ * Decode a `next` token back to a same-origin path, or `fallback` if the token
+ * is absent, malformed, or decodes to anything safeCallbackPath refuses.
+ */
+export function decodeNext(token: string | null | undefined, fallback: string): string {
+  if (typeof token !== 'string' || token.length === 0) return fallback
+  try {
+    const decoded = new TextDecoder().decode(fromBase64Url(token))
+    return safeCallbackPath(decoded, fallback)
+  } catch {
+    return fallback
+  }
+}
