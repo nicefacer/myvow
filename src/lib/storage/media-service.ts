@@ -48,6 +48,15 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
     if (!product || product.profile.userId !== actor.userId) {
       throw new MediaError(404, 'Product not found.')
     }
+  } else if (scope === 'coach-profile') {
+    // scopeId is the coach's own profile id (e.g. credential proof uploads).
+    const profile = await prisma.coachProfile.findUnique({
+      where: { id: scopeId },
+      select: { userId: true },
+    })
+    if (!profile || profile.userId !== actor.userId) {
+      throw new MediaError(404, 'Profile not found.')
+    }
   }
 }
 
@@ -147,6 +156,15 @@ export async function canReadMedia(
       select: { visibility: true },
     })
     return product?.visibility === 'PUBLISHED'
+  }
+  if (media.purpose.startsWith('coach-credential-') && media.scopeId) {
+    // Credential proof (scopeId = profileId) is public once the profile is
+    // published; otherwise only its owner (handled above).
+    const profile = await prisma.coachProfile.findUnique({
+      where: { id: media.scopeId },
+      select: { isPublished: true },
+    })
+    return profile?.isPublished === true
   }
   return false
 }

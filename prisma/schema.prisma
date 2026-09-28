@@ -1827,6 +1827,7 @@ model CoachProfile {
   testimonials CoachTestimonial[]
   products     CoachProduct[]
   forum        CoachForum?
+  credentials  CoachCredential[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2230,6 +2231,46 @@ model CoachForumPostLike {
 
   @@unique([postId, userId])
   @@map("coach_forum_post_likes")
+}
+
+// === MY TRAININGS: coach-uploaded certifications and awards ==================
+// Self-reported by the coach. `verified` is admin-set and never presented as
+// platform verification until true; the public page labels the rest
+// "Self-reported". Distinct from CounselorTrainingRecord (platform vetting).
+
+enum CoachCredentialKind {
+  CERTIFICATION
+  AWARD
+}
+
+model CoachCredential {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  kind        CoachCredentialKind
+  title       String
+  issuer      String?
+  issuedOn    DateTime?
+  expiresOn   DateTime?
+  referenceId String?
+  description String?             @db.Text
+
+  /// Optional proof file (image or PDF) in the object store.
+  mediaObjectId String?      @db.Uuid
+  mediaObject   MediaObject? @relation(fields: [mediaObjectId], references: [id], onDelete: SetNull)
+
+  /// Admin-set. Never written by the coach. The public page shows
+  /// "Self-reported" until this is true.
+  verified    Boolean @default(false)
+  isPublished Boolean @default(true)
+
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([profileId, sortOrder])
+  @@map("coach_credentials")
 }
 
 // Intake for people applying to coach on MyVow. Kept separate from
@@ -5340,6 +5381,7 @@ model MediaObject {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   productMedia CoachProductMedia[]
+  credentials  CoachCredential[]
 
   @@index([ownerUserId, purpose])
   @@index([purpose, scopeId])

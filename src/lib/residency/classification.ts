@@ -76,6 +76,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachForumPost: 'REGIONAL',
   CoachForumComment: 'REGIONAL',
   CoachForumPostLike: 'REGIONAL',
+  // My Trainings: a coach's self-reported certifications and awards.
+  CoachCredential: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   ReferralLink: 'REGIONAL',

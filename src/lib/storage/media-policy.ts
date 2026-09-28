@@ -20,6 +20,7 @@ export type MediaPurpose =
   | 'coach-product-image'
   | 'coach-product-video'
   | 'coach-product-file'
+  | 'coach-credential-file'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -29,7 +30,7 @@ type PurposeRule = {
   defaultMaxBytes: number
   envVar: string
   /** Which owning record scopeId points at, and who may upload to it. */
-  scope: 'course' | 'coach-product'
+  scope: 'course' | 'coach-product' | 'coach-profile'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -77,6 +78,18 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 50 * 1024 * 1024,
     envVar: 'MEDIA_MAX_COACH_PRODUCT_FILE_BYTES',
     scope: 'coach-product',
+  },
+  'coach-credential-file': {
+    prefix: 'credentials',
+    types: {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'application/pdf': 'pdf',
+    },
+    defaultMaxBytes: 15 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COACH_CREDENTIAL_FILE_BYTES',
+    scope: 'coach-profile',
   },
 }
 
