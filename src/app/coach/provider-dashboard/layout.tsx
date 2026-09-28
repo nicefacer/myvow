@@ -36,7 +36,7 @@ const navigation = [
   { name: 'Community', href: '/coach/provider-dashboard/global-community', icon: MessagesSquare },
   { name: 'Journal', href: '/coach/provider-dashboard/journal', icon: BookMarked },
   { name: 'ChatRestore', href: '/coach/provider-dashboard/ai', icon: Sparkles },
-  { name: 'Pricing', href: '/coach/provider-dashboard/pricing', icon: Tag },
+  { name: 'My Services', href: '/coach/provider-dashboard/pricing', icon: Tag },
   { name: 'Earnings', href: '/coach/provider-dashboard/earnings', icon: DollarSign },
   { name: 'Messages', href: '/coach/provider-dashboard/messages', icon: MessageSquare },
 ]
