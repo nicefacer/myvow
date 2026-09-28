@@ -31,7 +31,7 @@ const navigation = [
   { name: 'Overview', href: '/coach/provider-dashboard', icon: LayoutDashboard },
   { name: 'My Schedule', href: '/coach/provider-dashboard/schedule', icon: Calendar },
   { name: 'My Courses', href: '/coach/provider-dashboard/courses', icon: BookOpen },
-  { name: 'Training', href: '/coach/provider-dashboard/training', icon: GraduationCap },
+  { name: 'My Trainings', href: '/coach/provider-dashboard/training', icon: GraduationCap },
   { name: 'My Forum', href: '/coach/provider-dashboard/community', icon: Users },
   { name: 'Community', href: '/coach/provider-dashboard/global-community', icon: MessagesSquare },
   { name: 'Journal', href: '/coach/provider-dashboard/journal', icon: BookMarked },
