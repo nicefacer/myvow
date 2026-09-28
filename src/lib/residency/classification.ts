@@ -207,6 +207,15 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Comment: 'REGIONAL',
   // Uploads can contain anything, including a photograph of somebody.
   Media: 'REGIONAL',
+  // Slice 9: same reasoning as Media -- an uploaded file can show anybody.
+  MediaObject: 'REGIONAL',
+  // Slice 9 coach-authored courses. Published curriculum like BlogPost, but a
+  // draft is a coach's unpublished work tied to their account, and lesson
+  // bodies can quote a coach's own client stories. Arguable, so REGIONAL.
+  CoachCourse: 'REGIONAL',
+  CoachCourseSection: 'REGIONAL',
+  CoachCourseLesson: 'REGIONAL',
+  CoachCourseActivity: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
   // Mostly organisational, but Slice 2 (commerce-content) added

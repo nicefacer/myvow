@@ -80,11 +80,26 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     scripture check never become READY.
   - `POST /api/cron/church-metrics`: daily at 00:30 UTC. If it never runs,
     church dashboard history stops.
+  - `POST /api/cron/media-cleanup`: daily at 03:15 UTC. If it never runs,
+    abandoned course-media uploads accumulate in object storage.
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
   `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
   it is empty every route answers 401. Then check with
   `systemctl list-timers 'myvow-cron-*'`, start each `.service` once, and
   confirm `HTTP 200` in `journalctl -u 'myvow-cron-*'`.
+- [ ] Configure object storage for course media (Slice 9). Any S3-compatible
+  bucket (AWS S3, Supabase Storage S3 endpoint, Cloudflare R2). Set
+  `OBJECT_STORE_BUCKET`, `OBJECT_STORE_REGION`, `OBJECT_STORE_ACCESS_KEY_ID`,
+  `OBJECT_STORE_SECRET_ACCESS_KEY`, and for non-AWS providers
+  `OBJECT_STORE_ENDPOINT` (https) and `OBJECT_STORE_FORCE_PATH_STYLE=true`
+  where the provider needs it. The bucket must be PRIVATE (reads go through
+  short-lived presigned URLs) and its CORS policy must allow `PUT` with the
+  `Content-Type` header from the app's origin, because browsers upload
+  straight to storage. The CSP picks up the storage origin from these same
+  variables. Optional tuning: `MEDIA_MAX_COURSE_IMAGE_BYTES`,
+  `MEDIA_MAX_COURSE_VIDEO_BYTES`, `MEDIA_MAX_COURSE_FILE_BYTES`,
+  `COURSE_EXPORT_MAX_MEDIA_BYTES`, `COURSE_MAX_PRICE_CENTS`,
+  `NEXT_PUBLIC_COURSE_CURRENCIES` (comma-separated, default `USD`).
 - [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
   operative pinning control).
 

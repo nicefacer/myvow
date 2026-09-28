@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { COMPANY } from '@/lib/company'
+import { objectStoreOrigin } from '@/lib/storage/object-store-origin'
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -195,6 +196,12 @@ function ownSubdomainImages(): string {
  */
 function contentSecurityPolicy(nonce: string): string {
   const isDev = process.env.NODE_ENV !== 'production'
+  // Course and user media live in the S3-compatible object store. Browsers
+  // upload to it with presigned PUTs and follow /api/media/objects redirects
+  // to it for reads, so its one origin is allowed for images, media and
+  // uploads -- and for nothing else.
+  const storage = objectStoreOrigin()
+  const storageSrc = storage ? ` ${storage}` : ''
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
@@ -202,9 +209,10 @@ function contentSecurityPolicy(nonce: string): string {
     // Unsplash serves the blog and marketing imagery. It is a third party that
     // sees a visitor's IP and referring page, so it is scoped to images only
     // and must not be extended to any other directive.
-    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com`,
+    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com${storageSrc}`,
+    `media-src 'self' blob:${storageSrc}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${storageSrc}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

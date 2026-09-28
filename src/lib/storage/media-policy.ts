@@ -1,0 +1,109 @@
+/**
+ * What may be uploaded, for what purpose, and where it is stored.
+ *
+ * One table decides the allowed content types, the size ceiling and the key
+ * prefix for every upload purpose, so an upload route cannot be talked into
+ * storing an executable or a 5 GB "image". File extensions come from the
+ * content type, never from the client's filename. Keys are built only from
+ * UUIDs and that fixed extension, so no user input reaches a storage path.
+ *
+ * Size ceilings have production defaults and can be tuned per deployment
+ * without a code change (MEDIA_MAX_<PURPOSE>_BYTES).
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+
+export type MediaPurpose = 'course-image' | 'course-video' | 'course-file'
+
+type PurposeRule = {
+  /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
+  prefix: string
+  /** content type -> file extension */
+  types: Record<string, string>
+  defaultMaxBytes: number
+  envVar: string
+  /** Whether scopeId must be a course the uploader can edit. */
+  scope: 'course'
+}
+
+/** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
+const INT_MAX = 2_147_483_647
+
+export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
+  'course-image': {
+    prefix: 'thumbnails',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COURSE_IMAGE_BYTES',
+    scope: 'course',
+  },
+  'course-video': {
+    prefix: 'videos',
+    types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
+    defaultMaxBytes: 2_000_000_000,
+    envVar: 'MEDIA_MAX_COURSE_VIDEO_BYTES',
+    scope: 'course',
+  },
+  'course-file': {
+    prefix: 'worksheets',
+    types: { 'application/pdf': 'pdf' },
+    defaultMaxBytes: 25 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COURSE_FILE_BYTES',
+    scope: 'course',
+  },
+}
+
+export function isMediaPurpose(value: unknown): value is MediaPurpose {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(MEDIA_PURPOSES, value)
+}
+
+export function maxBytesFor(purpose: MediaPurpose, env: NodeJS.ProcessEnv = process.env): number {
+  const rule = MEDIA_PURPOSES[purpose]
+  const raw = Number.parseInt(env[rule.envVar] ?? '', 10)
+  const value = Number.isInteger(raw) && raw > 0 ? raw : rule.defaultMaxBytes
+  return Math.min(value, INT_MAX)
+}
+
+export type UploadCheck =
+  | { ok: true; extension: string; maxBytes: number }
+  | { ok: false; error: string }
+
+export function checkUpload(input: {
+  purpose: MediaPurpose
+  contentType: string
+  sizeBytes: number
+  env?: NodeJS.ProcessEnv
+}): UploadCheck {
+  const rule = MEDIA_PURPOSES[input.purpose]
+  const contentType = input.contentType.toLowerCase().split(';')[0].trim()
+  const extension = rule.types[contentType]
+  if (!extension) {
+    return { ok: false, error: `That file type is not allowed here. Allowed: ${Object.values(rule.types).join(', ')}.` }
+  }
+  const maxBytes = maxBytesFor(input.purpose, input.env)
+  if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
+    return { ok: false, error: 'The file is empty.' }
+  }
+  if (input.sizeBytes > maxBytes) {
+    return { ok: false, error: `The file is too large (maximum ${Math.floor(maxBytes / (1024 * 1024))} MB).` }
+  }
+  return { ok: true, extension, maxBytes }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** `<prefix>/<scopeId>/<objectId>.<ext>` -- UUIDs and a fixed extension only. */
+export function mediaKey(input: { purpose: MediaPurpose; scopeId: string; objectId: string; extension: string }): string {
+  const rule = MEDIA_PURPOSES[input.purpose]
+  const scopeId = input.scopeId.toLowerCase()
+  const objectId = input.objectId.toLowerCase()
+  if (!UUID_RE.test(scopeId) || !UUID_RE.test(objectId)) throw new Error('Media keys are built from UUIDs only.')
+  if (!Object.values(rule.types).includes(input.extension)) throw new Error('Unexpected extension for this purpose.')
+  return `${rule.prefix}/${scopeId}/${objectId}.${input.extension}`
+}
+
+/** A safe display name: basename only, printable ASCII, bounded. */
+export function safeOriginalName(name: string): string {
+  const base = (name.split(/[/\\]/).pop() ?? '').replace(/[^\x20-\x7e]/g, '_').trim()
+  return (base || 'file').slice(0, 200)
+}

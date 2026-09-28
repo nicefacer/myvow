@@ -10,6 +10,7 @@ Nothing schedules the cron routes on the Contabo host except these units.
 | `POST /api/cron/release-escrow` | `myvow-cron-release-escrow.timer` | hourly, on the hour | The old Vercel schedule. `ledger.ts` assumes hourly batches of up to 200. If this never runs, funds stay held and counselors go unpaid. |
 | `POST /api/cron/sermon-jobs` | `myvow-cron-sermon-jobs.timer` | every 2 minutes | `docs/sermon-ingestion.md`: "every minute or two". Takes up to 10 jobs per run. |
 | `POST /api/cron/church-metrics` | `myvow-cron-church-metrics.timer` | daily, 00:30 UTC | Writes *yesterday* in UTC, so it must run after UTC midnight. |
+| `POST /api/cron/media-cleanup` | `myvow-cron-media-cleanup.timer` | daily, 03:15 UTC | Deletes course-media uploads that were started but never completed, or were rejected, more than 24 hours ago. If it never runs, abandoned objects accumulate in storage. |
 
 Each service runs `myvow-cron-call`, which POSTs to the route with
 `Authorization: Bearer $CRON_SECRET`. The secret comes from
@@ -47,19 +48,21 @@ fails with a message saying so.
 sudo systemctl enable --now \
   myvow-cron-release-escrow.timer \
   myvow-cron-sermon-jobs.timer \
-  myvow-cron-church-metrics.timer
+  myvow-cron-church-metrics.timer \
+  myvow-cron-media-cleanup.timer
 ```
 
 ## Verify
 
 ```sh
-# All three timers are listed, with a next run time
+# Every timer is listed, with a next run time
 systemctl list-timers 'myvow-cron-*'
 
 # Run each one now, without waiting for its schedule
 sudo systemctl start myvow-cron-release-escrow.service
 sudo systemctl start myvow-cron-sermon-jobs.service
 sudo systemctl start myvow-cron-church-metrics.service
+sudo systemctl start myvow-cron-media-cleanup.service
 
 # Each run ends with the route's JSON and "HTTP 200 in ...s"
 journalctl -u 'myvow-cron-*' -n 50 --no-pager

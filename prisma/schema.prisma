@@ -145,6 +145,9 @@ model User {
   friendPostComments   FriendPostComment[]
   friendPostTags       FriendPostTag[]
   ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
+  // Slice 9 course builder: courses this coach authors, and uploaded media.
+  coachCoursesOwned    CoachCourse[]
+  mediaObjects         MediaObject[]
 
   @@index([dataRegion])
 }
@@ -4780,4 +4783,194 @@ model FriendPostTag {
 
   @@unique([postId, taggedUserId])
   @@map("friend_post_tags")
+}
+
+// === SLICE 9: COACH COURSE BUILDER ===
+// Counsellor-authored courses, built on the coach dashboard's My Courses page.
+// Deliberately separate from Course/CourseModule above: those are platform
+// curriculum (pre-marital preparation with human-approved certificates),
+// seeded by admins and sold by the platform. These are marketplace products a
+// coach authors, owns and sells, with a richer Course -> Section -> Lesson ->
+// Activity structure. Our own tables are the source of truth; H5P is only an
+// export format (src/lib/course-builder/h5p-export.ts), never storage.
+
+enum CoachCourseStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CoachCourseVisibility {
+  /// Only the owner (and admins) can see it.
+  PRIVATE
+  /// Reachable by direct link once published; not listed in the marketplace.
+  UNLISTED
+  /// Listed in the marketplace once published.
+  PUBLIC
+}
+
+enum CoachLessonType {
+  STANDARD
+  VIDEO
+  INTERACTIVE
+  ASSESSMENT
+}
+
+enum CoachActivityType {
+  LESSON
+  VIDEO
+  QUIZ
+  REFLECTION
+  WORKSHEET
+  JOURNAL
+  ASSIGNMENT
+  FLASHCARDS
+}
+
+model CoachCourse {
+  id          String @id @default(uuid()) @db.Uuid
+  ownerUserId String
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+
+  slug        String  @unique @db.VarChar(100)
+  title       String  @db.VarChar(150)
+  subtitle    String? @db.VarChar(200)
+  description String  @default("")
+  category    String? @db.VarChar(60)
+  /// Who the course is written for, e.g. "Couples", "Wives", "Parents".
+  audience    String? @db.VarChar(60)
+
+  /// A MediaObject id, never a URL: media is only ever served through the
+  /// access-checked /api/media/objects/[id] route.
+  thumbnailMediaId String? @db.Uuid
+
+  learningOutcomes String[] @default([])
+
+  /// Integer minor units, following the money convention. 0 is a free course.
+  priceCents Int    @default(0)
+  currency   String @default("USD") @db.VarChar(3)
+
+  status     CoachCourseStatus     @default(DRAFT)
+  visibility CoachCourseVisibility @default(PRIVATE)
+
+  /// Optimistic concurrency for the builder: every structural write bumps it,
+  /// and a write carrying a stale value is refused rather than silently
+  /// overwriting a change made in another tab.
+  version Int @default(1)
+
+  submittedAt DateTime? @db.Timestamptz(6)
+  publishedAt DateTime? @db.Timestamptz(6)
+  archivedAt  DateTime? @db.Timestamptz(6)
+
+  sections CoachCourseSection[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([ownerUserId, status])
+  @@index([status, visibility, publishedAt])
+  @@map("coach_courses")
+}
+
+model CoachCourseSection {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  title       String  @db.VarChar(150)
+  description String?
+  /// Dense 0-based order within the course. Not @@unique: reorders rewrite
+  /// every position in one transaction, and a unique index would make the
+  /// intermediate states collide.
+  position    Int
+
+  lessons CoachCourseLesson[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([courseId, position])
+  @@map("coach_course_sections")
+}
+
+model CoachCourseLesson {
+  id        String             @id @default(uuid()) @db.Uuid
+  sectionId String             @db.Uuid
+  section   CoachCourseSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  title            String          @db.VarChar(150)
+  summary          String?
+  lessonType       CoachLessonType @default(STANDARD)
+  /// Minutes, as the coach estimates them.
+  estimatedMinutes Int             @default(0)
+  position         Int
+
+  activities CoachCourseActivity[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([sectionId, position])
+  @@map("coach_course_lessons")
+}
+
+model CoachCourseActivity {
+  id       String            @id @default(uuid()) @db.Uuid
+  lessonId String            @db.Uuid
+  lesson   CoachCourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  type     CoachActivityType
+  title    String            @db.VarChar(150)
+  position Int
+
+  /// The activity body, validated per type by src/lib/course-builder/schemas.ts
+  /// on every write. Rich text inside it is TipTap JSON restricted to the
+  /// allow-listed nodes in src/lib/course-builder/rich-text.ts.
+  content Json
+
+  /// True while the body is an unreviewed AI draft; cleared the first time the
+  /// coach saves it.
+  aiDraft Boolean @default(false)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([lessonId, position])
+  @@map("coach_course_activities")
+}
+
+enum MediaObjectStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+/// A file in the S3-compatible object store (src/lib/storage/object-store.ts).
+/// Browsers upload straight to storage with a short-lived presigned PUT and
+/// read through /api/media/objects/[id], which checks access and redirects to
+/// a short-lived presigned GET. Nothing stores or renders a raw storage URL.
+model MediaObject {
+  id          String @id @default(uuid()) @db.Uuid
+  ownerUserId String
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  /// What the file is for; decides the key prefix, the allowed types and size,
+  /// and who may read it. See src/lib/storage/media-policy.ts.
+  purpose      String            @db.VarChar(40)
+  /// The owning record for scoped purposes (a CoachCourse id for course media).
+  scopeId      String?           @db.VarChar(64)
+  key          String            @unique @db.VarChar(300)
+  contentType  String            @db.VarChar(100)
+  sizeBytes    Int
+  originalName String            @db.VarChar(200)
+  status       MediaObjectStatus @default(PENDING)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([ownerUserId, purpose])
+  @@index([purpose, scopeId])
+  @@map("media_objects")
 }

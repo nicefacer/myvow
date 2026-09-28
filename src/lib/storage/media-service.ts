@@ -1,0 +1,173 @@
+/**
+ * Upload and read flows for MediaObject, on top of the object store.
+ *
+ * Every purpose is scoped: a course image or video is uploaded FOR a course,
+ * and only someone who may edit that course can upload to it. Reads are
+ * decided per purpose by canReadMedia().
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+import { randomUUID } from 'crypto'
+import { prisma } from '@/lib/prisma'
+import { canEditCourse, type CourseActor } from '@/lib/course-builder/access'
+import { EDITABLE_STATUSES } from '@/lib/course-builder/repository'
+import { objectStore, type ObjectStore } from './object-store'
+import { checkUpload, mediaKey, MEDIA_PURPOSES, safeOriginalName, type MediaPurpose } from './media-policy'
+
+export class MediaError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'MediaError'
+    this.status = status
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scopeId: string) {
+  if (MEDIA_PURPOSES[purpose].scope === 'course') {
+    if (!UUID_RE.test(scopeId)) throw new MediaError(404, 'Course not found.')
+    const course = await prisma.coachCourse.findUnique({
+      where: { id: scopeId },
+      select: { ownerUserId: true, status: true },
+    })
+    if (!course || !canEditCourse(actor, course)) throw new MediaError(404, 'Course not found.')
+    if (!EDITABLE_STATUSES.has(course.status)) {
+      throw new MediaError(409, 'This course cannot be changed in its current state.')
+    }
+  }
+}
+
+export async function createUpload(
+  actor: CourseActor,
+  input: { purpose: MediaPurpose; scopeId: string; contentType: string; sizeBytes: number; originalName: string },
+  store: ObjectStore = objectStore()
+) {
+  const check = checkUpload({ purpose: input.purpose, contentType: input.contentType, sizeBytes: input.sizeBytes })
+  if (!check.ok) throw new MediaError(400, check.error)
+  await assertCanUploadTo(actor, input.purpose, input.scopeId)
+
+  const id = randomUUID()
+  const contentType = input.contentType.toLowerCase().split(';')[0].trim()
+  const key = mediaKey({ purpose: input.purpose, scopeId: input.scopeId, objectId: id, extension: check.extension })
+  await prisma.mediaObject.create({
+    data: {
+      id,
+      ownerUserId: actor.userId,
+      purpose: input.purpose,
+      scopeId: input.scopeId.toLowerCase(),
+      key,
+      contentType,
+      sizeBytes: input.sizeBytes,
+      originalName: safeOriginalName(input.originalName),
+    },
+  })
+  const uploadUrl = await store.presignPut({ key, contentType, contentLength: input.sizeBytes })
+  return {
+    mediaId: id,
+    uploadUrl,
+    /** The browser must send exactly these headers with its PUT. */
+    headers: { 'Content-Type': contentType },
+  }
+}
+
+/**
+ * Confirm the browser's upload landed and matches what was declared. A
+ * mismatch (a different type or size than the one we signed for) is rejected
+ * and the object deleted, so nothing unvetted is ever served.
+ */
+export async function completeUpload(actor: CourseActor, mediaId: string, store: ObjectStore = objectStore()) {
+  if (!UUID_RE.test(mediaId)) throw new MediaError(404, 'Upload not found.')
+  const media = await prisma.mediaObject.findUnique({ where: { id: mediaId } })
+  if (!media || media.ownerUserId !== actor.userId) throw new MediaError(404, 'Upload not found.')
+  if (media.status === 'READY') return { mediaId, status: 'READY' as const }
+  if (media.status === 'REJECTED') throw new MediaError(409, 'This upload was rejected. Upload the file again.')
+
+  const head = await store.head(media.key)
+  if (!head) throw new MediaError(409, 'The file has not finished uploading yet.')
+  const typeMatches = (head.contentType ?? '').toLowerCase().split(';')[0].trim() === media.contentType
+  if (!typeMatches || head.contentLength !== media.sizeBytes) {
+    await prisma.mediaObject.update({ where: { id: mediaId }, data: { status: 'REJECTED' } })
+    await store.delete(media.key).catch(() => undefined)
+    throw new MediaError(400, 'The uploaded file did not match what was expected. Upload it again.')
+  }
+  await prisma.mediaObject.update({ where: { id: mediaId }, data: { status: 'READY' } })
+  return { mediaId, status: 'READY' as const }
+}
+
+/** Who may read a file. Extend per purpose as new surfaces add media. */
+export async function canReadMedia(
+  viewer: CourseActor | null,
+  media: { id: string; ownerUserId: string; purpose: string; scopeId: string | null; status: string }
+): Promise<boolean> {
+  if (media.status !== 'READY') return false
+  if (viewer && viewer.userId === media.ownerUserId) return true
+  if (media.purpose.startsWith('course-') && media.scopeId) {
+    const course = await prisma.coachCourse.findUnique({
+      where: { id: media.scopeId },
+      select: { ownerUserId: true, status: true, visibility: true, thumbnailMediaId: true },
+    })
+    if (!course) return false
+    if (viewer && canEditCourse(viewer, course)) return true
+    // A published, listed-or-unlisted course's cover image is public: it is
+    // what marketplace cards show to people who have not bought it.
+    return (
+      course.status === 'PUBLISHED' &&
+      course.visibility !== 'PRIVATE' &&
+      course.thumbnailMediaId === media.id
+    )
+  }
+  return false
+}
+
+export async function signedReadUrl(
+  viewer: CourseActor | null,
+  mediaId: string,
+  store: ObjectStore = objectStore()
+): Promise<string> {
+  if (!UUID_RE.test(mediaId)) throw new MediaError(404, 'File not found.')
+  const media = await prisma.mediaObject.findUnique({ where: { id: mediaId } })
+  if (!media || !(await canReadMedia(viewer, media))) throw new MediaError(404, 'File not found.')
+  return store.presignGet({ key: media.key })
+}
+
+/** Uploads that were started but never completed are removed after this long. */
+export const PENDING_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000
+
+export async function purgeStalePendingUploads(store: ObjectStore = objectStore(), now = Date.now()) {
+  const stale = await prisma.mediaObject.findMany({
+    where: { status: { in: ['PENDING', 'REJECTED'] }, createdAt: { lt: new Date(now - PENDING_UPLOAD_TTL_MS) } },
+    select: { id: true, key: true },
+    take: 500,
+  })
+  let removed = 0
+  for (const m of stale) {
+    try {
+      await store.delete(m.key)
+      await prisma.mediaObject.delete({ where: { id: m.id } })
+      removed += 1
+    } catch {
+      // Left for the next run; counts only are reported.
+    }
+  }
+  return { examined: stale.length, removed }
+}
+
+/**
+ * Remove every file uploaded for a course, after the course itself has been
+ * deleted. Storage deletes are best effort (a failure leaves the object for
+ * the stale-upload sweep to retry); index rows are always removed so nothing
+ * can reference them again.
+ */
+export async function purgeCourseMedia(courseId: string, store: ObjectStore = objectStore()) {
+  const objects = await prisma.mediaObject.findMany({
+    where: { scopeId: courseId.toLowerCase(), purpose: { startsWith: 'course-' } },
+    select: { id: true, key: true },
+  })
+  for (const o of objects) {
+    await store.delete(o.key).catch(() => undefined)
+  }
+  await prisma.mediaObject.deleteMany({ where: { id: { in: objects.map((o) => o.id) } } })
+  return { removed: objects.length }
+}
