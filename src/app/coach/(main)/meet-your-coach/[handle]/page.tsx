@@ -17,6 +17,8 @@ import { prisma } from '@/lib/prisma'
 import { listPublicCourses } from '@/lib/course-builder/learning'
 import { CourseCard } from '@/components/learn/CourseCard'
 import { mainSiteHref } from '@/lib/site-urls'
+import { getPublishedProductsForProfileId } from '@/lib/coach-products/public'
+import { ProductStoreSection } from '@/components/coach/ProductStoreSection'
 
 // Published profiles should appear as soon as they go live.
 export const dynamic = 'force-dynamic'
@@ -53,8 +55,9 @@ export default async function CoachProfilePage({
 
   // Courses this coach has published (Slice 11). Links are absolute: this page
   // is served on the coach subdomain, and courses live on the main site.
-  const owner = await prisma.coachProfile.findFirst({ where: { handle, isPublished: true }, select: { userId: true } })
+  const owner = await prisma.coachProfile.findFirst({ where: { handle, isPublished: true }, select: { id: true, userId: true } })
   const courses = owner ? await listPublicCourses({ coachUserId: owner.userId, limit: 6 }) : []
+  const products = owner ? await getPublishedProductsForProfileId(owner.id) : []
 
   return (
     <div className="min-h-screen bg-mv-mist-soft pb-16">
@@ -148,6 +151,10 @@ export default async function CoachProfilePage({
                 ))}
               </div>
             </section>
+
+            {products.length > 0 && (
+              <ProductStoreSection handle={handle} products={products} />
+            )}
 
             <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
               <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">
