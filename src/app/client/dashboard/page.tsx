@@ -6,6 +6,7 @@ import {
   BookMarked,
   Flame,
   FileText,
+  Crown,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
@@ -94,11 +95,40 @@ export default async function ClientDashboardOverview() {
             Your plan, your writing, and where you left off.
           </p>
         </div>
-        <div className="flex items-center gap-2 bg-mv-mist border border-mv-rose/30 px-4 py-2 rounded-xl shadow-sm">
-          <Sparkles className="w-5 h-5 text-mv-rose" />
-          <span className="font-bold text-plum-950 tracking-wide text-sm">{plan} PLAN</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 bg-mv-mist border border-mv-rose/30 px-4 py-2 rounded-xl shadow-sm">
+            <Sparkles className="w-5 h-5 text-mv-rose" />
+            <span className="font-bold text-plum-950 tracking-wide text-sm">{plan} PLAN</span>
+          </div>
+          {plan !== 'MIRACLE' && (
+            <Link
+              href="/client/dashboard/upgrade"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:brightness-110"
+            >
+              <Crown className="w-4 h-4" />
+              {plan === 'FREE' ? 'Upgrade now' : 'Upgrade to Miracle'}
+            </Link>
+          )}
         </div>
       </div>
+
+      {plan === 'FREE' && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-plum-950 to-plum-800 p-6 text-white shadow-lg">
+          <div>
+            <p className="text-lg font-bold">Get more from your restoration journey</p>
+            <p className="mt-1 text-sm text-white/80">
+              Upgrade for more ChatRestore time, guided learning paths, groups and AI tools.
+            </p>
+          </div>
+          <Link
+            href="/client/dashboard/upgrade"
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-rose-600 shadow hover:bg-rose-50"
+          >
+            <Crown className="w-4 h-4" />
+            See plans
+          </Link>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

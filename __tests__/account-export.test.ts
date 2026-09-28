@@ -32,6 +32,7 @@ jest.mock('@/lib/prisma', () => {
       covenantSubscription: { findUnique: jest.fn() },
       restorationPlan: { findMany: jest.fn() },
       journalEntry: { findMany: jest.fn() },
+      weeklyCheckIn: { findMany: jest.fn() },
       marriageEvent: { findMany: jest.fn() },
       covenantCommunityPost: { findMany: jest.fn() },
       covenantCommunityComment: { findMany: jest.fn() },
@@ -135,6 +136,7 @@ beforeEach(() => {
   for (const model of [
     'restorationPlan',
     'journalEntry',
+    'weeklyCheckIn',
     'marriageEvent',
     'covenantCommunityPost',
     'covenantCommunityComment',

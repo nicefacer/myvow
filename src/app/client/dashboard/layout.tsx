@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   ShoppingBag,
   FileText,
-  CalendarDays,
   Target,
   BookMarked,
   MessagesSquare,
@@ -41,7 +40,6 @@ const SECTIONS: PortalNavSection[] = [
     items: [
       { name: 'Shop', href: '/client/dashboard/shop', icon: ShoppingBag },
       { name: 'Blog', href: '/client/dashboard/blog', icon: FileText },
-      { name: 'Events', href: '/client/dashboard/events', icon: CalendarDays },
       { name: 'Programs', href: '/client/dashboard/programs', icon: Target },
       { name: 'Testimonials', href: '/client/dashboard/testimonials', icon: Quote },
       {

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
 import { getIdentity } from '@/lib/identity'
+import { decryptFromBytes } from '@/lib/encryption'
 
 /**
  * GDPR-style data export: what ChatRestore holds about a member, in one JSON
@@ -74,7 +75,7 @@ export async function GET() {
     const [
       user,
       identity,
-      [caseProfile, subscription, journalEntries, streak],
+      [caseProfile, subscription, journalEntries, streak, weeklyCheckIns],
       plans,
       marriageEvents,
       communityPosts,
@@ -126,6 +127,7 @@ export async function GET() {
           tx.covenantSubscription.findUnique({ where: { userId } }),
           tx.journalEntry.findMany({ where: { userId } }),
           tx.streak.findUnique({ where: { userId } }),
+          tx.weeklyCheckIn.findMany({ where: { userId }, orderBy: { weekStart: 'desc' } }),
         ])
       ),
       prisma.restorationPlan.findMany({
@@ -183,6 +185,18 @@ export async function GET() {
       subscription,
       restorationPlans: plans,
       journalEntries,
+      // Weekly Check-Ins with the sealed note opened: it is hers.
+      weeklyCheckIns: weeklyCheckIns.map((c) => ({
+        weekStart: c.weekStart,
+        emotionalStability: c.emotionalStability,
+        boundaryConsistency: c.boundaryConsistency,
+        communication: c.communication,
+        spiritualPractice: c.spiritualPractice,
+        hope: c.hope,
+        note: c.encryptedNote && c.encryptedNote.length > 0 ? decryptFromBytes(Buffer.from(c.encryptedNote)) : null,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      })),
       marriageEvents,
       communityPosts,
       communityComments,

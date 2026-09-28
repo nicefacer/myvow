@@ -59,7 +59,7 @@ export async function CommunityPanel({
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <ShieldAlert className="w-6 h-6 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">ChatRestore Safe Community</span>
+                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">Myvow Safe Community</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">A Safe Place to Heal.</h1>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">

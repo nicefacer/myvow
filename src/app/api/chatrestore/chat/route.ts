@@ -43,6 +43,7 @@ import { NextResponse } from 'next/server';
 import { SYSTEM_PROMPT_CONFIG, wrapScriptureContext } from '@/lib/ai-prompt-config';
 import { applyEscalationCategory } from '@/lib/crisis-lock';
 import { recordModelDetectedCrisis } from '@/lib/safety';
+import { checkInPromptContext } from '@/lib/weekly-check-in';
 
 /**
  * Injected when predictive escalation detects high sentence velocity,
@@ -434,6 +435,11 @@ approved blocks.
       modeInstruction = "YOU ARE IN DECISION-SUPPORT MODE. The user is facing a major decision. Outline the biblical framework for this decision, list the practical pros and cons, and guide them to seek wise counsel.";
     }
 
+    // The member's own weekly check-in scores (journal), scores only -- the
+    // private note never reaches the model. Personal-support exchanges only.
+    const checkInContext =
+      userId && clinical && sessionUser ? await checkInPromptContext(userId, sessionUser.role) : '';
+
     // Checked against the corpus before it can constrain anything: a typo in a
     // curated source must never become a verse the model may cite. Fails
     // closed -- if the corpus cannot be read, nothing is citable.
@@ -458,6 +464,8 @@ INSTRUCTIONS FOR EXTRACTED FACTS:
 If the user's latest message provides NEW or UPDATED information for any of the 18 fields, output an updated 'extracted_facts' object with the new value, confidence score, and the exact quote as sourceMessage. For fields that haven't changed, you do not need to repeat them unless you are increasing the confidence score.
 
 ${pathwayContext}
+
+${checkInContext}
 
 ${wrapScriptureContext(biblicalContext)}
 

@@ -5,39 +5,31 @@ import {
   Mail,
   ShieldCheck,
   User as UserIcon,
-  ShoppingBag,
   Sparkles,
   CalendarDays,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
 import { getIdentity } from '@/lib/identity'
-import { formatCurrency } from '@/lib/utils'
+import { listMemberTransactions } from '@/lib/member-transactions'
+import { TransactionLog } from '@/components/account/TransactionLog'
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
 import { ContactAddressForm } from '@/components/account/ContactAddressForm'
 
-/** Colour for an order's fulfilment badge. */
-function fulfillmentClass(status: string): string {
-  switch (status) {
-    case 'DELIVERED':
-      return 'bg-emerald-100 text-emerald-700'
-    case 'SHIPPED':
-    case 'PROCESSING':
-      return 'bg-amber-100 text-amber-700'
-    case 'CANCELLED':
-      return 'bg-slate-200 text-slate-500'
-    default:
-      return 'bg-slate-100 text-slate-600'
-  }
-}
-
 /**
  * Shared account settings body used by every role dashboard, so profile,
- * subscription, orders, events, security and the delete control stay identical
+ * subscription, transactions, events, security and the delete control stay identical
  * wherever they are shown. This is the dashboard-native home for everything the
  * standalone /account page used to carry.
  */
-export async function AccountSettings({ userId }: { userId: string }) {
+export async function AccountSettings({
+  userId,
+  transactionsHref,
+}: {
+  userId: string
+  /** Full transaction log page for this dashboard, when it has one. */
+  transactionsHref?: string
+}) {
   // The person's own name/email come from the sealed identity record, not off
   // User, so this survives the plaintext drop. A self-read, not a reveal.
   const [user, identity] = await Promise.all([
@@ -47,6 +39,7 @@ export async function AccountSettings({ userId }: { userId: string }) {
         role: true,
         emailVerified: true,
         createdAt: true,
+        subjectId: true,
         _count: { select: { passkeys: true } },
       },
     }),
@@ -59,19 +52,11 @@ export async function AccountSettings({ userId }: { userId: string }) {
   // the sealed identity email — the same self-read used above, never a reveal.
   // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
   // viewer's own settings page, so it reads through the restricted app role.
-  const [orders, subscription, registrations] = await Promise.all([
-    prisma.order.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-      select: {
-        id: true,
-        orderNumber: true,
-        total: true,
-        fulfillmentStatus: true,
-        createdAt: true,
-      },
-    }),
+  const [transactions, subscription, registrations] = await Promise.all([
+    listMemberTransactions(
+      { userId, role: user.role, subjectId: user.subjectId, email: identity.email },
+      10
+    ),
     withRls(userId, user.role, (tx) => tx.covenantSubscription.findUnique({ where: { userId } })),
     prisma.eventRegistration.findMany({
       where: { email: identity.email },
@@ -98,7 +83,7 @@ export async function AccountSettings({ userId }: { userId: string }) {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Settings</h1>
         <p className="text-slate-500 mt-1">
-          Your profile, subscription, orders, events, security and account controls.
+          Your profile, subscription, transactions, events, security and account controls.
         </p>
       </div>
 
@@ -179,51 +164,8 @@ export async function AccountSettings({ userId }: { userId: string }) {
         </div>
       </section>
 
-      {/* Orders -------------------------------------------------------- */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-mv-rose" />
-            Orders
-          </h2>
-          <Link
-            href="/shop"
-            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
-          >
-            Browse shop
-          </Link>
-        </div>
-        {orders.length === 0 ? (
-          <p className="text-sm text-slate-500 py-4 text-center">
-            You have no orders yet.
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {orders.map((order) => (
-              <li key={order.id} className="flex items-center justify-between gap-4 py-3.5">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900">#{order.orderNumber}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {new Date(order.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-sm font-medium text-slate-900">
-                    {formatCurrency(Number(order.total))}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-xs font-medium ${fulfillmentClass(
-                      order.fulfillmentStatus
-                    )}`}
-                  >
-                    {order.fulfillmentStatus}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {/* Transaction log ------------------------------------------- */}
+      <TransactionLog transactions={transactions} fullLogHref={transactionsHref} />
 
       {/* Events -------------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">

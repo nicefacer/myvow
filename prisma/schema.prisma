@@ -92,6 +92,7 @@ model User {
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
   journalEntries       JournalEntry[]
+  weeklyCheckIns       WeeklyCheckIn[]
   marriageEvents       MarriageEvent[]
   covenantPayments     CovenantPayment[]
   chatFeedback         ChatFeedback[]
@@ -5220,4 +5221,31 @@ model CoachCourseSale {
   @@index([courseId, status])
   @@index([counselorId, status])
   @@map("coach_course_sales")
+}
+
+/// A member's weekly self-assessment from the private journal. One row per
+/// member per week (weekStart is the Monday, UTC). Owner-only under Postgres
+/// row-level security, exactly like journal_entries; the free-text note is
+/// sealed with the PHI key.
+model WeeklyCheckIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart DateTime @db.Date
+
+  /// Each score is 1 (struggling) to 5 (strong).
+  emotionalStability  Int @db.SmallInt
+  boundaryConsistency Int @db.SmallInt
+  communication       Int @db.SmallInt
+  spiritualPractice   Int @db.SmallInt
+  hope                Int @db.SmallInt
+
+  encryptedNote Bytes?
+  keyVersion    Int    @default(2)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([userId, weekStart])
+  @@map("weekly_check_ins")
 }

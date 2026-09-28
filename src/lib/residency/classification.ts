@@ -70,6 +70,7 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   AiMilestone: 'REGIONAL',
   ChatFeedback: 'REGIONAL',
   JournalEntry: 'REGIONAL',
+  WeeklyCheckIn: 'REGIONAL',
   MoodLog: 'REGIONAL',
   PrayerLog: 'REGIONAL',
   MarriageEvent: 'REGIONAL',
