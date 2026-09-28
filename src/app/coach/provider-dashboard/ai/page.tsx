@@ -6,6 +6,7 @@ import { ChatInterface } from '@/components/chatrestore/ChatInterface'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { PAID_TIERS } from '@/lib/pricing'
+import { mainSiteHref } from '@/lib/site-urls'
 
 export const metadata = { title: 'ChatRestore | MyVow' }
 
@@ -83,7 +84,7 @@ export default async function CoachAIPage() {
           </ul>
 
           <Link
-            href="/chatrestore#pricing"
+            href={mainSiteHref('/chatrestore#pricing')}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-plum hover:bg-mv-plum-soft text-white px-6 py-3.5 font-semibold transition-colors min-h-[48px]"
           >
             <Sparkles className="w-4 h-4" />
