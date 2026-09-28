@@ -14,6 +14,7 @@ import {
 } from '@/lib/ai-subscription'
 import { feeTierFor, isPromotionFeeTier } from '@/lib/pricing/promotion-fees'
 import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
+import { markSalePaid } from '@/lib/course-builder/sales'
 
 /**
  * Checkout dispatch, lifted out of the route module.
@@ -202,6 +203,14 @@ export async function handleCheckoutCompleted(
         where: { id: promotionRequestId },
         data: { status: 'LIVE', feeTier: tier },
       })
+      return
+    }
+
+    case 'coach_course': {
+      // Idempotent and amount-checked inside markSalePaid; a delayed payment
+      // method completes unpaid and is settled by
+      // checkout.session.async_payment_succeeded instead.
+      await markSalePaid(session)
       return
     }
 

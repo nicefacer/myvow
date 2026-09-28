@@ -34,6 +34,7 @@ import { CourseSettingsPanel, type CourseDetailsPatch } from './CourseSettingsPa
 import { ActivityContentEditor } from './ActivityEditors'
 import { useAutosave, type SaveStatus } from './useAutosave'
 import { BuildBanner, ReviewPanel, useCourseAiJobs } from './AiPanels'
+import { PublishingBar } from './PublishingBar'
 import { CourseAiContext, type CourseAi } from './ai-context'
 import { GENERATABLE_TYPES } from '@/lib/course-builder/ai-schemas'
 import { STATUS_LABEL, STATUS_STYLE, type BuilderActivity, type BuilderCourse, type BuilderLesson, type BuilderSection, type Selection } from './types'
@@ -363,6 +364,18 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
           )}
         </div>
       </div>
+
+      <PublishingBar
+        course={course}
+        client={client}
+        readyToSubmit={readiness.length === 0}
+        flush={flushAll}
+        onChanged={async () => {
+          await reload()
+          await refreshJobs()
+          setEditorKey((k) => k + 1)
+        }}
+      />
 
       {lockedReason && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">

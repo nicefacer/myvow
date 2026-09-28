@@ -26,3 +26,21 @@ export function mainSiteUrl(): string {
 export function mainSiteHref(path: string): string {
   return `${mainSiteUrl()}${path.startsWith('/') ? path : `/${path}`}`
 }
+
+/**
+ * Origin of the coach site (coach.<host>), where coach profiles live. The main
+ * domain 404s /coach/* marketing paths, so links to a coach's public profile
+ * must be absolute. NEXT_PUBLIC_COACH_URL overrides the derived origin.
+ */
+export function coachSiteUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_COACH_URL?.trim()
+  if (configured) return configured.replace(/\/+$/, '')
+  const main = new URL(mainSiteUrl())
+  const host = main.hostname.startsWith('www.') ? main.hostname.slice(4) : main.hostname
+  return `${main.protocol}//coach.${host}${main.port ? `:${main.port}` : ''}`
+}
+
+/** An absolute coach-site URL, e.g. coachSiteHref('/meet-your-coach/jane-doe'). */
+export function coachSiteHref(path: string): string {
+  return `${coachSiteUrl()}${path.startsWith('/') ? path : `/${path}`}`
+}

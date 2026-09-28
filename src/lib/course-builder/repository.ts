@@ -18,7 +18,8 @@
  */
 import type { Prisma, CoachCourseStatus } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { canAuthorCourses, canEditCourse, type CourseActor } from './access'
+import { canAuthorCourses, canEditCourse, type CourseActor } from './permissions'
+import { CourseBuilderError } from './errors'
 import {
   ACTIVITY_LABEL,
   COURSE_JSON_SCHEMA_VERSION,
@@ -36,14 +37,7 @@ import {
 } from './schemas'
 import { assertPermutation, courseSlug, CourseStructureError, nextPosition, planMove, positionsFor } from './structure'
 
-export class CourseBuilderError extends Error {
-  readonly status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'CourseBuilderError'
-    this.status = status
-  }
-}
+export { CourseBuilderError } from './errors'
 
 const notFound = () => new CourseBuilderError(404, 'Course not found.')
 
@@ -61,7 +55,7 @@ export function lockedReason(status: CoachCourseStatus): string | null {
     case 'IN_REVIEW':
       return 'This course is waiting for review. Withdraw it from review to make changes.'
     case 'PUBLISHED':
-      return 'This course is published. Unpublish it to make changes.'
+      return 'This course is published. Choose "Make changes" to start a new draft -- students keep the published version until you publish again.'
     case 'ARCHIVED':
       return 'This course is archived. Restore it to make changes.'
     default:
@@ -144,11 +138,14 @@ export async function listOwnCourses(actor: CourseActor) {
       thumbnailMediaId: true,
       updatedAt: true,
       publishedAt: true,
+      liveReleaseId: true,
+      _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
       sections: { select: { lessons: { select: { estimatedMinutes: true, _count: { select: { activities: true } } } } } },
     },
   })
-  return courses.map(({ sections, ...c }) => ({
+  return courses.map(({ sections, _count, ...c }) => ({
     ...c,
+    studentCount: _count.enrollments,
     sectionCount: sections.length,
     lessonCount: sections.reduce((n, s) => n + s.lessons.length, 0),
     activityCount: sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + l._count.activities, 0), 0),

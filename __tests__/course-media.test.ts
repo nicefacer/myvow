@@ -6,6 +6,8 @@ jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     coachCourse: { findUnique: jest.fn() },
+    coachCourseEnrollment: { count: jest.fn().mockResolvedValue(0) },
+    coachCourseRelease: { findUnique: jest.fn() },
     mediaObject: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn(), findMany: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() },
   },
 }))
@@ -168,15 +170,29 @@ describe('canReadMedia', () => {
     expect(await canReadMedia({ userId: 'admin', role: 'ADMIN' }, { ...media, ownerUserId: 'someone' })).toBe(true)
   })
 
-  it('makes only a published, non-private course cover public', async () => {
-    p.coachCourse.findUnique.mockResolvedValue({ ownerUserId: 'coach-1', status: 'PUBLISHED', visibility: 'PUBLIC', thumbnailMediaId: MEDIA })
+  it('makes only the live release cover of a non-private course public', async () => {
+    const live = { ownerUserId: 'coach-1', status: 'PUBLISHED', visibility: 'PUBLIC', thumbnailMediaId: MEDIA, liveReleaseId: 'rel', id: COURSE }
+    p.coachCourse.findUnique.mockResolvedValue(live)
+    p.coachCourseRelease.findUnique.mockResolvedValue({ snapshot: { course: { thumbnailMediaId: MEDIA } } })
     expect(await canReadMedia(null, media)).toBe(true)
-    p.coachCourse.findUnique.mockResolvedValue({ ownerUserId: 'coach-1', status: 'PUBLISHED', visibility: 'PRIVATE', thumbnailMediaId: MEDIA })
+    p.coachCourseRelease.findUnique.mockResolvedValue({ snapshot: { course: { thumbnailMediaId: 'another' } } })
     expect(await canReadMedia(null, media)).toBe(false)
-    p.coachCourse.findUnique.mockResolvedValue({ ownerUserId: 'coach-1', status: 'DRAFT', visibility: 'PUBLIC', thumbnailMediaId: MEDIA })
+    p.coachCourse.findUnique.mockResolvedValue({ ...live, visibility: 'PRIVATE' })
+    expect(await canReadMedia(null, media)).toBe(false)
+    p.coachCourse.findUnique.mockResolvedValue({ ...live, liveReleaseId: null })
     expect(await canReadMedia(stranger, media)).toBe(false)
-    p.coachCourse.findUnique.mockResolvedValue({ ownerUserId: 'coach-1', status: 'PUBLISHED', visibility: 'PUBLIC', thumbnailMediaId: 'other' })
+    p.coachCourse.findUnique.mockResolvedValue({ ...live, status: 'ARCHIVED' })
     expect(await canReadMedia(null, media)).toBe(false)
+  })
+
+  it('serves every course file to an enrolled student, and nothing to others', async () => {
+    const video = { ...media, purpose: 'course-video' }
+    p.coachCourse.findUnique.mockResolvedValue({ ownerUserId: 'coach-1', status: 'DRAFT', visibility: 'PUBLIC', thumbnailMediaId: null, liveReleaseId: null, id: COURSE })
+    p.coachCourseEnrollment.count.mockResolvedValue(1)
+    expect(await canReadMedia(stranger, video)).toBe(true)
+    expect(p.coachCourseEnrollment.count).toHaveBeenCalledWith({ where: { courseId: COURSE, userId: 'x', status: 'ACTIVE' } })
+    p.coachCourseEnrollment.count.mockResolvedValue(0)
+    expect(await canReadMedia(stranger, video)).toBe(false)
   })
 
   it('answers not found rather than forbidden', async () => {

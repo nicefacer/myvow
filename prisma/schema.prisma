@@ -150,6 +150,9 @@ model User {
   mediaObjects         MediaObject[]
   // Slice 10: AI course actions this person requested (usage and audit).
   coachCourseAiJobs    CoachCourseAiJob[]
+  // Slice 11: courses this person is enrolled in, and course purchases.
+  coachCourseEnrollments CoachCourseEnrollment[]
+  coachCourseSales       CoachCourseSale[]
 
   @@index([dataRegion])
 }
@@ -4855,7 +4858,9 @@ model CoachCourse {
   currency   String @default("USD") @db.VarChar(3)
 
   status     CoachCourseStatus     @default(DRAFT)
-  visibility CoachCourseVisibility @default(PRIVATE)
+  /// Who can find the course once a release is live. Defaults to listed
+  /// (Slice 11); a PRIVATE course cannot be enrolled in, and readiness says so.
+  visibility CoachCourseVisibility @default(PUBLIC)
 
   /// Optimistic concurrency for the builder: every structural write bumps it,
   /// and a write carrying a stale value is refused rather than silently
@@ -4866,8 +4871,21 @@ model CoachCourse {
   publishedAt DateTime? @db.Timestamptz(6)
   archivedAt  DateTime? @db.Timestamptz(6)
 
-  sections CoachCourseSection[]
-  aiJobs   CoachCourseAiJob[]
+  /// Slice 11. The release students see. Independent of `status`, which is the
+  /// state of the coach's working draft: a published course can be back in
+  /// DRAFT (being edited) while its last approved release stays live.
+  liveReleaseId String?   @unique @db.Uuid
+  liveRelease   CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
+  /// Shown to the coach when a reviewer asks for changes.
+  reviewNote       String?
+  reviewedByUserId String?
+  reviewedAt       DateTime? @db.Timestamptz(6)
+
+  sections    CoachCourseSection[]
+  aiJobs      CoachCourseAiJob[]
+  releases    CoachCourseRelease[] @relation("CoachCourseReleases")
+  enrollments CoachCourseEnrollment[]
+  sales       CoachCourseSale[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -5039,4 +5057,167 @@ model CoachCourseAiJob {
   @@index([requestedByUserId, kind, createdAt])
   @@index([courseId, kind, status])
   @@map("coach_course_ai_jobs")
+}
+
+// === SLICE 11: PUBLISHING, ENROLMENT, SALES ===
+
+/// An approved, immutable copy of a course. Students always study a release,
+/// never the live editing tables, so a coach can keep improving a published
+/// course without students seeing half-finished changes. Activity ids inside
+/// the snapshot are the builder's ids, so progress carries across releases
+/// for every activity that still exists.
+model CoachCourseRelease {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
+  liveFor  CoachCourse? @relation("CoachCourseLiveRelease")
+
+  /// 1, 2, 3... per course.
+  number   Int
+  /// src/lib/course-builder/releases.ts ReleaseSnapshot, validated on write.
+  snapshot Json
+  activityCount Int
+
+  approvedByUserId String
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  enrollments CoachCourseEnrollment[]
+
+  @@unique([courseId, number])
+  @@map("coach_course_releases")
+}
+
+enum CoachEnrollmentStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  REFUNDED
+  REVOKED
+}
+
+model CoachCourseEnrollment {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  userId   String
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The release this student studies; moved forward when a new one is approved.
+  releaseId String?             @db.Uuid
+  release   CoachCourseRelease? @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+
+  status CoachEnrollmentStatus @default(PENDING_PAYMENT)
+
+  enrolledAt     DateTime? @db.Timestamptz(6)
+  completedAt    DateTime? @db.Timestamptz(6)
+  lastActivityAt DateTime? @db.Timestamptz(6)
+
+  progress  CoachCourseProgress[]
+  responses CoachCourseResponse[]
+  sales     CoachCourseSale[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([courseId, userId])
+  @@index([userId, status])
+  @@index([courseId, status])
+  @@map("coach_course_enrollments")
+}
+
+/// One row per student per completed activity. `activityId` is the builder id
+/// carried in the release snapshot.
+model CoachCourseProgress {
+  id           String                @id @default(uuid()) @db.Uuid
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String                @db.Uuid
+
+  /// Quizzes only: whole percent, and whether it met the pass mark.
+  scorePct Int?
+  passed   Boolean?
+
+  completedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([enrollmentId, activityId])
+  @@map("coach_course_progress")
+}
+
+/// What a student wrote: reflection and journal answers, worksheet fields,
+/// assignment submissions, quiz answers. Sealed with the PHI data key -- a
+/// marriage-course journal is as sensitive as anything on the platform.
+/// Journals are never shown to the coach; assignments are (sharedWithCoach).
+model CoachCourseResponse {
+  id           String                @id @default(uuid()) @db.Uuid
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String                @db.Uuid
+
+  encryptedAnswers Bytes
+  keyVersion       Int     @default(2)
+  sharedWithCoach  Boolean @default(false)
+
+  submittedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([enrollmentId, activityId])
+  @@map("coach_course_responses")
+}
+
+enum CoachCourseSaleStatus {
+  /// Checkout created; not paid.
+  PENDING
+  /// Paid to the platform; the coach's share is held until transferAfter.
+  PAID
+  /// The coach's share has been transferred to their connected account.
+  TRANSFERRED
+  REFUNDED
+  /// Checkout expired or was abandoned.
+  EXPIRED
+}
+
+/// A coach course purchase. Money is charged to the platform account and the
+/// coach's share (gross - platform take - the processor's actual fee) is
+/// transferred to their Stripe connected account after a hold period, which
+/// leaves room for a refund before any money has moved to the coach.
+/// Amounts are integer minor units; the take rate is fixed at purchase.
+model CoachCourseSale {
+  id           String                 @id @default(uuid()) @db.Uuid
+  courseId     String                 @db.Uuid
+  course       CoachCourse            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollmentId String                 @db.Uuid
+  enrollment   CoachCourseEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  buyerUserId  String
+  buyer        User                   @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  /// The selling coach's registry row, whose connected account is paid.
+  counselorId  String                 @db.Uuid
+
+  grossCents        Int
+  currency          String @db.VarChar(3)
+  platformFeeBps    Int
+  platformTakeCents Int
+  processorFeeCents Int?
+  coachPayoutCents  Int?
+
+  status CoachCourseSaleStatus @default(PENDING)
+
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripePaymentIntentId   String? @unique @db.VarChar(255)
+  stripeTransferId        String? @unique @db.VarChar(255)
+  stripeRefundId          String? @unique @db.VarChar(255)
+
+  paidAt        DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
+  /// Why the last transfer attempt did not happen, for the payouts cron log.
+  lastTransferError String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, transferAfter])
+  @@index([courseId, status])
+  @@index([counselorId, status])
+  @@map("coach_course_sales")
 }

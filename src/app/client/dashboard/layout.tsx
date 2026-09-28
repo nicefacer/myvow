@@ -18,6 +18,7 @@ import {
   Quote,
   HeartHandshake,
   UsersRound,
+  GraduationCap,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -28,6 +29,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Overview', href: '/client/dashboard', icon: LayoutDashboard },
       { name: 'ChatRestore', href: '/client/dashboard/chatrestore', icon: Sparkles },
       { name: 'Journal', href: '/client/dashboard/journal', icon: BookMarked },
+      { name: 'My Courses', href: '/client/dashboard/courses', icon: GraduationCap },
       { name: 'Community', href: '/client/dashboard/community', icon: MessagesSquare },
       { name: 'Groups', href: '/client/dashboard/groups', icon: UsersRound },
       { name: 'Prayer Circles', href: '/client/dashboard/prayer-circles', icon: HeartHandshake },

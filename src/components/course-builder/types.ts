@@ -55,6 +55,9 @@ export type BuilderCourse = {
   version: number
   publishedAt: string | null
   updatedAt: string
+  /** Slice 11: the release students see, and a reviewer's note. */
+  liveReleaseId?: string | null
+  reviewNote?: string | null
   sections: BuilderSection[]
 }
 

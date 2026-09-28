@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
-import { canEditCourse, type CourseActor } from '@/lib/course-builder/access'
+import { canEditCourse, type CourseActor } from '@/lib/course-builder/permissions'
 import { EDITABLE_STATUSES } from '@/lib/course-builder/repository'
 import { objectStore, type ObjectStore } from './object-store'
 import { checkUpload, mediaKey, MEDIA_PURPOSES, safeOriginalName, type MediaPurpose } from './media-policy'
@@ -106,17 +106,26 @@ export async function canReadMedia(
   if (media.purpose.startsWith('course-') && media.scopeId) {
     const course = await prisma.coachCourse.findUnique({
       where: { id: media.scopeId },
-      select: { ownerUserId: true, status: true, visibility: true, thumbnailMediaId: true },
+      select: { id: true, ownerUserId: true, status: true, visibility: true, thumbnailMediaId: true, liveReleaseId: true },
     })
     if (!course) return false
     if (viewer && canEditCourse(viewer, course)) return true
-    // A published, listed-or-unlisted course's cover image is public: it is
-    // what marketplace cards show to people who have not bought it.
-    return (
-      course.status === 'PUBLISHED' &&
-      course.visibility !== 'PRIVATE' &&
-      course.thumbnailMediaId === media.id
-    )
+    // Enrolled students may read the course's files.
+    if (viewer) {
+      const enrolled = await prisma.coachCourseEnrollment.count({
+        where: { courseId: course.id, userId: viewer.userId, status: 'ACTIVE' },
+      })
+      if (enrolled > 0) return true
+    }
+    // A live, listed-or-unlisted course's cover image is public: marketplace
+    // cards show it to people who have not bought the course. The cover is
+    // the one in the LIVE release, which can differ from the draft's.
+    if (course.liveReleaseId && course.visibility !== 'PRIVATE' && course.status !== 'ARCHIVED') {
+      const release = await prisma.coachCourseRelease.findUnique({ where: { id: course.liveReleaseId }, select: { snapshot: true } })
+      const cover = (release?.snapshot as { course?: { thumbnailMediaId?: unknown } } | null)?.course?.thumbnailMediaId
+      return cover === media.id
+    }
+    return false
   }
   return false
 }

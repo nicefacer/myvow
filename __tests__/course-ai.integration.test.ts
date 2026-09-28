@@ -77,7 +77,11 @@ const outline = {
 
 const longText = 'Trust grows when small promises are kept day after day. '.repeat(10)
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The runner takes the oldest runnable job in the whole table. Jobs left
+  // queued by other suites (a submission's AI validation, say) would be
+  // picked first, so each test starts with none outstanding.
+  await prisma.coachCourseAiJob.updateMany({ where: { status: { in: ['QUEUED', 'RUNNING'] } }, data: { status: 'CANCELLED' } })
   jest.clearAllMocks()
   agents.writeLessonDraft.mockResolvedValue({ blocks: [{ kind: 'paragraph', text: longText }] })
   agents.draftActivity.mockImplementation(async ({ type }: { type: string }) =>

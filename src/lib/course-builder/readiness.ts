@@ -25,6 +25,7 @@ export type ReadinessCourse = {
   learningOutcomes: string[]
   thumbnailMediaId: string | null
   priceCents: number
+  visibility?: 'PRIVATE' | 'UNLISTED' | 'PUBLIC'
   sections: {
     id: string
     title: string
@@ -52,6 +53,9 @@ export function readinessIssues(course: ReadinessCourse): ReadinessIssue[] {
   }
   if (course.sections.length === 0) {
     issues.push({ message: 'Add at least one section.' })
+  }
+  if (course.visibility === 'PRIVATE') {
+    issues.push({ message: 'Choose who can find this course (listed or unlisted). A private course cannot be enrolled in.' })
   }
 
   for (const section of course.sections) {

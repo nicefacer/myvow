@@ -106,6 +106,8 @@ export function createBuilderClient(courseId: string, initialVersion: number, on
       write((v) => request<VersionedResult>(`${base}/reorder`, { method: 'POST', body: json({ ...body, expectedVersion: v }) })),
     move: (body: Record<string, unknown>) =>
       write((v) => request<VersionedResult>(`${base}/move`, { method: 'POST', body: json({ ...body, expectedVersion: v }) })),
+    publishing: (action: 'submit' | 'withdraw' | 'startEditing' | 'unpublish' | 'archive' | 'restore') =>
+      request<{ status: string }>(`${base}/publishing`, { method: 'POST', body: json({ action }) }),
     aiActivity: (lessonId: string, type: string) =>
       write((v) =>
         request<VersionedResult & { activity: any }>(`${base}/ai/activity`, {

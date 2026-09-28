@@ -34,6 +34,8 @@ export type CourseSummary = {
   lessonCount: number
   activityCount: number
   estimatedMinutes: number
+  liveReleaseId: string | null
+  studentCount: number
 }
 
 const FILTERS: { key: 'ALL' | CourseStatus; label: string }[] = [
@@ -242,6 +244,11 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
                 <p className="mt-3 text-xs text-slate-500">
                   {c.sectionCount} sections - {c.lessonCount} lessons - {c.activityCount} activities - {formatMinutes(c.estimatedMinutes)}
                 </p>
+                {c.liveReleaseId && (
+                  <p className="mt-2 text-xs font-medium text-emerald-700">
+                    Live - {c.studentCount} student{c.studentCount === 1 ? '' : 's'}
+                  </p>
+                )}
                 <div className="mt-2 flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-700">{c.priceCents === 0 ? 'Free' : formatCurrency(c.priceCents / 100, c.currency)}</span>
                   <span className="text-slate-400">Updated {new Date(c.updatedAt).toLocaleDateString()}</span>

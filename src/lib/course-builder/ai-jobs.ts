@@ -26,7 +26,7 @@ import {
   reviewCourseText,
   writeLessonDraft,
 } from '@/lib/ai/agents'
-import { canAuthorCourses, canEditCourse, type CourseActor } from './access'
+import { canAuthorCourses, canEditCourse, type CourseActor } from './permissions'
 import {
   GENERATABLE_TYPES,
   OUTLINE_LIMITS,

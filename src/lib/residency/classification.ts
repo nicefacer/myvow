@@ -218,6 +218,14 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachCourseActivity: 'REGIONAL',
   // Slice 10: which coach asked the AI for what, and when. A person's activity.
   CoachCourseAiJob: 'REGIONAL',
+  // Slice 11. A release is published curriculum, but it embeds the author's
+  // course; kept with the course, like the course itself.
+  CoachCourseRelease: 'REGIONAL',
+  // Who studies what, their progress, what they wrote, what they paid.
+  CoachCourseEnrollment: 'REGIONAL',
+  CoachCourseProgress: 'REGIONAL',
+  CoachCourseResponse: 'REGIONAL',
+  CoachCourseSale: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
   // Mostly organisational, but Slice 2 (commerce-content) added

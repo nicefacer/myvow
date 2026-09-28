@@ -84,6 +84,8 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     abandoned course-media uploads accumulate in object storage.
   - `POST /api/cron/course-ai-jobs`: every minute. If it never runs, an AI
     course build or review interrupted by a restart never finishes.
+  - `POST /api/cron/course-payouts`: hourly at :20. If it never runs, coaches
+    are never paid for course sales.
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
   `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
   it is empty every route answers 401. Then check with
@@ -107,6 +109,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   per-coach limits: `COURSE_AI_DAILY_BUILDS` (5), `COURSE_AI_DAILY_REVIEWS`
   (20), `COURSE_AI_DAILY_ACTIONS` (200). Reading-level targets:
   `COURSE_READING_GRADE_GENERAL` (8), `COURSE_READING_GRADE_PROFESSIONAL` (14).
+- [ ] Coach course sales (Slice 11): add `checkout.session.async_payment_succeeded`
+  and `checkout.session.expired` to the Stripe webhook's events (alongside
+  `checkout.session.completed`). Optional: `COURSE_PAYOUT_HOLD_DAYS` (7).
+  Run a test-mode purchase, wait out (or shorten) the hold, and confirm the
+  transfer lands in a test connected account and a refund reverses it.
 - [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
   operative pinning control).
 

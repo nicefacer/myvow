@@ -82,6 +82,8 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/volunteers', icon: HeartHandshake, label: 'Volunteers' },
   { href: '/admin/beneficiaries', icon: UserCheck, label: 'Beneficiaries' },
   { href: '/admin/coaches', icon: GraduationCap, label: 'Coaches' },
+  { href: '/admin/course-reviews', icon: ShieldCheck, label: 'Course Reviews' },
+  { href: '/admin/course-sales', icon: Wallet, label: 'Course Sales' },
   { href: '/admin/staff', icon: Users, label: 'Staff' },
   { href: '/admin/payroll', icon: Wallet, label: 'Payroll' },
   { href: '/admin/users', icon: Users, label: 'Users' },
