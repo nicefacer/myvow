@@ -131,6 +131,7 @@ model User {
   // Slice 13 community forum v2: room managers and room-level bans.
   communityRoomsManaged CovenantCommunityRoom[]    @relation("CommunityRoomManager")
   communityRoomBans     CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
+  communityRoomBansIssued CovenantCommunityRoomBan[] @relation("CommunityRoomBanBy")
   groupsCreated        Group[]
   groupMemberships     GroupMembership[]
   groupPosts           GroupPost[]
@@ -1283,6 +1284,7 @@ model CovenantCommunityRoom {
 
   posts CovenantCommunityPost[]
 
+  @@index([activeStatus, position])
   @@map("covenant_community_rooms")
 }
 
@@ -1372,15 +1374,16 @@ model CovenantCommunityPostMedia {
 
 /// Slice 13 community forum v2: a room-level ban -- the banned user can no
 /// longer post/comment in this room. `bannedById` is the acting staff/coach
-/// User id (no relation object needed here, mirrors moderationFlag-style
-/// audit fields elsewhere in this file).
+/// User id, FK'd with onDelete SetNull so removing that moderator's account
+/// nulls the audit reference but preserves the ban itself.
 model CovenantCommunityRoomBan {
   id         String                @id @default(cuid())
   roomId     String
   room       CovenantCommunityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
   userId     String
   user       User                  @relation("CommunityRoomBanUser", fields: [userId], references: [id], onDelete: Cascade)
-  bannedById String
+  bannedById String?
+  bannedBy   User?                 @relation("CommunityRoomBanBy", fields: [bannedById], references: [id], onDelete: SetNull)
   reason     String?
   createdAt  DateTime              @default(now())
 
