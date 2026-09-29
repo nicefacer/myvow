@@ -67,107 +67,107 @@ model User {
   updatedAt         DateTime   @updatedAt
 
   // Relations
-  staffProfile                   Staff?
-  volunteer                      Volunteer?
-  orders                         Order[]
-  blogPosts                      BlogPost[]
-  comments                       Comment[]
-  covenantProfile                CovenantCaseProfile?
-  covenantSubscription           CovenantSubscription?
-  humanReviews                   HumanReview[]
+  staffProfile         Staff?
+  volunteer            Volunteer?
+  orders               Order[]
+  blogPosts            BlogPost[]
+  comments             Comment[]
+  covenantProfile      CovenantCaseProfile?
+  covenantSubscription CovenantSubscription?
+  humanReviews         HumanReview[]
   /// Reveals this person performed as staff, not reveals performed about them.
-  caseAccessEvents               CaseAccessEvent[]
+  caseAccessEvents     CaseAccessEvent[]
   /// Identity reveals this person performed as staff from a general admin
   /// surface (not tied to a clinical case). Reveals performed BY them, not
   /// about them.
-  identityAccessEvents           IdentityAccessEvent[]
+  identityAccessEvents IdentityAccessEvent[]
   /// Queue moves this person made as staff: claims, answers, withdrawals and
   /// releases they performed.
-  claimMoves                     ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
+  claimMoves           ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
   /// Releases that took a case away from this person. Kept apart from the
   /// relation above because the two answer different questions: what did this
   /// reviewer do, and what was undone to them.
-  claimsReleased                 ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
+  claimsReleased       ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
   // Community + journal + payments + gamification
-  communityPosts                 CovenantCommunityPost[]
-  communityComments              CovenantCommunityComment[]
-  journalEntries                 JournalEntry[]
-  weeklyCheckIns                 WeeklyCheckIn[]
-  marriageEvents                 MarriageEvent[]
-  covenantPayments               CovenantPayment[]
-  chatFeedback                   ChatFeedback[]
-  streak                         Streak?
-  userBadges                     UserBadge[]
-  xpEvents                       XPEvent[]
-  passkeys                       PasskeyCredential[]
-  referralLinks                  ReferralLink[]
-  coachProfile                   CoachProfile?
-  coachApplications              CoachApplication[]
-  conversations                  ConversationParticipant[]
-  sentMessages                   Message[]
-  aiConversations                AiConversation[]
+  communityPosts       CovenantCommunityPost[]
+  communityComments    CovenantCommunityComment[]
+  journalEntries       JournalEntry[]
+  weeklyCheckIns       WeeklyCheckIn[]
+  marriageEvents       MarriageEvent[]
+  covenantPayments     CovenantPayment[]
+  chatFeedback         ChatFeedback[]
+  streak               Streak?
+  userBadges           UserBadge[]
+  xpEvents             XPEvent[]
+  passkeys             PasskeyCredential[]
+  referralLinks        ReferralLink[]
+  coachProfile         CoachProfile?
+  coachApplications    CoachApplication[]
+  conversations        ConversationParticipant[]
+  sentMessages         Message[]
+  aiConversations      AiConversation[]
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
-  churchMemberships              ChurchMembership[]
-  savedPrompts                   SavedPrompt[]
+  churchMemberships    ChurchMembership[]
+  savedPrompts         SavedPrompt[]
   // Identity/clinical separation (see the section at the foot of this file)
-  phi                            UserPhi?
-  counselorRecord                Counselor?
+  phi                  UserPhi?
+  counselorRecord      Counselor?
   // Slice 1 foundation: support tickets and the testimonials wall.
-  supportTickets                 SupportTicket[]
-  supportMessagesSent            SupportMessage[]
-  testimonials                   Testimonial[]
+  supportTickets       SupportTicket[]
+  supportMessagesSent  SupportMessage[]
+  testimonials         Testimonial[]
   // Slice 6: tickets this staff member has claimed from the queue.
-  supportTicketsClaimed          SupportTicket[]            @relation("SupportTicketClaimedBy")
+  supportTicketsClaimed SupportTicket[] @relation("SupportTicketClaimedBy")
   // Slice 2 commerce-content: user-submitted events/programs + promotions.
-  eventsSubmitted                Event[]                    @relation("EventSubmittedBy")
-  promotionRequests              PromotionRequest[]
-  programListings                ProgramListing[]
+  eventsSubmitted      Event[]           @relation("EventSubmittedBy")
+  promotionRequests    PromotionRequest[]
+  programListings      ProgramListing[]
   // Slice 3 ChatRestore volume: rolling 3h window usage events.
-  chatUsageEvents                ChatUsageEvent[]
+  chatUsageEvents      ChatUsageEvent[]
   // Slice 4 community: Village engagement, Groups, Prayer Circles.
-  communityPostLikes             CommunityPostLike[]
-  communityPostFollows           CommunityPostFollow[]
+  communityPostLikes   CommunityPostLike[]
+  communityPostFollows CommunityPostFollow[]
   // Slice 13 community forum v2: room managers and room-level bans.
-  communityRoomsManaged          CovenantCommunityRoom[]    @relation("CommunityRoomManager")
-  communityRoomBans              CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
-  communityRoomBansIssued        CovenantCommunityRoomBan[] @relation("CommunityRoomBanBy")
-  groupsCreated                  Group[]
-  groupMemberships               GroupMembership[]
-  groupPosts                     GroupPost[]
-  groupComments                  GroupComment[]
+  communityRoomsManaged CovenantCommunityRoom[]    @relation("CommunityRoomManager")
+  communityRoomBans     CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
+  communityRoomBansIssued CovenantCommunityRoomBan[] @relation("CommunityRoomBanBy")
+  groupsCreated        Group[]
+  groupMemberships     GroupMembership[]
+  groupPosts           GroupPost[]
+  groupComments        GroupComment[]
   // Slice 15a: paid leader applications this member submitted / reviewed.
-  groupApplications              GroupApplication[]         @relation("GroupApplicationApplicant")
-  groupApplicationsReviewed      GroupApplication[]         @relation("GroupApplicationReviewedBy")
-  prayerCirclesLed               PrayerCircle[]
-  prayerCircleMemberships        PrayerCircleMembership[]
-  prayerCirclePosts              PrayerCirclePost[]
+  groupApplications GroupApplication[] @relation("GroupApplicationApplicant")
+  groupApplicationsReviewed GroupApplication[] @relation("GroupApplicationReviewedBy")
+  prayerCirclesLed     PrayerCircle[]
+  prayerCircleMemberships PrayerCircleMembership[]
+  prayerCirclePosts    PrayerCirclePost[]
   // Slice 5 friends: affiliate attribution, social graph, private feed.
-  referralAttributionsAsReferrer ReferralAttribution[]      @relation("ReferralAttributionReferrer")
-  referralAttributionAsReferred  ReferralAttribution?       @relation("ReferralAttributionReferred")
+  referralAttributionsAsReferrer ReferralAttribution[] @relation("ReferralAttributionReferrer")
+  referralAttributionAsReferred  ReferralAttribution?  @relation("ReferralAttributionReferred")
   affiliateRewards               AffiliateReward[]
-  following                      Follow[]                   @relation("FollowFollower")
-  followers                      Follow[]                   @relation("FollowFollowing")
-  friendPosts                    FriendPost[]
-  friendPostLikes                FriendPostLike[]
-  friendPostComments             FriendPostComment[]
-  friendPostTags                 FriendPostTag[]
-  ordersPaidForOthers            Order[]                    @relation("OrderPaidBy")
+  following            Follow[]              @relation("FollowFollower")
+  followers            Follow[]              @relation("FollowFollowing")
+  friendPosts          FriendPost[]
+  friendPostLikes      FriendPostLike[]
+  friendPostComments   FriendPostComment[]
+  friendPostTags       FriendPostTag[]
+  ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
   // Slice 9 course builder: courses this coach authors, and uploaded media.
-  coachCoursesOwned              CoachCourse[]
-  mediaObjects                   MediaObject[]
+  coachCoursesOwned    CoachCourse[]
+  mediaObjects         MediaObject[]
   // Slice 10: AI course actions this person requested (usage and audit).
-  coachCourseAiJobs              CoachCourseAiJob[]
+  coachCourseAiJobs    CoachCourseAiJob[]
   // Slice 11: courses this person is enrolled in, and course purchases.
-  coachCourseEnrollments         CoachCourseEnrollment[]
-  coachCourseSales               CoachCourseSale[]
+  coachCourseEnrollments CoachCourseEnrollment[]
+  coachCourseSales       CoachCourseSale[]
   // My Services: storefront product reviews this person has written.
-  coachProductReviews            CoachProductReview[]
+  coachProductReviews    CoachProductReview[]
   // My Forum: coach-forum participation.
-  coachForumMemberships          CoachForumMember[]
-  coachForumPosts                CoachForumPost[]
-  coachForumComments             CoachForumComment[]
-  coachForumPostLikes            CoachForumPostLike[]
+  coachForumMemberships  CoachForumMember[]
+  coachForumPosts        CoachForumPost[]
+  coachForumComments     CoachForumComment[]
+  coachForumPostLikes    CoachForumPostLike[]
 
   @@index([dataRegion])
 }
@@ -960,19 +960,19 @@ model PlanDay {
 }
 
 model CovenantSubscription {
-  id            String    @id @default(cuid())
-  userId        String    @unique
-  user          User      @relation(fields: [userId], references: [id])
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id])
   // Two vocabularies for the same thing — different callers use different names.
   // `tier` is the canonical enum (FREE/STANDER/MIRACLE) used by the chat rate limiter.
   // `planType` is the checkout label (7_DAY_PASS, MONTHLY, PREMIUM) used by the payment flow.
-  tier          String    @default("FREE") // GUEST, FREE, STANDER, MIRACLE
+  tier          String   @default("FREE") // GUEST, FREE, STANDER, MIRACLE
   planType      String? // 7_DAY_PASS, MONTHLY, PREMIUM (checkout-side label)
   stripeId      String?
   stripeSubId   String?
-  status        String    @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
-  messageCount  Int       @default(0)
-  lastResetDate DateTime  @default(now())
+  status        String   @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
+  messageCount  Int      @default(0)
+  lastResetDate DateTime @default(now())
   /// Slice 5 friends affiliate reward (owner-confirmed 2026-09-25): while in
   /// the future, floors the resolved plan at STANDER independently of `tier`/
   /// `status` -- see resolveCompPlan in src/lib/plans.ts. Set by
@@ -984,8 +984,8 @@ model CovenantSubscription {
   /// simply keeps it (resolvePlan takes the higher of the two -- "stack as
   /// credit, never downgrade"). Lapses on its own once passed; no expiry job.
   compUntil     DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@map("covenant_subscriptions")
 }
@@ -1278,11 +1278,11 @@ model CovenantCommunityRoom {
 
   // Slice 13 community forum v2: stable slug, ordering, icon, and an
   // optional manager (staff/coach) who moderates this room.
-  slug      String                     @unique @default(cuid())
-  position  Int                        @default(0)
+  slug      String  @unique @default(cuid())
+  position  Int     @default(0)
   iconKey   String?
   managerId String?
-  manager   User?                      @relation("CommunityRoomManager", fields: [managerId], references: [id], onDelete: SetNull)
+  manager   User?   @relation("CommunityRoomManager", fields: [managerId], references: [id], onDelete: SetNull)
   bans      CovenantCommunityRoomBan[]
 
   posts CovenantCommunityPost[]
@@ -1303,7 +1303,7 @@ model CovenantCommunityPost {
   /// Advisory note from moderateCommunityContent() (src/lib/ai/agents.ts) when
   /// the agent flagged this post for a human to look at (PENDING) rather than
   /// auto-removing it outright (REJECTED, moderationStatus alone says that).
-  moderationFlag   String?               @db.Text
+  moderationFlag  String? @db.Text
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
@@ -1314,13 +1314,13 @@ model CovenantCommunityPost {
 
   // Slice 4 community: like/repost/follow, and the engagement score that
   // orders the feed ("more-liked content is shown more").
-  likeCount       Int                     @default(0)
-  repostCount     Int                     @default(0)
-  engagementScore Int                     @default(0)
+  likeCount       Int     @default(0)
+  repostCount     Int     @default(0)
+  engagementScore Int     @default(0)
   /// Set when this row is itself a repost of another post.
-  repostOfId      String?
-  repostOf        CovenantCommunityPost?  @relation("CommunityPostReposts", fields: [repostOfId], references: [id])
-  reposts         CovenantCommunityPost[] @relation("CommunityPostReposts")
+  repostOfId String?
+  repostOf   CovenantCommunityPost?  @relation("CommunityPostReposts", fields: [repostOfId], references: [id])
+  reposts    CovenantCommunityPost[] @relation("CommunityPostReposts")
 
   comments CovenantCommunityComment[]
   likes    CommunityPostLike[]
@@ -2005,17 +2005,17 @@ model CoachProduct {
   profileId String
   profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
-  slug            String
-  productType     CoachProductType
-  title           String
-  tagline         String?
-  category        String?
-  subcategory     String?
-  language        String?
+  slug        String
+  productType CoachProductType
+  title       String
+  tagline     String?
+  category    String?
+  subcategory String?
+  language    String?
   /// Delivery channels, validated against the enum in
   /// src/lib/coach-products/enums.ts (ZOOM, GOOGLE_MEET, PHONE, WHATSAPP,
   /// TELEGRAM, IN_PERSON, RECORDED, DOWNLOAD).
-  deliveryMethods String[]         @default([])
+  deliveryMethods String[] @default([])
 
   description String @db.Text
 
@@ -2152,10 +2152,10 @@ model CoachProductReview {
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Dimension ratings, 1-5.
-  overall        Int
-  communication  Int
-  knowledge      Int
-  helpfulness    Int
+  overall       Int
+  communication Int
+  knowledge     Int
+  helpfulness   Int
   wouldRecommend Boolean
 
   comment String @db.Text
@@ -2210,7 +2210,7 @@ model CoachForumCategory {
   name        String
   slug        String
   description String?
-  sortOrder   Int     @default(0)
+  sortOrder   Int    @default(0)
 
   posts CoachForumPost[]
 
@@ -2248,7 +2248,7 @@ model CoachForumPost {
   title   String
   content String @db.Text
 
-  moderationStatus String  @default("APPROVED") // APPROVED, PENDING, REJECTED
+  moderationStatus String @default("APPROVED") // APPROVED, PENDING, REJECTED
   moderationFlag   String? @db.Text
 
   likeCount       Int     @default(0)
@@ -2371,11 +2371,11 @@ model CoachApplication {
   networks          String[] @default([]) // national networks in good standing
 
   // --- Section C: telehealth compliance & terms ---------------------------
-  privateOfficeCertified  Boolean   @default(false)
-  escrowAccepted          Boolean   @default(false)
+  privateOfficeCertified Boolean @default(false)
+  escrowAccepted         Boolean @default(false)
   /// The take-rate on screen when this applicant accepted, so later changes to
   /// the platform rate never rewrite what someone already agreed to.
-  acceptedTakeRate        Int?
+  acceptedTakeRate       Int?
   /// Which version of the fee terms (FEE_TERMS_VERSION in
   /// src/lib/coach-marketplace.ts) was accepted, and when. The rate alone
   /// does not say how the processor fee is treated; the version does, so a
@@ -3246,14 +3246,14 @@ model EscrowTransaction {
   /// the charge's balance transaction). Null until then. Never estimated:
   /// release refuses to pay while this is null, because the counselor's
   /// payout is net of it.
-  processorFeeCents          Int?
+  processorFeeCents      Int?
   /// The currency the processor charged its fee in. Recorded so a fee in a
   /// different currency from the payout can never be subtracted as if it
   /// were the same unit.
-  processorFeeCurrency       String?   @db.VarChar(3)
+  processorFeeCurrency   String?   @db.VarChar(3)
   /// The gateway's own record of the fee (Stripe: txn_...), for reconciliation.
-  processorFeeRef            String?   @db.VarChar(100)
-  processorFeeRecordedAt     DateTime? @db.Timestamptz(6)
+  processorFeeRef        String?   @db.VarChar(100)
+  processorFeeRecordedAt DateTime? @db.Timestamptz(6)
   /// How much of processorFeeCents was deducted from the counselor, settled
   /// at release or partial refund. The rest was borne by the platform.
   counselorProcessorFeeCents Int?
@@ -4114,13 +4114,13 @@ model ScimToken {
   /// SHA-256 hex of the bearer token. The plaintext is never stored.
   tokenHash String @unique @db.VarChar(64)
   /// A human label, e.g. "Entra ID production".
-  label     String @db.VarChar(100)
+  label String @db.VarChar(100)
 
   createdByUserId String?
   createdAt       DateTime  @default(now()) @db.Timestamptz(6)
   lastUsedAt      DateTime? @db.Timestamptz(6)
   /// Set when revoked; a revoked token authenticates nothing.
-  revokedAt       DateTime? @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
 
   @@index([churchId, revokedAt])
   @@map("scim_tokens")
@@ -4179,10 +4179,10 @@ model ChurchDoctrinalProfile {
   tradition String? @db.VarChar(120)
   /// The emphasis text. Bounded at the write path so it cannot crowd out the
   /// rest of the prompt.
-  guidance  String  @db.Text
+  guidance String @db.Text
   /// Off by default until a church admin turns it on, so an empty draft never
   /// reaches a member.
-  active    Boolean @default(false)
+  active Boolean @default(false)
 
   updatedByUserId String?
   createdAt       DateTime @default(now()) @db.Timestamptz(6)
@@ -4207,7 +4207,7 @@ model ChurchCrisisContact {
   church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
 
   /// e.g. "Grace Church after-hours pastoral care".
-  label  String  @db.VarChar(120)
+  label String @db.VarChar(120)
   /// A phone number, a URL, or both -- at least one, enforced at the write path.
   phone  String? @db.VarChar(40)
   url    String? @db.VarChar(300)
@@ -4827,11 +4827,11 @@ enum SupportTicketPriority {
 }
 
 model SupportTicket {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   userId   String
-  user     User    @relation(fields: [userId], references: [id])
-  subject  String  @db.VarChar(200)
-  body     String  @db.Text
+  user     User   @relation(fields: [userId], references: [id])
+  subject  String @db.VarChar(200)
+  body     String @db.Text
   /// Free-text category chosen by the member, e.g. "Billing", "Account".
   category String? @db.VarChar(60)
 
@@ -4883,12 +4883,12 @@ enum TestimonialStatus {
 }
 
 model Testimonial {
-  id                String  @id @default(cuid())
+  id                String @id @default(cuid())
   userId            String
-  user              User    @relation(fields: [userId], references: [id])
-  authorDisplayName String  @db.VarChar(120)
+  user              User   @relation(fields: [userId], references: [id])
+  authorDisplayName String @db.VarChar(120)
   title             String? @db.VarChar(160)
-  body              String  @db.Text
+  body              String @db.Text
   imageUrl          String?
 
   status TestimonialStatus @default(PENDING)
@@ -4944,7 +4944,7 @@ model PromotionRequest {
   /// The inquiry form's answers -- whatever the entity type asked for.
   details Json
 
-  status         PromotionStatus @default(PENDING)
+  status   PromotionStatus @default(PENDING)
   /// Set by the moderation agent (src/lib/ai/agents.ts
   /// moderatePromotionRequest()) when the submission looks off-policy.
   /// Advisory only; an admin still makes the call.
@@ -4977,9 +4977,9 @@ enum ProgramListingStatus {
 }
 
 model ProgramListing {
-  id                String @id @default(cuid())
+  id          String @id @default(cuid())
   submittedByUserId String
-  submittedBy       User   @relation(fields: [submittedByUserId], references: [id])
+  submittedBy User   @relation(fields: [submittedByUserId], references: [id])
 
   title       String
   slug        String  @unique
@@ -5036,10 +5036,10 @@ model Group {
 
   /// Private by default -- the norm for this feature. A group only becomes
   /// discoverable outside its own invite code once promoted (below).
-  isPrivate  Boolean @default(true)
+  isPrivate Boolean @default(true)
   /// A short, shareable code -- the WhatsApp-style "join via link" flow.
   /// Regenerable by the owner; never guessable-short.
-  inviteCode String  @unique
+  inviteCode String @unique
 
   /// Set true once a paid PromotionRequest (entityType GROUP) completes --
   /// the group then appears in the public groups directory. Distinct from
@@ -5056,7 +5056,7 @@ model Group {
   contactInfo       String?
   meetingSchedule   String?
   mode              GroupMode?
-  programActivities String[]   @default([])
+  programActivities String[] @default([])
 
   memberships GroupMembership[]
   posts       GroupPost[]
@@ -5188,13 +5188,13 @@ model GroupComment {
 // directory lists every published circle for a Miracle member to browse and
 // join. canAccess(plan, 'prayer_circles') gates the whole surface.
 model PrayerCircle {
-  id           String  @id @default(cuid())
-  name         String
-  description  String
-  leaderUserId String?
-  leader       User?   @relation(fields: [leaderUserId], references: [id])
+  id            String  @id @default(cuid())
+  name          String
+  description   String
+  leaderUserId  String?
+  leader        User?   @relation(fields: [leaderUserId], references: [id])
   /// Unpublished circles are being set up and are not yet in the directory.
-  isPublished  Boolean @default(true)
+  isPublished   Boolean @default(true)
 
   memberships PrayerCircleMembership[]
   posts       PrayerCirclePost[]
@@ -5314,12 +5314,12 @@ model FriendPostComment {
 /// Tag/recommend a friend on a post -- e.g. "this reminded me of you" or
 /// recommending a product/testimony to them.
 model FriendPostTag {
-  id           String     @id @default(cuid())
-  postId       String
-  post         FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  taggedUserId String
-  taggedUser   User       @relation(fields: [taggedUserId], references: [id], onDelete: Cascade)
-  createdAt    DateTime   @default(now())
+  id            String     @id @default(cuid())
+  postId        String
+  post          FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  taggedUserId  String
+  taggedUser    User       @relation(fields: [taggedUserId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
 
   @@unique([postId, taggedUserId])
   @@map("friend_post_tags")
@@ -5409,16 +5409,16 @@ model CoachCourse {
   /// Slice 11. The release students see. Independent of `status`, which is the
   /// state of the coach's working draft: a published course can be back in
   /// DRAFT (being edited) while its last approved release stays live.
-  liveReleaseId    String?             @unique @db.Uuid
-  liveRelease      CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
+  liveReleaseId String?   @unique @db.Uuid
+  liveRelease   CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
   /// Shown to the coach when a reviewer asks for changes.
   reviewNote       String?
   reviewedByUserId String?
-  reviewedAt       DateTime?           @db.Timestamptz(6)
+  reviewedAt       DateTime? @db.Timestamptz(6)
 
   sections    CoachCourseSection[]
   aiJobs      CoachCourseAiJob[]
-  releases    CoachCourseRelease[]    @relation("CoachCourseReleases")
+  releases    CoachCourseRelease[] @relation("CoachCourseReleases")
   enrollments CoachCourseEnrollment[]
   sales       CoachCourseSale[]
 
@@ -5605,15 +5605,15 @@ model CoachCourseAiJob {
 /// the snapshot are the builder's ids, so progress carries across releases
 /// for every activity that still exists.
 model CoachCourseRelease {
-  id       String       @id @default(uuid()) @db.Uuid
-  courseId String       @db.Uuid
-  course   CoachCourse  @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
   liveFor  CoachCourse? @relation("CoachCourseLiveRelease")
 
   /// 1, 2, 3... per course.
-  number        Int
+  number   Int
   /// src/lib/course-builder/releases.ts ReleaseSnapshot, validated on write.
-  snapshot      Json
+  snapshot Json
   activityCount Int
 
   approvedByUserId String
@@ -5720,15 +5720,15 @@ enum CoachCourseSaleStatus {
 /// leaves room for a refund before any money has moved to the coach.
 /// Amounts are integer minor units; the take rate is fixed at purchase.
 model CoachCourseSale {
-  id           String                @id @default(uuid()) @db.Uuid
-  courseId     String                @db.Uuid
-  course       CoachCourse           @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  enrollmentId String                @db.Uuid
-  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  id           String                 @id @default(uuid()) @db.Uuid
+  courseId     String                 @db.Uuid
+  course       CoachCourse            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollmentId String                 @db.Uuid
+  enrollment   CoachCourseEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
   buyerUserId  String
-  buyer        User                  @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  buyer        User                   @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
   /// The selling coach's registry row, whose connected account is paid.
-  counselorId  String                @db.Uuid
+  counselorId  String                 @db.Uuid
 
   grossCents        Int
   currency          String @db.VarChar(3)
@@ -5744,12 +5744,12 @@ model CoachCourseSale {
   stripeTransferId        String? @unique @db.VarChar(255)
   stripeRefundId          String? @unique @db.VarChar(255)
 
-  paidAt            DateTime? @db.Timestamptz(6)
-  transferAfter     DateTime? @db.Timestamptz(6)
-  transferredAt     DateTime? @db.Timestamptz(6)
-  refundedAt        DateTime? @db.Timestamptz(6)
+  paidAt        DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
-  lastTransferError String?   @db.VarChar(300)
+  lastTransferError String? @db.VarChar(300)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
