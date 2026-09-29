@@ -49,7 +49,7 @@ export async function CommunityRoomPanel({
           // join; `role` comes straight off the User row for the author-line
           // badge (roleBadgeLabel).
           user: { select: { id: true, role: true } },
-          repostOf: { select: { id: true, content: true, userId: true, isAnonymous: true } },
+          repostOf: { select: { id: true, content: true, userId: true, isAnonymous: true, deletedAt: true } },
           media: { orderBy: { position: 'asc' } },
           comments: {
             // Same soft-delete filter as posts above.
@@ -160,9 +160,9 @@ export async function CommunityRoomPanel({
                   >
                     {post.title && <h3 className="text-lg font-serif font-bold text-mv-plum mb-1">{post.title}</h3>}
                     {post.content && <p className="text-mv-ink/90 whitespace-pre-wrap">{post.content}</p>}
-                    {post.repostOf?.content && (
+                    {post.repostOf && (post.repostOf.deletedAt || post.repostOf.content) && (
                       <div className="mt-3 rounded-xl border border-mv-plum/10 bg-mv-mist-soft/40 p-3 text-sm text-mv-ink/70 whitespace-pre-wrap">
-                        {post.repostOf.content}
+                        {post.repostOf.deletedAt ? 'This post was removed.' : post.repostOf.content}
                       </div>
                     )}
                     <PostMediaGrid media={post.media.map((m): AttachedMedia => ({ id: m.mediaId, kind: m.kind }))} />

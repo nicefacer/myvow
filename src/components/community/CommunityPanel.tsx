@@ -48,7 +48,7 @@ export async function CommunityPanel({
       // `role` comes straight off the User row for the author-line badge.
       include: {
         user: { select: { id: true, role: true } },
-        comments: { where: { deletedAt: null } },
+        comments: { where: { deletedAt: null, moderationStatus: 'APPROVED' } },
       },
     })
     const identities = await getIdentities(recentPosts.map((p) => p.userId))

@@ -38,6 +38,7 @@ jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }))
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const actions = require('@/app/actions/covenant-community') as typeof import('@/app/actions/covenant-community')
+const roomsLib = require('@/lib/community/rooms') as typeof import('@/lib/community/rooms')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -228,6 +229,57 @@ describe('deleteCommunityPost', () => {
 
     asUser(other.email)
     await expect(actions.deleteCommunityPost(id)).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe('room ban enforcement', () => {
+  it('a banned member cannot create a post in that room, but can post in a different room', async () => {
+    const banner = await makeUser('ban-mgr')
+    const member = await makeUser('ban-member')
+    const roomA = await makeRoom('banA', { managerId: banner.id })
+    const roomB = await makeRoom('banB')
+
+    await roomsLib.banFromRoom(roomA, member.id, banner.id, 'policy')
+
+    asUser(member.email)
+    await expect(
+      actions.createCovenantCommunityPost({ roomId: roomA, content: 'trying to sneak in' })
+    ).rejects.toMatchObject({ status: 404 })
+
+    const postsInA = await prisma.covenantCommunityPost.findMany({ where: { roomId: roomA } })
+    expect(postsInA).toHaveLength(0)
+
+    // Not banned from room B -- posting there still works.
+    const { id } = await actions.createCovenantCommunityPost({ roomId: roomB, content: 'hi from B' })
+    expect(id).toBeTruthy()
+  })
+
+  it('a non-banned member can still post; a banned member cannot comment on a post in that room', async () => {
+    const banner = await makeUser('ban-mgr2')
+    const author = await makeUser('ban-author')
+    const banned = await makeUser('ban-commenter')
+    const nonBanned = await makeUser('ban-other')
+    const room = await makeRoom('banC', { managerId: banner.id })
+
+    asUser(author.email)
+    const { id: postId } = await actions.createCovenantCommunityPost({ roomId: room, content: 'original' })
+
+    await roomsLib.banFromRoom(room, banned.id, banner.id)
+
+    asUser(banned.email)
+    await expect(
+      actions.createCovenantCommunityComment('hijack reply', postId)
+    ).rejects.toMatchObject({ status: 404 })
+
+    const commentsAfterBanned = await prisma.covenantCommunityComment.findMany({ where: { postId } })
+    expect(commentsAfterBanned).toHaveLength(0)
+
+    asUser(nonBanned.email)
+    await actions.createCovenantCommunityComment('a fine reply', postId)
+
+    const commentsAfterOther = await prisma.covenantCommunityComment.findMany({ where: { postId } })
+    expect(commentsAfterOther).toHaveLength(1)
+    expect(commentsAfterOther[0].content).toBe('a fine reply')
   })
 })
 

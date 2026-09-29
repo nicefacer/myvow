@@ -8,6 +8,7 @@ import { moderateCommunityContent } from '@/lib/ai/agents'
 import { sanitizeCommunityText } from '@/lib/community/sanitize'
 import { assertCommunityMedia } from '@/lib/community/media'
 import { canModerateRoom } from '@/lib/community/access'
+import { isBanned } from '@/lib/community/rooms'
 import type { Prisma } from '@prisma/client'
 
 async function requireUserId(): Promise<string> {
@@ -48,6 +49,10 @@ export async function createCovenantCommunityPost(input: {
 }): Promise<{ id: string }> {
   const userId = await requireUserId()
   const { roomId } = input
+
+  // A member banned from this room can no longer post into it -- refused as
+  // a 404 (never a 403) so the room's existence/membership isn't leaked.
+  if (await isBanned(roomId, userId)) throw notFoundError()
 
   const content = sanitizeCommunityText(input.content)
   const title = input.title !== undefined ? sanitizeCommunityText(input.title, MAX_TITLE_LEN) || null : null
@@ -169,9 +174,19 @@ export async function deleteCommunityPost(postId: string): Promise<void> {
 export async function createCovenantCommunityComment(content: string, postId: string, isAnonymous: boolean = false) {
   const userId = await requireUserId()
 
+  const post = await prisma.covenantCommunityPost.findUnique({
+    where: { id: postId },
+    select: { roomId: true },
+  })
+  if (!post) throw notFoundError()
+
+  // A member banned from the post's room can no longer comment on it --
+  // refused as a 404 (never a 403), matching createCovenantCommunityPost.
+  if (await isBanned(post.roomId, userId)) throw notFoundError()
+
   const moderation = await moderateCommunityContent({ content })
 
-  const comment = await prisma.covenantCommunityComment.create({
+  await prisma.covenantCommunityComment.create({
     data: {
       content,
       postId,
@@ -180,7 +195,6 @@ export async function createCovenantCommunityComment(content: string, postId: st
       moderationStatus: moderation.status,
       moderationFlag: moderation.status !== 'APPROVED' ? moderation.reason ?? null : null,
     },
-    select: { post: { select: { roomId: true } } },
   })
 
   // Comments count toward engagement even when the comment itself is still
@@ -190,7 +204,7 @@ export async function createCovenantCommunityComment(content: string, postId: st
   await recomputeEngagement(postId)
 
   revalidatePath('/community', 'layout')
-  revalidatePath(`/community/${comment.post.roomId}`)
+  revalidatePath(`/community/${post.roomId}`)
 }
 
 /** Recomputes and stores a post's engagementScore from its current counters. */
