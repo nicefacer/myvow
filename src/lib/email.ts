@@ -234,3 +234,37 @@ export async function sendPasswordResetEmail({
     `,
   })
 }
+
+/* ---------------------------------------------------------------------------
+   Slice 14: referral onboarding -- tells the inviter their invite converted.
+   Sent from src/lib/friends/referral-onboarding.ts (best-effort; a failure
+   here never blocks registration).
+   --------------------------------------------------------------------------- */
+
+export async function sendReferralJoinedEmail({
+  to,
+  inviterName,
+  joinerName,
+}: {
+  to: string
+  inviterName: string
+  joinerName: string
+}) {
+  await sendEmail({
+    to,
+    subject: `${joinerName} joined MyVow through your invite`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        ${BRAND_HEADER}
+        <div style="padding: 30px; background: #fffafd;">
+          <h2 style="color:#660033;">Hi ${inviterName},</h2>
+          <p><strong>${joinerName}</strong> just joined MyVow using your invite link. You two are now connected as friends.</p>
+          <p style="margin: 28px 0;">
+            <a href="${siteUrl()}" style="display:inline-block; background:#660033; color:#ffffff; padding:14px 32px; text-decoration:none; border-radius:8px; font-weight:bold;">Open MyVow</a>
+          </p>
+          <p style="font-size:13px; color:#666;">Thanks for helping grow the MyVow community.</p>
+        </div>
+      </div>
+    `,
+  })
+}
