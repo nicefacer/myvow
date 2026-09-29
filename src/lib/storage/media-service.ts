@@ -57,6 +57,19 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
     if (!profile || profile.userId !== actor.userId) {
       throw new MediaError(404, 'Profile not found.')
     }
+  } else if (scope === 'community-room') {
+    // scopeId is a community room id. Any signed-in member may upload to an
+    // existing, active room they are not banned from -- membership itself is
+    // not tracked here, matching the room's own posting rules.
+    const room = await prisma.covenantCommunityRoom.findUnique({
+      where: { id: scopeId },
+      select: { activeStatus: true },
+    })
+    if (!room || !room.activeStatus) throw new MediaError(404, 'Room not found.')
+    const banned = await prisma.covenantCommunityRoomBan.findUnique({
+      where: { roomId_userId: { roomId: scopeId, userId: actor.userId } },
+    })
+    if (banned) throw new MediaError(404, 'Room not found.')
   }
 }
 
@@ -165,6 +178,12 @@ export async function canReadMedia(
       select: { isPublished: true },
     })
     return profile?.isPublished === true
+  }
+  if (media.purpose.startsWith('community-')) {
+    // Community media is public to any signed-in platform member -- there is
+    // no separate audience gate beyond being signed in (signed-out gets 404
+    // via the null viewer here).
+    return viewer !== null
   }
   return false
 }

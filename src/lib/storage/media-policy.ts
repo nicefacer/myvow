@@ -21,6 +21,8 @@ export type MediaPurpose =
   | 'coach-product-video'
   | 'coach-product-file'
   | 'coach-credential-file'
+  | 'community-image'
+  | 'community-video'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -30,7 +32,7 @@ type PurposeRule = {
   defaultMaxBytes: number
   envVar: string
   /** Which owning record scopeId points at, and who may upload to it. */
-  scope: 'course' | 'coach-product' | 'coach-profile'
+  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -90,6 +92,20 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 15 * 1024 * 1024,
     envVar: 'MEDIA_MAX_COACH_CREDENTIAL_FILE_BYTES',
     scope: 'coach-profile',
+  },
+  'community-image': {
+    prefix: 'community-images',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COMMUNITY_IMAGE_BYTES',
+    scope: 'community-room',
+  },
+  'community-video': {
+    prefix: 'community-videos',
+    types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
+    defaultMaxBytes: 2_000_000_000,
+    envVar: 'MEDIA_MAX_COMMUNITY_VIDEO_BYTES',
+    scope: 'community-room',
   },
 }
 
