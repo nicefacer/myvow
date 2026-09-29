@@ -1,8 +1,11 @@
-import { ShieldAlert, HeartHandshake, MessageSquare, Lock, Globe, BookHeart } from 'lucide-react'
+import { ShieldAlert, HeartHandshake, MessageSquare, Lock, BookHeart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
+import { PostAuthorLine } from '@/components/community/PostAuthorLine'
+import { CommunitySearchBar } from '@/components/community/CommunitySearchBar'
+import { MyPostsTab } from '@/components/community/MyPostsTab'
 
 /**
  * The shared MyVow community — one implementation mounted on the public
@@ -35,12 +38,18 @@ export async function CommunityPanel({
   let firstNameFor: (userId: string) => string = () => 'Community Member'
   if (defaultRoom) {
     recentPosts = await prisma.covenantCommunityPost.findMany({
-      where: { roomId: defaultRoom.id, moderationStatus: 'APPROVED' },
+      // deletedAt: null -- a soft-deleted post (Task 6) must drop out of every
+      // feed read, this landing page included.
+      where: { roomId: defaultRoom.id, moderationStatus: 'APPROVED', deletedAt: null },
       orderBy: [{ engagementScore: 'desc' }, { createdAt: 'desc' }],
       take: 5,
       // First name from the sealed identity record, not a User join. Community
       // members are entitled to each other's first name -- a straight resolve.
-      include: { user: { select: { id: true } }, comments: true },
+      // `role` comes straight off the User row for the author-line badge.
+      include: {
+        user: { select: { id: true, role: true } },
+        comments: { where: { deletedAt: null } },
+      },
     })
     const identities = await getIdentities(recentPosts.map((p) => p.userId))
     firstNameFor = (userId: string) => identities.get(userId)?.firstName || 'Community Member'
@@ -62,12 +71,16 @@ export async function CommunityPanel({
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <ShieldAlert className="w-6 h-6 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">Myvow Safe Community</span>
+                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">Myvow Covenant Safe Community</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">A Safe Place to Heal.</h1>
+              <p className="text-mv-mist/90 font-medium mb-2">Welcome to Myvow Covenant Safe Community.</p>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">
                 Professionally moderated, stage-specific rooms designed to protect you, offer biblical wisdom, and connect you with women walking the same path.
               </p>
+              <div className="mt-6 max-w-md">
+                <CommunitySearchBar communityBasePath={communityBasePath} />
+              </div>
             </div>
             <div className="shrink-0 bg-mv-plum-soft/50 p-4 rounded-2xl border border-mv-mist/10 text-center animate-in fade-in zoom-in duration-700 delay-300">
               <div className="text-3xl font-serif font-bold text-mv-rose">{rooms.length}</div>
@@ -93,19 +106,18 @@ export async function CommunityPanel({
                 ) : (
                   recentPosts.map(post => (
                     <div key={post.id} className="border border-mv-plum/5 rounded-3xl p-5 hover:border-mv-plum/20 transition-all bg-white relative overflow-hidden group">
+                      <PostAuthorLine
+                        firstName={firstNameFor(post.userId)}
+                        role={post.user?.role ?? 'MEMBER'}
+                        isAnonymous={post.isAnonymous}
+                        createdAt={post.createdAt}
+                        edited={Boolean(post.editedAt)}
+                      />
                       <p className="text-mv-ink/90 leading-relaxed mb-4 font-medium">{post.content}</p>
-                      
-                      <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/60 mb-2">
-                        <span className="flex items-center gap-1.5 text-mv-plum">
-                          {post.isAnonymous ? "Anonymous Sister" : firstNameFor(post.userId)}
-                        </span>
-                        <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 hover:text-mv-rose transition-colors ml-4">
-                          <MessageSquare className="w-4 h-4" /> {post.comments.length} Replies
-                        </Link>
-                        <span className="flex items-center gap-1 ml-auto">
-                          <Globe className="w-4 h-4" /> {new Date(post.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
+
+                      <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 text-xs font-medium text-mv-ink/60 hover:text-mv-rose transition-colors">
+                        <MessageSquare className="w-4 h-4" /> {post.comments.length} Replies
+                      </Link>
                     </div>
                   ))
                 )}
@@ -116,7 +128,9 @@ export async function CommunityPanel({
 
           {/* Sidebar (Right) */}
           <div className="space-y-8">
-            
+
+            <MyPostsTab communityBasePath={communityBasePath} />
+
             {/* Safe Rooms */}
             <div className="bg-white rounded-3xl p-6 shadow-sm border border-mv-plum/10">
               <h3 className="text-xl font-serif font-bold text-mv-plum mb-6">Safe Rooms</h3>

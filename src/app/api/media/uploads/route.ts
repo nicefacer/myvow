@@ -1,14 +1,18 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createUpload } from '@/lib/storage/media-service'
-import { isMediaPurpose } from '@/lib/storage/media-policy'
+import { isMediaPurpose, isSafeScopeId } from '@/lib/storage/media-policy'
 import { handle, limitWrites, parseBody, requireActor } from '@/lib/course-builder/http'
 
 export const dynamic = 'force-dynamic'
 
 const schema = z.object({
   purpose: z.string().refine(isMediaPurpose, 'Unknown upload purpose'),
-  scopeId: z.string().uuid(),
+  // A generated id only -- a UUID (course scopes) or a cuid (coach product
+  // and covenant community room scopes). Matches the same check mediaKey()
+  // enforces server-side, so a cuid-scoped purpose (e.g. community-image
+  // against a room id) is not rejected here before it ever reaches that check.
+  scopeId: z.string().min(1).max(64).refine(isSafeScopeId, 'Invalid scopeId'),
   contentType: z.string().min(3).max(100),
   sizeBytes: z.number().int().positive(),
   originalName: z.string().min(1).max(500),

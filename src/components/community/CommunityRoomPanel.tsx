@@ -1,4 +1,4 @@
-import { ShieldAlert, ArrowLeft, MessageSquare, Globe, HeartHandshake, Repeat2 } from 'lucide-react'
+import { ShieldAlert, ArrowLeft, MessageSquare, HeartHandshake, Repeat2 } from 'lucide-react'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
@@ -6,6 +6,11 @@ import { notFound } from 'next/navigation'
 import { GeneralAnonymousPostForm } from '@/components/community/GeneralAnonymousPostForm'
 import { PostEngagementBar } from '@/components/community/PostEngagementBar'
 import { CommentForm } from '@/components/community/CommentForm'
+import { PostAuthorLine } from '@/components/community/PostAuthorLine'
+import { PostOwnerMenu } from '@/components/community/PostOwnerMenu'
+import { PostMediaGrid, type AttachedMedia } from '@/components/community/PostMediaAttach'
+import { CommunitySearchBar } from '@/components/community/CommunitySearchBar'
+import { canModerateRoom } from '@/lib/community/access'
 
 /**
  * The shared MyVow community room feed -- one implementation mounted on the
@@ -33,18 +38,24 @@ export async function CommunityRoomPanel({
     where: { id: roomId },
     include: {
       posts: {
-        where: { moderationStatus: 'APPROVED' },
+        // deletedAt: null -- a soft-deleted post (Task 6) must drop out of the
+        // feed entirely; this is the CRITICAL fix deferred from Task 6.
+        where: { moderationStatus: 'APPROVED', deletedAt: null },
         // Engagement-ranked: more-liked (and more-reposted/replied) content
         // is shown first, tied broken by recency.
         orderBy: [{ engagementScore: 'desc' }, { createdAt: 'desc' }],
         include: {
-          // First names come from the sealed identity record, not a User join.
-          user: { select: { id: true } },
+          // First names come from the sealed identity record, not a User
+          // join; `role` comes straight off the User row for the author-line
+          // badge (roleBadgeLabel).
+          user: { select: { id: true, role: true } },
           repostOf: { select: { id: true, content: true, userId: true, isAnonymous: true } },
+          media: { orderBy: { position: 'asc' } },
           comments: {
-            where: { moderationStatus: 'APPROVED' },
+            // Same soft-delete filter as posts above.
+            where: { moderationStatus: 'APPROVED', deletedAt: null },
             orderBy: { createdAt: 'asc' },
-            include: { user: { select: { id: true } } }
+            include: { user: { select: { id: true, role: true } } }
           }
         }
       }
@@ -52,6 +63,12 @@ export async function CommunityRoomPanel({
   })
 
   if (!room) notFound()
+
+  // Drives PostOwnerMenu's canEdit/canDelete: edit is owner-only (matches
+  // editCommunityPost/editCommunityComment); delete is owner OR a room
+  // manager/admin (matches deleteCommunityPost/deleteCommunityComment).
+  const currentUser = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } })
+  const canModerate = currentUser ? canModerateRoom(currentUser, room) : false
 
   // Community members are entitled to each other's first name (or the member
   // chose to post anonymously), so this is a straight resolve, not a reveal.
@@ -98,6 +115,9 @@ export async function CommunityRoomPanel({
           <p className="text-mv-ink/80 text-lg">{room.description}</p>
         </div>
 
+        {/* Search this room */}
+        <CommunitySearchBar roomId={room.id} communityBasePath={communityBasePath} placeholder={`Search ${room.name}...`} />
+
         {/* Create Post */}
         <GeneralAnonymousPostForm roomId={room.id} />
 
@@ -116,24 +136,37 @@ export async function CommunityRoomPanel({
                 {post.repostOf && (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-mv-leaf mb-3">
                     <Repeat2 className="w-3.5 h-3.5" />
-                    Reposted from {post.repostOf.isAnonymous ? 'Anonymous Sister' : firstNameFor(post.repostOf.userId)}
+                    Reposted from {post.repostOf.isAnonymous ? 'Anonymous' : firstNameFor(post.repostOf.userId)}
                   </p>
                 )}
 
                 {/* Post Author & Content */}
                 <div className="mb-6">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-mv-plum mb-3">
-                    {post.isAnonymous ? "Anonymous Sister" : firstNameFor(post.userId)}
-                    <span className="text-mv-ink/30 font-normal ml-auto flex items-center gap-1 text-xs">
-                      <Globe className="w-3 h-3" /> {new Date(post.createdAt).toLocaleString()}
-                    </span>
-                  </div>
-                  {post.content && <p className="text-mv-ink/90 whitespace-pre-wrap">{post.content}</p>}
-                  {post.repostOf?.content && (
-                    <div className="mt-3 rounded-xl border border-mv-plum/10 bg-mv-mist-soft/40 p-3 text-sm text-mv-ink/70 whitespace-pre-wrap">
-                      {post.repostOf.content}
-                    </div>
-                  )}
+                  <PostAuthorLine
+                    firstName={firstNameFor(post.userId)}
+                    role={post.user?.role ?? 'MEMBER'}
+                    isAnonymous={post.isAnonymous}
+                    createdAt={post.createdAt}
+                    edited={Boolean(post.editedAt)}
+                  />
+
+                  <PostOwnerMenu
+                    id={post.id}
+                    kind="post"
+                    initialContent={post.content}
+                    initialTitle={post.title ?? ''}
+                    canEdit={post.userId === userId}
+                    canDelete={post.userId === userId || canModerate}
+                  >
+                    {post.title && <h3 className="text-lg font-serif font-bold text-mv-plum mb-1">{post.title}</h3>}
+                    {post.content && <p className="text-mv-ink/90 whitespace-pre-wrap">{post.content}</p>}
+                    {post.repostOf?.content && (
+                      <div className="mt-3 rounded-xl border border-mv-plum/10 bg-mv-mist-soft/40 p-3 text-sm text-mv-ink/70 whitespace-pre-wrap">
+                        {post.repostOf.content}
+                      </div>
+                    )}
+                    <PostMediaGrid media={post.media.map((m): AttachedMedia => ({ id: m.mediaId, kind: m.kind }))} />
+                  </PostOwnerMenu>
 
                   <PostEngagementBar
                     postId={post.id}
@@ -152,13 +185,22 @@ export async function CommunityRoomPanel({
 
                   {post.comments.map(comment => (
                     <div key={comment.id} className="border-l-2 border-mv-rose/30 pl-4 py-1">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-mv-ink/70 mb-1">
-                        {comment.isAnonymous ? "Anonymous Sister" : firstNameFor(comment.userId)}
-                        <span className="text-mv-ink/30 font-normal ml-auto">
-                          {new Date(comment.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <p className="text-mv-ink/80 text-sm whitespace-pre-wrap">{comment.content}</p>
+                      <PostAuthorLine
+                        firstName={firstNameFor(comment.userId)}
+                        role={comment.user?.role ?? 'MEMBER'}
+                        isAnonymous={comment.isAnonymous}
+                        createdAt={comment.createdAt}
+                        edited={Boolean(comment.editedAt)}
+                      />
+                      <PostOwnerMenu
+                        id={comment.id}
+                        kind="comment"
+                        initialContent={comment.content}
+                        canEdit={comment.userId === userId}
+                        canDelete={comment.userId === userId || canModerate}
+                      >
+                        <p className="text-mv-ink/80 text-sm whitespace-pre-wrap">{comment.content}</p>
+                      </PostOwnerMenu>
                     </div>
                   ))}
 

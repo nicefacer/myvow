@@ -152,10 +152,14 @@ const CUID_RE = /^c[a-z0-9]{20,32}$/
 
 /**
  * A scope id is safe to place in a storage path only if it is a server-generated
- * identifier -- a UUID (course ids) or a cuid (coach product ids) -- never
- * anything a client supplied. The object id is always a UUID.
+ * identifier -- a UUID (course ids) or a cuid (coach product ids, covenant
+ * community room ids) -- never anything a client supplied. The object id is
+ * always a UUID. Exported so the /api/media/uploads route can validate the
+ * client-supplied scopeId against the same rule before it ever reaches
+ * mediaKey() -- a strict UUID-only check there would 400 every cuid-scoped
+ * purpose (coach-product-*, community-*).
  */
-function isSafeScopeId(value: string): boolean {
+export function isSafeScopeId(value: string): boolean {
   return UUID_RE.test(value) || CUID_RE.test(value)
 }
 
