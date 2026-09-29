@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
-  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -70,6 +70,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/community-rooms', icon: DoorOpen, label: 'Community Rooms' },
+  { href: '/admin/group-applications', icon: ClipboardCheck, label: 'Group Applications' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
   { href: '/admin/promotions', icon: ArrowUpRight, label: 'Promotion Requests' },
   { href: '/admin/community-moderation', icon: ShieldCheck, label: 'Community Moderation' },

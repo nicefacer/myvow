@@ -6,6 +6,7 @@
  * `listMyApplications` are the only functions here that touch Prisma.
  */
 import { z } from 'zod'
+import { randomBytes } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { isValidGroupState } from '@/lib/groups/us-states'
 
@@ -140,4 +141,97 @@ export async function listMyApplications(userId: string) {
     where: { applicantUserId: userId },
     orderBy: { createdAt: 'desc' },
   })
+}
+
+function generateInviteCode(): string {
+  return randomBytes(6).toString('base64url')
+}
+
+export interface ApprovalResult {
+  /** False when the application was not PENDING (already approved/rejected) -- a guarded no-op. */
+  applied: boolean
+  application: NonNullable<Awaited<ReturnType<typeof prisma.groupApplication.findUnique>>>
+  group: Awaited<ReturnType<typeof prisma.group.findUnique>> | null
+}
+
+/**
+ * Admin approval (Task 3): compare-and-set the application from PENDING to
+ * APPROVED inside one transaction, then create the listed Group (owner =
+ * applicant) + an OWNER GroupMembership, and record `createdGroupId`. A
+ * second call on an already-processed application is a guarded no-op --
+ * the compare-and-set matches zero rows, so no duplicate Group is created.
+ */
+export async function approveApplication(adminId: string, appId: string): Promise<ApprovalResult> {
+  return prisma.$transaction(async (tx) => {
+    const claim = await tx.groupApplication.updateMany({
+      where: { id: appId, status: 'PENDING' },
+      data: { status: 'APPROVED', reviewedByUserId: adminId },
+    })
+
+    if (claim.count === 0) {
+      const application = await tx.groupApplication.findUnique({ where: { id: appId } })
+      if (!application) throw new GroupApplicationNotFoundError(appId)
+      return { applied: false, application, group: null }
+    }
+
+    const application = await tx.groupApplication.findUniqueOrThrow({ where: { id: appId } })
+
+    const group = await tx.group.create({
+      data: {
+        name: application.groupName,
+        description: application.description,
+        createdByUserId: application.applicantUserId,
+        inviteCode: generateInviteCode(),
+        isListed: true,
+        state: application.state,
+        zip: application.zip,
+        // GroupApplication collects no contact info -- the applicant can add
+        // it later via the group's own settings.
+        contactInfo: null,
+        meetingSchedule: application.meetingSchedule,
+        mode: application.mode,
+        programActivities: application.programActivities,
+      },
+    })
+
+    await tx.groupMembership.create({
+      data: { groupId: group.id, userId: application.applicantUserId, role: 'OWNER' },
+    })
+
+    const updated = await tx.groupApplication.update({
+      where: { id: appId },
+      data: { createdGroupId: group.id },
+    })
+
+    return { applied: true, application: updated, group }
+  })
+}
+
+/**
+ * Admin rejection (Task 3): compare-and-set PENDING -> REJECTED with a
+ * reviewer + optional note. Same guarded-no-op shape as approve -- rejecting
+ * an already-processed application leaves it untouched.
+ */
+export async function rejectApplication(
+  adminId: string,
+  appId: string,
+  note: string | null
+): Promise<{ applied: boolean; application: ApprovalResult['application'] }> {
+  const claim = await prisma.groupApplication.updateMany({
+    where: { id: appId, status: 'PENDING' },
+    data: { status: 'REJECTED', reviewedByUserId: adminId, reviewNote: note },
+  })
+
+  const application = await prisma.groupApplication.findUnique({ where: { id: appId } })
+  if (!application) throw new GroupApplicationNotFoundError(appId)
+
+  return { applied: claim.count > 0, application }
+}
+
+/** Thrown when an admin action targets an application id that does not exist. */
+export class GroupApplicationNotFoundError extends Error {
+  constructor(appId: string) {
+    super(`Group application ${appId} not found`)
+    this.name = 'GroupApplicationNotFoundError'
+  }
 }
