@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { getIdentity } from '@/lib/identity'
 import { sendReferralJoinedEmail } from '@/lib/email'
 
 /**
@@ -30,18 +31,27 @@ export async function linkReferredFriend(
     const inviterId = link.userId
     if (inviterId === newUserId) return // self-referral -- no self-follow
 
-    const [inviter, joiner] = await Promise.all([
-      prisma.user.findUnique({ where: { id: inviterId }, select: { email: true, displayName: true } }),
+    // displayName is public (not PHI) and stays a direct User read; the
+    // inviter's email is PHI and must come from the sealed identity record
+    // via getIdentity, never a direct User.email select (see identity.ts).
+    const [inviterUser, joinerUser, inviterIdentity] = await Promise.all([
+      prisma.user.findUnique({ where: { id: inviterId }, select: { displayName: true } }),
       prisma.user.findUnique({ where: { id: newUserId }, select: { displayName: true } }),
+      getIdentity(inviterId),
     ])
-    if (!inviter) return
+    if (!inviterUser) return
 
-    const joinerName = joiner?.displayName ?? 'Member'
-    const inviterName = inviter.displayName ?? 'Member'
+    const joinerName = joinerUser?.displayName ?? 'Member'
+    const inviterName = inviterUser.displayName ?? 'Member'
 
     // Mutual friendship -- both directions, idempotent via the
     // @@unique([followerId, followingId]) + skipDuplicates so a re-run
-    // (e.g. a retried request) never errors or double-creates.
+    // (e.g. a retried request) never errors or double-creates. The
+    // Notification and email below are NOT deduped the same way -- a repeat
+    // call for the same inviter/joiner pair would re-notify and re-email.
+    // That can't happen from the register route today (a repeat signup with
+    // the same identity 409s before this ever runs), so it's left as-is
+    // rather than added complexity against a case that can't occur yet.
     await prisma.follow.createMany({
       data: [
         { followerId: inviterId, followingId: newUserId },
@@ -59,8 +69,8 @@ export async function linkReferredFriend(
       },
     })
 
-    if (inviter.email) {
-      await sendReferralJoinedEmail({ to: inviter.email, inviterName, joinerName })
+    if (inviterIdentity?.email) {
+      await sendReferralJoinedEmail({ to: inviterIdentity.email, inviterName, joinerName })
     }
   } catch (err) {
     // Best-effort: registration must never fail because of this.
