@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
+import { buildSmsInviteHref } from '@/lib/friends/sms-invite'
 
 type FeedPost = {
   id: string
@@ -226,17 +227,26 @@ function InviteTab() {
   const [link, setLink] = useState<
     { url: string; clicks: number; conversions: number; reward: AffiliateReward } | null
   >(null)
+  const [inviter, setInviter] = useState<{ id: string; name: string } | null>(null)
 
   useEffect(() => {
     fetch('/api/friends/referral').then((r) => r.json()).then((d) => setLink(d))
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/friends/invited-by')
+      .then((r) => r.json())
+      .then((d) => setInviter(d.invitedBy ?? null))
+      .catch(() => setInviter(null))
   }, [])
 
   if (!link) {
     return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-plum-400" /></div>
   }
 
+  const inviteText = 'Join me on MyVow -- a safe, Christian community for marriage restoration.'
   const encoded = encodeURIComponent(link.url)
-  const text = encodeURIComponent('Join me on MyVow -- a safe, Christian community for marriage restoration.')
+  const text = encodeURIComponent(inviteText)
   const shareTargets = [
     { label: 'WhatsApp', icon: Send, href: `https://wa.me/?text=${text}%20${encoded}` },
     { label: 'Facebook', icon: Facebook, href: `https://www.facebook.com/sharer/sharer.php?u=${encoded}` },
@@ -258,10 +268,21 @@ function InviteTab() {
     const nav = navigator as any
     if (nav.contacts?.select) {
       try {
-        await nav.contacts.select(['name', 'tel'], { multiple: true })
+        const contacts = await nav.contacts.select(['name', 'tel'], { multiple: true })
         // The Contact Picker API returns contacts for the page to use directly
         // (e.g. to prefill an SMS composer); MyVow does not transmit or store
-        // picked contacts anywhere.
+        // picked contacts anywhere -- the numbers only ever feed the device's
+        // own sms: link below, never a fetch/POST or a log statement.
+        const numbers: string[] = (contacts ?? [])
+          .map((c: any) => (Array.isArray(c.tel) ? c.tel.find((t: string) => !!t) : c.tel))
+          .filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
+
+        if (numbers.length > 0) {
+          window.location.href = buildSmsInviteHref(numbers, `${inviteText} ${link!.url}`)
+        }
+        // Unsupported, cancelled, or a pick with no phone numbers falls
+        // through with no action here -- the existing "More..." Web Share /
+        // copy-link button stays untouched as the manual fallback.
       } catch {
         /* cancelled or unsupported */
       }
@@ -276,6 +297,9 @@ function InviteTab() {
             Share your invite link -- when a friend joins and later upgrades to a paid ChatRestore plan,
             you earn an affiliate reward.
           </p>
+          {inviter && (
+            <p className="text-xs text-slate-500">Invited by {inviter.name}</p>
+          )}
           <div className="flex items-center gap-2">
             <code className="text-sm bg-slate-100 px-3 py-2 rounded flex-1 truncate">{link.url}</code>
             <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(link.url)}>
