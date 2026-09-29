@@ -1,18 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
-import { z } from 'zod'
-import { randomBytes } from 'crypto'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-
-const bodySchema = z.object({
-  name: z.string().min(2).max(120),
-  description: z.string().max(500).optional(),
-})
-
-function generateInviteCode(): string {
-  return randomBytes(6).toString('base64url')
-}
 
 /**
  * GET /api/groups
@@ -50,27 +39,21 @@ export async function GET(req: NextRequest) {
   })
 }
 
-/** POST /api/groups -- any plan can create a group. The creator becomes OWNER. */
+/**
+ * POST /api/groups -- Slice 15a: instant group creation is retired. Groups
+ * are now created only via an approved leader application (see
+ * POST /api/groups/applications and admin approval in Task 3). This still
+ * requires auth (401 signed-out) so it fails closed like the rest of the
+ * API, but never creates a group -- 409 directs the caller to apply.
+ */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const user = await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } })
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const parsed = bodySchema.safeParse(await req.json().catch(() => null))
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
-  }
-
-  const group = await prisma.group.create({
-    data: {
-      name: parsed.data.name,
-      description: parsed.data.description,
-      createdByUserId: user.id,
-      inviteCode: generateInviteCode(),
-      memberships: { create: { userId: user.id, role: 'OWNER' } },
-    },
-  })
-
-  return NextResponse.json({ group }, { status: 201 })
+  return NextResponse.json(
+    { error: 'Groups now require an approved application', applyAt: '/api/groups/applications' },
+    { status: 409 }
+  )
 }

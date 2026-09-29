@@ -19,7 +19,8 @@ jest.mock('next-auth', () => ({ getServerSession: jest.fn(async () => currentSes
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
-const { POST: createGroup, GET: listGroups } = require('@/app/api/groups/route')
+const { randomBytes } = require('crypto')
+const { GET: listGroups } = require('@/app/api/groups/route')
 const { POST: joinGroup } = require('@/app/api/groups/join/route')
 const { GET: getGroup, DELETE: deleteGroup } = require('@/app/api/groups/[id]/route')
 const { POST: leaveGroup } = require('@/app/api/groups/[id]/leave/route')
@@ -40,19 +41,34 @@ async function makeUser() {
   })
 }
 
+/**
+ * Slice 15a: `POST /api/groups` no longer creates groups instantly (see
+ * groups-applications.integration.test.ts for that 409 contract). These
+ * join/leave/post/delete tests still need a live Group + OWNER membership
+ * to exercise, so this helper creates one directly, mirroring what the
+ * retired instant-create endpoint used to do.
+ */
+async function makeGroup(ownerId: string, name: string) {
+  return prisma.group.create({
+    data: {
+      name,
+      createdByUserId: ownerId,
+      inviteCode: randomBytes(6).toString('base64url'),
+      memberships: { create: { userId: ownerId, role: 'OWNER' } },
+    },
+  })
+}
+
 beforeAll(async () => {
   const rows = await prisma.$queryRawUnsafe('SELECT current_database()')
   if (rows[0].current_database !== TEST_DB) throw new Error(`connected to ${rows[0].current_database}`)
 })
 afterAll(async () => { await prisma.$disconnect() })
 
-describe('Community Groups: create/join/post/leave/delete', () => {
-  it('creating a group makes the creator OWNER with a usable invite code', async () => {
+describe('Community Groups: join/post/leave/delete (creation now via application -- see groups-applications.integration.test.ts)', () => {
+  it('a group has an OWNER membership and a usable invite code', async () => {
     const owner = await makeUser()
-    currentSession = { user: { id: owner.id, email: owner.email } }
-    const res = await createGroup(req({ name: 'Prayer Warriors' }))
-    expect(res.status).toBe(201)
-    const { group } = await res.json()
+    const group = await makeGroup(owner.id, 'Prayer Warriors')
     expect(group.inviteCode).toBeTruthy()
 
     const membership = await prisma.groupMembership.findUnique({
@@ -64,9 +80,7 @@ describe('Community Groups: create/join/post/leave/delete', () => {
   it('another user can join with the invite code, and only then', async () => {
     const owner = await makeUser()
     const joiner = await makeUser()
-    currentSession = { user: { id: owner.id, email: owner.email } }
-    const createRes = await createGroup(req({ name: 'Wives Circle' }))
-    const { group } = await createRes.json()
+    const group = await makeGroup(owner.id, 'Wives Circle')
 
     // Before joining: the group feed is forbidden.
     currentSession = { user: { id: joiner.id, email: joiner.email } }
@@ -87,9 +101,7 @@ describe('Community Groups: create/join/post/leave/delete', () => {
     const owner = await makeUser()
     const member = await makeUser()
     const stranger = await makeUser()
-    currentSession = { user: { id: owner.id, email: owner.email } }
-    const createRes = await createGroup(req({ name: 'Posting Group' }))
-    const { group } = await createRes.json()
+    const group = await makeGroup(owner.id, 'Posting Group')
     currentSession = { user: { id: member.id, email: member.email } }
     await joinGroup(req({ inviteCode: group.inviteCode }))
 
@@ -106,9 +118,7 @@ describe('Community Groups: create/join/post/leave/delete', () => {
   it('the owner cannot leave (must delete instead); a member can leave', async () => {
     const owner = await makeUser()
     const member = await makeUser()
-    currentSession = { user: { id: owner.id, email: owner.email } }
-    const createRes = await createGroup(req({ name: 'Leave Test' }))
-    const { group } = await createRes.json()
+    const group = await makeGroup(owner.id, 'Leave Test')
     currentSession = { user: { id: member.id, email: member.email } }
     await joinGroup(req({ inviteCode: group.inviteCode }))
 
@@ -123,9 +133,7 @@ describe('Community Groups: create/join/post/leave/delete', () => {
   it('only the owner can delete the group', async () => {
     const owner = await makeUser()
     const member = await makeUser()
-    currentSession = { user: { id: owner.id, email: owner.email } }
-    const createRes = await createGroup(req({ name: 'Delete Test' }))
-    const { group } = await createRes.json()
+    const group = await makeGroup(owner.id, 'Delete Test')
     currentSession = { user: { id: member.id, email: member.email } }
     await joinGroup(req({ inviteCode: group.inviteCode }))
 
@@ -143,8 +151,7 @@ describe('Community Groups: create/join/post/leave/delete', () => {
   it('GET /api/groups (mine) lists only groups the caller belongs to', async () => {
     const owner = await makeUser()
     const outsider = await makeUser()
-    currentSession = { user: { id: owner.id, email: owner.email } }
-    await createGroup(req({ name: 'Mine Only' }))
+    await makeGroup(owner.id, 'Mine Only')
 
     currentSession = { user: { id: outsider.id, email: outsider.email } }
     const res = await listGroups(new Request('http://localhost/api/groups') as any)
