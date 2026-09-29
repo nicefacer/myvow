@@ -5,6 +5,7 @@ out/
 build/
 dist/
 coverage/
+myvow-phase2/
 
 # Environment / secrets — never commit. Ignore ANY file starting with .env
 # (.env, .env.local, .env.example, .env.production, etc.). No exceptions.
