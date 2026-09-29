@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { seedDefaultCommunityRooms } from '../src/lib/community/seed-rooms'
 
 const prisma = new PrismaClient()
 
@@ -56,6 +57,9 @@ async function main() {
     },
   })
   console.log(`✅ Member user created: ${member.email}`)
+
+  await seedDefaultCommunityRooms(prisma)
+  console.log('✅ Default community rooms seeded')
 
   console.log('')
   console.log('🎉 Seeding complete!')

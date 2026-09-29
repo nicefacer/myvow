@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { createRoom, listRooms } from '@/lib/community/rooms'
+import { createRoom } from '@/lib/community/rooms'
 
 /**
  * Room administration (Slice 13). ADMIN/SUPER_ADMIN only -- a room manager
@@ -31,7 +31,17 @@ export async function GET() {
   const admin = await requireAdmin()
   if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const rooms = await listRooms({ includeInactive: true })
+  // The admin console needs manager identity and a post count per room, which
+  // the plain listRooms() (shared with the member-facing search route) does
+  // not fetch -- querying directly here keeps that public path from paying
+  // for a join it doesn't need.
+  const rooms = await prisma.covenantCommunityRoom.findMany({
+    orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    include: {
+      manager: { select: { id: true, firstName: true, lastName: true, email: true } },
+      _count: { select: { posts: true } },
+    },
+  })
   return NextResponse.json({ rooms })
 }
 

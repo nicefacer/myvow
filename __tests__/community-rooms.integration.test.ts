@@ -4,6 +4,7 @@ process.env.DATABASE_URL = new URL('/myvow_test', process.env.DATABASE_URL).toSt
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const rooms = require('@/lib/community/rooms') as typeof import('@/lib/community/rooms')
+const { seedDefaultCommunityRooms } = require('@/lib/community/seed-rooms') as typeof import('@/lib/community/seed-rooms')
 /* eslint-enable @typescript-eslint/no-require-imports */
 const run = `${Date.now()}`
 
@@ -21,4 +22,17 @@ it('creates, assigns a manager, deactivates, and bans', async () => {
   expect(await rooms.isBanned(room.id, member.id)).toBe(true)
   await rooms.unbanFromRoom(room.id, member.id)
   expect(await rooms.isBanned(room.id, member.id)).toBe(false)
+})
+
+it('seeds the four default rooms idempotently', async () => {
+  await seedDefaultCommunityRooms(prisma)
+  await seedDefaultCommunityRooms(prisma)
+  const defaultRooms = await prisma.covenantCommunityRoom.findMany({ where: { slug: { startsWith: 'default-' } } })
+  expect(defaultRooms).toHaveLength(4)
+  expect(defaultRooms.map((r) => r.name).sort()).toEqual([
+    'Healing From a Strange Woman',
+    'Healing from Divorce',
+    'My Husband Is Cheating',
+    'There Shall Be None Barren',
+  ])
 })
