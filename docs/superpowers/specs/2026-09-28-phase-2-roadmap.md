@@ -53,6 +53,7 @@ existing stack:
 | 18 | `slice-18-testimonials-video` | Upload or record video testimony, live testimony session with invited friends (LiveKit), recording link shared with attendees, submit to MyVow; platform-wide external-link stripping (links shown as text only, never unfurled). |
 | 19 | `slice-19-meet-your-coach` | "Meet Your Coach" in client sidebar: in-dashboard marketplace browse/review/book/pay; after a booking, "Login to your coaching dashboard" link routes to the coach-specific student dashboard. |
 | 20 | `slice-20-coach-schedule` | Coach My Schedule: weekly availability, time-off, add appointments, month/week/day calendar of bookings, per-day client list with times, timezone-aware. |
+| 21 | `slice-21-coach-forum-settings` | Coach **Settings → My Forum** section (strengthens the existing coach-forum v1, `CoachForum`/`coach-forum/*`): a coach can **enable/disable** their forum page (some won't want one — the "My Forum" nav item and public forum page hide when off), and customise **name, logo, slogan, contact, brand colors**, plus manage feature toggles already in the model (e.g. `postApprovalRequired`). New `CoachForum` fields: `isActive`, `logoMediaId`, `slogan`, `contactInfo`, brand color(s); logo via the presigned object store. Distinct from the public Covenant community (Slice 13). |
 
 ## Production rules specific to this phase
 - No hard-coded fees, prices, keys, URLs or reward amounts in feature code: money comes from the

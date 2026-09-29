@@ -17,6 +17,13 @@ Slice 13 adds capability **on top of** these; it deletes none of them.
 A coach has two forums: their **business** forum (the separate coach-forum system, `coach-forum/*`)
 and this **general** Covenant community. Slice 13 only touches the general one.
 
+**Display name.** This is the public community for *all* platform users (admins, staff, coaches,
+ambassadors, clients) — wholly distinct from a coach's business forum. Members see the heading
+**"Myvow Covenant Safe Community"** and a "Welcome to Myvow Covenant Safe Community" line. Slice 13
+updates the current heading string at `src/components/community/CommunityPanel.tsx:65`
+("Myvow Safe Community" → "Myvow Covenant Safe Community"). The database models and internal names
+stay `CovenantCommunity*`.
+
 ## What Slice 13 adds
 
 1. **Own-post management** — edit and soft-delete your own posts and comments. Soft delete
@@ -124,6 +131,7 @@ Every new route: session check → authorization → zod validation → rate-lim
 ## Not in this slice
 
 Friends invites (14), groups & the 50-state directory + footer-nav link (15), prayer-circle live
-video (16), testimonials (18). The community name string fix ("… Safe Community" → "Myvow Safe
-Community") already shipped in Slice 12 and is untouched here; the internal system and its models
-remain **Covenant community**.
+video (16), testimonials (18), and the coach's own-forum on/off + branding controls on the coach
+settings page (its own slice — see the roadmap). The heading update to "Myvow Covenant Safe
+Community" is the only Slice-12 string it revisits; the internal system and its models remain
+**Covenant community**.
