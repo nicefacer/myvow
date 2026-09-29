@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 
   const rows = await prisma.covenantCommunityPost.findMany({
     where: { userId: actor.id, deletedAt: null },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: PAGE_SIZE + 1,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     include: {

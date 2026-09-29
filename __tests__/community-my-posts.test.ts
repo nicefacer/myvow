@@ -190,4 +190,49 @@ describe('GET /api/community/my-posts', () => {
     expect(body2.posts.map((p: { id: string }) => p.id)).toEqual(newestFirst.slice(20).map((p) => p.id))
     expect(body2.nextCursor).toBeNull()
   })
+
+  it('deterministically paginates when timestamps tie (id tiebreaker)', async () => {
+    const author = await makeUser('tied-timestamps')
+    const room = await makeRoom('tied-timestamps')
+    const sameTimestamp = new Date('2026-01-01T00:00:00.000Z')
+
+    // Create 21 posts all with the same createdAt but distinct ids.
+    const created: { id: string }[] = []
+    for (let i = 0; i < 21; i += 1) {
+      const p = await prisma.covenantCommunityPost.create({
+        data: {
+          roomId: room.id,
+          userId: author.id,
+          content: `tied post ${i}`,
+          moderationStatus: 'APPROVED',
+          createdAt: sameTimestamp,
+        },
+      })
+      created.push(p)
+    }
+
+    // Without the id tiebreaker, pagination could skip or duplicate rows.
+    // With [{ createdAt: 'desc' }, { id: 'desc' }], the ids are in descending order.
+    const expectedOrder = [...created].sort((a, b) => b.id.localeCompare(a.id))
+
+    actAs(author.email)
+    const page1 = await myPostsRoute.GET(req())
+    const body1 = await page1.json()
+    expect(body1.posts).toHaveLength(20)
+    const page1Ids = body1.posts.map((p: { id: string }) => p.id)
+    expect(page1Ids).toEqual(expectedOrder.slice(0, 20).map((p) => p.id))
+    expect(body1.nextCursor).toBe(expectedOrder[19].id)
+
+    const page2 = await myPostsRoute.GET(req(`?cursor=${body1.nextCursor}`))
+    const body2 = await page2.json()
+    expect(body2.posts).toHaveLength(1)
+    const page2Ids = body2.posts.map((p: { id: string }) => p.id)
+    expect(page2Ids).toEqual(expectedOrder.slice(20).map((p) => p.id))
+    expect(body2.nextCursor).toBeNull()
+
+    // Verify set union: all ids from page1 and page2 should match created set with no duplicates.
+    const allPageIds = [...page1Ids, ...page2Ids]
+    const allCreatedIds = created.map((p) => p.id).sort((a, b) => b.localeCompare(a))
+    expect(allPageIds).toEqual(allCreatedIds)
+  })
 })
