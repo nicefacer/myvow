@@ -128,6 +128,9 @@ model User {
   // Slice 4 community: Village engagement, Groups, Prayer Circles.
   communityPostLikes   CommunityPostLike[]
   communityPostFollows CommunityPostFollow[]
+  // Slice 13 community forum v2: room managers and room-level bans.
+  communityRoomsManaged CovenantCommunityRoom[]    @relation("CommunityRoomManager")
+  communityRoomBans     CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
   groupsCreated        Group[]
   groupMemberships     GroupMembership[]
   groupPosts           GroupPost[]
@@ -1269,6 +1272,15 @@ model CovenantCommunityRoom {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // Slice 13 community forum v2: stable slug, ordering, icon, and an
+  // optional manager (staff/coach) who moderates this room.
+  slug      String  @unique @default(cuid())
+  position  Int     @default(0)
+  iconKey   String?
+  managerId String?
+  manager   User?   @relation("CommunityRoomManager", fields: [managerId], references: [id], onDelete: SetNull)
+  bans      CovenantCommunityRoomBan[]
+
   posts CovenantCommunityPost[]
 
   @@map("covenant_community_rooms")
@@ -1290,6 +1302,11 @@ model CovenantCommunityPost {
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
+  // Slice 13 community forum v2: optional title, edit tracking, soft-delete.
+  title     String?
+  editedAt  DateTime?
+  deletedAt DateTime?
+
   // Slice 4 community: like/repost/follow, and the engagement score that
   // orders the feed ("more-liked content is shown more").
   likeCount       Int     @default(0)
@@ -1303,6 +1320,7 @@ model CovenantCommunityPost {
   comments CovenantCommunityComment[]
   likes    CommunityPostLike[]
   follows  CommunityPostFollow[]
+  media    CovenantCommunityPostMedia[]
 
   @@index([roomId, moderationStatus, createdAt])
   @@index([roomId, moderationStatus, engagementScore])
@@ -1322,8 +1340,52 @@ model CovenantCommunityComment {
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
+  // Slice 13 community forum v2: edit tracking, soft-delete.
+  editedAt  DateTime?
+  deletedAt DateTime?
+
   @@index([postId, moderationStatus, createdAt])
   @@map("covenant_community_comments")
+}
+
+enum CommunityMediaKind {
+  IMAGE
+  VIDEO
+}
+
+/// Slice 13 community forum v2: image/video attachments on a post, ordered
+/// by `position`. `mediaId` references the shared media/blob store (uuid),
+/// not a local table -- this row is just the post<->media join + ordering.
+model CovenantCommunityPostMedia {
+  id        String                @id @default(cuid())
+  postId    String
+  post      CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaId   String                @db.Uuid
+  kind      CommunityMediaKind
+  position  Int                   @default(0)
+  createdAt DateTime              @default(now())
+
+  @@unique([postId, position])
+  @@index([postId])
+  @@map("covenant_community_post_media")
+}
+
+/// Slice 13 community forum v2: a room-level ban -- the banned user can no
+/// longer post/comment in this room. `bannedById` is the acting staff/coach
+/// User id (no relation object needed here, mirrors moderationFlag-style
+/// audit fields elsewhere in this file).
+model CovenantCommunityRoomBan {
+  id         String                @id @default(cuid())
+  roomId     String
+  room       CovenantCommunityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User                  @relation("CommunityRoomBanUser", fields: [userId], references: [id], onDelete: Cascade)
+  bannedById String
+  reason     String?
+  createdAt  DateTime              @default(now())
+
+  @@unique([roomId, userId])
+  @@map("covenant_community_room_bans")
 }
 
 /// Slice 4 community: one like per member per post. The post's likeCount is

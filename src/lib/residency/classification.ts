@@ -217,6 +217,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CovenantCommunityRoom: 'GLOBAL',
   CovenantCommunityPost: 'REGIONAL',
   CovenantCommunityComment: 'REGIONAL',
+  // Slice 13 community forum v2: media attachments and bans both name/target
+  // an identifiable person (uploader, banned member), same as the posts they
+  // extend.
+  CovenantCommunityPostMedia: 'REGIONAL',
+  CovenantCommunityRoomBan: 'REGIONAL',
 
   // --- Published content --------------------------------------------------
   // Published marketing copy, deliberately the same in every deployment. The
