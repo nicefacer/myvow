@@ -12,9 +12,21 @@ import { prisma } from '@/lib/prisma'
 export async function pendingForModerator(user: { id: string; role: string }) {
   const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
   const roomWhere = isAdmin ? {} : { managerId: user.id }
-  return prisma.covenantCommunityPost.findMany({
+
+  const posts = await prisma.covenantCommunityPost.findMany({
     where: { deletedAt: null, moderationStatus: { in: ['PENDING', 'REJECTED'] }, room: roomWhere },
     orderBy: { createdAt: 'asc' },
     include: { room: { select: { id: true, name: true, managerId: true } } },
   })
+
+  // Flagged comments reach a room only through their post (comments have no
+  // roomId of their own), so scope through `post.room` with the same
+  // roomWhere the posts query uses above.
+  const comments = await prisma.covenantCommunityComment.findMany({
+    where: { deletedAt: null, moderationStatus: { in: ['PENDING', 'REJECTED'] }, post: { room: roomWhere } },
+    orderBy: { createdAt: 'asc' },
+    include: { post: { select: { id: true, room: { select: { id: true, name: true, managerId: true } } } } },
+  })
+
+  return { posts, comments }
 }

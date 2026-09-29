@@ -13,7 +13,9 @@ import { searchCommunityPosts, autocompleteCommunityPosts } from '@/lib/communit
  * failure looks like an unknown room (404), the same posture the rest of
  * the community API uses for a room the caller cannot see into. Without
  * `roomId`, the search is bounded to every room the caller can currently
- * see (listRooms() already excludes inactive rooms).
+ * see (listRooms() already excludes inactive rooms) minus any room the
+ * caller is banned from -- the room-scoped branch above already ban-checks
+ * via isBanned(), so the global branch must exclude the same rooms too.
  */
 
 const SEARCH_LIMIT = 30
@@ -41,7 +43,12 @@ export async function GET(req: Request) {
     scope = { roomId }
   } else {
     const rooms = await listRooms()
-    scope = { roomIds: rooms.map((r) => r.id) }
+    const bans = await prisma.covenantCommunityRoomBan.findMany({
+      where: { userId: actor.id },
+      select: { roomId: true },
+    })
+    const bannedRoomIds = new Set(bans.map((b) => b.roomId))
+    scope = { roomIds: rooms.map((r) => r.id).filter((id) => !bannedRoomIds.has(id)) }
   }
 
   if (autocomplete) {

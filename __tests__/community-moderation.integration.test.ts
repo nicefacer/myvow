@@ -76,17 +76,19 @@ describe('pendingForModerator', () => {
     })
 
     const forMgrA = await moderation.pendingForModerator({ id: mgrA.id, role: mgrA.role })
-    expect(forMgrA.map((p) => p.id)).toEqual([postA.id])
-    expect(forMgrA[0].room).toMatchObject({ id: roomA.id, name: roomA.name, managerId: mgrA.id })
+    expect(forMgrA.posts.map((p) => p.id)).toEqual([postA.id])
+    expect(forMgrA.posts[0].room).toMatchObject({ id: roomA.id, name: roomA.name, managerId: mgrA.id })
+    expect(forMgrA.comments).toEqual([])
 
     const forMgrB = await moderation.pendingForModerator({ id: mgrB.id, role: mgrB.role })
-    expect(forMgrB.map((p) => p.id)).toEqual([postB.id])
+    expect(forMgrB.posts.map((p) => p.id)).toEqual([postB.id])
 
     const forAdmin = await moderation.pendingForModerator({ id: admin.id, role: admin.role })
-    expect(forAdmin.map((p) => p.id).sort()).toEqual([postA.id, postB.id].sort())
+    expect(forAdmin.posts.map((p) => p.id).sort()).toEqual([postA.id, postB.id].sort())
 
     const forStranger = await moderation.pendingForModerator({ id: stranger.id, role: stranger.role })
-    expect(forStranger).toEqual([])
+    expect(forStranger.posts).toEqual([])
+    expect(forStranger.comments).toEqual([])
   })
 
   it('orders oldest first', async () => {
@@ -102,6 +104,62 @@ describe('pendingForModerator', () => {
       data: { roomId: room.id, userId: author.id, content: 'second', moderationStatus: 'PENDING' },
     })
     const items = await moderation.pendingForModerator({ id: mgr.id, role: mgr.role })
-    expect(items.map((p) => p.id)).toEqual([first.id, second.id])
+    expect(items.posts.map((p) => p.id)).toEqual([first.id, second.id])
+  })
+
+  it('surfaces PENDING/REJECTED comments scoped to the manager rooms; admins see all; non-managers see none', async () => {
+    const mgrA = await makeUser('cmgra', 'STAFF')
+    const mgrB = await makeUser('cmgrb', 'STAFF')
+    const admin = await makeUser('cadmin', 'ADMIN')
+    const stranger = await makeUser('cstranger', 'MEMBER')
+    const author = await makeUser('cauthor', 'MEMBER')
+
+    const roomA = await prisma.covenantCommunityRoom.create({
+      data: { name: `Comment Room A ${run}`, description: 'd', managerId: mgrA.id },
+    })
+    const roomB = await prisma.covenantCommunityRoom.create({
+      data: { name: `Comment Room B ${run}`, description: 'd', managerId: mgrB.id },
+    })
+
+    const postA = await prisma.covenantCommunityPost.create({
+      data: { roomId: roomA.id, userId: author.id, content: 'post in room a', moderationStatus: 'APPROVED' },
+    })
+    const postB = await prisma.covenantCommunityPost.create({
+      data: { roomId: roomB.id, userId: author.id, content: 'post in room b', moderationStatus: 'APPROVED' },
+    })
+
+    const commentA = await prisma.covenantCommunityComment.create({
+      data: { postId: postA.id, userId: author.id, content: 'flagged comment a', moderationStatus: 'PENDING' },
+    })
+    const commentB = await prisma.covenantCommunityComment.create({
+      data: { postId: postB.id, userId: author.id, content: 'flagged comment b', moderationStatus: 'REJECTED' },
+    })
+    // Noise that must never surface: an approved comment, and a soft-deleted
+    // pending comment, both on post A.
+    await prisma.covenantCommunityComment.create({
+      data: { postId: postA.id, userId: author.id, content: 'fine comment', moderationStatus: 'APPROVED' },
+    })
+    await prisma.covenantCommunityComment.create({
+      data: {
+        postId: postA.id,
+        userId: author.id,
+        content: 'deleted comment',
+        moderationStatus: 'PENDING',
+        deletedAt: new Date(),
+      },
+    })
+
+    const forMgrA = await moderation.pendingForModerator({ id: mgrA.id, role: mgrA.role })
+    expect(forMgrA.comments.map((c) => c.id)).toEqual([commentA.id])
+    expect(forMgrA.comments[0].post).toMatchObject({ id: postA.id, room: { id: roomA.id, name: roomA.name } })
+
+    const forMgrB = await moderation.pendingForModerator({ id: mgrB.id, role: mgrB.role })
+    expect(forMgrB.comments.map((c) => c.id)).toEqual([commentB.id])
+
+    const forAdmin = await moderation.pendingForModerator({ id: admin.id, role: admin.role })
+    expect(forAdmin.comments.map((c) => c.id).sort()).toEqual([commentA.id, commentB.id].sort())
+
+    const forStranger = await moderation.pendingForModerator({ id: stranger.id, role: stranger.role })
+    expect(forStranger.comments).toEqual([])
   })
 })
