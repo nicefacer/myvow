@@ -11,10 +11,11 @@
  * here. It is never gated, on any plan, and code that enforces it should not
  * be able to reach for a plan check by mistake -- there is nothing to import.
  *
- * Commerce, blog, events, friends, groups and testimonials are all-plans
- * features too, but they ARE included in the union (mapped to FREE) so every
- * gated surface can go through the same `canAccess` call rather than some
- * features being checked and others assumed.
+ * Commerce, blog, events, friends and testimonials are all-plans features
+ * too, but they ARE included in the union (mapped to FREE) so every gated
+ * surface can go through the same `canAccess` call rather than some features
+ * being checked and others assumed. `community_groups` is the exception --
+ * Slice 15a gates group-leader applications to STANDER+ (2026-09-29).
  */
 import { prisma } from '@/lib/prisma'
 
@@ -63,7 +64,7 @@ export const FEATURE_MIN_PLAN: Record<Feature, Plan> = {
   blog: 'FREE',
   events: 'FREE',
   friends: 'FREE',
-  community_groups: 'FREE',
+  community_groups: 'STANDER',
   testimonials: 'FREE',
 }
 

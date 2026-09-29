@@ -284,6 +284,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   GroupMembership: 'REGIONAL',
   GroupPost: 'REGIONAL',
   GroupComment: 'REGIONAL',
+  // Slice 15a: applicantUserId/reviewedByUserId name the applicant/admin.
+  GroupApplication: 'REGIONAL',
   // leaderUserId names the leader; staff-curated but still about a person.
   PrayerCircle: 'REGIONAL',
   PrayerCircleMembership: 'REGIONAL',
