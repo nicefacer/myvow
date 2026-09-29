@@ -57,7 +57,7 @@ describe('The Village: posting, liking, reposting, engagement ranking', () => {
     const room = await makeRoom()
     currentSession = { user: { id: u.id, email: u.email } }
 
-    await createCovenantCommunityPost('Praying for everyone today.', room.id, false)
+    await createCovenantCommunityPost({ roomId: room.id, content: 'Praying for everyone today.', isAnonymous: false })
 
     const post = await prisma.covenantCommunityPost.findFirst({ where: { roomId: room.id } })
     expect(post?.moderationStatus).toBe('APPROVED')
@@ -69,7 +69,7 @@ describe('The Village: posting, liking, reposting, engagement ranking', () => {
     const liker = await makeUser()
     const room = await makeRoom()
     currentSession = { user: { id: author.id, email: author.email } }
-    await createCovenantCommunityPost('A post to like.', room.id, false)
+    await createCovenantCommunityPost({ roomId: room.id, content: 'A post to like.', isAnonymous: false })
     const post = await prisma.covenantCommunityPost.findFirstOrThrow({ where: { roomId: room.id } })
 
     currentSession = { user: { id: liker.id, email: liker.email } }
@@ -92,7 +92,7 @@ describe('The Village: posting, liking, reposting, engagement ranking', () => {
     const reposter = await makeUser()
     const room = await makeRoom()
     currentSession = { user: { id: author.id, email: author.email } }
-    await createCovenantCommunityPost('Original content.', room.id, false)
+    await createCovenantCommunityPost({ roomId: room.id, content: 'Original content.', isAnonymous: false })
     const original = await prisma.covenantCommunityPost.findFirstOrThrow({ where: { roomId: room.id } })
 
     currentSession = { user: { id: reposter.id, email: reposter.email } }
@@ -111,8 +111,8 @@ describe('The Village: posting, liking, reposting, engagement ranking', () => {
     const author = await makeUser()
     const room = await makeRoom()
     currentSession = { user: { id: author.id, email: author.email } }
-    await createCovenantCommunityPost('Low engagement post.', room.id, false)
-    await createCovenantCommunityPost('High engagement post.', room.id, false)
+    await createCovenantCommunityPost({ roomId: room.id, content: 'Low engagement post.', isAnonymous: false })
+    await createCovenantCommunityPost({ roomId: room.id, content: 'High engagement post.', isAnonymous: false })
 
     const [low, high] = await prisma.covenantCommunityPost.findMany({
       where: { roomId: room.id },

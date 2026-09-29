@@ -15,7 +15,7 @@ export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
     if (!content.trim()) return
     setIsSubmitting(true)
     try {
-      await createCovenantCommunityPost(content, roomId, isAnonymous)
+      await createCovenantCommunityPost({ roomId, content, isAnonymous })
       setIsSuccess(true)
       setContent('')
       setTimeout(() => setIsSuccess(false), 3000)
