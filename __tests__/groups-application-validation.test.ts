@@ -111,4 +111,31 @@ describe('validateApplicationInput', () => {
     const result = validateApplicationInput(validOnlinePayload({ state: 'ONLINE' }))
     expect(result.state).toBe('ONLINE')
   })
+
+  it('accepts contactInfo and trims it', () => {
+    const result = validateApplicationInput(validOnlinePayload({ contactInfo: '  text 555-0100  ' }))
+    expect(result.contactInfo).toBe('text 555-0100')
+  })
+
+  it('accepts a payload with no contactInfo, normalizing it to null', () => {
+    const result = validateApplicationInput(validOnlinePayload())
+    expect(result.contactInfo).toBeNull()
+  })
+
+  it('treats an empty-string contactInfo as absent', () => {
+    const result = validateApplicationInput(validOnlinePayload({ contactInfo: '' }))
+    expect(result.contactInfo).toBeNull()
+  })
+
+  it('accepts an empty-string addressLine on an ONLINE application, normalizing it to null', () => {
+    const result = validateApplicationInput(validOnlinePayload({ addressLine: '' }))
+    expect(result.addressLine).toBeNull()
+    expect(result.mode).toBe('ONLINE')
+  })
+
+  it('still rejects OFFLINE mode with an empty-string addressLine (no real address)', () => {
+    expect(() =>
+      validateApplicationInput(validOfflinePayload({ addressLine: '' }))
+    ).toThrow(GroupApplicationValidationError)
+  })
 })

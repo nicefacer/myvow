@@ -51,6 +51,7 @@ function pendingApplicationData(applicantUserId: string, overrides: Record<strin
     mode: 'ONLINE' as const,
     meetingSchedule: 'Tuesdays 7pm',
     meetingTimezone: 'America/Los_Angeles',
+    contactInfo: null,
     attestedMemberCount: 6,
     attestationAccepted: true,
     programActivities: ['BIBLE_STUDY', 'PRAYER'],
@@ -91,6 +92,21 @@ describe('approveApplication / rejectApplication (domain)', () => {
       where: { groupId_userId: { groupId: group.id, userId: applicant.id } },
     })
     expect(membership?.role).toBe('OWNER')
+  })
+
+  it('approving an application with contactInfo copies it onto the created Group', async () => {
+    const applicant = await makeUser()
+    const admin = await makeUser('ADMIN')
+    const app = await prisma.groupApplication.create({
+      data: pendingApplicationData(applicant.id, {
+        groupName: 'Group With Contact',
+        contactInfo: 'text (555) 010-0100',
+      }),
+    })
+
+    const result = await approveApplication(admin.id, app.id)
+    expect(result.applied).toBe(true)
+    expect(result.group?.contactInfo).toBe('text (555) 010-0100')
   })
 
   it('approving an already-APPROVED application is a guarded no-op (no duplicate group)', async () => {

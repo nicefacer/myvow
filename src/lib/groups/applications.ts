@@ -9,20 +9,19 @@ import { z } from 'zod'
 import { randomBytes } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { isValidGroupState } from '@/lib/groups/us-states'
+import {
+  PROGRAM_ACTIVITIES,
+  GROUP_MODES,
+  type ProgramActivity,
+  type GroupApplicationMode,
+} from '@/lib/groups/constants'
 
-/** The fixed set of program activities a group application may select. */
-export const PROGRAM_ACTIVITIES = [
-  'BIBLE_STUDY',
-  'PRAISE',
-  'PRAYER',
-  'COUNSELLING',
-  'SHOW_OF_LOVE',
-] as const
-
-export type ProgramActivity = (typeof PROGRAM_ACTIVITIES)[number]
-
-export const GROUP_MODES = ['ONLINE', 'OFFLINE', 'BOTH'] as const
-export type GroupApplicationMode = (typeof GROUP_MODES)[number]
+// Re-exported for backward compatibility -- existing callers (the API route,
+// tests) import these fixed sets from here. The values themselves live in
+// constants.ts, which has no server-only imports, so the client-side
+// application form can import them too without pulling in Prisma.
+export { PROGRAM_ACTIVITIES, GROUP_MODES }
+export type { ProgramActivity, GroupApplicationMode }
 
 /** Thrown by `validateApplicationInput` on any invalid payload. */
 export class GroupApplicationValidationError extends Error {
@@ -34,16 +33,26 @@ export class GroupApplicationValidationError extends Error {
   }
 }
 
+// addressLine: '' (e.g. an ONLINE submission that sends an empty string
+// rather than omitting the field) is normalized to `undefined` BEFORE the
+// `.min(1)` check runs, so it is treated as "no address" instead of failing
+// validation -- see the fix note on GroupApplicationValidationError usage
+// below and the addressLine tests in groups-application-validation.test.ts.
+const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim().length === 0 ? undefined : v)
+
 const applicationSchema = z.object({
   groupName: z.string().trim().min(2, 'Group name is required').max(120),
   description: z.string().trim().min(1, 'Description is required').max(2000),
-  addressLine: z.string().trim().min(1).max(200).optional().nullable(),
+  addressLine: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(200).optional().nullable()),
   // ZIP-5 attestation only -- see the spec's "no member PII" rule.
   zip: z.string().trim().regex(/^\d{5}$/, 'ZIP must be 5 digits'),
   state: z.string().trim().min(1, 'State is required'),
   mode: z.enum(GROUP_MODES),
   meetingSchedule: z.string().trim().min(1, 'Meeting schedule is required').max(200),
   meetingTimezone: z.string().trim().max(80).optional().nullable(),
+  // How members reach the leader -- optional, copied to Group.contactInfo on
+  // approval. Same empty-string-as-absent normalization as addressLine.
+  contactInfo: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(200).optional().nullable()),
   attestedMemberCount: z
     .number()
     .int('Member count must be a whole number')
@@ -66,6 +75,7 @@ export interface ValidatedGroupApplicationInput {
   mode: GroupApplicationMode
   meetingSchedule: string
   meetingTimezone: string | null
+  contactInfo: string | null
   attestedMemberCount: number
   attestationAccepted: true
   programActivities: ProgramActivity[]
@@ -108,6 +118,7 @@ export function validateApplicationInput(input: unknown): ValidatedGroupApplicat
     mode: data.mode,
     meetingSchedule: data.meetingSchedule,
     meetingTimezone: data.meetingTimezone && data.meetingTimezone.trim().length > 0 ? data.meetingTimezone.trim() : null,
+    contactInfo: data.contactInfo && data.contactInfo.trim().length > 0 ? data.contactInfo.trim() : null,
     attestedMemberCount: data.attestedMemberCount,
     attestationAccepted: true,
     programActivities: data.programActivities,
@@ -128,6 +139,7 @@ export async function createGroupApplication(userId: string, input: unknown) {
       mode: data.mode,
       meetingSchedule: data.meetingSchedule,
       meetingTimezone: data.meetingTimezone,
+      contactInfo: data.contactInfo,
       attestedMemberCount: data.attestedMemberCount,
       attestationAccepted: data.attestationAccepted,
       programActivities: data.programActivities,
@@ -185,9 +197,7 @@ export async function approveApplication(adminId: string, appId: string): Promis
         isListed: true,
         state: application.state,
         zip: application.zip,
-        // GroupApplication collects no contact info -- the applicant can add
-        // it later via the group's own settings.
-        contactInfo: null,
+        contactInfo: application.contactInfo,
         meetingSchedule: application.meetingSchedule,
         mode: application.mode,
         programActivities: application.programActivities,

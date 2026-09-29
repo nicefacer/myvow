@@ -1,30 +1,52 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, Users, Plus, LogIn, ArrowLeft, Copy, Trash2, Megaphone } from 'lucide-react'
+import { Loader2, Users, FileText, LogIn, ArrowLeft, Copy, Trash2, Megaphone, CheckCircle2, XCircle, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
+import { FeatureLock } from '@/components/plans/FeatureLock'
+import type { Plan } from '@/lib/plans'
+import { US_STATES, ONLINE_STATE } from '@/lib/groups/us-states'
+import {
+  PROGRAM_ACTIVITIES,
+  PROGRAM_ACTIVITY_LABEL,
+  GROUP_MODES,
+  GROUP_MODE_LABEL,
+  type ProgramActivity,
+  type GroupApplicationMode,
+} from '@/lib/groups/constants'
 
 type MyGroup = { id: string; name: string; description: string | null; inviteCode: string; memberCount: number; role: 'OWNER' | 'MEMBER' }
 type GroupComment = { id: string; content: string; author: string; createdAt: string }
 type GroupPost = { id: string; content: string; author: string; createdAt: string; comments: GroupComment[] }
 type GroupDetail = { id: string; name: string; description: string | null; inviteCode: string; isOwner: boolean; memberCount: number; posts: GroupPost[] }
+type MyApplication = {
+  id: string
+  groupName: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  reviewNote: string | null
+  createdAt: string
+}
 
-/** Community Groups -- WhatsApp-style, private by default, available on every plan. */
-export function GroupsHub() {
+/**
+ * Community Groups -- WhatsApp-style, private by default, available on every
+ * plan for joining/posting. Slice 15a: *leading* a group now goes through a
+ * paid (STANDER+) application instead of instant create (v1's `POST
+ * /api/groups` now 409s) -- the "Apply" tab is FeatureLock-gated the same
+ * way PrayerCirclesHub gates its whole surface.
+ */
+export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upgradeHref?: string }) {
   const [tab, setTab] = useState('mine')
   const [groups, setGroups] = useState<MyGroup[] | null>(null)
   const [selected, setSelected] = useState<GroupDetail | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
 
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [creating, setCreating] = useState(false)
   const [joinCode, setJoinCode] = useState('')
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState('')
@@ -53,27 +75,6 @@ export function GroupsHub() {
       setSelected(data.group ?? null)
     } finally {
       setLoadingDetail(false)
-    }
-  }
-
-  async function createGroup(e: React.FormEvent) {
-    e.preventDefault()
-    setError('')
-    setCreating(true)
-    try {
-      const res = await fetch('/api/groups', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description: description || undefined }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? 'Could not create that group.'); return }
-      setName(''); setDescription('')
-      await loadGroups()
-      setTab('mine')
-      openGroup(data.group.id)
-    } finally {
-      setCreating(false)
     }
   }
 
@@ -332,7 +333,7 @@ export function GroupsHub() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="mine">My groups</TabsTrigger>
-          <TabsTrigger value="create"><Plus className="w-3.5 h-3.5 mr-1 inline" />Create</TabsTrigger>
+          <TabsTrigger value="apply"><FileText className="w-3.5 h-3.5 mr-1 inline" />Apply to lead a group</TabsTrigger>
           <TabsTrigger value="join"><LogIn className="w-3.5 h-3.5 mr-1 inline" />Join</TabsTrigger>
         </TabsList>
 
@@ -360,24 +361,17 @@ export function GroupsHub() {
           )}
         </TabsContent>
 
-        <TabsContent value="create">
-          <Card className="mt-4">
-            <CardContent className="p-6">
-              <form onSubmit={createGroup} className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="group-name">Group name</Label>
-                  <Input id="group-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="group-desc">Description (optional)</Label>
-                  <Textarea id="group-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={500} />
-                </div>
-                <Button type="submit" disabled={creating || !name.trim()}>
-                  {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Create group'}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+        <TabsContent value="apply">
+          <div className="mt-4">
+            <FeatureLock
+              plan={currentPlan}
+              feature="community_groups"
+              upgradeHref={upgradeHref}
+              reason="Leading a group is a Covenant Stander feature -- apply and an admin will review it."
+            >
+              <GroupApplicationPanel />
+            </FeatureLock>
+          </div>
         </TabsContent>
 
         <TabsContent value="join">
@@ -396,6 +390,260 @@ export function GroupsHub() {
           </Card>
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+const STATUS_BADGE: Record<MyApplication['status'], { variant: 'secondary' | 'success' | 'destructive'; icon: React.ReactNode }> = {
+  PENDING: { variant: 'secondary', icon: <Clock className="w-3 h-3" /> },
+  APPROVED: { variant: 'success', icon: <CheckCircle2 className="w-3 h-3" /> },
+  REJECTED: { variant: 'destructive', icon: <XCircle className="w-3 h-3" /> },
+}
+
+/**
+ * The leader-application form (Slice 15a Task 4). Rendered inside FeatureLock
+ * by GroupsHub, so it only mounts for a STANDER+ caller. Posts to
+ * `/api/groups/applications` -- the same paid gate applies server-side too
+ * (belt-and-suspenders, since a plan can lapse between page load and
+ * submit). Also lists the caller's own applications + status via the
+ * matching GET.
+ */
+function GroupApplicationPanel() {
+  const [applications, setApplications] = useState<MyApplication[] | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+
+  const [groupName, setGroupName] = useState('')
+  const [description, setDescription] = useState('')
+  const [mode, setMode] = useState<GroupApplicationMode>('ONLINE')
+  const [addressLine, setAddressLine] = useState('')
+  const [zip, setZip] = useState('')
+  const [stateCode, setStateCode] = useState('')
+  const [meetingSchedule, setMeetingSchedule] = useState('')
+  const [meetingTimezone, setMeetingTimezone] = useState('')
+  const [contactInfo, setContactInfo] = useState('')
+  const [attestedMemberCount, setAttestedMemberCount] = useState('5')
+  const [attestationAccepted, setAttestationAccepted] = useState(false)
+  const [activities, setActivities] = useState<ProgramActivity[]>([])
+
+  const loadApplications = useCallback(async () => {
+    const res = await fetch('/api/groups/applications')
+    const data = await res.json().catch(() => ({}))
+    setApplications(data.applications ?? [])
+  }, [])
+
+  useEffect(() => { loadApplications() }, [loadApplications])
+
+  function toggleActivity(activity: ProgramActivity) {
+    setActivities((prev) => (prev.includes(activity) ? prev.filter((a) => a !== activity) : [...prev, activity]))
+  }
+
+  async function submitApplication(e: React.FormEvent) {
+    e.preventDefault()
+    setFormError('')
+    setSubmitted(false)
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/groups/applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          groupName,
+          description,
+          mode,
+          addressLine: mode === 'ONLINE' ? '' : addressLine,
+          zip,
+          state: stateCode,
+          meetingSchedule,
+          meetingTimezone: meetingTimezone || undefined,
+          contactInfo: contactInfo || undefined,
+          attestedMemberCount: Number(attestedMemberCount),
+          attestationAccepted,
+          programActivities: activities,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setFormError(data.error ?? 'Could not submit this application.')
+        return
+      }
+      setSubmitted(true)
+      setGroupName(''); setDescription(''); setAddressLine(''); setZip(''); setStateCode('')
+      setMeetingSchedule(''); setMeetingTimezone(''); setContactInfo('')
+      setAttestedMemberCount('5'); setAttestationAccepted(false); setActivities([])
+      await loadApplications()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const canSubmit =
+    groupName.trim() &&
+    description.trim() &&
+    zip.trim() &&
+    stateCode &&
+    meetingSchedule.trim() &&
+    Number(attestedMemberCount) >= 5 &&
+    attestationAccepted &&
+    activities.length > 0 &&
+    (mode === 'ONLINE' || addressLine.trim())
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardContent className="p-6">
+          <form onSubmit={submitApplication} className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Apply to lead a new group. An admin reviews every application before it goes live.
+            </p>
+            {formError && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">{formError}</p>}
+            {submitted && <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-xl px-4 py-3">Application submitted -- an admin will review it soon.</p>}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="app-group-name">Group name</Label>
+              <Input id="app-group-name" value={groupName} onChange={(e) => setGroupName(e.target.value)} required maxLength={120} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="app-description">Description</Label>
+              <Textarea id="app-description" value={description} onChange={(e) => setDescription(e.target.value)} required rows={3} maxLength={2000} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="app-mode">Meeting mode</Label>
+              <select
+                id="app-mode"
+                className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                value={mode}
+                onChange={(e) => setMode(e.target.value as GroupApplicationMode)}
+              >
+                {GROUP_MODES.map((m) => (
+                  <option key={m} value={m}>{GROUP_MODE_LABEL[m]}</option>
+                ))}
+              </select>
+            </div>
+
+            {mode !== 'ONLINE' && (
+              <div className="space-y-1.5">
+                <Label htmlFor="app-address">Venue address</Label>
+                <Input id="app-address" value={addressLine} onChange={(e) => setAddressLine(e.target.value)} required maxLength={200} placeholder="Street address, city" />
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="app-zip">ZIP code</Label>
+                <Input id="app-zip" value={zip} onChange={(e) => setZip(e.target.value)} required maxLength={5} placeholder="90210" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="app-state">State</Label>
+                <select
+                  id="app-state"
+                  className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm h-10"
+                  value={stateCode}
+                  onChange={(e) => setStateCode(e.target.value)}
+                  required
+                >
+                  <option value="">Select a state…</option>
+                  <option value={ONLINE_STATE}>Online (no physical venue)</option>
+                  {US_STATES.map((s) => (
+                    <option key={s.code} value={s.code}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="app-schedule">Meeting schedule</Label>
+                <Input id="app-schedule" value={meetingSchedule} onChange={(e) => setMeetingSchedule(e.target.value)} required maxLength={200} placeholder="Tuesdays 7pm" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="app-timezone">Time zone (optional)</Label>
+                <Input id="app-timezone" value={meetingTimezone} onChange={(e) => setMeetingTimezone(e.target.value)} maxLength={80} placeholder="America/Chicago" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="app-contact">Contact info</Label>
+              <Input id="app-contact" value={contactInfo} onChange={(e) => setContactInfo(e.target.value)} maxLength={200} placeholder="How members reach you -- email or phone" />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Program activities</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {PROGRAM_ACTIVITIES.map((activity) => (
+                  <label key={activity} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={activities.includes(activity)}
+                      onChange={() => toggleActivity(activity)}
+                    />
+                    {PROGRAM_ACTIVITY_LABEL[activity]}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="app-member-count">Attested member count</Label>
+              <Input
+                id="app-member-count"
+                type="number"
+                min={5}
+                value={attestedMemberCount}
+                onChange={(e) => setAttestedMemberCount(e.target.value)}
+                required
+              />
+              <p className="text-xs text-slate-400">At least 5 members. No names or other member details are collected here.</p>
+            </div>
+
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={attestationAccepted}
+                onChange={(e) => setAttestationAccepted(e.target.checked)}
+              />
+              I attest that this group has at least {Math.max(5, Number(attestedMemberCount) || 5)} members and the information above is accurate.
+            </label>
+
+            <Button type="submit" disabled={submitting || !canSubmit}>
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Submit application'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-3">
+        <h3 className="text-sm font-semibold text-slate-700">My applications</h3>
+        {applications === null ? (
+          <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-plum-400" /></div>
+        ) : applications.length === 0 ? (
+          <p className="text-sm text-slate-500">You haven&apos;t applied to lead a group yet.</p>
+        ) : (
+          <div className="grid gap-2">
+            {applications.map((a) => (
+              <Card key={a.id}>
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-slate-900">{a.groupName}</p>
+                    <p className="text-xs text-slate-400">{formatDate(a.createdAt)}</p>
+                    {a.status === 'REJECTED' && a.reviewNote && (
+                      <p className="text-xs text-red-600 mt-1">{a.reviewNote}</p>
+                    )}
+                  </div>
+                  <Badge variant={STATUS_BADGE[a.status].variant} className="gap-1 shrink-0">
+                    {STATUS_BADGE[a.status].icon}
+                    {a.status}
+                  </Badge>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

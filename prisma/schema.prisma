@@ -5098,6 +5098,11 @@ model GroupApplication {
   meetingSchedule String
   meetingTimezone String?
 
+  /// How members reach the leader -- copied to Group.contactInfo on
+  /// approval (Task 4). Optional: the directory can still list a group
+  /// without it, same as v1 Groups did.
+  contactInfo String?
+
   /// Attestation, not a member roster: the applicant asserts a headcount
   /// (CHECK >= 5 in the migration) and accepts the attestation; no names
   /// or other member PII are collected at application time.
