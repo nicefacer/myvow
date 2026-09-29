@@ -19,8 +19,18 @@ ADD COLUMN     "title" TEXT;
 ALTER TABLE "covenant_community_rooms" ADD COLUMN     "iconKey" TEXT,
 ADD COLUMN     "managerId" TEXT,
 ADD COLUMN     "position" INTEGER NOT NULL DEFAULT 0,
-ADD COLUMN     "slug" TEXT NOT NULL,
+ADD COLUMN     "slug" TEXT,
 ADD CONSTRAINT "covenant_community_rooms_position_check" CHECK ("position" >= 0);
+
+-- Backfill: the v1 "Safe Rooms" table may already have rows in
+-- staging/prod, so "slug" cannot be added as NOT NULL directly (Prisma's
+-- @default(cuid()) in schema.prisma is a client-side default only, not a
+-- Postgres default, so `migrate diff` cannot synthesize a backfill here).
+-- Add nullable above, backfill below, then enforce NOT NULL, then index.
+UPDATE "covenant_community_rooms" SET "slug" = gen_random_uuid()::text WHERE "slug" IS NULL;
+
+-- AlterTable
+ALTER TABLE "covenant_community_rooms" ALTER COLUMN "slug" SET NOT NULL;
 
 -- CreateTable
 CREATE TABLE "covenant_community_post_media" (
