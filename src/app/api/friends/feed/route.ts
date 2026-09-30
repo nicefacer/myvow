@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
+import { blockedUserIdsFor } from '@/lib/social/block'
 
 /**
  * The caller's feed: APPROVED posts from people they follow (plus their
@@ -16,10 +17,17 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const following = await prisma.follow.findMany({ where: { followerId: user.id }, select: { followingId: true } })
-  const authorIds = [user.id, ...following.map((f) => f.followingId)]
+  // Hide anyone the caller blocked or who blocked the caller (both directions).
+  const blocked = await blockedUserIdsFor(user.id)
+  const authorIds = [user.id, ...following.map((f) => f.followingId)].filter((id) => !blocked.includes(id))
 
   const posts = await prisma.friendPost.findMany({
-    where: { authorId: { in: authorIds }, moderationStatus: 'APPROVED' },
+    where: {
+      authorId: { in: authorIds, notIn: blocked },
+      moderationStatus: 'APPROVED',
+      // Also hide reposts of a blocked user's post.
+      OR: [{ repostOfId: null }, { repostOf: { authorId: { notIn: blocked } } }],
+    },
     orderBy: [{ engagementScore: 'desc' }, { createdAt: 'desc' }],
     take: 50,
     include: {

@@ -15,6 +15,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { assertChatMedia } from '@/lib/chat/media'
+import { isBlockedEither } from '@/lib/social/block'
 
 const PAGE_SIZE = 50
 const ISO_LIKE = /^\d{4}-\d{2}-\d{2}T/
@@ -42,6 +43,23 @@ async function isParticipant(conversationId: string, userId: string): Promise<bo
     select: { id: true },
   })
   return Boolean(row)
+}
+
+/**
+ * A 1:1 (non-group, exactly two participants) conversation is closed to a
+ * blocked pair. Group conversations are unaffected.
+ */
+async function isBlockedDirect(conversationId: string, userId: string): Promise<boolean> {
+  const convo = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: { groupId: true, participants: { select: { userId: true } } },
+  })
+  if (!convo) return true
+  if (convo.groupId !== null) return false
+  if (convo.participants.length !== 2) return false
+  const other = convo.participants.find((p) => p.userId !== userId)
+  if (!other) return true
+  return isBlockedEither(userId, other.userId)
 }
 
 const notFound = () => NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
@@ -133,6 +151,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   // Participant check FIRST -- before any body or media validation.
   if (!(await isParticipant(conversationId, userId))) return notFound()
+  // Blocked 1:1 pair: same 404 as the participant check (no oracle).
+  if (await isBlockedDirect(conversationId, userId)) return notFound()
 
   const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
   const { success } = rateLimit({ key: `conv-msg:${userId}:${ip}`, limit: 60, windowMs: 60_000 })
