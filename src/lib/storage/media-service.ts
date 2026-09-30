@@ -70,6 +70,14 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
       where: { roomId_userId: { roomId: scopeId, userId: actor.userId } },
     })
     if (banned) throw new MediaError(404, 'Room not found.')
+  } else if (scope === 'conversation') {
+    // scopeId is a Conversation id; only its participants may upload to it.
+    // A non-participant gets the same 404 as a missing conversation.
+    const participant = await prisma.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId: scopeId, userId: actor.userId } },
+      select: { id: true },
+    })
+    if (!participant) throw new MediaError(404, 'Conversation not found.')
   }
 }
 
@@ -184,6 +192,16 @@ export async function canReadMedia(
     // no separate audience gate beyond being signed in (signed-out gets 404
     // via the null viewer here).
     return viewer !== null
+  }
+  if (media.purpose.startsWith('chat-') && media.scopeId) {
+    // Chat media (scopeId = Conversation id) is readable by that
+    // conversation's participants only; the owner is handled above.
+    if (!viewer) return false
+    const participant = await prisma.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId: media.scopeId, userId: viewer.userId } },
+      select: { id: true },
+    })
+    return participant !== null
   }
   return false
 }

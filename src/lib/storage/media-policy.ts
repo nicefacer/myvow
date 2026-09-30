@@ -23,6 +23,9 @@ export type MediaPurpose =
   | 'coach-credential-file'
   | 'community-image'
   | 'community-video'
+  | 'chat-image'
+  | 'chat-video'
+  | 'chat-audio'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -32,7 +35,7 @@ type PurposeRule = {
   defaultMaxBytes: number
   envVar: string
   /** Which owning record scopeId points at, and who may upload to it. */
-  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room'
+  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -106,6 +109,28 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 2_000_000_000,
     envVar: 'MEDIA_MAX_COMMUNITY_VIDEO_BYTES',
     scope: 'community-room',
+  },
+  // Slice 15b: chat attachments and voice messages. scopeId is a Conversation id.
+  'chat-image': {
+    prefix: 'chat-images',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_CHAT_IMAGE_BYTES',
+    scope: 'conversation',
+  },
+  'chat-video': {
+    prefix: 'chat-videos',
+    types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
+    defaultMaxBytes: 200 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_CHAT_VIDEO_BYTES',
+    scope: 'conversation',
+  },
+  'chat-audio': {
+    prefix: 'chat-audio',
+    types: { 'audio/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' },
+    defaultMaxBytes: 25 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_CHAT_AUDIO_BYTES',
+    scope: 'conversation',
   },
 }
 

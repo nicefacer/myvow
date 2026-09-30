@@ -148,6 +148,8 @@ model User {
   affiliateRewards               AffiliateReward[]
   following            Follow[]              @relation("FollowFollower")
   followers            Follow[]              @relation("FollowFollowing")
+  blocksInitiated      Block[]               @relation("BlocksInitiated")
+  blocksReceived       Block[]               @relation("BlocksReceived")
   friendPosts          FriendPost[]
   friendPostLikes      FriendPostLike[]
   friendPostComments   FriendPostComment[]
@@ -2409,6 +2411,11 @@ model Conversation {
   subject       String?
   lastMessageAt DateTime @default(now())
 
+  /// Slice 15b: set for a group's chat conversation (one per group); null for
+  /// 1:1 and coach conversations. The conversation goes when the group goes.
+  groupId String? @unique
+  group   Group?  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
   participants ConversationParticipant[]
   messages     Message[]
 
@@ -2441,13 +2448,42 @@ model Message {
   senderId       String
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
 
-  body   String
-  readAt DateTime?
+  /// Empty string for a pure media/voice message (kept NOT NULL so existing
+  /// readers that treat body as a string keep working).
+  body   String      @default("")
+  /// Slice 15b: TEXT for plain messages; media kinds carry attachmentMediaId
+  /// (a MediaObject id; validated by assertChatMedia, not an FK).
+  kind              MessageKind @default(TEXT)
+  attachmentMediaId String?
+  readAt            DateTime?
 
   createdAt DateTime @default(now())
 
   @@index([conversationId, createdAt])
   @@map("messages")
+}
+
+enum MessageKind {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  VOICE
+}
+
+/// Slice 15b: user-level block. Either direction hides feed content and
+/// refuses 1:1 messaging between the pair (enforced in src/lib/social/block.ts).
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("BlocksInitiated", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
 }
 
 // ---------------------------------------------------------------------------
@@ -5058,8 +5094,9 @@ model Group {
   mode              GroupMode?
   programActivities String[] @default([])
 
-  memberships GroupMembership[]
-  posts       GroupPost[]
+  memberships      GroupMembership[]
+  posts            GroupPost[]
+  chatConversation Conversation?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
