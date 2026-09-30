@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { randomBytes } from 'crypto'
 import { prisma } from '@/lib/prisma'
+import { ensureGroupConversation } from '@/lib/groups/chat'
 import { isValidGroupState, ONLINE_STATE } from '@/lib/groups/us-states'
 import {
   PROGRAM_ACTIVITIES,
@@ -216,6 +217,9 @@ export async function approveApplication(adminId: string, appId: string): Promis
     await tx.groupMembership.create({
       data: { groupId: group.id, userId: application.applicantUserId, role: 'OWNER' },
     })
+
+    // Slice 15b: the new group's chat conversation, with the owner in it.
+    await ensureGroupConversation(group.id, tx)
 
     const updated = await tx.groupApplication.update({
       where: { id: appId },

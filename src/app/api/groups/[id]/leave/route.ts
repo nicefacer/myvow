@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { syncGroupParticipants } from '@/lib/groups/chat'
 
 /** A member leaves a group. The owner cannot leave their own group -- they delete it instead. */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -20,5 +21,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   }
 
   await prisma.groupMembership.delete({ where: { id: membership.id } })
+  // Slice 15b: leaving a group removes the member from its chat conversation.
+  await syncGroupParticipants(id)
   return NextResponse.json({ left: true })
 }

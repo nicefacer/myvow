@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ensureGroupConversation } from '@/lib/groups/chat'
 
 const bodySchema = z.object({ inviteCode: z.string().min(1) })
 
@@ -27,6 +28,9 @@ export async function POST(req: NextRequest) {
     update: {},
     create: { groupId: group.id, userId: user.id, role: 'MEMBER' },
   })
+
+  // Slice 15b: joining a group adds the member to its chat conversation.
+  await ensureGroupConversation(group.id)
 
   return NextResponse.json({ group })
 }
