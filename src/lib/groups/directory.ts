@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { isValidGroupState } from '@/lib/groups/us-states'
+import { isValidGroupState, ONLINE_STATE } from '@/lib/groups/us-states'
 
 /**
  * Slice 15a: the public group directory query, shared by
@@ -49,5 +49,11 @@ export async function listDirectoryGroups(state?: string | null): Promise<Direct
       _count: { select: { memberships: true } },
     },
   })
-  return rows.map(({ _count, ...g }) => ({ ...g, memberCount: _count.memberships }))
+  // An online group has no venue, so its ZIP (the leader's own) is never a
+  // discovery field: null it out so the public API cannot leak it.
+  return rows.map(({ _count, ...g }) => ({
+    ...g,
+    zip: g.state === ONLINE_STATE ? null : g.zip,
+    memberCount: _count.memberships,
+  }))
 }

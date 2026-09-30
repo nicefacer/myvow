@@ -62,7 +62,7 @@ beforeAll(async () => {
 
   const ca = await makeGroup('ca')
   await makeGroup('tx', { state: 'TX', zip: '73301', mode: 'OFFLINE' })
-  await makeGroup('online', { state: 'ONLINE', zip: null, mode: 'ONLINE' })
+  await makeGroup('online', { state: 'ONLINE', zip: '55555', mode: 'ONLINE' })
   await makeGroup('unlisted', { isListed: false })
 
   // Member content that must never surface in the public payload.
@@ -104,6 +104,15 @@ describe('GET /api/groups/directory (public, no auth)', () => {
     expect(mine(groups).map((g) => g.name).sort()).toEqual(
       [`ca-${suffix}`, `online-${suffix}`, `tx-${suffix}`].sort()
     )
+  })
+
+  it('never emits a ZIP for an ONLINE group, but keeps it for in-person groups', async () => {
+    const online = mine((await (await getDirectory(req('?state=ONLINE'))).json()).groups)[0]
+    expect(online.zip).toBeNull()
+    const all = await (await getDirectory(req())).json()
+    expect(JSON.stringify(all)).not.toContain('55555')
+    const tx = mine((await (await getDirectory(req('?state=TX'))).json()).groups)[0]
+    expect(tx.zip).toBe('73301')
   })
 
   it('an invalid state is a 400', async () => {

@@ -9,7 +9,7 @@ function validOnlinePayload(overrides: Record<string, unknown> = {}) {
     description: 'A weekly online Bible study for covenant marriages.',
     addressLine: null,
     zip: '90210',
-    state: 'ca',
+    state: 'online',
     mode: 'ONLINE',
     meetingSchedule: 'Tuesdays 7pm',
     meetingTimezone: 'America/Los_Angeles',
@@ -68,6 +68,35 @@ describe('validateApplicationInput', () => {
     )
   })
 
+  it('rejects OFFLINE mode with state ONLINE', () => {
+    expect(() => validateApplicationInput(validOfflinePayload({ state: 'ONLINE' }))).toThrow(
+      /real US state/
+    )
+  })
+
+  it('rejects BOTH mode with state ONLINE', () => {
+    expect(() =>
+      validateApplicationInput(validOfflinePayload({ mode: 'BOTH', state: 'ONLINE' }))
+    ).toThrow(/real US state/)
+  })
+
+  it('rejects ONLINE mode with a real US state', () => {
+    expect(() => validateApplicationInput(validOnlinePayload({ state: 'CA' }))).toThrow(
+      /ONLINE state/
+    )
+  })
+
+  it('accepts ONLINE mode with state ONLINE', () => {
+    const result = validateApplicationInput(validOnlinePayload({ state: 'ONLINE' }))
+    expect(result.mode).toBe('ONLINE')
+    expect(result.state).toBe('ONLINE')
+  })
+
+  it('accepts OFFLINE mode with a real US state', () => {
+    const result = validateApplicationInput(validOfflinePayload({ state: 'tx' }))
+    expect(result.state).toBe('TX')
+  })
+
   it('rejects OFFLINE mode without an address', () => {
     expect(() =>
       validateApplicationInput(validOfflinePayload({ addressLine: null }))
@@ -88,7 +117,7 @@ describe('validateApplicationInput', () => {
 
   it('accepts a valid ONLINE payload and normalizes the state to uppercase', () => {
     const result = validateApplicationInput(validOnlinePayload())
-    expect(result.state).toBe('CA')
+    expect(result.state).toBe('ONLINE')
     expect(result.mode).toBe('ONLINE')
     expect(result.addressLine).toBeNull()
     expect(result.attestationAccepted).toBe(true)
@@ -107,7 +136,7 @@ describe('validateApplicationInput', () => {
     expect(result.addressLine).toBe('123 Main St')
   })
 
-  it('accepts the ONLINE state literal for a group led from a state but meeting online', () => {
+  it('accepts the ONLINE state literal for an ONLINE group', () => {
     const result = validateApplicationInput(validOnlinePayload({ state: 'ONLINE' }))
     expect(result.state).toBe('ONLINE')
   })

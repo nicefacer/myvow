@@ -8,7 +8,7 @@
 import { z } from 'zod'
 import { randomBytes } from 'crypto'
 import { prisma } from '@/lib/prisma'
-import { isValidGroupState } from '@/lib/groups/us-states'
+import { isValidGroupState, ONLINE_STATE } from '@/lib/groups/us-states'
 import {
   PROGRAM_ACTIVITIES,
   GROUP_MODES,
@@ -101,6 +101,15 @@ export function validateApplicationInput(input: unknown): ValidatedGroupApplicat
   }
 
   const addressLine = data.addressLine && data.addressLine.trim().length > 0 ? data.addressLine.trim() : null
+
+  // State/mode coherence: an in-person (OFFLINE/BOTH) group must sit in a real
+  // US state, and an ONLINE group must use the ONLINE bucket.
+  if (data.mode === 'ONLINE' && state !== ONLINE_STATE) {
+    throw new GroupApplicationValidationError('ONLINE applications must use the ONLINE state')
+  }
+  if ((data.mode === 'OFFLINE' || data.mode === 'BOTH') && state === ONLINE_STATE) {
+    throw new GroupApplicationValidationError('OFFLINE or BOTH applications must use a real US state, not ONLINE')
+  }
 
   if (data.mode === 'ONLINE' && addressLine) {
     throw new GroupApplicationValidationError('ONLINE applications must not include an address')

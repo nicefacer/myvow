@@ -49,7 +49,7 @@ function validOnlineApplication(overrides: Record<string, unknown> = {}) {
     description: 'A weekly online Bible study for covenant marriages.',
     addressLine: null,
     zip: '90210',
-    state: 'CA',
+    state: 'ONLINE',
     mode: 'ONLINE',
     meetingSchedule: 'Tuesdays 7pm',
     meetingTimezone: 'America/Los_Angeles',
