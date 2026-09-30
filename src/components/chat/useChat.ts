@@ -65,39 +65,46 @@ export function useChat(conversationId: string, pollMs: number = POLL_INTERVAL_M
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const lastIdRef = useRef<string | null>(null)
-  const inFlightRef = useRef(false)
-
-  const poll = useCallback(async () => {
-    if (inFlightRef.current) return
-    inFlightRef.current = true
-    try {
-      const incoming = await fetchMessages(conversationId, lastIdRef.current)
-      if (incoming.length > 0) lastIdRef.current = incoming[incoming.length - 1].id
-      setMessages((prev) => mergeMessages(prev, incoming))
-      setError('')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load messages.')
-    } finally {
-      inFlightRef.current = false
-      setLoading(false)
-    }
-  }, [conversationId])
+  // The conversation this hook currently shows; guards late send() results.
+  const activeIdRef = useRef(conversationId)
 
   useEffect(() => {
+    // Per-effect token: every effect run (i.e. every conversationId/pollMs
+    // change) gets its own `cancelled` flag and its own in-flight flag, so a
+    // late response from a previous conversation can never touch this state.
     let cancelled = false
+    let inFlight = false
+    activeIdRef.current = conversationId
+    lastIdRef.current = null
     setMessages([])
     setLoading(true)
-    lastIdRef.current = null
-    inFlightRef.current = false
+    setError('')
+
+    async function poll() {
+      if (cancelled || inFlight) return
+      inFlight = true
+      try {
+        const incoming = await fetchMessages(conversationId, lastIdRef.current)
+        if (cancelled) return
+        if (incoming.length > 0) lastIdRef.current = incoming[incoming.length - 1].id
+        setMessages((prev) => mergeMessages(prev, incoming))
+        setError('')
+      } catch (e) {
+        if (cancelled) return
+        setError(e instanceof Error ? e.message : 'Could not load messages.')
+      } finally {
+        inFlight = false
+        if (!cancelled) setLoading(false)
+      }
+    }
+
     void poll()
-    const timer = setInterval(() => {
-      if (!cancelled) void poll()
-    }, pollMs)
+    const timer = setInterval(() => void poll(), pollMs)
     return () => {
       cancelled = true
       clearInterval(timer)
     }
-  }, [poll, pollMs])
+  }, [conversationId, pollMs])
 
   const send = useCallback(
     async (message: OutgoingMessage): Promise<boolean> => {
@@ -105,6 +112,8 @@ export function useChat(conversationId: string, pollMs: number = POLL_INTERVAL_M
       setError('')
       try {
         const sent = await postMessage(conversationId, message)
+        // The user may have switched conversations while this was in flight.
+        if (activeIdRef.current !== conversationId) return true
         // Merge by id; the next poll cursor still comes from the poll itself,
         // so messages from others sent before ours are never skipped.
         setMessages((prev) => mergeMessages(prev, [sent]))

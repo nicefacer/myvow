@@ -1,7 +1,7 @@
 /**
  * Slice 15b Task 4: chat UI (jsdom). fetch is mocked; MediaRecorder /
- * getUserMedia are browser-only and are NOT exercised here -- we only assert
- * the recorder degrades to a disabled control when they are absent.
+ * getUserMedia are faked in the VoiceRecorder recording tests, and absent in
+ * the unsupported-browser test.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ChatPanel } from '@/components/chat/ChatPanel'
@@ -109,6 +109,129 @@ describe('VoiceRecorder', () => {
     render(<VoiceRecorder conversationId={CONV} onRecorded={jest.fn()} />)
     const btn = await screen.findByRole('button', { name: /not supported/i })
     expect(btn).toBeDisabled()
+  })
+
+  describe('with a fake MediaRecorder', () => {
+    let trackStop: jest.Mock
+    let getUserMedia: jest.Mock
+    const g = globalThis as unknown as { MediaRecorder?: unknown }
+    const nav = navigator as unknown as { mediaDevices?: unknown }
+    let prevRecorder: unknown
+    let prevDevices: unknown
+
+    class FakeRecorder {
+      static isTypeSupported = () => true
+      state: 'inactive' | 'recording' = 'inactive'
+      mimeType = 'audio/webm'
+      ondataavailable: ((e: { data: Blob }) => void) | null = null
+      onstop: (() => void) | null = null
+      constructor(public stream: unknown) {}
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['abc'], { type: 'audio/webm' }) })
+        this.onstop?.()
+      }
+    }
+
+    beforeEach(() => {
+      prevRecorder = g.MediaRecorder
+      prevDevices = nav.mediaDevices
+      trackStop = jest.fn()
+      getUserMedia = jest.fn().mockResolvedValue({ getTracks: () => [{ stop: trackStop }] })
+      g.MediaRecorder = FakeRecorder
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true, writable: true })
+    })
+
+    afterEach(() => {
+      g.MediaRecorder = prevRecorder
+      Object.defineProperty(navigator, 'mediaDevices', { value: prevDevices, configurable: true, writable: true })
+    })
+
+    async function startRecording(onRecorded: jest.Mock) {
+      const view = render(<VoiceRecorder conversationId={CONV} onRecorded={onRecorded} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Record a voice message' }))
+      await screen.findByRole('button', { name: /stop recording/i })
+      return view
+    }
+
+    it('unmounting while recording discards the clip: no upload, no send, mic released', async () => {
+      const onRecorded = jest.fn()
+      const { unmount } = await startRecording(onRecorded)
+      unmount()
+      await act(async () => { await Promise.resolve() })
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(onRecorded).not.toHaveBeenCalled()
+      expect(trackStop).toHaveBeenCalled()
+    })
+
+    it('tapping Stop uploads (presign -> PUT -> complete) and hands the mediaId to onRecorded', async () => {
+      fetchMock.mockImplementation((url: string) => {
+        if (url === '/api/media/uploads') return jsonResponse({ mediaId: 'media-7', uploadUrl: 'https://blob.test/put', headers: {} })
+        if (url === 'https://blob.test/put') return jsonResponse({})
+        return jsonResponse({ ok: true })
+      })
+      const onRecorded = jest.fn()
+      await startRecording(onRecorded)
+      fireEvent.click(screen.getByRole('button', { name: /stop recording/i }))
+      await waitFor(() => expect(onRecorded).toHaveBeenCalledWith('media-7'))
+      expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([
+        '/api/media/uploads',
+        'https://blob.test/put',
+        '/api/media/uploads/media-7/complete',
+      ])
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ purpose: 'chat-audio', scopeId: CONV })
+      expect(trackStop).toHaveBeenCalled()
+    })
+
+    it('releases the mic and shows a non-permission error when MediaRecorder throws after getUserMedia', async () => {
+      g.MediaRecorder = class {
+        static isTypeSupported = () => true
+        constructor() { throw new Error('unsupported config') }
+      }
+      render(<VoiceRecorder conversationId={CONV} onRecorded={jest.fn()} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Record a voice message' }))
+      const alert = await screen.findByRole('alert')
+      expect(alert).not.toHaveTextContent(/denied/i)
+      expect(trackStop).toHaveBeenCalled()
+    })
+  })
+})
+
+describe('ChatPanel conversation switching', () => {
+  it('ignores a late GET from the old conversation after the id changes', async () => {
+    let resolveOld!: (r: Response) => void
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/conv-old/')) return new Promise<Response>((res) => { resolveOld = res })
+      return jsonResponse({ messages: [msg('n1', { body: 'new convo message' })] })
+    })
+    const { rerender } = render(<ChatPanel conversationId="conv-old" currentUserId="me" />)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    rerender(<ChatPanel conversationId="conv-new" currentUserId="me" />)
+    expect(await screen.findByText('new convo message')).toBeInTheDocument()
+
+    // The old conversation's request finally resolves.
+    await act(async () => {
+      resolveOld({ ok: true, status: 200, json: async () => ({ messages: [msg('o1', { body: 'OLD leaked message' })] }) } as Response)
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('OLD leaked message')).not.toBeInTheDocument()
+    expect(screen.getByText('new convo message')).toBeInTheDocument()
+  })
+
+  it('resets messages and the poll cursor when the conversation id changes', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      jsonResponse({ messages: url.includes('/conv-a/') ? [msg('a1', { body: 'from A' })] : [msg('b1', { body: 'from B' })] })
+    )
+    const { rerender } = render(<ChatPanel conversationId="conv-a" currentUserId="me" />)
+    expect(await screen.findByText('from A')).toBeInTheDocument()
+    rerender(<ChatPanel conversationId="conv-b" currentUserId="me" />)
+    expect(await screen.findByText('from B')).toBeInTheDocument()
+    expect(screen.queryByText('from A')).not.toBeInTheDocument()
+    // First request for the new conversation carries no cursor from the old one.
+    const bCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('/conv-b/'))
+    expect(bCalls[0][0]).toBe('/api/conversations/conv-b/messages')
   })
 })
 

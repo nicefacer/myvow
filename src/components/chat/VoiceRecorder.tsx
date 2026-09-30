@@ -38,16 +38,29 @@ export function VoiceRecorder({
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const chunksRef = useRef<Blob[]>([])
+  const unmountedRef = useRef(false)
 
   useEffect(() => {
+    unmountedRef.current = false
     setSupported(recordingSupported())
     return () => {
-      try {
-        if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop()
-      } catch {
-        /* already stopped */
+      // Unmount == the user walked away: DISCARD the clip. Detach the handlers
+      // first so stop() cannot upload or send a message they never chose to send.
+      unmountedRef.current = true
+      const recorder = recorderRef.current
+      recorderRef.current = null
+      chunksRef.current = []
+      if (recorder) {
+        recorder.onstop = null
+        recorder.ondataavailable = null
+        try {
+          if (recorder.state !== 'inactive') recorder.stop()
+        } catch {
+          /* already stopped */
+        }
       }
       streamRef.current?.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
     }
   }, [])
 
@@ -67,9 +80,20 @@ export function VoiceRecorder({
 
   async function start() {
     setError('')
+    let stream: MediaStream
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      streamRef.current = stream
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch {
+      setError('Microphone access was denied or is unavailable.')
+      return
+    }
+    if (unmountedRef.current) {
+      // Unmounted while the permission prompt was open: release the mic.
+      stream.getTracks().forEach((t) => t.stop())
+      return
+    }
+    streamRef.current = stream
+    try {
       const mimeType = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported?.(m))
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
       chunksRef.current = []
@@ -82,7 +106,7 @@ export function VoiceRecorder({
         const type = (recorder.mimeType || mimeType || 'audio/webm').split(';')[0]
         const blob = new Blob(chunksRef.current, { type })
         chunksRef.current = []
-        if (blob.size === 0) return
+        if (blob.size === 0 || unmountedRef.current) return
         setUploading(true)
         try {
           const ext = type.split('/')[1] || 'webm'
@@ -98,7 +122,11 @@ export function VoiceRecorder({
       recorder.start()
       setRecording(true)
     } catch {
-      setError('Microphone access was denied or is unavailable.')
+      // The mic was granted but the recorder could not start: release it.
+      stream.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+      recorderRef.current = null
+      setError('Voice recording could not be started in this browser.')
     }
   }
 

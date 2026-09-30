@@ -34,7 +34,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   // Slice 15b: opening a group lazily creates its chat conversation (legacy
   // groups have none yet) and returns its id for the Chat tab.
-  const conversationId = await ensureGroupConversation(group.id)
+  // A chat-setup failure must not take the whole group (and its posts) down:
+  // degrade to no conversationId, which the UI renders as "Chat is not available".
+  let conversationId: string | undefined
+  try {
+    conversationId = await ensureGroupConversation(group.id)
+  } catch (err) {
+    console.error('[groups] ensureGroupConversation failed', group.id, err)
+  }
 
   const identities = await getIdentities([
     ...group.memberships.map((m) => m.userId),
