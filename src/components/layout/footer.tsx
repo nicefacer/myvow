@@ -26,6 +26,7 @@ const LINKS = {
     },
     { href: '/chatrestore-funding', label: 'ChatRestore Funding' },
     { href: '/community', label: 'Community' },
+    { href: '/groups/directory', label: 'Group Directory' },
     { href: '/journal', label: 'Journal' },
   ],
   legal: [

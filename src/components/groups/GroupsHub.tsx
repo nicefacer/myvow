@@ -325,7 +325,7 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Groups</h1>
-        <p className="text-slate-500 mt-1">Private, member-run groups -- create your own or join with an invite code.</p>
+        <p className="text-slate-500 mt-1">Private, member-run groups -- apply to lead a group or join with an invite code.</p>
       </div>
 
       {error && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">{error}</p>}
@@ -568,6 +568,7 @@ function GroupApplicationPanel() {
             <div className="space-y-1.5">
               <Label htmlFor="app-contact">Contact info</Label>
               <Input id="app-contact" value={contactInfo} onChange={(e) => setContactInfo(e.target.value)} maxLength={200} placeholder="How members reach you -- email or phone" />
+              <p className="text-xs text-slate-500">This may be shown publicly in the group directory.</p>
             </div>
 
             <div className="space-y-1.5">
