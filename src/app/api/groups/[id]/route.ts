@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
+import { ensureGroupConversation } from '@/lib/groups/chat'
 
 /** GET the group's own feed -- member-only. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -25,12 +26,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         orderBy: { createdAt: 'desc' },
         include: { comments: { orderBy: { createdAt: 'asc' } }, _count: { select: { comments: true } } },
       },
+      memberships: { orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true } },
       _count: { select: { memberships: true } },
     },
   })
   if (!group) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+  // Slice 15b: opening a group lazily creates its chat conversation (legacy
+  // groups have none yet) and returns its id for the Chat tab.
+  const conversationId = await ensureGroupConversation(group.id)
+
   const identities = await getIdentities([
+    ...group.memberships.map((m) => m.userId),
     ...group.posts.map((p) => p.authorId),
     ...group.posts.flatMap((p) => p.comments.map((c) => c.authorId)),
   ])
@@ -45,6 +52,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       inviteCode: group.inviteCode,
       isOwner: membership.role === 'OWNER',
       memberCount: group._count.memberships,
+      conversationId,
+      members: group.memberships.map((m) => ({
+        userId: m.userId,
+        name: identities.get(m.userId)?.firstName ?? 'A member',
+        role: m.role,
+        isMe: m.userId === user.id,
+      })),
       posts: group.posts.map((p) => ({
         id: p.id,
         content: p.content,

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Loader2, Users, FileText, LogIn, ArrowLeft, Copy, Trash2, Megaphone, CheckCircle2, XCircle, Clock } from 'lucide-react'
+import { Loader2, Users, FileText, LogIn, ArrowLeft, Copy, Trash2, Megaphone, MessageCircle, CheckCircle2, XCircle, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
 import { FeatureLock } from '@/components/plans/FeatureLock'
+import { ChatPanel } from '@/components/chat/ChatPanel'
+import { MemberMenu, type GroupMember } from '@/components/chat/MemberMenu'
 import type { Plan } from '@/lib/plans'
 import { US_STATES, ONLINE_STATE } from '@/lib/groups/us-states'
 import {
@@ -25,7 +27,17 @@ import {
 type MyGroup = { id: string; name: string; description: string | null; inviteCode: string; memberCount: number; role: 'OWNER' | 'MEMBER' }
 type GroupComment = { id: string; content: string; author: string; createdAt: string }
 type GroupPost = { id: string; content: string; author: string; createdAt: string; comments: GroupComment[] }
-type GroupDetail = { id: string; name: string; description: string | null; inviteCode: string; isOwner: boolean; memberCount: number; posts: GroupPost[] }
+type GroupDetail = {
+  id: string
+  name: string
+  description: string | null
+  inviteCode: string
+  isOwner: boolean
+  memberCount: number
+  conversationId?: string
+  members?: GroupMember[]
+  posts: GroupPost[]
+}
 type MyApplication = {
   id: string
   groupName: string
@@ -46,6 +58,9 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
   const [groups, setGroups] = useState<MyGroup[] | null>(null)
   const [selected, setSelected] = useState<GroupDetail | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const [groupTab, setGroupTab] = useState('posts')
+  const [dm, setDm] = useState<{ conversationId: string; name: string } | null>(null)
+  const selectedId = selected?.id ?? null
 
   const [joinCode, setJoinCode] = useState('')
   const [joining, setJoining] = useState(false)
@@ -66,6 +81,8 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
   }, [])
 
   useEffect(() => { loadGroups() }, [loadGroups])
+  // A different group (or none) starts on Posts with no 1:1 open.
+  useEffect(() => { setGroupTab('posts'); setDm(null) }, [selectedId])
 
   async function openGroup(id: string) {
     setLoadingDetail(true)
@@ -277,6 +294,15 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
           </Card>
         )}
 
+        <Tabs value={groupTab} onValueChange={setGroupTab}>
+          <TabsList>
+            <TabsTrigger value="posts">Posts</TabsTrigger>
+            <TabsTrigger value="chat"><MessageCircle className="w-3.5 h-3.5 mr-1 inline" />Chat</TabsTrigger>
+            <TabsTrigger value="members"><Users className="w-3.5 h-3.5 mr-1 inline" />Members</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="posts">
+        <div className="space-y-4">
         <Card>
           <CardContent className="p-5 space-y-3">
             <Textarea value={postContent} onChange={(e) => setPostContent(e.target.value)} placeholder="Share something with the group…" rows={3} />
@@ -317,6 +343,53 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
             ))
           )}
         </div>
+        </div>
+          </TabsContent>
+
+          <TabsContent value="chat">
+            {selected.conversationId ? (
+              <ChatPanel
+                conversationId={selected.conversationId}
+                currentUserId={selected.members?.find((m) => m.isMe)?.userId}
+              />
+            ) : (
+              <p className="text-sm text-slate-500 py-4">Chat is not available for this group yet.</p>
+            )}
+          </TabsContent>
+
+          <TabsContent value="members">
+            {dm ? (
+              <div className="space-y-3">
+                <button type="button" onClick={() => setDm(null)} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-plum-800">
+                  <ArrowLeft className="w-4 h-4" /> Members
+                </button>
+                <p className="font-medium text-slate-900">{dm.name}</p>
+                <ChatPanel conversationId={dm.conversationId} currentUserId={selected.members?.find((m) => m.isMe)?.userId} />
+              </div>
+            ) : (
+              <Card>
+                <CardContent className="p-2 divide-y divide-slate-100">
+                  {(selected.members ?? []).map((m) => (
+                    <div key={m.userId} className="flex items-center justify-between px-3 py-2">
+                      <p className="text-sm text-slate-800">
+                        {m.name}{m.isMe ? ' (you)' : ''}
+                        {m.role === 'OWNER' && <span className="ml-2 text-xs text-slate-400">Owner</span>}
+                      </p>
+                      <MemberMenu
+                        groupId={selected.id}
+                        member={m}
+                        canRemove={selected.isOwner && m.role !== 'OWNER'}
+                        onMessage={(conversationId, member) => setDm({ conversationId, name: member.name })}
+                        onBlocked={() => openGroup(selected.id)}
+                        onRemoved={() => { openGroup(selected.id); loadGroups() }}
+                      />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     )
   }

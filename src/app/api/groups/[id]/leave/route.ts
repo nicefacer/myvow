@@ -20,8 +20,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: 'The owner cannot leave -- delete the group instead.' }, { status: 409 })
   }
 
-  await prisma.groupMembership.delete({ where: { id: membership.id } })
-  // Slice 15b: leaving a group removes the member from its chat conversation.
-  await syncGroupParticipants(id)
+  // Slice 15b: leaving a group removes the member from its chat conversation,
+  // atomically with the membership delete.
+  await prisma.$transaction(async (tx) => {
+    await tx.groupMembership.delete({ where: { id: membership.id } })
+    await syncGroupParticipants(id, tx)
+  })
   return NextResponse.json({ left: true })
 }

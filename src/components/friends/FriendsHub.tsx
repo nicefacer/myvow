@@ -8,11 +8,11 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
 import { buildSmsInviteHref } from '@/lib/friends/sms-invite'
+import { ChatPanel } from '@/components/chat/ChatPanel'
 
 type FeedPost = {
   id: string
@@ -408,8 +408,6 @@ function DiscoverTab() {
 function ChatTab({ currentUserId }: { currentUserId: string }) {
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null)
   const [selected, setSelected] = useState<ConversationSummary | null>(null)
-  const [reply, setReply] = useState('')
-  const [sending, setSending] = useState(false)
 
   const load = useCallback(async () => {
     const res = await fetch('/api/friends/chat')
@@ -423,22 +421,6 @@ function ChatTab({ currentUserId }: { currentUserId: string }) {
     return c.participants.filter((p) => p.userId !== currentUserId).map((p) => p.user.firstName ?? 'A friend').join(', ')
   }
 
-  async function sendReply() {
-    if (!selected || !reply.trim()) return
-    setSending(true)
-    try {
-      await fetch('/api/friends/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversationId: selected.id, body: reply }),
-      })
-      setReply('')
-      await load()
-    } finally {
-      setSending(false)
-    }
-  }
-
   if (conversations === null) {
     return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-plum-400" /></div>
   }
@@ -450,12 +432,8 @@ function ChatTab({ currentUserId }: { currentUserId: string }) {
           <ArrowLeft className="w-4 h-4" /> All chats
         </button>
         <p className="font-medium text-slate-900">{otherNames(selected)}</p>
-        <div className="flex gap-2">
-          <Input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Message…" />
-          <Button onClick={sendReply} disabled={sending || !reply.trim()}>
-            {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send'}
-          </Button>
-        </div>
+        {/* Slice 15b: text, photo/video and voice via the unified conversations API. */}
+        <ChatPanel conversationId={selected.id} currentUserId={currentUserId} />
       </div>
     )
   }
