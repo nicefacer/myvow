@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { getIdentities } from '@/lib/identity'
+import { isBlockedEither } from '@/lib/social/block'
 
 /**
  * Friend chat (Slice 5 item 5): 1:1 and small-group text, async. Reuses the
@@ -73,6 +74,21 @@ export async function POST(request: NextRequest) {
   })
   if (!membership) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
 
+  // Slice 15b: a 1:1 (non-group, exactly two participants) conversation is
+  // closed to a blocked pair, in either direction. Same 404 as the membership
+  // check so a block is not an oracle. Group conversations are unaffected.
+  const convo = await prisma.conversation.findUnique({
+    where: { id: parsed.data.conversationId },
+    select: { groupId: true, participants: { select: { userId: true } } },
+  })
+  if (!convo) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+  if (convo.groupId === null && convo.participants.length === 2) {
+    const other = convo.participants.find((p) => p.userId !== userId)
+    if (!other || (await isBlockedEither(userId, other.userId))) {
+      return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+    }
+  }
+
   const [message] = await prisma.$transaction([
     prisma.message.create({
       data: { conversationId: parsed.data.conversationId, senderId: userId, body: parsed.data.body },
@@ -106,6 +122,14 @@ export async function PUT(request: NextRequest) {
   const recipients = await prisma.user.findMany({ where: { id: { in: recipientIds } }, select: { id: true } })
   if (recipients.length !== recipientIds.length) {
     return NextResponse.json({ error: 'One or more recipients were not found.' }, { status: 404 })
+  }
+
+  // Slice 15b: if ANY recipient is blocked in either direction, reject the whole
+  // start with the same uniform 404 (never silently drop recipients).
+  for (const id of recipientIds) {
+    if (await isBlockedEither(userId, id)) {
+      return NextResponse.json({ error: 'One or more recipients were not found.' }, { status: 404 })
+    }
   }
 
   const conversation = await prisma.conversation.create({

@@ -28,6 +28,7 @@ const { blockUser, unblockUser, isBlockedEither } = require('@/lib/social/block'
 const { POST: blockRoute, DELETE: unblockRoute } = require('@/app/api/social/block/route') as typeof import('@/app/api/social/block/route')
 const { POST: directRoute } = require('@/app/api/conversations/direct/route') as typeof import('@/app/api/conversations/direct/route')
 const { POST: sendRoute } = require('@/app/api/conversations/[id]/messages/route') as typeof import('@/app/api/conversations/[id]/messages/route')
+const { POST: legacySend, PUT: legacyStart } = require('@/app/api/friends/chat/route') as typeof import('@/app/api/friends/chat/route')
 const { GET: feedRoute } = require('@/app/api/friends/feed/route') as typeof import('@/app/api/friends/feed/route')
 const { ensureGroupConversation } = require('@/lib/groups/chat') as typeof import('@/lib/groups/chat')
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -61,6 +62,16 @@ async function direct(caller: U, otherId: string) {
 async function send(caller: U, conversationId: string, body = 'hello') {
   as(caller)
   return sendRoute(json('POST', { kind: 'TEXT', body }), ctx(conversationId))
+}
+
+async function legacyPost(caller: U, conversationId: string, body = 'hello') {
+  as(caller)
+  return legacySend(json('POST', { conversationId, body }))
+}
+
+async function legacyPut(caller: U, recipientIds: string[], body = 'hi') {
+  as(caller)
+  return legacyStart(json('PUT', { recipientIds, body }))
 }
 
 async function feedContents(caller: U): Promise<string[]> {
@@ -104,6 +115,15 @@ describe('block helpers', () => {
     await blockUser(b.id, a.id)
     await unblockUser(a.id, b.id)
     expect(await isBlockedEither(a.id, b.id)).toBe(true)
+  })
+})
+
+describe('blockUser concurrency', () => {
+  it('concurrent double-block does not throw and leaves exactly one row', async () => {
+    const a = await makeUser('h3a')
+    const b = await makeUser('h3b')
+    await expect(Promise.all([blockUser(a.id, b.id), blockUser(a.id, b.id), blockUser(a.id, b.id)])).resolves.toBeDefined()
+    expect(await prisma.block.count({ where: { blockerId: a.id, blockedId: b.id } })).toBe(1)
   })
 })
 
@@ -225,6 +245,80 @@ describe('1:1 send enforcement', () => {
     await blockUser(a.id, b.id)
     expect((await send(a, conversationId, 'in group')).status).toBe(201)
     expect((await send(b, conversationId, 'in group too')).status).toBe(201)
+  })
+})
+
+describe('legacy /api/friends/chat enforcement', () => {
+  it('POST creates no message for a blocked pair in either direction; unblock restores', async () => {
+    const a = await makeUser('l1a')
+    const b = await makeUser('l1b')
+    const { conversationId } = await (await direct(a, b.id)).json()
+    expect((await legacyPost(a, conversationId, 'before')).status).toBe(201)
+
+    await blockUser(a.id, b.id)
+    const count = () => prisma.message.count({ where: { conversationId } })
+    const before = await count()
+    expect((await legacyPost(a, conversationId, 'blocker sends')).status).toBe(404)
+    expect((await legacyPost(b, conversationId, 'blocked sends')).status).toBe(404)
+    expect(await count()).toBe(before)
+
+    await unblockUser(a.id, b.id)
+    expect((await legacyPost(b, conversationId, 'after')).status).toBe(201)
+    expect(await count()).toBe(before + 1)
+  })
+
+  it('POST still works in a group conversation between blocked members', async () => {
+    const a = await makeUser('l2a')
+    const b = await makeUser('l2b')
+    const c = await makeUser('l2c')
+    const trio = await prisma.conversation.create({
+      data: { participants: { create: [{ userId: a.id }, { userId: b.id }, { userId: c.id }] } },
+    })
+    await blockUser(a.id, b.id)
+    expect((await legacyPost(a, trio.id, 'small group')).status).toBe(201)
+    expect((await legacyPost(b, trio.id, 'small group too')).status).toBe(201)
+  })
+
+  it('PUT to a blocked recipient creates no conversation and no message, both directions', async () => {
+    const a = await makeUser('l3a')
+    const b = await makeUser('l3b')
+    await blockUser(a.id, b.id)
+    const counts = async () => [
+      await prisma.conversation.count({ where: { participants: { some: { userId: { in: [a.id, b.id] } } } } }),
+      await prisma.message.count({ where: { senderId: { in: [a.id, b.id] } } }),
+    ]
+    const before = await counts()
+    expect((await legacyPut(a, [b.id])).status).toBe(404)
+    expect((await legacyPut(b, [a.id])).status).toBe(404)
+    expect(await counts()).toEqual(before)
+  })
+
+  it('PUT multi-recipient rejects the whole start when any recipient is blocked', async () => {
+    const a = await makeUser('l4a')
+    const b = await makeUser('l4b')
+    const c = await makeUser('l4c')
+    await blockUser(b.id, a.id)
+    const counts = async () => [
+      await prisma.conversation.count({ where: { participants: { some: { userId: { in: [a.id, b.id, c.id] } } } } }),
+      await prisma.message.count({ where: { senderId: a.id } }),
+    ]
+    const before = await counts()
+    expect((await legacyPut(a, [c.id, b.id])).status).toBe(404)
+    expect(await counts()).toEqual(before)
+  })
+
+  it('PUT works for non-blocked 1:1 and multi-recipient starts', async () => {
+    const a = await makeUser('l5a')
+    const b = await makeUser('l5b')
+    const c = await makeUser('l5c')
+    const one = await legacyPut(a, [b.id])
+    expect(one.status).toBe(201)
+    const oneConvo = (await one.json()).conversation
+    expect(await prisma.message.count({ where: { conversationId: oneConvo.id } })).toBe(1)
+    const many = await legacyPut(a, [b.id, c.id])
+    expect(many.status).toBe(201)
+    const manyConvo = (await many.json()).conversation
+    expect(await prisma.conversationParticipant.count({ where: { conversationId: manyConvo.id } })).toBe(3)
   })
 })
 
