@@ -7,6 +7,7 @@ import {
   User as UserIcon,
   Sparkles,
   CalendarDays,
+  Bell,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
@@ -15,6 +16,7 @@ import { listMemberTransactions } from '@/lib/member-transactions'
 import { TransactionLog } from '@/components/account/TransactionLog'
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
 import { ContactAddressForm } from '@/components/account/ContactAddressForm'
+import { NotificationPreferences } from '@/components/notifications/NotificationPreferences'
 
 /**
  * Shared account settings body used by every role dashboard, so profile,
@@ -207,6 +209,15 @@ export async function AccountSettings({
             ))}
           </ul>
         )}
+      </section>
+
+      {/* Notifications ------------------------------------------------- */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <h2 className="font-semibold text-lg text-mv-plum mb-1 flex items-center gap-2">
+          <Bell className="w-5 h-5 text-mv-rose" />
+          Notifications
+        </h2>
+        <NotificationPreferences />
       </section>
 
       {/* Security ------------------------------------------------------ */}
