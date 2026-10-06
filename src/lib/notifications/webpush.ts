@@ -8,6 +8,11 @@
  */
 import webpush from 'web-push'
 
+/** Undelivered pushes expire after a day; a stale ping is worse than none. */
+const PUSH_TTL_SECONDS = 60 * 60 * 24
+/** Never let one slow push service hold up a notify() call. */
+const PUSH_TIMEOUT_MS = 10_000
+
 let initialised = false
 
 function readEnv(): { subject: string; publicKey: string; privateKey: string } | null {
@@ -50,11 +55,14 @@ export async function sendPush(
     if (!ensureInit()) return { ok: false, gone: false }
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-      JSON.stringify(payload)
+      JSON.stringify(payload),
+      { TTL: PUSH_TTL_SECONDS, timeout: PUSH_TIMEOUT_MS }
     )
     return { ok: true, gone: false }
   } catch (err) {
     const status = (err as { statusCode?: number } | null)?.statusCode
+    // Status only: never the payload or endpoint (the endpoint is a bearer URL).
+    console.warn(`[push] send failed${status ? ` (status ${status})` : ''}`)
     return { ok: false, gone: status === 404 || status === 410 }
   }
 }
