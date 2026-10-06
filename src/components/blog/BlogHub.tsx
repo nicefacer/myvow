@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
+import { GroupTagPicker, NO_GROUP_TAG, type GroupTag } from '@/components/groups/GroupTagPicker'
 
 type PostSummary = {
   id: string
@@ -58,6 +59,7 @@ export function BlogHub({ basePath }: { basePath: string }) {
   const [excerpt, setExcerpt] = useState('')
   const [content, setContent] = useState('')
   const [audience, setAudience] = useState<'COMMUNITY' | 'PUBLIC'>('COMMUNITY')
+  const [groupTag, setGroupTag] = useState<GroupTag>(NO_GROUP_TAG)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [submitted, setSubmitted] = useState<MyPost['status'] | null>(null)
@@ -98,7 +100,11 @@ export function BlogHub({ basePath }: { basePath: string }) {
       const res = await fetch('/api/blog', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, excerpt, content, audience }),
+        body: JSON.stringify(
+          groupTag.groupId
+            ? { title, excerpt, content, audience, groupId: groupTag.groupId, groupOnly: groupTag.groupOnly }
+            : { title, excerpt, content, audience }
+        ),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -109,6 +115,7 @@ export function BlogHub({ basePath }: { basePath: string }) {
       setTitle('')
       setExcerpt('')
       setContent('')
+      setGroupTag(NO_GROUP_TAG)
       if (audience === 'COMMUNITY') loadFeeds()
     } catch {
       setSubmitError('Something went wrong. Please try again.')
@@ -238,6 +245,7 @@ export function BlogHub({ basePath }: { basePath: string }) {
                       placeholder="Write in Markdown or plain text…"
                     />
                   </div>
+                  <GroupTagPicker value={groupTag} onChange={setGroupTag} idPrefix="blog-group" />
                   <Button type="submit" disabled={submitting || !title.trim() || !content.trim()}>
                     {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Submit'}
                   </Button>

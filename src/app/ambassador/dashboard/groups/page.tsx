@@ -9,5 +9,5 @@ export const dynamic = 'force-dynamic'
 export default async function AmbassadorGroupsPage() {
   const user = await requireUser('/auth/a/login')
   const plan = await getUserPlan(user.id)
-  return <GroupsHub currentPlan={plan} upgradeHref="/ambassador/dashboard/upgrade" />
+  return <GroupsHub currentPlan={plan} upgradeHref="/ambassador/dashboard/upgrade" basePath="/ambassador/dashboard" />
 }

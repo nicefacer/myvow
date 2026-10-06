@@ -34,10 +34,14 @@ type GroupDetail = {
   inviteCode: string
   isOwner: boolean
   memberCount: number
+  friendsInGroup?: number
   conversationId?: string
   members?: GroupMember[]
   posts: GroupPost[]
 }
+type SharedFriendPost = { id: string; content: string; author: string; groupOnly: boolean; createdAt: string }
+type SharedArticle = { id: string; title: string; slug: string; excerpt: string | null; author: string; groupOnly: boolean; publishedAt: string }
+type SharedPosts = { friendPosts: SharedFriendPost[]; articles: SharedArticle[] }
 type MyApplication = {
   id: string
   groupName: string
@@ -53,13 +57,14 @@ type MyApplication = {
  * /api/groups` now 409s) -- the "Apply" tab is FeatureLock-gated the same
  * way PrayerCirclesHub gates its whole surface.
  */
-export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upgradeHref?: string }) {
+export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { currentPlan: Plan; upgradeHref?: string; basePath?: string }) {
   const [tab, setTab] = useState('mine')
   const [groups, setGroups] = useState<MyGroup[] | null>(null)
   const [selected, setSelected] = useState<GroupDetail | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [groupTab, setGroupTab] = useState('posts')
   const [dm, setDm] = useState<{ conversationId: string; name: string } | null>(null)
+  const [shared, setShared] = useState<SharedPosts | null>(null)
   const selectedId = selected?.id ?? null
 
   const [joinCode, setJoinCode] = useState('')
@@ -83,6 +88,23 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
   useEffect(() => { loadGroups() }, [loadGroups])
   // A different group (or none) starts on Posts with no 1:1 open.
   useEffect(() => { setGroupTab('posts'); setDm(null) }, [selectedId])
+  // Slice 15c-2: friend posts + blog articles members tagged to this group.
+  useEffect(() => {
+    setShared(null)
+    if (!selectedId) return
+    let cancelled = false
+    fetch(`/api/groups/${selectedId}/posts-tagged`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return
+        setShared({
+          friendPosts: Array.isArray(d?.friendPosts) ? d.friendPosts : [],
+          articles: Array.isArray(d?.articles) ? d.articles : [],
+        })
+      })
+      .catch(() => { if (!cancelled) setShared({ friendPosts: [], articles: [] }) })
+    return () => { cancelled = true }
+  }, [selectedId])
 
   async function openGroup(id: string) {
     setLoadingDetail(true)
@@ -241,6 +263,11 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
             <h2 className="text-xl font-bold text-mv-plum">{selected.name}</h2>
             {selected.description && <p className="text-sm text-slate-600">{selected.description}</p>}
             <p className="text-xs text-slate-400 mt-1 flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {selected.memberCount} members</p>
+            {typeof selected.friendsInGroup === 'number' && selected.friendsInGroup > 0 && (
+              <p className="text-xs text-mv-leaf mt-1" data-testid="friends-in-group">
+                {selected.friendsInGroup} of your friends {selected.friendsInGroup === 1 ? 'is' : 'are'} here
+              </p>
+            )}
           </div>
           {selected.isOwner ? (
             <Button variant="outline" size="sm" onClick={deleteGroup} className="text-red-600 border-red-200 hover:bg-red-50">
@@ -303,6 +330,28 @@ export function GroupsHub({ currentPlan, upgradeHref }: { currentPlan: Plan; upg
 
           <TabsContent value="posts">
         <div className="space-y-4">
+        {shared && (shared.friendPosts.length > 0 || shared.articles.length > 0) && (
+          <section className="space-y-3" aria-label="Shared posts">
+            <h3 className="text-sm font-semibold text-slate-700">Shared posts</h3>
+            {shared.friendPosts.map((fp) => (
+              <Card key={`fp-${fp.id}`}>
+                <CardContent className="p-4 space-y-1">
+                  <p className="text-sm text-slate-700 whitespace-pre-wrap line-clamp-4">{fp.content}</p>
+                  <p className="text-xs text-slate-400">{fp.author} · {formatDate(fp.createdAt)}</p>
+                </CardContent>
+              </Card>
+            ))}
+            {shared.articles.map((a) => (
+              <Card key={`a-${a.id}`}>
+                <CardContent className="p-4 space-y-1">
+                  <a href={`${basePath}/blog/${a.slug}`} className="font-semibold text-slate-900 hover:text-plum-800">{a.title}</a>
+                  {a.excerpt && <p className="text-sm text-slate-600 line-clamp-2">{a.excerpt}</p>}
+                  <p className="text-xs text-slate-400">{a.author} · {formatDate(a.publishedAt)}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        )}
         <Card>
           <CardContent className="p-5 space-y-3">
             <Textarea value={postContent} onChange={(e) => setPostContent(e.target.value)} placeholder="Share something with the group…" rows={3} />

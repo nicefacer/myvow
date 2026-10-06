@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
 import { buildSmsInviteHref } from '@/lib/friends/sms-invite'
 import { ChatPanel } from '@/components/chat/ChatPanel'
+import { GroupTagPicker, NO_GROUP_TAG, type GroupTag } from '@/components/groups/GroupTagPicker'
 
 type FeedPost = {
   id: string
@@ -106,6 +107,8 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
   const [posts, setPosts] = useState<FeedPost[] | null>(null)
   const [content, setContent] = useState('')
   const [posting, setPosting] = useState(false)
+  const [groupTag, setGroupTag] = useState<GroupTag>(NO_GROUP_TAG)
+  const [postError, setPostError] = useState('')
 
   const load = useCallback(async () => {
     const res = await fetch('/api/friends/feed')
@@ -118,13 +121,24 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
   async function submitPost() {
     if (!content.trim()) return
     setPosting(true)
+    setPostError('')
     try {
-      await fetch('/api/friends/posts', {
+      const res = await fetch('/api/friends/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify(
+          groupTag.groupId
+            ? { content, groupId: groupTag.groupId, groupOnly: groupTag.groupOnly }
+            : { content }
+        ),
       })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setPostError(data.error ?? 'Could not share your post.')
+        return
+      }
       setContent('')
+      setGroupTag(NO_GROUP_TAG)
       load()
     } finally {
       setPosting(false)
@@ -159,6 +173,8 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
             placeholder="Share an encouragement, a win, or something educative with your friends…"
             rows={3}
           />
+          <GroupTagPicker value={groupTag} onChange={setGroupTag} idPrefix="friend-post-group" />
+          {postError && <p className="text-sm text-red-700">{postError}</p>}
           <Button size="sm" onClick={submitPost} disabled={posting || !content.trim()}>
             {posting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Post'}
           </Button>

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
 import { ensureGroupConversation } from '@/lib/groups/chat'
+import { friendsInGroup } from '@/lib/groups/social'
 
 /** GET the group's own feed -- member-only. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -43,6 +44,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     console.error('[groups] ensureGroupConversation failed', group.id, err)
   }
 
+  // Slice 15c-2: count-only "N of your friends are here". A failure degrades to 0.
+  let friendsHere = 0
+  try {
+    friendsHere = await friendsInGroup(group.id, user.id)
+  } catch (err) {
+    console.error('[groups] friendsInGroup failed', group.id, err)
+  }
+
   const identities = await getIdentities([
     ...group.memberships.map((m) => m.userId),
     ...group.posts.map((p) => p.authorId),
@@ -59,6 +68,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       inviteCode: group.inviteCode,
       isOwner: membership.role === 'OWNER',
       memberCount: group._count.memberships,
+      friendsInGroup: friendsHere,
       conversationId,
       members: group.memberships.map((m) => ({
         userId: m.userId,

@@ -9,5 +9,5 @@ export const dynamic = 'force-dynamic'
 export default async function StaffGroupsPage() {
   const user = await requireUser('/auth/s/login')
   const plan = await getUserPlan(user.id)
-  return <GroupsHub currentPlan={plan} upgradeHref="/staff/dashboard/upgrade" />
+  return <GroupsHub currentPlan={plan} upgradeHref="/staff/dashboard/upgrade" basePath="/staff/dashboard" />
 }
