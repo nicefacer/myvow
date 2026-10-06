@@ -26,7 +26,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
 
   try {
     const live = await prisma.blogPost.findMany({
-      where: { status: 'PUBLISHED' },
+      where: { status: 'PUBLISHED', groupOnly: false },
       orderBy: { publishedAt: 'desc' },
       take: limit,
       include: {

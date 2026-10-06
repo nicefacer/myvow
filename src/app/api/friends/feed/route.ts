@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
 import { blockedUserIdsFor } from '@/lib/social/block'
+import { groupOnlyVisibility } from '@/lib/groups/social'
 
 /**
  * The caller's feed: APPROVED posts from people they follow (plus their
@@ -21,12 +22,18 @@ export async function GET() {
   const blocked = await blockedUserIdsFor(user.id)
   const authorIds = [user.id, ...following.map((f) => f.followingId)].filter((id) => !blocked.includes(id))
 
+  // Group-only posts are visible only to members of the post's group.
+  const groupVisibility = await groupOnlyVisibility(user.id)
+
   const posts = await prisma.friendPost.findMany({
     where: {
       authorId: { in: authorIds, notIn: blocked },
       moderationStatus: 'APPROVED',
-      // Also hide reposts of a blocked user's post.
-      OR: [{ repostOfId: null }, { repostOf: { authorId: { notIn: blocked } } }],
+      AND: [
+        // Also hide reposts of a blocked user's post.
+        { OR: [{ repostOfId: null }, { repostOf: { authorId: { notIn: blocked } } }] },
+        groupVisibility,
+      ],
     },
     orderBy: [{ engagementScore: 'desc' }, { createdAt: 'desc' }],
     take: 50,

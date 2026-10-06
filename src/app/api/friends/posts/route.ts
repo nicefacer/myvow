@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { moderateCommunityContent } from '@/lib/ai/agents'
 import { getIdentities } from '@/lib/identity'
+import { GroupSocialError, notifyGroupOfPost, resolveGroupTag } from '@/lib/groups/social'
 
 const bodySchema = z.object({
   content: z.string().min(1).max(3000),
@@ -12,6 +13,8 @@ const bodySchema = z.object({
   mediaType: z.enum(['IMAGE', 'VIDEO']).optional(),
   isAnonymous: z.boolean().optional(),
   taggedUserIds: z.array(z.string()).max(10).optional(),
+  groupId: z.string().min(1).optional(),
+  groupOnly: z.boolean().optional(),
 })
 
 /**
@@ -30,11 +33,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
   }
 
+  // Fail closed: a non-member tag is a 404 and nothing is stored; groupOnly
+  // without a group is a 400.
+  let groupTag: { groupId: string | null; groupOnly: boolean }
+  try {
+    groupTag = await resolveGroupTag(user.id, parsed.data)
+  } catch (err) {
+    if (err instanceof GroupSocialError) return NextResponse.json({ error: err.message }, { status: err.status })
+    throw err
+  }
+
   const moderation = await moderateCommunityContent({ content: parsed.data.content })
 
   const post = await prisma.friendPost.create({
     data: {
       authorId: user.id,
+      groupId: groupTag.groupId,
+      groupOnly: groupTag.groupOnly,
       content: parsed.data.content,
       mediaUrl: parsed.data.mediaUrl,
       mediaType: parsed.data.mediaType,
@@ -47,6 +62,11 @@ export async function POST(req: NextRequest) {
     },
     select: { id: true, moderationStatus: true, createdAt: true },
   })
+
+  // Only an approved, group-tagged post notifies the group.
+  if (groupTag.groupId && post.moderationStatus === 'APPROVED') {
+    await notifyGroupOfPost({ groupId: groupTag.groupId, authorId: user.id, kind: 'post' })
+  }
 
   return NextResponse.json({ post }, { status: 201 })
 }

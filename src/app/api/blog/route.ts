@@ -3,6 +3,12 @@ import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { slugify } from '@/lib/utils'
+import {
+  GroupSocialError,
+  groupOnlyVisibility,
+  notifyGroupOfPost,
+  resolveGroupTag,
+} from '@/lib/groups/social'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -27,6 +33,7 @@ export async function GET(request: NextRequest) {
       select: {
         id: true, title: true, slug: true, excerpt: true, status: true,
         audience: true, createdAt: true, publishedAt: true,
+        groupId: true, groupOnly: true,
       },
     })
     return NextResponse.json({ posts })
@@ -35,10 +42,14 @@ export async function GET(request: NextRequest) {
   const where: any = { status: 'PUBLISHED', audience: audience === 'COMMUNITY' ? 'COMMUNITY' : 'PUBLIC' }
   // COMMUNITY posts are members-only content; require a session for that feed
   // so it is never scraped from the public GET this route otherwise serves.
-  if (where.audience === 'COMMUNITY') {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const viewerSession = await getServerSession(authOptions)
+  if (where.audience === 'COMMUNITY' && !viewerSession?.user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  // Group-only articles are visible only to members of the tagged group;
+  // signed-out viewers never see one.
+  const viewerId: string | null = (viewerSession?.user as any)?.id ?? null
+  where.AND = [await groupOnlyVisibility(viewerId)]
   // The columns are `categories` and `tags`, both plain strings on the model —
   // filtering on `category`, or using the array operator `has` on `tags`,
   // threw at the database.
@@ -67,10 +78,20 @@ export async function POST(request: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await request.json()
-  const { title, content, excerpt, categories, tags, featuredImage, status, audience } = body
+  const { title, content, excerpt, categories, tags, featuredImage, status, audience, groupId, groupOnly } = body
 
   if (!title || !content) {
     return NextResponse.json({ error: 'Title and content are required' }, { status: 400 })
+  }
+
+  // Fail closed: a non-member tag is a 404 and nothing is stored; groupOnly
+  // without a group is a 400.
+  let groupTag: { groupId: string | null; groupOnly: boolean }
+  try {
+    groupTag = await resolveGroupTag((session.user as any).id, { groupId, groupOnly })
+  } catch (err) {
+    if (err instanceof GroupSocialError) return NextResponse.json({ error: err.message }, { status: err.status })
+    throw err
   }
 
   const slug = slugify(title)
@@ -105,10 +126,17 @@ export async function POST(request: NextRequest) {
       categories: toStringColumn(categories), tags: toStringColumn(tags), featuredImage,
       status: finalStatus,
       audience: finalAudience,
+      groupId: groupTag.groupId,
+      groupOnly: groupTag.groupOnly,
       authorId: (session.user as any).id,
       publishedAt: finalStatus === 'PUBLISHED' ? new Date() : null,
     },
   })
+
+  // Only a live (published) group-tagged article notifies the group.
+  if (groupTag.groupId && post.status === 'PUBLISHED') {
+    await notifyGroupOfPost({ groupId: groupTag.groupId, authorId: (session.user as any).id, kind: 'article' })
+  }
 
   return NextResponse.json({ post }, { status: 201 })
 }

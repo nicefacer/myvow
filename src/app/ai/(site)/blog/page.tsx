@@ -25,6 +25,7 @@ async function loadPosts(): Promise<{ posts: AiPost[]; usingSamples: boolean }> 
   const rows = await prisma.blogPost.findMany({
     where: {
       status: 'PUBLISHED',
+      groupOnly: false, // group-only articles never appear on the public site
       categories: { contains: AI_BLOG_CATEGORY },
     },
     orderBy: { publishedAt: 'desc' },

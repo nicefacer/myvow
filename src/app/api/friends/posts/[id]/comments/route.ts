@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { moderateCommunityContent } from '@/lib/ai/agents'
 import { recomputeFriendPostEngagement } from '@/lib/friends/engagement'
+import { canViewGroupTagged } from '@/lib/groups/social'
 
 const bodySchema = z.object({ content: z.string().min(1).max(2000) })
 
@@ -15,8 +16,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const user = await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } })
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const post = await prisma.friendPost.findUnique({ where: { id }, select: { id: true } })
-  if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+  const post = await prisma.friendPost.findUnique({ where: { id }, select: { id: true, authorId: true, groupId: true, groupOnly: true } })
+  if (!post || !(await canViewGroupTagged(post, user.id))) {
+    return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+  }
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'A comment cannot be empty.' }, { status: 400 })

@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 
   if (!type || type === 'blog') {
     results.posts = await prisma.blogPost.findMany({
-      where: { status: 'PUBLISHED', OR: [{ title: searchFilter }, { content: searchFilter }] },
+      where: { status: 'PUBLISHED', groupOnly: false, OR: [{ title: searchFilter }, { content: searchFilter }] },
       take: 5,
       select: { title: true, slug: true, excerpt: true, publishedAt: true },
     })
