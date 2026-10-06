@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
-  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck, Megaphone
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -66,6 +66,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   // them anywhere, so this is the only place they surface. Some are marked as
   // counseling or prayer requests, so the queue is not purely administrative.
   { href: '/admin/contact-messages', icon: Mail, label: 'Contact Messages' },
+  { href: '/admin/broadcast', icon: Megaphone, label: 'Broadcast' },
   { href: '/admin/access-grants', icon: ShieldCheck, label: 'Access Grants' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
