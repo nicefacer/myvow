@@ -18,6 +18,7 @@ import {
   Quote,
   HeartHandshake,
   UsersRound,
+  ShieldCheck,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -32,6 +33,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Groups', href: '/ambassador/dashboard/groups', icon: UsersRound },
       { name: 'Prayer Circles', href: '/ambassador/dashboard/prayer-circles', icon: HeartHandshake },
       { name: 'Friends', href: '/ambassador/dashboard/friends', icon: Users },
+      { name: 'Group Oversight', href: '/oversight/groups', icon: ShieldCheck },
     ],
   },
   {

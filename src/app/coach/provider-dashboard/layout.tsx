@@ -25,6 +25,7 @@ import {
   MessagesSquare,
   Tag,
   GraduationCap,
+  ShieldCheck,
 } from 'lucide-react'
 
 const navigation = [
@@ -39,6 +40,7 @@ const navigation = [
   { name: 'My Services', href: '/coach/provider-dashboard/pricing', icon: Tag },
   { name: 'Earnings', href: '/coach/provider-dashboard/earnings', icon: DollarSign },
   { name: 'Messages', href: '/coach/provider-dashboard/messages', icon: MessageSquare },
+  { name: 'Group Oversight', href: '/oversight/groups', icon: ShieldCheck },
 ]
 
 const contentNavigation = [
