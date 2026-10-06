@@ -5287,12 +5287,36 @@ model PrayerCircle {
 
   memberships PrayerCircleMembership[]
   posts       PrayerCirclePost[]
+  sessions    PrayerCircleSession[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([isPublished, createdAt])
   @@map("prayer_circles")
+}
+
+enum PrayerSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+/// A scheduled live (audio/video + chat) prayer session for a circle, run over
+/// LiveKit. The room name is derived from the id; no media is stored here.
+model PrayerCircleSession {
+  id          String              @id @default(cuid())
+  circleId    String
+  circle      PrayerCircle        @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  scheduledAt DateTime
+  status      PrayerSessionStatus @default(SCHEDULED)
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([circleId, scheduledAt])
+  @@map("prayer_circle_sessions")
 }
 
 model PrayerCircleMembership {

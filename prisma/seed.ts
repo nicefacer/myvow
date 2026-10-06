@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { seedDefaultCommunityRooms } from '../src/lib/community/seed-rooms'
+import { seedCircle100Badge } from '../src/lib/prayer/seed-badge'
 
 const prisma = new PrismaClient()
 
@@ -60,6 +61,9 @@ async function main() {
 
   await seedDefaultCommunityRooms(prisma)
   console.log('✅ Default community rooms seeded')
+
+  await seedCircle100Badge(prisma)
+  console.log('100 Circle badge seeded')
 
   console.log('')
   console.log('🎉 Seeding complete!')

@@ -290,6 +290,7 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   PrayerCircle: 'REGIONAL',
   PrayerCircleMembership: 'REGIONAL',
   PrayerCirclePost: 'REGIONAL',
+  PrayerCircleSession: 'REGIONAL',
 
   // --- Slice 5: friends, referral attribution, social graph --------------
   // Names both the referrer and the referred member.
