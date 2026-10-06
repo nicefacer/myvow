@@ -24,9 +24,24 @@ function installPush(opts: { existing?: boolean; permission?: NotificationPermis
     subscribe: jest.fn().mockResolvedValue(subscription),
   }
   const registration = { pushManager }
+  // register() resolves a not-yet-active registration with no usable
+  // pushManager; only the registration from `ready` (resolved after register)
+  // can subscribe.
+  const installingRegistration = {
+    get pushManager(): never {
+      throw new Error('subscribe used the register() registration instead of ready')
+    },
+  }
+  let resolveReady: (r: unknown) => void = () => undefined
+  const ready = new Promise((resolve) => {
+    resolveReady = resolve
+  })
   const serviceWorker = {
-    register: jest.fn().mockResolvedValue(registration),
-    ready: Promise.resolve(registration),
+    register: jest.fn().mockImplementation(async () => {
+      resolveReady(registration)
+      return installingRegistration
+    }),
+    ready,
     getRegistration: jest.fn().mockResolvedValue(opts.existing ? registration : undefined),
   }
   Object.defineProperty(navigator, 'serviceWorker', { value: serviceWorker, configurable: true })

@@ -57,7 +57,10 @@ export function EnablePushButton({ className }: { className?: string }) {
           return
         }
       }
-      const registration = await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.register('/sw.js')
+      // Subscribe only once the worker is active; on a first visit the
+      // registration returned by register() may still be installing.
+      const registration = await navigator.serviceWorker.ready
       const keyRes = await fetch(KEY_URL)
       const { key } = keyRes.ok ? await keyRes.json() : { key: null }
       if (!key) {

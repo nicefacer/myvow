@@ -19,10 +19,38 @@ async function readJson(request: NextRequest): Promise<any | null> {
   }
 }
 
+/**
+ * Known web-push service host suffixes. web-push later POSTs to the saved
+ * endpoint, so an unrestricted host would be an SSRF vector (internal hosts,
+ * cloud metadata). Overridable via WEB_PUSH_ALLOWED_HOSTS (comma list).
+ */
+const DEFAULT_ALLOWED_PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  '.googleapis.com',
+  '.push.services.mozilla.com',
+  '.notify.windows.com',
+  '.push.apple.com',
+]
+
+function allowedPushHosts(): string[] {
+  const raw = process.env.WEB_PUSH_ALLOWED_HOSTS
+  if (!raw) return DEFAULT_ALLOWED_PUSH_HOSTS
+  const list = raw.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
+  return list.length ? list : DEFAULT_ALLOWED_PUSH_HOSTS
+}
+
+function hostAllowed(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  return allowedPushHosts().some((entry) =>
+    entry.startsWith('.') ? host.endsWith(entry) : host === entry || host.endsWith(`.${entry}`),
+  )
+}
+
 function validEndpoint(v: unknown): v is string {
   if (!isString(v) || v.length === 0 || v.length > MAX_ENDPOINT) return false
   try {
-    return new URL(v).protocol === 'https:'
+    const url = new URL(v)
+    return url.protocol === 'https:' && !url.username && !url.password && hostAllowed(url.hostname)
   } catch {
     return false
   }
