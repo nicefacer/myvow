@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getIdentities } from '@/lib/identity'
+import { blockedUserIdsFor } from '@/lib/social/block'
 import { GroupSocialError, assertGroupMember } from '@/lib/groups/social'
 
 /**
@@ -24,15 +25,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     throw err
   }
 
+  const blocked = await blockedUserIdsFor(user.id)
+
   const [friendPosts, articles] = await Promise.all([
     prisma.friendPost.findMany({
-      where: { groupId: id, moderationStatus: 'APPROVED' },
+      where: { groupId: id, moderationStatus: 'APPROVED', authorId: { notIn: blocked } },
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: { id: true, content: true, authorId: true, isAnonymous: true, groupOnly: true, createdAt: true },
     }),
     prisma.blogPost.findMany({
-      where: { groupId: id, status: 'PUBLISHED' },
+      where: { groupId: id, status: 'PUBLISHED', authorId: { notIn: blocked } },
       orderBy: { publishedAt: 'desc' },
       take: 50,
       select: { id: true, title: true, slug: true, excerpt: true, authorId: true, groupOnly: true, publishedAt: true, createdAt: true },

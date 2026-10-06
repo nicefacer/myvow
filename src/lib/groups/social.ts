@@ -136,7 +136,7 @@ export async function notifyGroupOfPost(opts: {
   kind: 'post' | 'article'
 }): Promise<void> {
   try {
-    const group = await prisma.group.findUnique({ where: { id: opts.groupId }, select: { name: true } })
+    const group = await prisma.group.findUnique({ where: { id: opts.groupId }, select: { id: true } })
     const members = await prisma.groupMembership.findMany({
       where: { groupId: opts.groupId, userId: { not: opts.authorId } },
       select: { userId: true },
@@ -145,7 +145,8 @@ export async function notifyGroupOfPost(opts: {
     if (!group || otherMemberIds.length === 0) return
     await notifyMany(otherMemberIds, {
       category: 'group',
-      title: `New ${opts.kind} in ${group.name}`,
+      // Generic title: a group name can be sensitive and may show on a lock screen.
+      title: 'New post in your group',
       message: `A member shared a new ${opts.kind} with your group.`,
       link: '/groups',
     })

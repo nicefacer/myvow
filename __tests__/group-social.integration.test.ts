@@ -25,6 +25,7 @@ jest.mock('@/lib/notifications/notify', () => ({
 const { PrismaClient } = require('@prisma/client')
 const { notifyMany } = require('@/lib/notifications/notify')
 const { POST: createFriendPost } = require('@/app/api/friends/posts/route')
+const { POST: likePost } = require('@/app/api/friends/posts/[id]/like/route')
 const { GET: getFeed } = require('@/app/api/friends/feed/route')
 const { GET: listBlog, POST: createBlog } = require('@/app/api/blog/route')
 const { GET: getBlogPost } = require('@/app/api/blog/[slug]/route')
@@ -237,5 +238,90 @@ describe('GET /api/groups/[id]/posts-tagged', () => {
     const body = await res.json()
     expect(body.friendPosts.map((p: any) => p.id)).toContain(fp.post.id)
     expect(body.articles.map((a: any) => a.id)).toContain(art.post.id)
+  })
+})
+
+describe('like route: group-only gate', () => {
+  it('a non-member cannot like a groupOnly post (404, likeCount unchanged); a member can; bogus id is 404', async () => {
+    const author = await makeUser()
+    const member = await makeUser()
+    const outsider = await makeUser()
+    const group = await makeGroup(author.id)
+    await join(group.id, member.id)
+
+    as(author)
+    const g = await (await createFriendPost(req({ content: 'like gate body', groupId: group.id, groupOnly: true }))).json()
+    await prisma.friendPost.update({ where: { id: g.post.id }, data: { moderationStatus: 'APPROVED' } })
+
+    as(outsider)
+    expect((await likePost(req({}), params(g.post.id))).status).toBe(404)
+    expect(await prisma.friendPostLike.count({ where: { postId: g.post.id } })).toBe(0)
+    expect((await prisma.friendPost.findUnique({ where: { id: g.post.id } })).likeCount).toBe(0)
+
+    as(member)
+    const ok = await likePost(req({}), params(g.post.id))
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).liked).toBe(true)
+    expect((await prisma.friendPost.findUnique({ where: { id: g.post.id } })).likeCount).toBe(1)
+
+    expect((await likePost(req({}), params('no-such-post'))).status).toBe(404)
+  })
+})
+
+describe('posts-tagged: blocked authors', () => {
+  it('excludes posts by a user the viewer blocked (and one who blocked the viewer)', async () => {
+    const owner = await makeUser()
+    const viewer = await makeUser()
+    const blockedByViewer = await makeUser()
+    const blocksViewer = await makeUser()
+    const fine = await makeUser()
+    const group = await makeGroup(owner.id)
+    for (const u of [viewer, blockedByViewer, blocksViewer, fine]) await join(group.id, u.id)
+    await prisma.block.create({ data: { blockerId: viewer.id, blockedId: blockedByViewer.id } })
+    await prisma.block.create({ data: { blockerId: blocksViewer.id, blockedId: viewer.id } })
+
+    const mk = async (u: { id: string }, content: string) =>
+      prisma.friendPost.create({ data: { authorId: u.id, content, groupId: group.id, moderationStatus: 'APPROVED' } })
+    const a = await mk(blockedByViewer, 'from blocked')
+    const b = await mk(blocksViewer, 'from blocker')
+    const c = await mk(fine, 'from fine')
+
+    as(viewer)
+    const body = await (await postsTagged(req(), params(group.id))).json()
+    const ids = body.friendPosts.map((p: any) => p.id)
+    expect(ids).toContain(c.id)
+    expect(ids).not.toContain(a.id)
+    expect(ids).not.toContain(b.id)
+  })
+})
+
+describe('notification resilience + privacy', () => {
+  it('create still succeeds when notifyMany rejects; title is generic (no group name)', async () => {
+    const author = await makeUser()
+    const other = await makeUser()
+    const group = await makeGroup(author.id)
+    await join(group.id, other.id)
+
+    notifyMany.mockRejectedValueOnce(new Error('push down'))
+    as(author)
+    const res = await createFriendPost(req({ content: 'resilient', groupId: group.id }))
+    expect(res.status).toBe(201)
+
+    notifyMany.mockClear()
+    const res2 = await createFriendPost(req({ content: 'generic title', groupId: group.id }))
+    expect(res2.status).toBe(201)
+    const payload = notifyMany.mock.calls[0][1]
+    expect(payload.title).toBe('New post in your group')
+    expect(JSON.stringify(payload)).not.toContain(group.name)
+  })
+
+  it('the author sees their own groupOnly post in their feed', async () => {
+    const author = await makeUser()
+    const group = await makeGroup(author.id)
+    as(author)
+    const g = await (await createFriendPost(req({ content: 'mine only', groupId: group.id, groupOnly: true }))).json()
+    await prisma.friendPost.update({ where: { id: g.post.id }, data: { moderationStatus: 'APPROVED' } })
+    const ids = (await (await getFeed()).json()).posts.map((x: any) => x.id)
+    expect(ids).toContain(g.post.id)
   })
 })
