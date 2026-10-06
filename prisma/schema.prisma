@@ -148,6 +148,8 @@ model User {
   affiliateRewards               AffiliateReward[]
   following            Follow[]              @relation("FollowFollower")
   followers            Follow[]              @relation("FollowFollowing")
+  notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
   blocksInitiated      Block[]               @relation("BlocksInitiated")
   blocksReceived       Block[]               @relation("BlocksReceived")
   friendPosts          FriendPost[]
@@ -785,11 +787,45 @@ model Notification {
   message String
   link    String?
   isRead  Boolean @default(false)
+  /// Routing category (see src/lib/notifications/categories.ts); drives the
+  /// per-user email/push preferences. `type` is the legacy free-form label.
+  category String @default("system")
 
   createdAt DateTime @default(now())
 
   @@index([userId, isRead])
   @@map("notifications")
+}
+
+/// Per-user, per-category channel preferences. In-app is always on; a missing
+/// row means "use DEFAULT_PREFS".
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String
+  email     Boolean  @default(true)
+  push      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, category])
+  @@map("notification_preferences")
+}
+
+/// A browser Web Push endpoint registered by a user's device.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 // === AUDIT LOG ===

@@ -298,6 +298,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   AffiliateReward: 'REGIONAL',
   // A follow relationship between two named people.
   Follow: 'REGIONAL',
+  // Per-person notification channel preferences and registered push endpoints.
+  NotificationPreference: 'REGIONAL',
+  PushSubscription: 'REGIONAL',
   // Slice 15b: a block relationship between two named people.
   Block: 'REGIONAL',
   FriendPost: 'REGIONAL',
