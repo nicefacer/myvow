@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { getIdentities } from '@/lib/identity'
+import { isBlockedEither } from '@/lib/social/block'
 
 const sendSchema = z.object({
   conversationId: z.string().min(1),
@@ -88,6 +89,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
   }
 
+  // Slice 15b: a 1:1 (non-group, exactly two participants) conversation is
+  // closed to a blocked pair, in either direction. Same 404 as the membership
+  // check so a block is not an oracle. Group / 3+ party conversations are exempt.
+  const convo = await prisma.conversation.findUnique({
+    where: { id: parsed.data.conversationId },
+    select: { groupId: true, participants: { select: { userId: true } } },
+  })
+  if (!convo) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+  if (convo.groupId === null && convo.participants.length === 2) {
+    const other = convo.participants.find((p) => p.userId !== userId)
+    if (!other || (await isBlockedEither(userId, other.userId))) {
+      return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+    }
+  }
+
   const [message] = await prisma.$transaction([
     prisma.message.create({
       data: { conversationId: parsed.data.conversationId, senderId: userId, body: parsed.data.body },
@@ -123,6 +139,12 @@ export async function PUT(request: NextRequest) {
 
   const recipient = await prisma.user.findUnique({ where: { id: recipientId }, select: { id: true } })
   if (!recipient) {
+    return NextResponse.json({ error: 'Recipient not found.' }, { status: 404 })
+  }
+
+  // Slice 15b: a blocked pair (either direction) cannot start a conversation.
+  // Same uniform 404 as a missing recipient so a block is not an oracle.
+  if (await isBlockedEither(userId, recipientId)) {
     return NextResponse.json({ error: 'Recipient not found.' }, { status: 404 })
   }
 
