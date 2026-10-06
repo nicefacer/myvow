@@ -406,11 +406,18 @@ model BlogPost {
 
   comments Comment[]
 
+  /// Slice 15c-2: optional group tag. groupOnly hides the post from everyone
+  /// but members of that group. SetNull so deleting a group keeps the post.
+  groupId   String?
+  group     Group?  @relation("BlogPostGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  groupOnly Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, publishedAt])
   @@index([categories])
+  @@index([groupId])
   @@map("blog_posts")
 }
 
@@ -5134,6 +5141,10 @@ model Group {
   posts            GroupPost[]
   chatConversation Conversation?
 
+  /// Slice 15c-2: posts tagged to this group.
+  taggedFriendPosts FriendPost[] @relation("FriendPostGroup")
+  taggedBlogPosts   BlogPost[]   @relation("BlogPostGroup")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5356,11 +5367,18 @@ model FriendPost {
   comments FriendPostComment[]
   tags     FriendPostTag[]
 
+  /// Slice 15c-2: optional group tag. groupOnly hides the post from everyone
+  /// but members of that group. SetNull so deleting a group keeps the post.
+  groupId   String?
+  group     Group?  @relation("FriendPostGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  groupOnly Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([authorId, moderationStatus, createdAt])
   @@index([moderationStatus, engagementScore])
+  @@index([groupId])
   @@map("friend_posts")
 }
 
