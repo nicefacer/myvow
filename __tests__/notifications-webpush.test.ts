@@ -87,7 +87,8 @@ describe('sendPush', () => {
     )
     expect(sendNotification).toHaveBeenCalledWith(
       { endpoint: sub.endpoint, keys: { p256dh: 'p', auth: 'a' } },
-      JSON.stringify({ title: 't' })
+      JSON.stringify({ title: 't' }),
+      { TTL: 86400, timeout: 10000 }
     )
   })
 
