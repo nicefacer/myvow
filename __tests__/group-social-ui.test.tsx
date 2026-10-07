@@ -99,7 +99,7 @@ describe('blog editor group tagging', () => {
   it('includes groupId and groupOnly in the blog create POST', async () => {
     handlers['/api/blog'] = () => ({ posts: [], post: { status: 'PUBLISHED' } })
     handlers['/api/groups'] = () => ({ groups: MY_GROUPS })
-    render(<BlogHub basePath="/client/dashboard" />)
+    render(<BlogHub basePath="/client/dashboard" currentPlan="STANDER" />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Write' }))
     const select = await screen.findByLabelText('Tag a group')

@@ -12,6 +12,8 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
 import { GroupTagPicker, NO_GROUP_TAG, type GroupTag } from '@/components/groups/GroupTagPicker'
+import { AiAssistPanel } from '@/components/blog/ai-editor'
+import type { Plan } from '@/lib/plans'
 
 type PostSummary = {
   id: string
@@ -33,6 +35,12 @@ type MyPost = {
   publishedAt: string | null
 }
 
+/** Append an image (markdown) on its own paragraph at the end of the content. */
+function appendImageMarkdown(content: string, markdown: string): string {
+  const base = content.trim() ? content.replace(/\s+$/, '') + '\n\n' : ''
+  return base + markdown + '\n'
+}
+
 function statusVariant(status: MyPost['status']) {
   if (status === 'PUBLISHED') return 'success' as const
   if (status === 'PENDING_APPROVAL') return 'warning' as const
@@ -47,7 +55,15 @@ function statusVariant(status: MyPost['status']) {
  * and never leave the dashboard; PUBLIC posts go PENDING_APPROVAL unless an
  * admin is posting.
  */
-export function BlogHub({ basePath }: { basePath: string }) {
+export function BlogHub({
+  basePath,
+  currentPlan,
+  upgradeHref,
+}: {
+  basePath: string
+  currentPlan: Plan
+  upgradeHref?: string
+}) {
   const [tab, setTab] = useState('public')
   const [publicPosts, setPublicPosts] = useState<PostSummary[]>([])
   const [communityPosts, setCommunityPosts] = useState<PostSummary[]>([])
@@ -226,6 +242,17 @@ export function BlogHub({ basePath }: { basePath: string }) {
                         : 'Reviewed by an admin before it appears on the public MyVow blog.'}
                     </p>
                   </div>
+                  <AiAssistPanel
+                    currentPlan={currentPlan}
+                    upgradeHref={upgradeHref}
+                    onDraft={(draft) => {
+                      setTitle(draft.title.slice(0, 200))
+                      setContent(draft.content)
+                    }}
+                    onInsertImage={(markdown) =>
+                      setContent((prev) => appendImageMarkdown(prev, markdown))
+                    }
+                  />
                   <div className="space-y-1.5">
                     <Label htmlFor="post-title">Title</Label>
                     <Input id="post-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
