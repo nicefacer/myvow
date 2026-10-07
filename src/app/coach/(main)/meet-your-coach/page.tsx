@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
-import { CoachDirectory } from '@/components/coach/CoachDirectory'
+import { MeetYourCoachPanel } from '@/components/coach/MeetYourCoachPanel'
 import { MarketplaceSummaryCard } from '@/components/coach/MarketplaceSummaryCard'
-import { getCoaches, specialtiesFrom } from '@/lib/coach-directory'
 
 export const metadata: Metadata = {
   title: 'Meet your coach · MyVow',
@@ -12,15 +11,6 @@ export const metadata: Metadata = {
 // Published profiles should appear as soon as they go live.
 export const dynamic = 'force-dynamic'
 
-export default async function MeetYourCoachPage() {
-  const { coaches, usingSamples } = await getCoaches()
-
-  return (
-    <CoachDirectory
-      coaches={coaches}
-      specialties={specialtiesFrom(coaches)}
-      usingSamples={usingSamples}
-      sideCard={<MarketplaceSummaryCard />}
-    />
-  )
+export default function MeetYourCoachPage() {
+  return <MeetYourCoachPanel sideCard={<MarketplaceSummaryCard />} />
 }

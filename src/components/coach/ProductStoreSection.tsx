@@ -17,7 +17,15 @@ interface StoreProduct {
 }
 
 /** The "Products & Services" section on a coach's public store page. */
-export function ProductStoreSection({ handle, products }: { handle: string; products: StoreProduct[] }) {
+export function ProductStoreSection({
+  handle,
+  products,
+  basePath = '/coach/meet-your-coach',
+}: {
+  handle: string
+  products: StoreProduct[]
+  basePath?: string
+}) {
   return (
     <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
       <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">Products &amp; Services</h2>
@@ -33,7 +41,7 @@ export function ProductStoreSection({ handle, products }: { handle: string; prod
           return (
             <Link
               key={product.id}
-              href={`/coach/meet-your-coach/${handle}/${product.slug}`}
+              href={`${basePath}/${handle}/${product.slug}`}
               className="group rounded-xl border border-mv-plum/10 overflow-hidden hover:border-mv-rose/50 transition-colors"
             >
               <div className="h-32 bg-mv-mist overflow-hidden">

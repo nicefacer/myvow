@@ -11,6 +11,7 @@ import {
 import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
+import { CoachingDashboardCard } from '@/components/coach/CoachingDashboardCard'
 
 export const dynamic = 'force-dynamic'
 
@@ -111,6 +112,8 @@ export default async function ClientDashboardOverview() {
           )}
         </div>
       </div>
+
+      <CoachingDashboardCard userId={user.id} />
 
       {plan === 'FREE' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-plum-950 to-plum-800 p-6 text-white shadow-lg">

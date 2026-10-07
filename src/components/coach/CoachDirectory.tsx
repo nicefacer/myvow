@@ -16,6 +16,8 @@ export function CoachDirectory({
   specialties,
   usingSamples,
   sideCard,
+  basePath = '/coach/meet-your-coach',
+  embedded = false,
 }: {
   coaches: CoachListing[]
   specialties: string[]
@@ -25,6 +27,10 @@ export function CoachDirectory({
    * in as a node so it can stay a server component and add no client JS.
    */
   sideCard?: React.ReactNode
+  /** Where coach profile links point. Defaults to the public storefront. */
+  basePath?: string
+  /** Rendered inside a dashboard shell: drop the full-page min-height. */
+  embedded?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [specialty, setSpecialty] = useState<string | null>(null)
@@ -53,7 +59,7 @@ export function CoachDirectory({
       : 'text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-mv-plum/15 text-mv-plum hover:border-mv-rose transition'
 
   return (
-    <div className="min-h-screen bg-mv-mist-soft">
+    <div className={embedded ? 'bg-mv-mist-soft' : 'min-h-screen bg-mv-mist-soft'}>
       <section className="mv-gradient-mist border-b border-mv-plum/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
           {/*
@@ -135,7 +141,7 @@ export function CoachDirectory({
             {results.map((coach) => (
               <Link
                 key={coach.id}
-                href={`/coach/meet-your-coach/${coach.handle}`}
+                href={`${basePath}/${coach.handle}`}
                 className="group relative rounded-2xl border border-mv-plum/10 bg-white overflow-hidden hover:border-mv-rose/50 hover:shadow-xl hover:shadow-mv-plum/5 transition-all"
               >
                 {coach.isBoosted && (
