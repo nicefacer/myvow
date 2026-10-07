@@ -1,0 +1,306 @@
+/**
+ * Coach schedule: weekly availability, one-off time off, and appointments.
+ *
+ * Every function is scoped to the coach's own user id (owner-only: another
+ * coach's row is a 404, never a 403, so existence is not revealed). An
+ * appointment is either with an ENGAGED client (clientUserId must be in
+ * coachClients(coach)) or coach-only with a free-text clientLabel. Overlap is
+ * rejected against the coach's other SCHEDULED appointments. No charge happens
+ * on booking (payment is a later slice).
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+import type { AppointmentStatus, Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { coachClients } from '@/lib/coach/clients'
+import { notify } from '@/lib/notifications/notify'
+
+export class ScheduleError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message)
+    this.name = 'ScheduleError'
+  }
+}
+
+// ---------------------------------------------------------------- availability
+
+export type AvailabilityWindow = {
+  dayOfWeek: number
+  startMinutes: number
+  endMinutes: number
+  timezone: string
+}
+
+function validateWindow(w: AvailabilityWindow): void {
+  const ok =
+    Number.isInteger(w.dayOfWeek) &&
+    w.dayOfWeek >= 0 &&
+    w.dayOfWeek <= 6 &&
+    Number.isInteger(w.startMinutes) &&
+    Number.isInteger(w.endMinutes) &&
+    w.startMinutes >= 0 &&
+    w.startMinutes < w.endMinutes &&
+    w.endMinutes <= 1440 &&
+    typeof w.timezone === 'string' &&
+    w.timezone.trim().length > 0
+  if (!ok) throw new ScheduleError(400, 'Invalid availability window.')
+}
+
+export async function getAvailability(coachUserId: string) {
+  return prisma.coachAvailability.findMany({
+    where: { coachUserId },
+    orderBy: [{ dayOfWeek: 'asc' }, { startMinutes: 'asc' }],
+  })
+}
+
+/** Replace the coach's whole weekly set atomically. */
+export async function replaceAvailability(coachUserId: string, windows: AvailabilityWindow[]) {
+  windows.forEach(validateWindow)
+  await prisma.$transaction([
+    prisma.coachAvailability.deleteMany({ where: { coachUserId } }),
+    prisma.coachAvailability.createMany({
+      data: windows.map((w) => ({
+        coachUserId,
+        dayOfWeek: w.dayOfWeek,
+        startMinutes: w.startMinutes,
+        endMinutes: w.endMinutes,
+        timezone: w.timezone.trim(),
+      })),
+    }),
+  ])
+  return getAvailability(coachUserId)
+}
+
+// -------------------------------------------------------------------- time off
+
+function validDate(d: unknown): d is Date {
+  return d instanceof Date && !Number.isNaN(d.getTime())
+}
+
+export async function listTimeOff(coachUserId: string, from?: Date, to?: Date) {
+  return prisma.coachTimeOff.findMany({
+    where: {
+      coachUserId,
+      ...(from && validDate(from) ? { endAt: { gt: from } } : {}),
+      ...(to && validDate(to) ? { startAt: { lt: to } } : {}),
+    },
+    orderBy: { startAt: 'asc' },
+  })
+}
+
+export async function addTimeOff(
+  coachUserId: string,
+  input: { startAt: Date; endAt: Date; reason?: string | null }
+) {
+  if (!validDate(input.startAt) || !validDate(input.endAt) || input.endAt <= input.startAt) {
+    throw new ScheduleError(400, 'Time off must end after it starts.')
+  }
+  return prisma.coachTimeOff.create({
+    data: {
+      coachUserId,
+      startAt: input.startAt,
+      endAt: input.endAt,
+      reason: input.reason?.trim() || null,
+    },
+  })
+}
+
+/** Owner-only: another coach's id is a 404. */
+export async function removeTimeOff(coachUserId: string, id: string): Promise<void> {
+  const { count } = await prisma.coachTimeOff.deleteMany({ where: { id, coachUserId } })
+  if (count === 0) throw new ScheduleError(404, 'Not found.')
+}
+
+// ---------------------------------------------------------------- appointments
+
+export type AppointmentInput = {
+  clientUserId?: string | null
+  clientLabel?: string | null
+  title: string
+  startAt: Date
+  endAt: Date
+  notes?: string | null
+  meetingLink?: string | null
+  location?: string | null
+}
+
+export type AppointmentPatch = Partial<{
+  title: string
+  startAt: Date
+  endAt: Date
+  notes: string | null
+  meetingLink: string | null
+  location: string | null
+  status: AppointmentStatus
+}>
+
+export async function listAppointments(coachUserId: string, from: Date, to: Date) {
+  if (!validDate(from) || !validDate(to) || to <= from) {
+    throw new ScheduleError(400, 'A valid from/to range is required.')
+  }
+  return prisma.coachAppointment.findMany({
+    where: { coachUserId, startAt: { lt: to }, endAt: { gt: from } },
+    orderBy: { startAt: 'asc' },
+    include: { client: { select: { id: true, displayName: true } } },
+  })
+}
+
+type Tx = Prisma.TransactionClient
+
+/** Throws 409 when [startAt,endAt) intersects another SCHEDULED appointment of this coach. */
+async function assertNoOverlap(
+  tx: Tx,
+  coachUserId: string,
+  startAt: Date,
+  endAt: Date,
+  excludeId?: string
+) {
+  const clash = await tx.coachAppointment.findFirst({
+    where: {
+      coachUserId,
+      status: 'SCHEDULED',
+      startAt: { lt: endAt },
+      endAt: { gt: startAt },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true },
+  })
+  if (clash) throw new ScheduleError(409, 'That time overlaps another appointment.')
+}
+
+/** Serialise a coach's appointment writes so check-then-write cannot race. */
+async function lockCoach(tx: Tx, coachUserId: string) {
+  const key = `coach-schedule:${coachUserId}`
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`
+}
+
+function clean(s: string | null | undefined): string | null {
+  const t = s?.trim()
+  return t ? t : null
+}
+
+function when(d: Date): string {
+  return d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
+}
+
+/** Best-effort client notice (notice content only). Never throws. */
+async function tellClient(clientUserId: string | null, title: string, message: string) {
+  if (!clientUserId) return
+  try {
+    await notify({
+      userId: clientUserId,
+      category: 'group',
+      title,
+      message,
+      link: '/client/dashboard/my-coaches',
+    })
+  } catch {
+    console.warn('[coach-schedule] client notification failed')
+  }
+}
+
+export async function createAppointment(coachUserId: string, input: AppointmentInput) {
+  const title = input.title?.trim()
+  if (!title) throw new ScheduleError(400, 'A title is required.')
+  if (!validDate(input.startAt) || !validDate(input.endAt) || input.endAt <= input.startAt) {
+    throw new ScheduleError(400, 'The appointment must end after it starts.')
+  }
+
+  let clientUserId: string | null = null
+  let clientLabel: string | null = null
+  if (input.clientUserId) {
+    const clients = await coachClients(coachUserId)
+    if (!clients.some((c) => c.userId === input.clientUserId)) {
+      throw new ScheduleError(400, 'That person is not one of your clients.')
+    }
+    clientUserId = input.clientUserId
+  } else {
+    clientLabel = clean(input.clientLabel)
+    if (!clientLabel) throw new ScheduleError(400, 'Choose a client or enter a label.')
+  }
+
+  const appt = await prisma.$transaction(async (tx) => {
+    await lockCoach(tx, coachUserId)
+    await assertNoOverlap(tx, coachUserId, input.startAt, input.endAt)
+    return tx.coachAppointment.create({
+      data: {
+        coachUserId,
+        clientUserId,
+        clientLabel,
+        title,
+        startAt: input.startAt,
+        endAt: input.endAt,
+        notes: clean(input.notes),
+        meetingLink: clean(input.meetingLink),
+        location: clean(input.location),
+        createdByUserId: coachUserId,
+      },
+    })
+  })
+
+  await tellClient(
+    clientUserId,
+    'New appointment scheduled',
+    `Your coach scheduled "${title}" for ${when(appt.startAt)}.`
+  )
+  return appt
+}
+
+/** Owner-only: another coach's appointment id is a 404. */
+export async function updateAppointment(coachUserId: string, id: string, patch: AppointmentPatch) {
+  const existing = await prisma.coachAppointment.findFirst({ where: { id, coachUserId } })
+  if (!existing) throw new ScheduleError(404, 'Not found.')
+
+  const startAt = patch.startAt ?? existing.startAt
+  const endAt = patch.endAt ?? existing.endAt
+  if (!validDate(startAt) || !validDate(endAt) || endAt <= startAt) {
+    throw new ScheduleError(400, 'The appointment must end after it starts.')
+  }
+  if (patch.title !== undefined && !patch.title.trim()) {
+    throw new ScheduleError(400, 'A title is required.')
+  }
+  const status = patch.status ?? existing.status
+  const timeChanged =
+    startAt.getTime() !== existing.startAt.getTime() || endAt.getTime() !== existing.endAt.getTime()
+  const reactivated = existing.status !== 'SCHEDULED' && status === 'SCHEDULED'
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await lockCoach(tx, coachUserId)
+    // Only a SCHEDULED appointment occupies time.
+    if (status === 'SCHEDULED' && (timeChanged || reactivated)) {
+      await assertNoOverlap(tx, coachUserId, startAt, endAt, id)
+    }
+    const { count } = await tx.coachAppointment.updateMany({
+      where: { id, coachUserId },
+      data: {
+        ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+        startAt,
+        endAt,
+        ...(patch.notes !== undefined ? { notes: clean(patch.notes) } : {}),
+        ...(patch.meetingLink !== undefined ? { meetingLink: clean(patch.meetingLink) } : {}),
+        ...(patch.location !== undefined ? { location: clean(patch.location) } : {}),
+        status,
+      },
+    })
+    if (count === 0) throw new ScheduleError(404, 'Not found.')
+    return tx.coachAppointment.findUniqueOrThrow({ where: { id } })
+  })
+
+  if (status === 'CANCELLED' && existing.status !== 'CANCELLED') {
+    await tellClient(
+      updated.clientUserId,
+      'Appointment cancelled',
+      `Your coach cancelled "${updated.title}" on ${when(existing.startAt)}.`
+    )
+  } else if (status === 'SCHEDULED' && (timeChanged || reactivated)) {
+    await tellClient(
+      updated.clientUserId,
+      'Appointment rescheduled',
+      `"${updated.title}" is now ${when(updated.startAt)}.`
+    )
+  }
+  return updated
+}

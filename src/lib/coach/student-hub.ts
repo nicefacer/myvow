@@ -17,6 +17,15 @@ export type HubCourse = {
   thumbnailMediaId: string | null
 }
 
+export type HubAppointment = {
+  id: string
+  title: string
+  startAt: Date
+  endAt: Date
+  meetingLink: string | null
+  location: string | null
+}
+
 export type StudentHub = {
   /** Coach's User id, used to open the existing 1:1 conversation. */
   coachUserId: string
@@ -28,6 +37,8 @@ export type StudentHub = {
   courses: HubCourse[]
   /** The coach's community, and whether this client is an ACTIVE member. */
   forum: { id: string; name: string; isMember: boolean } | null
+  /** This client's upcoming SCHEDULED appointments with this coach (read-only). */
+  upcomingAppointments: HubAppointment[]
 }
 
 export async function coachStudentHub(
@@ -43,7 +54,7 @@ export async function coachStudentHub(
   ])
   if (!me || !profile) return null
 
-  const [enrolments, forum, sessionCount] = await Promise.all([
+  const [enrolments, forum, sessionCount, appointments] = await Promise.all([
     prisma.coachCourseEnrollment.findMany({
       where: { userId, status: 'ACTIVE', course: { ownerUserId: profile.userId } },
       select: {
@@ -69,6 +80,17 @@ export async function coachStudentHub(
           },
         })
       : Promise.resolve(0),
+    prisma.coachAppointment.findMany({
+      where: {
+        clientUserId: userId,
+        coachUserId: profile.userId,
+        status: 'SCHEDULED',
+        startAt: { gte: new Date() },
+      },
+      orderBy: { startAt: 'asc' },
+      take: 20,
+      select: { id: true, title: true, startAt: true, endAt: true, meetingLink: true, location: true },
+    }),
   ])
 
   return {
@@ -82,5 +104,6 @@ export async function coachStudentHub(
       thumbnailMediaId: e.course.thumbnailMediaId,
     })),
     forum: forum ? { id: forum.id, name: forum.name, isMember: forum.members.length > 0 } : null,
+    upcomingAppointments: appointments,
   }
 }
