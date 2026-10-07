@@ -126,6 +126,14 @@ describe('session lifecycle', () => {
     const bad = await scheduleRoute(jsonReq({ scheduledAt: 'not-a-date' }), circleParams(circle.id))
     expect(bad.status).toBe(400)
 
+    // null / epoch / past / wrong-typed scheduledAt are all rejected
+    for (const v of [null, 0, '1970-01-01T00:00:00Z', new Date(Date.now() - 86_400_000).toISOString(), true, '']) {
+      const r = await scheduleRoute(jsonReq({ scheduledAt: v }), circleParams(circle.id))
+      expect(r.status).toBe(400)
+    }
+    expect((await scheduleRoute(jsonReq({}), circleParams(circle.id))).status).toBe(400)
+    expect(await prisma.prayerCircleSession.count({ where: { circleId: circle.id } })).toBe(1)
+
     as(null)
     const anon = await scheduleRoute(jsonReq({ scheduledAt: when }), circleParams(circle.id))
     expect(anon.status).toBe(401)
@@ -195,6 +203,29 @@ describe('GET token', () => {
     expect(payload.sub).toBe(member.id)
     expect(payload.name).toBe('Prayer Pal')
     expect(payload.video.room).toBe(`prayer-${live.id}`)
+  })
+
+  it('the circle leader with NO membership row can get a token for their own LIVE session', async () => {
+    setLiveKitEnv()
+    const leader = await makeUser()
+    const circle = await makeCircle(leader.id)
+    expect(await prisma.prayerCircleMembership.count({ where: { circleId: circle.id, userId: leader.id } })).toBe(0)
+    const live = await prisma.prayerCircleSession.create({
+      data: { circleId: circle.id, scheduledAt: new Date(), status: 'LIVE', startedAt: new Date() },
+    })
+    as(leader)
+    const res = await tokenRoute(jsonReq(), sessionParams(circle.id, live.id))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    const payload = JSON.parse(Buffer.from(body.token.split('.')[1], 'base64url').toString())
+    expect(payload.sub).toBe(leader.id)
+    expect(payload.video.room).toBe(`prayer-${live.id}`)
+
+    // the leader of a DIFFERENT circle is still a stranger here
+    const otherLeader = await makeUser()
+    await makeCircle(otherLeader.id)
+    as(otherLeader)
+    expect((await tokenRoute(jsonReq(), sessionParams(circle.id, live.id))).status).toBe(404)
   })
 
   it('404 for a non-member and for a session that is not LIVE', async () => {
@@ -275,6 +306,26 @@ describe('join cap and 100 Circle badge', () => {
     expect(await prisma.userBadge.count({ where: { userId: leader.id, badgeId } })).toBe(1)
     expect(notifyMany).toHaveBeenCalledTimes(1)
     expect(CIRCLE_100_BADGE_SLUG).toBe('circle-100')
+  })
+
+  it('a notifier failure on the 100th join never fails the join (reward is best-effort)', async () => {
+    const leader = await makeUser()
+    const circle = await makeCircle(leader.id)
+    await fillCircle(circle.id, 99)
+    const j100 = await makeUser()
+
+    notifyMany.mockRejectedValueOnce(new Error('notifier down'))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const res = await join(circle.id, j100)
+      expect(res.status).toBe(200)
+      expect(notifyMany).toHaveBeenCalledTimes(1) // the real catch path ran
+      expect(warn).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+    expect(await prisma.prayerCircleMembership.count({ where: { circleId: circle.id } })).toBe(100)
+    expect(await prisma.prayerCircleMembership.count({ where: { circleId: circle.id, userId: j100.id } })).toBe(1)
   })
 
   it('awardCircleLeaderBadge is a no-op below 100 members or with no leader, and never throws', async () => {

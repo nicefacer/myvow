@@ -6,7 +6,7 @@ import { isLiveKitConfigured, createAccessToken } from '@/lib/livekit/livekit'
 import { currentUserId } from '@/lib/prayer/route-user'
 
 /**
- * GET a short-lived LiveKit token for a LIVE session -- circle members only.
+ * GET a short-lived LiveKit token for a LIVE session -- circle members and the leader only.
  * Non-members, unknown circles/sessions and sessions that are not LIVE all
  * look the same (404) so nothing can be probed.
  */
@@ -21,11 +21,17 @@ export async function GET(
   const gate = await requireFeature(userId, 'prayer_circles')
   if (!gate.ok) return NextResponse.json(gate, { status: gate.status })
 
-  const membership = await prisma.prayerCircleMembership.findUnique({
-    where: { circleId_userId: { circleId: id, userId } },
-    select: { id: true },
-  })
-  if (!membership) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  // The leader is modeled separately from memberships and may have no
+  // membership row, so a member OR the circle's leader may join the room.
+  const [membership, circle] = await Promise.all([
+    prisma.prayerCircleMembership.findUnique({
+      where: { circleId_userId: { circleId: id, userId } },
+      select: { id: true },
+    }),
+    prisma.prayerCircle.findUnique({ where: { id }, select: { leaderUserId: true } }),
+  ])
+  const isLeader = !!circle && circle.leaderUserId === userId
+  if (!membership && !isLeader) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const live = await prisma.prayerCircleSession.findFirst({
     where: { id: sessionId, circleId: id, status: 'LIVE' },

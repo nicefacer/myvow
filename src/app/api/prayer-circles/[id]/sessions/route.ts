@@ -3,7 +3,14 @@ import { z } from 'zod'
 import { currentUserId } from '@/lib/prayer/route-user'
 import { scheduleSession } from '@/lib/prayer/sessions'
 
-const bodySchema = z.object({ scheduledAt: z.coerce.date() })
+// Accept only an ISO string / epoch-ms number (never null/undefined/boolean, which
+// z.coerce.date() would turn into the epoch), and require a not-in-the-past time.
+const bodySchema = z.object({
+  scheduledAt: z
+    .union([z.string().min(1), z.number()])
+    .pipe(z.coerce.date())
+    .refine((d) => d instanceof Date && d.getTime() > Date.now() - 60_000, 'scheduledAt must be in the future'),
+})
 
 /** POST schedules a live session -- circle leader only (404 for anyone else). */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {

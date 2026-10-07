@@ -24,7 +24,10 @@ export async function awardCircleLeaderBadge(circleId: string): Promise<void> {
     if (members < CIRCLE_MEMBER_CAP) return
 
     const badge = await prisma.badge.findUnique({ where: { slug: CIRCLE_100_BADGE_SLUG } })
-    if (!badge) return
+    if (!badge) {
+      console.warn(`[prayer] "${CIRCLE_100_BADGE_SLUG}" badge row is missing; run seedCircle100Badge`)
+      return
+    }
 
     const key = { userId_badgeId: { userId: circle.leaderUserId, badgeId: badge.id } }
     const already = await prisma.userBadge.findUnique({ where: key })
