@@ -10,7 +10,13 @@ export const MY_COACHES_HREF = '/client/dashboard/my-coaches'
  * otherwise nothing, so members without a coach see no empty promise.
  */
 export async function CoachingDashboardCard({ userId }: { userId: string }) {
-  const coaches = await myCoaches(userId)
+  // Best-effort: an optional overview card must never take the page down.
+  let coaches: Awaited<ReturnType<typeof myCoaches>>
+  try {
+    coaches = await myCoaches(userId)
+  } catch {
+    return null
+  }
   if (coaches.length === 0) return null
 
   return (

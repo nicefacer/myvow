@@ -77,6 +77,11 @@ describe('Meet your coach inside the client dashboard (Slice 19 Task 2)', () => 
     expect(link).toHaveAttribute('href', '/client/dashboard/my-coaches')
   })
 
+  it('renders no card (never throws) when the myCoaches lookup fails', async () => {
+    myCoaches.mockRejectedValue(new Error('db down'))
+    expect(await CoachingDashboardCard({ userId: 'u1' })).toBeNull()
+  })
+
   it('renders no card when the client has no coach', async () => {
     myCoaches.mockResolvedValue([])
     const ui = await CoachingDashboardCard({ userId: 'u1' })

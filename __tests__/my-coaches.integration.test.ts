@@ -30,6 +30,7 @@ jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const mc = require('@/lib/coach/my-coaches') as typeof import('@/lib/coach/my-coaches')
+const hubLib = require('@/lib/coach/student-hub') as typeof import('@/lib/coach/student-hub')
 const route = require('@/app/api/client/my-coaches/route') as typeof import('@/app/api/client/my-coaches/route')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -293,5 +294,74 @@ describe('GET /api/client/my-coaches', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.coaches.map((x: { coachProfileId: string }) => x.coachProfileId)).toEqual([a.profileId])
+  })
+})
+
+describe('coachStudentHub (Slice 19 Task 3)', () => {
+  async function addForum(coach: Coach, memberId?: string, status: 'ACTIVE' | 'BANNED' = 'ACTIVE') {
+    const forum = await prisma.coachForum.create({
+      data: { profileId: coach.profileId, name: `Forum ${coach.handle}` },
+      select: { id: true },
+    })
+    if (memberId) {
+      await prisma.coachForumMember.create({ data: { forumId: forum.id, userId: memberId, status } })
+    }
+    return forum.id
+  }
+
+  it("returns only this coach's enrolled courses, the forum and the session count", async () => {
+    const c = await makeClient()
+    const a = await makeCoach('HA')
+    const b = await makeCoach('HB')
+    await enrol(c.id, a)
+    await enrol(c.id, b) // other coach: must not appear under A
+    await session(c, a)
+    const forumId = await addForum(a, c.id)
+
+    const hub = await hubLib.coachStudentHub(c.id, a.profileId)
+    expect(hub).not.toBeNull()
+    expect(hub!.coachUserId).toBe(a.userId)
+    expect(hub!.counselorId).toBe(a.counselorId)
+    expect(hub!.sessionCount).toBe(1)
+    expect(hub!.courses).toHaveLength(1)
+    expect(hub!.forum).toEqual({ id: forumId, name: `Forum ${a.handle}`, isMember: true })
+
+    const other = await hubLib.coachStudentHub(c.id, b.profileId)
+    expect(other!.courses).toHaveLength(1)
+    expect(other!.courses[0].courseId).not.toBe(hub!.courses[0].courseId)
+    expect(other!.sessionCount).toBe(0)
+    expect(other!.forum).toBeNull()
+  })
+
+  it('does not list non-ACTIVE enrolments, banned forum membership, or other clients data', async () => {
+    const c = await makeClient()
+    const d = await makeClient()
+    const a = await makeCoach('HC')
+    await enrol(c.id, a, 'REVOKED')
+    await enrol(d.id, a)
+    await session(d, a)
+    await addForum(a, c.id, 'BANNED')
+
+    const hub = await hubLib.coachStudentHub(c.id, a.profileId)
+    expect(hub!.courses).toEqual([])
+    expect(hub!.sessionCount).toBe(0)
+    expect(hub!.forum).toMatchObject({ isMember: false })
+  })
+
+  it('gate: a client with no engagement to the coach is refused (404) before the hub loads', async () => {
+    const c = await makeClient()
+    const engaged = await makeCoach('HD')
+    const stranger = await makeCoach('HE')
+    await pay(c, engaged, 'HELD')
+    await expect(mc.assertHasCoach(c.id, engaged.handle)).resolves.toMatchObject({
+      coachProfileId: engaged.profileId,
+    })
+    await expect(mc.assertHasCoach(c.id, stranger.handle)).rejects.toMatchObject({ status: 404 })
+    await expect(mc.assertHasCoach(c.id, stranger.profileId)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('returns null for an unknown coach profile', async () => {
+    const c = await makeClient()
+    expect(await hubLib.coachStudentHub(c.id, '00000000-0000-0000-0000-000000000000')).toBeNull()
   })
 })
