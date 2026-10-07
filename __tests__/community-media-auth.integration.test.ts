@@ -52,6 +52,7 @@ function fakeStore(): ObjectStore {
     presignGet: async () => 'https://store/get?sig',
     head: async () => null,
     getBytes: async () => new Uint8Array(),
+    putBytes: async () => undefined,
     delete: async () => undefined,
   }
 }

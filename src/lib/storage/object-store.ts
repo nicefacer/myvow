@@ -103,6 +103,8 @@ export interface ObjectStore {
   presignGet(input: { key: string; downloadName?: string; expiresInSeconds?: number }): Promise<string>
   head(key: string): Promise<{ contentType: string | null; contentLength: number } | null>
   getBytes(key: string): Promise<Uint8Array>
+  /** Server-side upload of bytes the server itself produced (never user-supplied URLs). */
+  putBytes(input: { key: string; contentType: string; bytes: Uint8Array }): Promise<void>
   delete(key: string): Promise<void>
 }
 
@@ -179,6 +181,22 @@ export function createObjectStore(config: ObjectStoreConfig, client?: S3Client):
       } catch (err) {
         if (err instanceof ObjectStoreError) throw err
         throw new ObjectStoreError('read', statusOf(err))
+      }
+    },
+
+    async putBytes({ key, contentType, bytes }) {
+      try {
+        await s3.send(
+          new PutObjectCommand({
+            Bucket: config.bucket,
+            Key: key,
+            ContentType: contentType,
+            ContentLength: bytes.byteLength,
+            Body: bytes,
+          })
+        )
+      } catch (err) {
+        throw new ObjectStoreError('upload', statusOf(err))
       }
     },
 

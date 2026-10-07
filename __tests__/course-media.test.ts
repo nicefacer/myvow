@@ -31,6 +31,7 @@ function fakeStore(over: Partial<ObjectStore> = {}): ObjectStore & { [k: string]
     presignGet: jest.fn().mockResolvedValue('https://store/get?sig'),
     head: jest.fn(),
     getBytes: jest.fn(),
+    putBytes: jest.fn(),
     delete: jest.fn().mockResolvedValue(undefined),
     ...over,
   } as never

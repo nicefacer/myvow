@@ -119,6 +119,47 @@ export async function createUpload(
 }
 
 /**
+ * Store bytes the SERVER produced (e.g. an AI-generated image) without a
+ * browser round trip: the same policy and scope checks as createUpload, then a
+ * direct put and an immediate READY. Never fetches or stores an external URL;
+ * the caller hands over the bytes. If the put fails the row is removed.
+ */
+export async function createServerUpload(
+  actor: CourseActor,
+  input: { purpose: MediaPurpose; scopeId: string; contentType: string; bytes: Uint8Array; originalName: string },
+  store: ObjectStore = objectStore()
+) {
+  const sizeBytes = input.bytes.byteLength
+  const check = checkUpload({ purpose: input.purpose, contentType: input.contentType, sizeBytes })
+  if (!check.ok) throw new MediaError(400, check.error)
+  await assertCanUploadTo(actor, input.purpose, input.scopeId)
+
+  const id = randomUUID()
+  const contentType = input.contentType.toLowerCase().split(';')[0].trim()
+  const key = mediaKey({ purpose: input.purpose, scopeId: input.scopeId, objectId: id, extension: check.extension })
+  await prisma.mediaObject.create({
+    data: {
+      id,
+      ownerUserId: actor.userId,
+      purpose: input.purpose,
+      scopeId: input.scopeId.toLowerCase(),
+      key,
+      contentType,
+      sizeBytes,
+      originalName: safeOriginalName(input.originalName),
+    },
+  })
+  try {
+    await store.putBytes({ key, contentType, bytes: input.bytes })
+  } catch (err) {
+    await prisma.mediaObject.delete({ where: { id } }).catch(() => undefined)
+    throw err
+  }
+  await prisma.mediaObject.update({ where: { id }, data: { status: 'READY' } })
+  return { mediaId: id }
+}
+
+/**
  * Confirm the browser's upload landed and matches what was declared. A
  * mismatch (a different type or size than the one we signed for) is rejected
  * and the object deleted, so nothing unvetted is ever served.
@@ -198,9 +239,10 @@ export async function canReadMedia(
     return viewer !== null
   }
   if (media.purpose.startsWith('blog-ai-')) {
-    // AI blog images land in published posts, so any signed-in viewer may read
-    // them (signed-out gets 404 via the null viewer); the owner is handled above.
-    return viewer !== null
+    // AI blog images land in published (public) posts, which are readable
+    // signed-out, so the image must be too. Ids are unguessable UUIDs, the
+    // imagery is AI-generated and carries no PHI. Only READY rows get here.
+    return true
   }
   if (media.purpose.startsWith('chat-') && media.scopeId) {
     // Chat media (scopeId = Conversation id) is readable by that
