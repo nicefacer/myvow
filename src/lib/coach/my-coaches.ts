@@ -17,6 +17,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { HttpError } from '@/lib/course-builder/http'
 
 export type CoachRef = {
   coachProfileId: string
@@ -92,9 +93,7 @@ export async function assertHasCoach(userId: string, handleOrId: string): Promis
     (c) => c.handle === handleOrId || c.coachProfileId === handleOrId
   )
   if (!found) {
-    const err = new Error('Coach not found.') as Error & { status?: number }
-    err.status = 404
-    throw err
+    throw new HttpError(404, 'Coach not found.')
   }
   return found
 }

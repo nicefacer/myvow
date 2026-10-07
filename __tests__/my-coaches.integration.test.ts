@@ -83,7 +83,9 @@ async function makeCoach(tag: string) {
 
 type Coach = Awaited<ReturnType<typeof makeCoach>>
 
-async function pay(client: { subjectId: string }, coach: Coach, status: 'HELD' | 'PENDING_PAYMENT') {
+type EscrowSt = 'HELD' | 'PENDING_PAYMENT' | 'REFUNDED' | 'CHARGED_BACK'
+
+async function pay(client: { subjectId: string }, coach: Coach, status: EscrowSt) {
   n += 1
   await prisma.escrowTransaction.create({
     data: {
@@ -103,7 +105,7 @@ async function pay(client: { subjectId: string }, coach: Coach, status: 'HELD' |
   })
 }
 
-async function session(client: { subjectId: string }, coach: Coach) {
+async function session(client: { subjectId: string }, coach: Coach, status: 'ACTIVE' | 'CLOSED' = 'ACTIVE') {
   n += 1
   const body = `mc disclosure ${run}-${n}`
   const hash = crypto.createHash('sha256').update(body).digest('hex')
@@ -134,12 +136,17 @@ async function session(client: { subjectId: string }, coach: Coach) {
       counselorId: coach.counselorId,
       providerTypeAtMatch: 'PASTORAL_COACH',
       consentId: consent.id,
-      status: 'ACTIVE',
+      status,
+      closedAt: status === 'CLOSED' ? new Date() : null,
     },
   })
 }
 
-async function enrol(clientId: string, coach: Coach, status: 'ACTIVE' | 'PENDING_PAYMENT' = 'ACTIVE') {
+async function enrol(
+  clientId: string,
+  coach: Coach,
+  status: 'ACTIVE' | 'PENDING_PAYMENT' | 'REVOKED' | 'REFUNDED' = 'ACTIVE'
+) {
   n += 1
   const course = await prisma.coachCourse.create({
     data: { ownerUserId: coach.userId, slug: `mc-course-${n}-${run}`, title: 'Course' },
@@ -147,6 +154,26 @@ async function enrol(clientId: string, coach: Coach, status: 'ACTIVE' | 'PENDING
   })
   await prisma.coachCourseEnrollment.create({
     data: { courseId: course.id, userId: clientId, status, enrolledAt: new Date() },
+  })
+}
+
+async function buyPackage(
+  client: { subjectId: string },
+  coach: Coach,
+  status: 'ACTIVE' | 'PENDING_PAYMENT'
+) {
+  n += 1
+  await prisma.packagePurchase.create({
+    data: {
+      subjectId: client.subjectId,
+      counselorId: coach.counselorId,
+      serviceId: coach.serviceId,
+      sessionCount: 4,
+      totalCents: 40000,
+      currency: 'USD',
+      gatewayPaymentRef: `mc-pkg-${n}-${run}`,
+      status,
+    },
   })
 }
 
@@ -195,6 +222,40 @@ describe('myCoaches', () => {
     await pay(c, a, 'PENDING_PAYMENT')
     await enrol(c.id, b, 'PENDING_PAYMENT')
     expect(await mc.myCoaches(c.id)).toEqual([])
+  })
+
+  it('refunded or charged-back escrows do not qualify', async () => {
+    const c = await makeClient()
+    const a = await makeCoach('L')
+    const b = await makeCoach('M')
+    await pay(c, a, 'REFUNDED')
+    await pay(c, b, 'CHARGED_BACK')
+    expect(await mc.myCoaches(c.id)).toEqual([])
+  })
+
+  it('revoked or refunded enrolments do not qualify', async () => {
+    const c = await makeClient()
+    const a = await makeCoach('N')
+    const b = await makeCoach('O')
+    await enrol(c.id, a, 'REVOKED')
+    await enrol(c.id, b, 'REFUNDED')
+    expect(await mc.myCoaches(c.id)).toEqual([])
+  })
+
+  it('an ACTIVE paid package qualifies; a PENDING_PAYMENT one does not', async () => {
+    const c = await makeClient()
+    const a = await makeCoach('P')
+    const b = await makeCoach('Q')
+    await buyPackage(c, a, 'ACTIVE')
+    await buyPackage(c, b, 'PENDING_PAYMENT')
+    expect((await mc.myCoaches(c.id)).map((x) => x.coachProfileId)).toEqual([a.profileId])
+  })
+
+  it('a CLOSED counseling session qualifies the coach', async () => {
+    const c = await makeClient()
+    const k = await makeCoach('R')
+    await session(c, k, 'CLOSED')
+    expect((await mc.myCoaches(c.id)).map((x) => x.coachProfileId)).toEqual([k.profileId])
   })
 
   it("another client's payment does not leak", async () => {
