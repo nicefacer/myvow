@@ -22,9 +22,14 @@ const ARTICLE_TYPE_LABEL: Record<AiArticleType, string> = {
 const WORDS_MIN = 150
 const WORDS_MAX = 2000
 
-/** Markdown for an AI image stored in our object store (read via the media route). */
-export function aiImageMarkdown(mediaId: string): string {
-  return `![](/api/media/objects/${mediaId})`
+/**
+ * HTML <img> tag for an AI image stored in our object store (read via the media route).
+ * Built client-side from the server-issued mediaId only (no user text), so it renders on
+ * the public post, which uses raw HTML. NOTE: the dashboard PostReader is plain text and
+ * still shows the tag literally; a sanitizing reader is a separate follow-up.
+ */
+export function aiImageTag(mediaId: string): string {
+  return `<img src="/api/media/objects/${mediaId}" alt="" />`
 }
 
 /** Map a failed AI route response to a message the author can act on. */
@@ -119,7 +124,7 @@ function AiAssistControls({
         setImageError(ok ? errorMessage(503) : errorMessage(status, data?.error))
         return
       }
-      onInsertImage(aiImageMarkdown(String(data.mediaId)))
+      onInsertImage(aiImageTag(String(data.mediaId)))
       setImageAdded(true)
     } catch {
       setImageError('Something went wrong. Please try again.')

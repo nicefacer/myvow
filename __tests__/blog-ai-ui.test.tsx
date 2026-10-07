@@ -84,7 +84,7 @@ describe('Blog AI assist panel (Slice 17 Task 3)', () => {
 
     await waitFor(() =>
       expect((screen.getByLabelText('Content') as HTMLTextAreaElement).value).toContain(
-        '![](/api/media/objects/media-123)'
+        '<img src="/api/media/objects/media-123" alt="" />'
       )
     )
     const content = (screen.getByLabelText('Content') as HTMLTextAreaElement).value
