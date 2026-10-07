@@ -85,7 +85,7 @@ export async function coachStudentHub(
         clientUserId: userId,
         coachUserId: profile.userId,
         status: 'SCHEDULED',
-        startAt: { gte: new Date() },
+        endAt: { gte: new Date() },
       },
       orderBy: { startAt: 'asc' },
       take: 20,

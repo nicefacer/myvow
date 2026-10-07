@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { handle, requireCoach, limitWrites, parseBody, HttpError } from '@/lib/coach/schedule-http'
+import { handle, requireCoach, limitWrites, parseBody, HttpError, optionalHttpUrl } from '@/lib/coach/schedule-http'
 import { createAppointment, listAppointments } from '@/lib/coach/schedule'
 
 export const dynamic = 'force-dynamic'
@@ -25,7 +25,7 @@ const postSchema = z.object({
   startAt: z.coerce.date(),
   endAt: z.coerce.date(),
   notes: z.string().trim().max(4000).nullable().optional(),
-  meetingLink: z.string().trim().max(500).nullable().optional(),
+  meetingLink: optionalHttpUrl,
   location: z.string().trim().max(300).nullable().optional(),
 })
 

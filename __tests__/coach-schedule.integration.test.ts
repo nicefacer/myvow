@@ -153,6 +153,19 @@ describe('availability', () => {
     expect(got.availability).toHaveLength(1)
   })
 
+  it('rejects an unknown IANA timezone and keeps the existing set', async () => {
+    const coach = await makeCoach('avtz')
+    actAs(coach.userId)
+    await availabilityRoute.PUT(
+      jsonReq('PUT', { windows: [{ dayOfWeek: 2, startMinutes: 60, endMinutes: 120, timezone: 'UTC' }] })
+    )
+    const res = await availabilityRoute.PUT(
+      jsonReq('PUT', { windows: [{ dayOfWeek: 2, startMinutes: 60, endMinutes: 120, timezone: 'Mars/Olympus' }] })
+    )
+    expect(res.status).toBe(400)
+    expect((await (await availabilityRoute.GET()).json()).availability).toHaveLength(1)
+  })
+
   it('keeps each coach own availability separate', async () => {
     const a = await makeCoach('ava')
     const b = await makeCoach('avb')
@@ -349,6 +362,57 @@ describe('appointments', () => {
     expect(row.title).toBe('Keep')
   })
 
+  it('a title-only PATCH leaves time and status alone and never resurrects a cancelled appointment', async () => {
+    const coach = await makeCoach('ap11')
+    actAs(coach.userId)
+    const { appointment } = await (
+      await apptRoute.POST(jsonReq('POST', { clientLabel: 'A', title: 'Orig', startAt: at(0), endAt: at(60) }))
+    ).json()
+    const titleOnly = await apptItem.PATCH(jsonReq('PATCH', { title: 'Renamed' }), params(appointment.id))
+    expect(titleOnly.status).toBe(200)
+    const row = await prisma.coachAppointment.findUniqueOrThrow({ where: { id: appointment.id } })
+    expect(row.title).toBe('Renamed')
+    expect(row.startAt.toISOString()).toBe(appointment.startAt)
+    expect(row.endAt.toISOString()).toBe(appointment.endAt)
+    expect(row.status).toBe('SCHEDULED')
+
+    await apptItem.PATCH(jsonReq('PATCH', { status: 'CANCELLED' }), params(appointment.id))
+    // Another appointment now occupies the cancelled slot.
+    await apptRoute.POST(jsonReq('POST', { clientLabel: 'B', title: 'B', startAt: at(0), endAt: at(60) }))
+    const rename = await apptItem.PATCH(jsonReq('PATCH', { title: 'Still cancelled' }), params(appointment.id))
+    expect(rename.status).toBe(200)
+    expect((await prisma.coachAppointment.findUniqueOrThrow({ where: { id: appointment.id } })).status).toBe('CANCELLED')
+    // Only an explicit status:SCHEDULED reactivates, and it re-checks overlap.
+    const revive = await apptItem.PATCH(jsonReq('PATCH', { status: 'SCHEDULED' }), params(appointment.id))
+    expect(revive.status).toBe(409)
+    expect((await prisma.coachAppointment.findUniqueOrThrow({ where: { id: appointment.id } })).status).toBe('CANCELLED')
+  })
+
+  it('accepts only http(s) meeting links', async () => {
+    const coach = await makeCoach('ap12')
+    actAs(coach.userId)
+    const bad = await apptRoute.POST(
+      jsonReq('POST', { clientLabel: 'A', title: 'X', startAt: at(0), endAt: at(60), meetingLink: 'javascript:alert(1)' })
+    )
+    expect(bad.status).toBe(400)
+    const good = await apptRoute.POST(
+      jsonReq('POST', { clientLabel: 'A', title: 'X', startAt: at(0), endAt: at(60), meetingLink: 'https://meet.example.test/room' })
+    )
+    expect(good.status).toBe(201)
+    const { appointment } = await good.json()
+    expect(appointment.meetingLink).toBe('https://meet.example.test/room')
+
+    for (const link of ['javascript:alert(1)', 'data:text/html,hi', 'not a url']) {
+      const res = await apptItem.PATCH(jsonReq('PATCH', { meetingLink: link }), params(appointment.id))
+      expect(res.status).toBe(400)
+    }
+    const ok = await apptItem.PATCH(jsonReq('PATCH', { meetingLink: 'http://meet.example.test/x' }), params(appointment.id))
+    expect(ok.status).toBe(200)
+    const cleared = await apptItem.PATCH(jsonReq('PATCH', { meetingLink: '' }), params(appointment.id))
+    expect(cleared.status).toBe(200)
+    expect((await cleared.json()).appointment.meetingLink).toBeNull()
+  })
+
   it('GET ?from=&to= returns only this coach appointments within the range', async () => {
     const a = await makeCoach('ap10a')
     const b = await makeCoach('ap10b')
@@ -403,9 +467,21 @@ describe('student hub appointments', () => {
       },
     })
 
+    // In progress: started in the past, ends in the future -> still shown (first).
+    await prisma.coachAppointment.create({
+      data: {
+        coachUserId: coach.userId,
+        clientUserId: client.id,
+        title: 'Now',
+        startAt: new Date(Date.now() - 600_000),
+        endAt: new Date(Date.now() + 1_800_000),
+        createdByUserId: coach.userId,
+      },
+    })
+
     const hub = await coachStudentHub(client.id, coach.profileId)
     expect(hub).not.toBeNull()
-    expect(hub!.upcomingAppointments.map((a) => a.title)).toEqual(['Sooner', 'Later'])
-    expect(hub!.upcomingAppointments[0].id).toBe(sooner.appointment.id)
+    expect(hub!.upcomingAppointments.map((a) => a.title)).toEqual(['Now', 'Sooner', 'Later'])
+    expect(hub!.upcomingAppointments[1].id).toBe(sooner.appointment.id)
   })
 })

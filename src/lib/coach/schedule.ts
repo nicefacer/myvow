@@ -45,8 +45,18 @@ function validateWindow(w: AvailabilityWindow): void {
     w.startMinutes < w.endMinutes &&
     w.endMinutes <= 1440 &&
     typeof w.timezone === 'string' &&
-    w.timezone.trim().length > 0
+    w.timezone.trim().length > 0 &&
+    isIanaZone(w.timezone.trim())
   if (!ok) throw new ScheduleError(400, 'Invalid availability window.')
+}
+
+function isIanaZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function getAvailability(coachUserId: string) {
@@ -59,9 +69,10 @@ export async function getAvailability(coachUserId: string) {
 /** Replace the coach's whole weekly set atomically. */
 export async function replaceAvailability(coachUserId: string, windows: AvailabilityWindow[]) {
   windows.forEach(validateWindow)
-  await prisma.$transaction([
-    prisma.coachAvailability.deleteMany({ where: { coachUserId } }),
-    prisma.coachAvailability.createMany({
+  await prisma.$transaction(async (tx) => {
+    await lockCoach(tx, coachUserId)
+    await tx.coachAvailability.deleteMany({ where: { coachUserId } })
+    await tx.coachAvailability.createMany({
       data: windows.map((w) => ({
         coachUserId,
         dayOfWeek: w.dayOfWeek,
@@ -69,8 +80,8 @@ export async function replaceAvailability(coachUserId: string, windows: Availabi
         endMinutes: w.endMinutes,
         timezone: w.timezone.trim(),
       })),
-    }),
-  ])
+    })
+  })
   return getAvailability(coachUserId)
 }
 
@@ -251,43 +262,58 @@ export async function createAppointment(coachUserId: string, input: AppointmentI
 
 /** Owner-only: another coach's appointment id is a 404. */
 export async function updateAppointment(coachUserId: string, id: string, patch: AppointmentPatch) {
-  const existing = await prisma.coachAppointment.findFirst({ where: { id, coachUserId } })
-  if (!existing) throw new ScheduleError(404, 'Not found.')
-
-  const startAt = patch.startAt ?? existing.startAt
-  const endAt = patch.endAt ?? existing.endAt
-  if (!validDate(startAt) || !validDate(endAt) || endAt <= startAt) {
-    throw new ScheduleError(400, 'The appointment must end after it starts.')
-  }
   if (patch.title !== undefined && !patch.title.trim()) {
     throw new ScheduleError(400, 'A title is required.')
   }
-  const status = patch.status ?? existing.status
-  const timeChanged =
-    startAt.getTime() !== existing.startAt.getTime() || endAt.getTime() !== existing.endAt.getTime()
-  const reactivated = existing.status !== 'SCHEDULED' && status === 'SCHEDULED'
+  if (
+    (patch.startAt !== undefined && !validDate(patch.startAt)) ||
+    (patch.endAt !== undefined && !validDate(patch.endAt))
+  ) {
+    throw new ScheduleError(400, 'The appointment must end after it starts.')
+  }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    await lockCoach(tx, coachUserId)
-    // Only a SCHEDULED appointment occupies time.
-    if (status === 'SCHEDULED' && (timeChanged || reactivated)) {
-      await assertNoOverlap(tx, coachUserId, startAt, endAt, id)
-    }
-    const { count } = await tx.coachAppointment.updateMany({
-      where: { id, coachUserId },
-      data: {
+  const { existing, updated, status, timeChanged, reactivated } = await prisma.$transaction(
+    async (tx) => {
+      // Lock FIRST, then read: the row we reason about is the row we write.
+      await lockCoach(tx, coachUserId)
+      const existing = await tx.coachAppointment.findFirst({ where: { id, coachUserId } })
+      if (!existing) throw new ScheduleError(404, 'Not found.')
+
+      const startAt = patch.startAt ?? existing.startAt
+      const endAt = patch.endAt ?? existing.endAt
+      if (endAt <= startAt) {
+        throw new ScheduleError(400, 'The appointment must end after it starts.')
+      }
+      const status = patch.status ?? existing.status
+      const timeChanged =
+        startAt.getTime() !== existing.startAt.getTime() ||
+        endAt.getTime() !== existing.endAt.getTime()
+      const reactivated = existing.status !== 'SCHEDULED' && status === 'SCHEDULED'
+
+      // Only a SCHEDULED appointment occupies time.
+      if (status === 'SCHEDULED' && (timeChanged || reactivated)) {
+        await assertNoOverlap(tx, coachUserId, startAt, endAt, id)
+      }
+      // Write only what the patch actually carries, so a title-only patch can
+      // never overwrite a concurrently changed time or status.
+      const data: Prisma.CoachAppointmentUpdateManyMutationInput = {
         ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
-        startAt,
-        endAt,
+        ...(patch.startAt !== undefined ? { startAt: patch.startAt } : {}),
+        ...(patch.endAt !== undefined ? { endAt: patch.endAt } : {}),
         ...(patch.notes !== undefined ? { notes: clean(patch.notes) } : {}),
         ...(patch.meetingLink !== undefined ? { meetingLink: clean(patch.meetingLink) } : {}),
         ...(patch.location !== undefined ? { location: clean(patch.location) } : {}),
-        status,
-      },
-    })
-    if (count === 0) throw new ScheduleError(404, 'Not found.')
-    return tx.coachAppointment.findUniqueOrThrow({ where: { id } })
-  })
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+      }
+      const { count } = await tx.coachAppointment.updateMany({
+        where: { id, coachUserId },
+        data,
+      })
+      if (count === 0) throw new ScheduleError(404, 'Not found.')
+      const updated = await tx.coachAppointment.findUniqueOrThrow({ where: { id } })
+      return { existing, updated, status, timeChanged, reactivated }
+    }
+  )
 
   if (status === 'CANCELLED' && existing.status !== 'CANCELLED') {
     await tellClient(
