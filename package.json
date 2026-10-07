@@ -48,6 +48,7 @@
     "@azure/storage-blob": "^12.33.0",
     "@cap.js/widget": "^0.1.57",
     "@livekit/components-react": "^2.9.24",
+    "@livekit/components-styles": "^1.2.0",
     "@prisma/client": "^5.0.0",
     "@radix-ui/react-slot": "^1.2.4",
     "@simplewebauthn/browser": "^13.3.0",

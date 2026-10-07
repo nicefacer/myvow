@@ -97,3 +97,30 @@ describe('Prayer Circles: Miracle-only gating', () => {
     expect(res.status).toBe(403)
   })
 })
+
+describe('Prayer Circles: detail carries the live-session UI fields', () => {
+  it('returns memberCount, cap, isLeader and recent/open sessions; a leader without a membership can read it', async () => {
+    const leader = await makeUser('MIRACLE')
+    const circle = await prisma.prayerCircle.create({
+      data: { name: `Led ${Date.now()}`, description: 'd', isPublished: true, leaderUserId: leader.id },
+    })
+    const day = 24 * 60 * 60 * 1000
+    await prisma.prayerCircleSession.create({ data: { circleId: circle.id, scheduledAt: new Date(Date.now() + day) } })
+    await prisma.prayerCircleSession.create({
+      data: { circleId: circle.id, scheduledAt: new Date(Date.now() - 60 * day), status: 'ENDED' },
+    })
+    currentSession = { user: { id: leader.id, email: leader.email } }
+
+    const listBody = await (await listCircles()).json()
+    expect(listBody.circles.find((c: any) => c.id === circle.id).isMember).toBe(true)
+
+    const res = await getCircle(req(), { params: Promise.resolve({ id: circle.id }) })
+    expect(res.status).toBe(200)
+    const { circle: detail } = await res.json()
+    expect(detail.isLeader).toBe(true)
+    expect(detail.memberCap).toBe(100)
+    expect(detail.memberCount).toBe(0)
+    expect(detail.sessions).toHaveLength(1)
+    expect(detail.sessions[0].status).toBe('SCHEDULED')
+  })
+})

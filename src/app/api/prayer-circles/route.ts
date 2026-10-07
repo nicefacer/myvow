@@ -40,7 +40,7 @@ export async function GET() {
       description: c.description,
       leaderName: c.leader?.displayName ?? 'MyVow team',
       memberCount: c._count.memberships,
-      isMember: myCircleIds.has(c.id),
+      isMember: myCircleIds.has(c.id) || c.leaderUserId === user.id,
     })),
   })
 }
