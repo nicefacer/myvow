@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { handle, parseBody } from '@/lib/course-builder/http'
 import { authorizeBlogAi, consumeBlogAiQuota, sanitizePrompt } from '@/lib/blog-ai/guard'
-import { generateBlogImage } from '@/lib/ai/images'
+import { generateBlogImage, isImageGenConfigured } from '@/lib/ai/images'
 import { createServerUpload } from '@/lib/storage/media-service'
 
 export const dynamic = 'force-dynamic'
@@ -20,9 +20,11 @@ export async function POST(req: Request) {
     if ('denied' in guard) return guard.denied
     const { actor } = guard
     const input = await parseBody(req, schema)
-    consumeBlogAiQuota(actor, 'image')
+    // Cheap checks first: a 503 or an empty prompt must not spend quota.
+    if (!isImageGenConfigured()) return NextResponse.json({ error: 'AI is not available' }, { status: 503 })
     const prompt = sanitizePrompt(input.prompt, 500)
     if (!prompt) return NextResponse.json({ error: 'Describe the image.' }, { status: 400 })
+    consumeBlogAiQuota(actor, 'image')
 
     const image = await generateBlogImage(prompt)
     if (!image) return NextResponse.json({ error: 'AI is not available' }, { status: 503 })

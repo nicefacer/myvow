@@ -11,6 +11,7 @@ import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { canEditCourse, type CourseActor } from '@/lib/course-builder/permissions'
 import { EDITABLE_STATUSES } from '@/lib/course-builder/repository'
+import { detectMediaType } from '@/lib/media-library'
 import { objectStore, type ObjectStore } from './object-store'
 import { checkUpload, mediaKey, MEDIA_PURPOSES, safeOriginalName, type MediaPurpose } from './media-policy'
 
@@ -134,8 +135,17 @@ export async function createServerUpload(
   if (!check.ok) throw new MediaError(400, check.error)
   await assertCanUploadTo(actor, input.purpose, input.scopeId)
 
-  const id = randomUUID()
   const contentType = input.contentType.toLowerCase().split(';')[0].trim()
+  if (input.purpose === 'blog-ai-image') {
+    // This purpose is publicly readable, so never trust the declared type: the
+    // bytes themselves must be a JPEG/PNG/WebP that matches it.
+    const detected = detectMediaType(input.bytes)
+    if (!detected || detected !== contentType || !Object.prototype.hasOwnProperty.call(MEDIA_PURPOSES[input.purpose].types, detected)) {
+      throw new MediaError(400, 'The generated file is not a valid image.')
+    }
+  }
+
+  const id = randomUUID()
   const key = mediaKey({ purpose: input.purpose, scopeId: input.scopeId, objectId: id, extension: check.extension })
   await prisma.mediaObject.create({
     data: {
@@ -238,7 +248,7 @@ export async function canReadMedia(
     // via the null viewer here).
     return viewer !== null
   }
-  if (media.purpose.startsWith('blog-ai-')) {
+  if (media.purpose === 'blog-ai-image') {
     // AI blog images land in published (public) posts, which are readable
     // signed-out, so the image must be too. Ids are unguessable UUIDs, the
     // imagery is AI-generated and carries no PHI. Only READY rows get here.

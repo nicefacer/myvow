@@ -19,6 +19,10 @@ jest.mock('@/lib/ai/agents', () => {
   const actual = jest.requireActual('@/lib/ai/agents')
   return { ...actual, writeBlogArticle: jest.fn() }
 })
+jest.mock('@/lib/ai/together', () => {
+  const actual = jest.requireActual('@/lib/ai/together')
+  return { ...actual, hasTogetherKey: jest.fn(() => true) }
+})
 jest.mock('@/lib/ai/images', () => ({
   generateBlogImage: jest.fn(),
   isImageGenConfigured: jest.fn(() => true),
@@ -27,9 +31,10 @@ jest.mock('@/lib/ai/images', () => ({
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { prisma } = require('@/lib/prisma')
 const { writeBlogArticle } = require('@/lib/ai/agents')
-const { generateBlogImage } = require('@/lib/ai/images')
+const { generateBlogImage, isImageGenConfigured } = require('@/lib/ai/images')
+const { hasTogetherKey } = require('@/lib/ai/together')
 const { __setObjectStoreForTests, ObjectStoreError } = require('@/lib/storage/object-store')
-const { createUpload, MediaError } = require('@/lib/storage/media-service')
+const { createUpload, createServerUpload, canReadMedia, MediaError } = require('@/lib/storage/media-service')
 const { POST: writeRoute } = require('@/app/api/blog/ai/write/route')
 const { POST: imageRoute } = require('@/app/api/blog/ai/image/route')
 const { GET: mediaRoute } = require('@/app/api/media/objects/[mediaId]/route')
@@ -69,6 +74,7 @@ const fakeStore = {
   delete: jest.fn(async () => undefined),
 }
 
+const PNG_BYTES = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]
 const WRITE_BODY = { topic: 'Forgiveness in marriage', articleType: 'Devotional', wordCountTarget: 400 }
 const savedEnv = { w: process.env.BLOG_AI_DAILY_WRITES, i: process.env.BLOG_AI_DAILY_IMAGES }
 
@@ -91,8 +97,11 @@ beforeEach(() => {
   jest.clearAllMocks()
   delete process.env.BLOG_AI_DAILY_WRITES
   delete process.env.BLOG_AI_DAILY_IMAGES
+  delete process.env.MEDIA_MAX_BLOG_AI_IMAGE_BYTES
+  hasTogetherKey.mockReturnValue(true)
+  isImageGenConfigured.mockReturnValue(true)
   writeBlogArticle.mockResolvedValue({ title: 'Grace Wins', content: 'Body text' })
-  generateBlogImage.mockResolvedValue({ bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), contentType: 'image/png' })
+  generateBlogImage.mockResolvedValue({ bytes: Buffer.from(PNG_BYTES), contentType: 'image/png' })
 })
 
 describe('POST /api/blog/ai/write', () => {
@@ -143,6 +152,27 @@ describe('POST /api/blog/ai/write', () => {
     expect(await res.json()).toEqual({ error: 'AI is not available' })
   })
 
+  it('503 when AI is not configured, and it does not spend quota', async () => {
+    process.env.BLOG_AI_DAILY_WRITES = '1'
+    const u = await makeUser(true)
+    as(u)
+    hasTogetherKey.mockReturnValue(false)
+    expect((await writeRoute(jsonReq(WRITE_BODY))).status).toBe(503)
+    expect(writeBlogArticle).not.toHaveBeenCalled()
+    hasTogetherKey.mockReturnValue(true)
+    expect((await writeRoute(jsonReq(WRITE_BODY))).status).toBe(200)
+  })
+
+  it('400 on a topic that is empty after sanitizing, without spending quota', async () => {
+    process.env.BLOG_AI_DAILY_WRITES = '1'
+    const u = await makeUser(true)
+    as(u)
+    const res = await writeRoute(jsonReq({ ...WRITE_BODY, topic: '\u0001\u0002\u0003' }))
+    expect(res.status).toBe(400)
+    expect(writeBlogArticle).not.toHaveBeenCalled()
+    expect((await writeRoute(jsonReq(WRITE_BODY))).status).toBe(200)
+  })
+
   it('429 once the daily write quota is used', async () => {
     process.env.BLOG_AI_DAILY_WRITES = '2'
     const u = await makeUser(true)
@@ -185,11 +215,11 @@ describe('POST /api/blog/ai/image', () => {
       scopeId: u.id.toLowerCase(),
       status: 'READY',
       contentType: 'image/png',
-      sizeBytes: 7,
+      sizeBytes: 12,
     })
     expect(row.key).toMatch(/^blog-images\/.+\.png$/)
     expect(stored.get(row.key)?.contentType).toBe('image/png')
-    expect(stored.get(row.key)?.bytes.byteLength).toBe(7)
+    expect(stored.get(row.key)?.bytes.byteLength).toBe(12)
   })
 
   it('503 when no image is produced, and no media row is left', async () => {
@@ -199,6 +229,27 @@ describe('POST /api/blog/ai/image', () => {
     const res = await imageRoute(jsonReq({ prompt: 'a sunrise over a field' }))
     expect(res.status).toBe(503)
     expect(await prisma.mediaObject.count({ where: { ownerUserId: u.id } })).toBe(0)
+  })
+
+  it('503 when image generation is not configured, and it does not spend quota', async () => {
+    process.env.BLOG_AI_DAILY_IMAGES = '1'
+    const u = await makeUser(true)
+    as(u)
+    isImageGenConfigured.mockReturnValue(false)
+    expect((await imageRoute(jsonReq({ prompt: 'a sunrise over a field' }))).status).toBe(503)
+    expect(generateBlogImage).not.toHaveBeenCalled()
+    isImageGenConfigured.mockReturnValue(true)
+    expect((await imageRoute(jsonReq({ prompt: 'a sunrise over a field' }))).status).toBe(200)
+  })
+
+  it('400 on a bad or empty-after-sanitizing prompt, without spending quota', async () => {
+    process.env.BLOG_AI_DAILY_IMAGES = '1'
+    const u = await makeUser(true)
+    as(u)
+    expect((await imageRoute(jsonReq({ prompt: 'x' }))).status).toBe(400)
+    expect((await imageRoute(jsonReq({ prompt: '\u0001\u0002\u0003' }))).status).toBe(400)
+    expect(generateBlogImage).not.toHaveBeenCalled()
+    expect((await imageRoute(jsonReq({ prompt: 'a sunrise over a field' }))).status).toBe(200)
   })
 
   it('removes the row and reports a storage failure when the put fails', async () => {
@@ -252,6 +303,102 @@ describe('blog-ai-image reads', () => {
     const id = await makeImage('PENDING')
     const res = await mediaRoute(new Request(`http://localhost/api/media/objects/${id}`), params(id))
     expect(res.status).toBe(404)
+  })
+})
+
+describe('only blog-ai-image is anonymously readable', () => {
+  const params = (mediaId: string) => ({ params: Promise.resolve({ mediaId }) })
+  for (const [purpose, prefix] of [
+    ['community-image', 'community-images'],
+    ['chat-image', 'chat-images'],
+    ['blog-ai-other', 'blog-images'],
+  ] as const) {
+    it(`a READY ${purpose} is not readable signed-out`, async () => {
+      const u = await makeUser(true)
+      const id = crypto.randomUUID()
+      await prisma.mediaObject.create({
+        data: {
+          id,
+          ownerUserId: u.id,
+          purpose,
+          scopeId: 'scope-1',
+          key: `${prefix}/scope-1/${id}.png`,
+          contentType: 'image/png',
+          sizeBytes: 12,
+          originalName: 'x.png',
+          status: 'READY',
+        },
+      })
+      currentSession = null
+      expect(await canReadMedia(null, { id, ownerUserId: u.id, purpose, scopeId: 'scope-1', status: 'READY' })).toBe(false)
+      const res = await mediaRoute(new Request(`http://localhost/api/media/objects/${id}`), params(id))
+      expect(res.status).toBe(404)
+    })
+  }
+})
+
+describe('createServerUpload', () => {
+  const png = () => Uint8Array.from(PNG_BYTES)
+  const base = { purpose: 'blog-ai-image', contentType: 'image/png', originalName: 'x' }
+  const fail = (actor: any, input: any) => createServerUpload(actor, input, fakeStore).catch((e: unknown) => e)
+
+  it('stores a valid PNG for the author', async () => {
+    const u = await makeUser(true)
+    const actor = { userId: u.id, role: 'MEMBER' }
+    await expect(createServerUpload(actor, { ...base, scopeId: u.id, bytes: png() }, fakeStore)).resolves.toMatchObject({
+      mediaId: expect.any(String),
+    })
+  })
+
+  it('rejects a disallowed type (image/gif) with a 400', async () => {
+    const u = await makeUser(true)
+    const err = await fail({ userId: u.id, role: 'MEMBER' }, { ...base, contentType: 'image/gif', scopeId: u.id, bytes: png() })
+    expect(err).toBeInstanceOf(MediaError)
+    expect((err as any).status).toBe(400)
+    expect(await prisma.mediaObject.count({ where: { ownerUserId: u.id } })).toBe(0)
+  })
+
+  it('rejects oversize bytes with a 400', async () => {
+    process.env.MEDIA_MAX_BLOG_AI_IMAGE_BYTES = '16'
+    const u = await makeUser(true)
+    const big = new Uint8Array(32)
+    big.set(PNG_BYTES)
+    const err = await fail({ userId: u.id, role: 'MEMBER' }, { ...base, scopeId: u.id, bytes: big })
+    expect(err).toBeInstanceOf(MediaError)
+    expect((err as any).status).toBe(400)
+  })
+
+  it('rejects empty bytes with a 400', async () => {
+    const u = await makeUser(true)
+    const err = await fail({ userId: u.id, role: 'MEMBER' }, { ...base, scopeId: u.id, bytes: new Uint8Array() })
+    expect(err).toBeInstanceOf(MediaError)
+    expect((err as any).status).toBe(400)
+  })
+
+  it('rejects bytes that are not an image even if declared image/png, and stores nothing', async () => {
+    const u = await makeUser(true)
+    const html = new TextEncoder().encode('<html><script>alert(1)</script></html>')
+    const err = await fail({ userId: u.id, role: 'MEMBER' }, { ...base, scopeId: u.id, bytes: html })
+    expect(err).toBeInstanceOf(MediaError)
+    expect((err as any).status).toBe(400)
+    expect(await prisma.mediaObject.count({ where: { ownerUserId: u.id } })).toBe(0)
+    expect(fakeStore.putBytes).not.toHaveBeenCalled()
+  })
+
+  it('rejects bytes whose real type differs from the declared type', async () => {
+    const u = await makeUser(true)
+    const err = await fail({ userId: u.id, role: 'MEMBER' }, { ...base, contentType: 'image/jpeg', scopeId: u.id, bytes: png() })
+    expect(err).toBeInstanceOf(MediaError)
+    expect((err as any).status).toBe(400)
+  })
+
+  it("rejects a scopeId that is not the actor's with a 404", async () => {
+    const a = await makeUser(true)
+    const b = await makeUser(true)
+    const err = await fail({ userId: a.id, role: 'MEMBER' }, { ...base, scopeId: b.id, bytes: png() })
+    expect(err).toBeInstanceOf(MediaError)
+    expect((err as any).status).toBe(404)
+    expect(fakeStore.putBytes).not.toHaveBeenCalled()
   })
 })
 
