@@ -80,6 +80,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachCredential: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
+  // Slice 20a coach schedule: availability, time off, appointments (client link).
+  CoachAvailability: 'REGIONAL',
+  CoachTimeOff: 'REGIONAL',
+  CoachAppointment: 'REGIONAL',
   ReferralLink: 'REGIONAL',
 
   // --- AI and self-guided work ------------------------------------------

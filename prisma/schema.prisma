@@ -172,6 +172,12 @@ model User {
   coachForumPosts        CoachForumPost[]
   coachForumComments     CoachForumComment[]
   coachForumPostLikes    CoachForumPostLike[]
+  // Slice 20a coach schedule: availability, time off, and appointments.
+  coachAvailability      CoachAvailability[]
+  coachTimeOff           CoachTimeOff[]
+  coachAppointments      CoachAppointment[]  @relation("CoachAppointmentCoach")
+  clientAppointments     CoachAppointment[]  @relation("CoachAppointmentClient")
+  appointmentsCreated    CoachAppointment[]  @relation("CoachAppointmentCreatedBy")
 
   @@index([dataRegion])
 }
@@ -5905,4 +5911,82 @@ model WeeklyCheckIn {
 
   @@unique([userId, weekStart])
   @@map("weekly_check_ins")
+}
+
+
+// ---------------------------------------------------------------------------
+// Slice 20a: coach schedule. A coach's recurring weekly availability, one-off
+// time off, and appointments (with an engaged client, or coach-only).
+// ---------------------------------------------------------------------------
+
+enum AppointmentStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+/// One weekly window a coach is available. dayOfWeek 0=Sunday..6=Saturday;
+/// start/end are minutes from local midnight in `timezone`. CHECK constraints
+/// (in the migration) keep 0 <= start < end <= 1440.
+model CoachAvailability {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation(fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  dayOfWeek    Int
+  startMinutes Int
+  endMinutes   Int
+  timezone     String
+
+  createdAt DateTime @default(now())
+
+  @@index([coachUserId])
+  @@map("coach_availability")
+}
+
+/// A one-off block when the coach is unavailable (UTC instants).
+model CoachTimeOff {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation(fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  startAt DateTime
+  endAt   DateTime
+  reason  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([coachUserId, startAt])
+  @@map("coach_time_off")
+}
+
+/// A coach appointment. Either with an engaged client (clientUserId, validated
+/// against coachClients) or coach-only with a free-text clientLabel.
+model CoachAppointment {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation("CoachAppointmentCoach", fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  clientUserId String?
+  client       User?   @relation("CoachAppointmentClient", fields: [clientUserId], references: [id], onDelete: SetNull)
+  clientLabel  String?
+
+  title       String
+  startAt     DateTime
+  endAt       DateTime
+  notes       String?
+  meetingLink String?
+  location    String?
+
+  status AppointmentStatus @default(SCHEDULED)
+
+  createdByUserId String
+  createdBy       User   @relation("CoachAppointmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([coachUserId, startAt])
+  @@index([clientUserId, startAt])
+  @@map("coach_appointments")
 }
