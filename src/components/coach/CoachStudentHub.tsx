@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, CalendarCheck, GraduationCap, MessageSquare, Use
 import type { CoachRef } from '@/lib/coach/my-coaches'
 import type { StudentHub } from '@/lib/coach/student-hub'
 import { MessageCoachPanel } from '@/components/coach/MessageCoachPanel'
+import { safeHttpUrl } from '@/components/coach/schedule/types'
+import { formatDateTime, formatTime } from '@/lib/coach/schedule-tz'
 
 const BASE = '/client/dashboard'
 
@@ -60,6 +62,42 @@ export function CoachStudentHub({
           </Link>
         ) : (
           <p className="mt-3 text-sm text-slate-500">Sessions are not set up for this coach yet.</p>
+        )}
+      </section>
+
+      <section className={card} aria-labelledby="hub-appointments">
+        <h2 id="hub-appointments" className="flex items-center gap-2 font-bold text-slate-900">
+          <CalendarCheck className="h-5 w-5 text-mv-plum" /> Upcoming appointments
+        </h2>
+        {hub.upcomingAppointments.length === 0 ? (
+          <p className="mt-1 text-sm text-slate-600">No upcoming appointments.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-slate-100">
+            {hub.upcomingAppointments.map((a) => {
+              const link = safeHttpUrl(a.meetingLink)
+              return (
+                <li key={a.id} className="py-2 text-sm">
+                  <div className="font-medium text-slate-900">{a.title}</div>
+                  <div className="text-slate-600">
+                    {formatDateTime(new Date(a.startAt), 'UTC')} - {formatTime(new Date(a.endAt), 'UTC')} UTC
+                  </div>
+                  {link ? (
+                    <a
+                      href={link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="break-all text-indigo-600 hover:underline"
+                    >
+                      {link}
+                    </a>
+                  ) : a.meetingLink ? (
+                    <span className="break-all text-slate-500">{a.meetingLink}</span>
+                  ) : null}
+                  {a.location ? <div className="text-slate-500">{a.location}</div> : null}
+                </li>
+              )
+            })}
+          </ul>
         )}
       </section>
 

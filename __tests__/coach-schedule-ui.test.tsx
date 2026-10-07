@@ -4,6 +4,7 @@ import { DayAgenda } from '@/components/coach/schedule/DayAgenda'
 import { AvailabilityEditor } from '@/components/coach/schedule/AvailabilityEditor'
 import { AppointmentDialog } from '@/components/coach/schedule/AppointmentDialog'
 import type { Appt } from '@/components/coach/schedule/types'
+import { CoachStudentHub } from '@/components/coach/CoachStudentHub'
 
 type Reply = { ok?: boolean; status?: number; json: unknown }
 type Handler = Reply | ((url: string, init?: RequestInit) => Reply)
@@ -296,5 +297,48 @@ describe('coach schedule UI (Slice 20a Task 3)', () => {
       expect(body.endAt).toBe('2026-10-07T15:00:00.000Z')
       expect(body.status).toBeUndefined()
     })
+  })
+})
+
+describe('CoachStudentHub upcoming appointments', () => {
+  jest.mock('@/components/coach/MessageCoachPanel', () => ({ MessageCoachPanel: () => null }))
+  const coach = { displayName: 'Coach Kay', avatar: null } as any
+  const hubWith = (meetingLink: string | null) =>
+    ({
+      coachUserId: 'c1',
+      counselorId: null,
+      sessionCount: 0,
+      courses: [],
+      forum: null,
+      upcomingAppointments: [
+        {
+          id: 'a1',
+          title: 'Kickoff call',
+          startAt: new Date('2026-10-07T14:00:00.000Z'),
+          endAt: new Date('2026-10-07T15:00:00.000Z'),
+          meetingLink,
+          location: null,
+        },
+      ],
+    }) as any
+
+  it('renders title, time and a link anchor for an https meeting link', () => {
+    render(<CoachStudentHub coach={coach} hub={hubWith('https://meet.example.com/x')} currentUserId="u1" />)
+    expect(screen.getByText('Kickoff call')).toBeTruthy()
+    expect(screen.getByText(/Oct 7, 2:00 PM - 3:00 PM UTC/)).toBeTruthy()
+    const a = screen.getByRole('link', { name: 'https://meet.example.com/x' })
+    expect(a.getAttribute('href')).toBe('https://meet.example.com/x')
+  })
+
+  it('renders a javascript: meeting link as text, not an anchor', () => {
+    render(<CoachStudentHub coach={coach} hub={hubWith('javascript:alert(1)')} currentUserId="u1" />)
+    expect(screen.getByText('javascript:alert(1)')).toBeTruthy()
+    expect(document.querySelector('a[href^="javascript"]')).toBeNull()
+  })
+
+  it('shows a quiet empty state with no appointments', () => {
+    const hub = { ...hubWith(null), upcomingAppointments: [] }
+    render(<CoachStudentHub coach={coach} hub={hub} currentUserId="u1" />)
+    expect(screen.getByText('No upcoming appointments.')).toBeTruthy()
   })
 })

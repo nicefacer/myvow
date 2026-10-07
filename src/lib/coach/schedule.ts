@@ -198,15 +198,25 @@ function when(d: Date): string {
 }
 
 /** Best-effort client notice (notice content only). Never throws. */
-async function tellClient(clientUserId: string | null, title: string, message: string) {
+async function tellClient(
+  coachUserId: string,
+  clientUserId: string | null,
+  title: string,
+  message: string
+) {
   if (!clientUserId) return
   try {
+    // Deep-link to this coach's hub; fall back to the list when no handle resolves.
+    const profile = await prisma.coachProfile
+      .findUnique({ where: { userId: coachUserId }, select: { handle: true } })
+      .catch(() => null)
+    const base = '/client/dashboard/my-coaches'
     await notify({
       userId: clientUserId,
       category: 'group',
       title,
       message,
-      link: '/client/dashboard/my-coaches',
+      link: profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base,
     })
   } catch {
     console.warn('[coach-schedule] client notification failed')
@@ -253,6 +263,7 @@ export async function createAppointment(coachUserId: string, input: AppointmentI
   })
 
   await tellClient(
+    coachUserId,
     clientUserId,
     'New appointment scheduled',
     `Your coach scheduled "${title}" for ${when(appt.startAt)}.`
@@ -317,12 +328,14 @@ export async function updateAppointment(coachUserId: string, id: string, patch: 
 
   if (status === 'CANCELLED' && existing.status !== 'CANCELLED') {
     await tellClient(
+      coachUserId,
       updated.clientUserId,
       'Appointment cancelled',
       `Your coach cancelled "${updated.title}" on ${when(existing.startAt)}.`
     )
   } else if (status === 'SCHEDULED' && (timeChanged || reactivated)) {
     await tellClient(
+      coachUserId,
       updated.clientUserId,
       'Appointment rescheduled',
       `"${updated.title}" is now ${when(updated.startAt)}.`

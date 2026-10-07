@@ -241,8 +241,9 @@ describe('appointments', () => {
     expect(notify.mock.calls[0][0]).toMatchObject({
       userId: client.id,
       category: 'group',
-      link: '/client/dashboard/my-coaches',
     })
+    const handle = (await prisma.coachProfile.findUniqueOrThrow({ where: { userId: coach.userId } })).handle
+    expect(notify.mock.calls[0][0].link).toBe(`/client/dashboard/my-coaches/${handle}`)
   })
 
   it('creates a coach-only appointment from a label without notifying', async () => {
