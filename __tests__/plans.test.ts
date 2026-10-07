@@ -32,6 +32,7 @@ describe('FEATURE_MIN_PLAN matrix', () => {
       friends: 'FREE',
       community_groups: 'STANDER',
       testimonials: 'FREE',
+      ai_content: 'STANDER',
     }
     expect(FEATURE_MIN_PLAN).toEqual(expected)
   })

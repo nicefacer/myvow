@@ -26,6 +26,7 @@ export type MediaPurpose =
   | 'chat-image'
   | 'chat-video'
   | 'chat-audio'
+  | 'blog-ai-image'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -35,7 +36,7 @@ type PurposeRule = {
   defaultMaxBytes: number
   envVar: string
   /** Which owning record scopeId points at, and who may upload to it. */
-  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation'
+  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation' | 'author'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -131,6 +132,15 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 25 * 1024 * 1024,
     envVar: 'MEDIA_MAX_CHAT_AUDIO_BYTES',
     scope: 'conversation',
+  },
+  // Slice 17: AI-generated blog images. scopeId is the AUTHOR's own userId (a
+  // cuid); only that user may upload to it. Generated server-side, so no gif.
+  'blog-ai-image': {
+    prefix: 'blog-images',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_BLOG_AI_IMAGE_BYTES',
+    scope: 'author',
   },
 }
 

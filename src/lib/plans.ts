@@ -42,6 +42,8 @@ export type Feature =
   | 'friends'
   | 'community_groups'
   | 'testimonials'
+  // Slice 17: AI blog writer + image generation -- Stander and up
+  | 'ai_content'
 
 export const PLAN_RANK: Record<Plan, number> = {
   FREE: 0,
@@ -66,6 +68,7 @@ export const FEATURE_MIN_PLAN: Record<Feature, Plan> = {
   friends: 'FREE',
   community_groups: 'STANDER',
   testimonials: 'FREE',
+  ai_content: 'STANDER',
 }
 
 /** Plan display metadata, shared by PlanBadge and the Upgrade page. */

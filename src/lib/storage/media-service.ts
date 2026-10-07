@@ -78,6 +78,10 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
       select: { id: true },
     })
     if (!participant) throw new MediaError(404, 'Conversation not found.')
+  } else if (scope === 'author') {
+    // scopeId is the uploader's own user id: you may only upload into your own
+    // author folder. Anyone else gets the same 404 as a missing target.
+    if (scopeId.toLowerCase() !== actor.userId.toLowerCase()) throw new MediaError(404, 'Not found.')
   }
 }
 
@@ -191,6 +195,11 @@ export async function canReadMedia(
     // Community media is public to any signed-in platform member -- there is
     // no separate audience gate beyond being signed in (signed-out gets 404
     // via the null viewer here).
+    return viewer !== null
+  }
+  if (media.purpose.startsWith('blog-ai-')) {
+    // AI blog images land in published posts, so any signed-in viewer may read
+    // them (signed-out gets 404 via the null viewer); the owner is handled above.
     return viewer !== null
   }
   if (media.purpose.startsWith('chat-') && media.scopeId) {
