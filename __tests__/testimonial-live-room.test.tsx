@@ -113,6 +113,28 @@ describe('GoLiveTestimonial', () => {
     expect(calls.some((c) => c.url === '/api/testimonials/live/ts-1/token')).toBe(true)
   })
 
+  it('sends recordRequested: true when "Record this testimony" is checked', async () => {
+    const calls = mockApi()
+    render(<GoLiveTestimonial />)
+    const box = (await screen.findByLabelText(/record this testimony/i)) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(screen.getByText(/your recording becomes a testimonial after review/i)).toBeTruthy()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: /record a live testimonial/i }))
+    await screen.findByTestId('stub-livekit-room')
+    const sched = calls.find((c) => c.url === '/api/testimonials/live' && c.init?.method === 'POST')!
+    expect(JSON.parse(String(sched.init!.body))).toEqual({ recordRequested: true })
+  })
+
+  it('sends recordRequested: false when the box is left unchecked', async () => {
+    const calls = mockApi()
+    render(<GoLiveTestimonial />)
+    fireEvent.click(await screen.findByRole('button', { name: /record a live testimonial/i }))
+    await screen.findByTestId('stub-livekit-room')
+    const sched = calls.find((c) => c.url === '/api/testimonials/live' && c.init?.method === 'POST')!
+    expect(JSON.parse(String(sched.init!.body))).toEqual({ recordRequested: false })
+  })
+
   it('invites a friend via the invite route with { userId }', async () => {
     const calls = mockApi()
     render(<GoLiveTestimonial />)

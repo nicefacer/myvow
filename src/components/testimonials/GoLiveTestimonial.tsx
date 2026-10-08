@@ -26,6 +26,7 @@ export function GoLiveTestimonial() {
   const [error, setError] = useState<string | null>(null)
   const [invited, setInvited] = useState<SessionRow[]>([])
   const [hostedLive, setHostedLive] = useState<SessionRow | null>(null)
+  const [recordRequested, setRecordRequested] = useState(false)
 
   // Refresh whenever the entry view is (re)shown, so a LIVE hosted session that
   // outlived a disconnect is offered for Rejoin / End.
@@ -52,7 +53,7 @@ export function GoLiveTestimonial() {
       const sched = await fetch('/api/testimonials/live', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ recordRequested }),
       })
       if (!sched.ok) throw new Error('schedule')
       const id: string | undefined = (await sched.json())?.session?.id
@@ -122,12 +123,28 @@ export function GoLiveTestimonial() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-600">Share your story live with friends you invite.</p>
-            <Button size="sm" onClick={goLive} disabled={starting}>
-              {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4 mr-2" />}
-              Record a live testimonial
-            </Button>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-slate-600">Share your story live with friends you invite.</p>
+              <Button size="sm" onClick={goLive} disabled={starting}>
+                {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4 mr-2" />}
+                Record a live testimonial
+              </Button>
+            </div>
+            <div className="flex items-start gap-2">
+              <input
+                id="testimonial-record-requested"
+                type="checkbox"
+                checked={recordRequested}
+                onChange={(e) => setRecordRequested(e.target.checked)}
+                disabled={starting}
+                className="mt-0.5 h-4 w-4"
+              />
+              <label htmlFor="testimonial-record-requested" className="text-sm text-slate-700">
+                Record this testimony
+                <span className="block text-xs text-slate-500">Your recording becomes a testimonial after review.</span>
+              </label>
+            </div>
           </div>
         )}
         {error && (
