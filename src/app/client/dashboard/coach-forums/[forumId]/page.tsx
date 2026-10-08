@@ -34,7 +34,7 @@ export default async function ClientForumPage({ params }: { params: Promise<{ fo
       contactEmail: true,
       contactUrl: true,
       showMemberCount: true,
-      _count: { select: { members: true } },
+      _count: { select: { members: { where: { status: 'ACTIVE' } } } },
     },
   })
   if (!forum || !canView(role, forum)) notFound()

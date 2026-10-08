@@ -29,6 +29,14 @@ describe('BrandedForumHeader', () => {
     expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe('mailto:coach@example.com')
   })
 
+  it('does not render a mailto for an email carrying mailto header-injection characters', () => {
+    for (const bad of ['a@example.com?bcc=x@evil.test', 'a b@example.com', 'a@example.com&cc=x', 'a@example.com#x', 'a@nodot']) {
+      const { unmount } = render(<BrandedForumHeader name="X" contactEmail={bad} />)
+      expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
+      unmount()
+    }
+  })
+
   it('renders an external link with rel=noopener noreferrer for contactUrl', () => {
     render(<BrandedForumHeader name="X" contactUrl="https://example.com/coach" />)
     const a = screen.getByRole('link', { name: 'Website' })

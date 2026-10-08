@@ -14,6 +14,7 @@ export interface BrandedForumHeaderProps {
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/
+const STRICT_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/
 
 /** Only an http(s) URL is ever rendered as a link. */
 function safeHttpUrl(value?: string | null): string | null {
@@ -43,7 +44,7 @@ export function BrandedForumHeader({
   const [brokenLogo, setBrokenLogo] = useState<string | null>(null)
   const color = brandColor && HEX.test(brandColor) ? brandColor : null
   const url = safeHttpUrl(contactUrl)
-  const email = contactEmail && contactEmail.includes('@') ? contactEmail : null
+  const email = contactEmail && STRICT_EMAIL.test(contactEmail.trim()) ? contactEmail.trim() : null
   const showLogo = !!logoUrl && brokenLogo !== logoUrl
   const linkStyle = color ? { backgroundColor: color, borderColor: color, color: '#ffffff' } : undefined
   const linkClass =

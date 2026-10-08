@@ -119,3 +119,28 @@ describe('PATCH /api/coach/forum validation', () => {
     expect(res.status).toBe(400)
   })
 })
+
+describe('GET /api/coach/forum member count', () => {
+  it('counts only ACTIVE members (BANNED excluded), leaves posts count alone', async () => {
+    const coachId = await makeCoach('count')
+    const f = (await access.ownerForumFor(coachId))!
+    const mk = async (tag: string) =>
+      (
+        await prisma.user.create({
+          data: { email: `fset-m-${tag}-${run}@example.test`, firstName: 'M', lastName: tag, role: 'MEMBER' },
+          select: { id: true },
+        })
+      ).id
+    const [a, b, c] = [await mk('a'), await mk('b'), await mk('c')]
+    await prisma.coachForumMember.create({ data: { forumId: f.id, userId: a, status: 'ACTIVE' } })
+    await prisma.coachForumMember.create({ data: { forumId: f.id, userId: b, status: 'ACTIVE' } })
+    await prisma.coachForumMember.create({ data: { forumId: f.id, userId: c, status: 'BANNED' } })
+
+    getServerSession.mockResolvedValue({ user: { id: coachId } })
+    const res = await forumRoute.GET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.forum._count.members).toBe(2)
+    expect(body.forum._count.posts).toBe(0)
+  })
+})

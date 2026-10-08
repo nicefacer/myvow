@@ -14,7 +14,7 @@ export async function GET() {
       where: { id: forumId },
       include: {
         categories: { orderBy: { sortOrder: 'asc' } },
-        _count: { select: { members: true, posts: true } },
+        _count: { select: { members: { where: { status: 'ACTIVE' } }, posts: true } },
       },
     })
     const pending = await prisma.coachForumPost.count({
