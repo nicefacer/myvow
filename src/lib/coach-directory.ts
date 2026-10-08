@@ -20,6 +20,7 @@ export interface CoachTestimonial {
   id: string
   text: string
   author: string
+  videoMediaId?: string | null
 }
 
 export interface CoachListing {
@@ -287,6 +288,7 @@ function toListing(profile: any): CoachListing {
       id: testimonial.id,
       text: testimonial.body,
       author: testimonial.authorLabel,
+      videoMediaId: testimonial.videoMediaId ?? null,
     })),
   }
 }

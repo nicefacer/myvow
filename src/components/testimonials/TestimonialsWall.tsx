@@ -17,6 +17,7 @@ type WallTestimonial = {
   title: string | null
   body: string
   imageUrl: string | null
+  videoMediaId?: string | null
   approvedAt: string | null
 }
 
@@ -172,6 +173,14 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
               {wall.map((t) => (
                 <Card key={t.id}>
                   <CardContent className="p-6">
+                    {t.videoMediaId && (
+                      <video
+                        controls
+                        preload="metadata"
+                        src={'/api/media/objects/' + t.videoMediaId}
+                        className="w-full rounded-xl bg-black mb-3 max-h-96"
+                      />
+                    )}
                     <Quote className="w-5 h-5 text-plum-300 mb-2" />
                     {t.title && <p className="font-semibold text-slate-900 mb-1">{t.title}</p>}
                     <p className="text-slate-700 whitespace-pre-wrap">{t.body}</p>

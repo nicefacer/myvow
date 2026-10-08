@@ -163,6 +163,14 @@ export async function CoachProfileView({
                     key={testimonial.id}
                     className="border-l-2 border-mv-rose/60 pl-4 py-1"
                   >
+                    {testimonial.videoMediaId && (
+                      <video
+                        controls
+                        preload="metadata"
+                        src={'/api/media/objects/' + testimonial.videoMediaId}
+                        className="w-full rounded-xl bg-black mb-3 max-h-80"
+                      />
+                    )}
                     <Quote className="w-4 h-4 text-mv-rose/60 mb-2" />
                     <p className="text-mv-ink/75 leading-relaxed italic">{testimonial.text}</p>
                     <footer className="text-sm text-mv-ink/45 mt-2">— {testimonial.author}</footer>
