@@ -84,6 +84,7 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachAvailability: 'REGIONAL',
   CoachTimeOff: 'REGIONAL',
   CoachAppointment: 'REGIONAL',
+  BookingRequest: 'REGIONAL',
   ReferralLink: 'REGIONAL',
 
   // --- AI and self-guided work ------------------------------------------

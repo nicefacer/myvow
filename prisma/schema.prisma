@@ -178,6 +178,8 @@ model User {
   coachAppointments      CoachAppointment[]  @relation("CoachAppointmentCoach")
   clientAppointments     CoachAppointment[]  @relation("CoachAppointmentClient")
   appointmentsCreated    CoachAppointment[]  @relation("CoachAppointmentCreatedBy")
+  bookingRequestsAsCoach  BookingRequest[]    @relation("BookingRequestCoach")
+  bookingRequestsAsClient BookingRequest[]    @relation("BookingRequestClient")
 
   @@index([dataRegion])
 }
@@ -1991,6 +1993,7 @@ model CoachService {
   escrows          EscrowTransaction[]
   packagePurchases PackagePurchase[]
   retainers        RetainerSubscription[]
+  bookingRequests  BookingRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5983,10 +5986,51 @@ model CoachAppointment {
   createdByUserId String
   createdBy       User   @relation("CoachAppointmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
 
+  booking BookingRequest? @relation("CoachAppointmentBooking")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([coachUserId, startAt])
   @@index([clientUserId, startAt])
   @@map("coach_appointments")
+}
+
+enum BookingRequestStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  WITHDRAWN
+}
+
+/// Slice 20b: a client's self-booking of a coach service slot. Separate from
+/// CoachAppointment; a CONFIRMED request converts into one (appointmentId).
+/// The booker need not be an existing client -- confirmation establishes it.
+model BookingRequest {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation("BookingRequestCoach", fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  clientUserId String
+  client       User   @relation("BookingRequestClient", fields: [clientUserId], references: [id], onDelete: Cascade)
+
+  serviceId String
+  service   CoachService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  startAt        DateTime
+  endAt          DateTime
+  note           String?
+  clientTimezone String
+
+  status BookingRequestStatus @default(PENDING)
+
+  appointmentId String?           @unique
+  appointment   CoachAppointment? @relation("CoachAppointmentBooking", fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([coachUserId, status, startAt])
+  @@index([clientUserId, startAt])
+  @@map("booking_requests")
 }
