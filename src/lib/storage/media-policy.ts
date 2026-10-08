@@ -29,6 +29,7 @@ export type MediaPurpose =
   | 'blog-ai-image'
   | 'coach-forum-logo'
   | 'testimonial-video'
+  | 'prayer-recording'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -161,6 +162,17 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
     defaultMaxBytes: 200 * 1024 * 1024,
     envVar: 'MEDIA_MAX_TESTIMONIAL_VIDEO_BYTES',
+    scope: 'author',
+  },
+  // Slice 16b: a recorded prayer-circle session. scopeId is the circle id (a
+  // cuid). Written by the egress webhook, not a client upload. Readable only by
+  // the circle's leader and members for 7 days after recordedAt; purged at 30
+  // days (see canReadMedia and purgePrayerRecordings).
+  'prayer-recording': {
+    prefix: 'prayer-recordings',
+    types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
+    defaultMaxBytes: 1024 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_PRAYER_RECORDING_BYTES',
     scope: 'author',
   },
 }

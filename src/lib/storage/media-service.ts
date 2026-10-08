@@ -276,6 +276,23 @@ export async function canReadMedia(
     ])
     return Boolean(t || c)
   }
+  if (media.purpose === 'prayer-recording') {
+    // Member-only (circle leader + members) and only within 7 days of the
+    // recording finishing; the owner short-circuit above is the egress owner.
+    const session = await prisma.prayerCircleSession.findFirst({
+      where: { recordingMediaId: media.id },
+      select: { recordedAt: true, circleId: true, circle: { select: { leaderUserId: true } } },
+    })
+    if (!session?.recordedAt) return false
+    if (Date.now() >= session.recordedAt.getTime() + 7 * 24 * 60 * 60 * 1000) return false // 7-day window
+    if (!viewer) return false
+    if (session.circle.leaderUserId === viewer.userId) return true
+    const member = await prisma.prayerCircleMembership.findUnique({
+      where: { circleId_userId: { circleId: session.circleId, userId: viewer.userId } },
+      select: { id: true },
+    })
+    return Boolean(member)
+  }
   if (media.purpose.startsWith('chat-') && media.scopeId) {
     // Chat media (scopeId = Conversation id) is readable by that
     // conversation's participants only; the owner is handled above.
@@ -320,6 +337,41 @@ export async function purgeStalePendingUploads(store: ObjectStore = objectStore(
     }
   }
   return { examined: stale.length, removed }
+}
+
+/** Prayer-circle recordings are deleted this long after they finish. */
+export const PRAYER_RECORDING_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * Delete prayer-circle recordings 30 days after recordedAt: the object (best
+ * effort), the MediaObject row, and the session's pointers. Counts only.
+ */
+export async function purgePrayerRecordings(store: ObjectStore = objectStore(), now = Date.now()) {
+  const sessions = await prisma.prayerCircleSession.findMany({
+    where: { recordingMediaId: { not: null }, recordedAt: { lt: new Date(now - PRAYER_RECORDING_RETENTION_MS) } },
+    select: { id: true, recordingMediaId: true },
+    take: 500,
+  })
+  let removed = 0
+  for (const s of sessions) {
+    try {
+      if (s.recordingMediaId) {
+        const media = await prisma.mediaObject.findUnique({ where: { id: s.recordingMediaId }, select: { id: true, key: true } })
+        if (media) {
+          await store.delete(media.key).catch(() => undefined)
+          await prisma.mediaObject.delete({ where: { id: media.id } })
+        }
+      }
+      await prisma.prayerCircleSession.update({
+        where: { id: s.id },
+        data: { recordingMediaId: null, egressId: null, recordedAt: null },
+      })
+      removed += 1
+    } catch {
+      // Left for the next run; counts only are reported.
+    }
+  }
+  return { examined: sessions.length, removed }
 }
 
 /**
