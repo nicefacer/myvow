@@ -167,6 +167,55 @@ describe('POST /api/testimonials (video + link stripping)', () => {
   })
 })
 
+describe('video-only submissions', () => {
+  it('201 with a video and NO body field (stored body is empty)', async () => {
+    const u = await makeUser('vonly1')
+    currentSession = { user: { email: u.email } }
+    const media = await makeMedia(u.id)
+    const res = await post({ videoMediaId: media.id })
+    expect(res.status).toBe(201)
+    const { testimonial } = await res.json()
+    const row = await prisma.testimonial.findUniqueOrThrow({ where: { id: testimonial.id } })
+    expect(row.body).toBe('')
+    expect(row.videoMediaId).toBe(media.id)
+  })
+
+  it('201 with a video and an empty-string body', async () => {
+    const u = await makeUser('vonly2')
+    currentSession = { user: { email: u.email } }
+    const media = await makeMedia(u.id)
+    const res = await post({ body: '', videoMediaId: media.id })
+    expect(res.status).toBe(201)
+    const { testimonial } = await res.json()
+    const row = await prisma.testimonial.findUniqueOrThrow({ where: { id: testimonial.id } })
+    expect(row.body).toBe('')
+  })
+
+  it('400 for a short body (under 20 chars) with no video', async () => {
+    const u = await makeUser('short')
+    currentSession = { user: { email: u.email } }
+    const res = await post({ body: 'short' })
+    expect(res.status).toBe(400)
+    expect(await prisma.testimonial.count({ where: { userId: u.id } })).toBe(0)
+  })
+
+  it('400 for no body and no video', async () => {
+    const u = await makeUser('nothing')
+    currentSession = { user: { email: u.email } }
+    const res = await post({})
+    expect(res.status).toBe(400)
+  })
+
+  it('still 400 for a video-only submission with someone elses video', async () => {
+    const u = await makeUser('vfor')
+    const other = await makeUser('vfor-o')
+    currentSession = { user: { email: u.email } }
+    const media = await makeMedia(other.id)
+    const res = await post({ videoMediaId: media.id })
+    expect(res.status).toBe(400)
+  })
+})
+
 describe('GET /api/testimonials exposes videoMediaId', () => {
   it('?mine=1 includes videoMediaId', async () => {
     const u = await makeUser('mine')

@@ -8,7 +8,9 @@ import { stripLinks } from '@/lib/text/strip-links'
 
 const bodySchema = z.object({
   title: z.string().max(160).optional(),
-  body: z.string().min(20).max(5000),
+  // Minimum length is enforced in the handler, and only when no video is
+  // attached -- a video-only testimonial has no text.
+  body: z.string().max(5000).optional().default(''),
   imageUrl: z.string().url().optional(),
   anonymous: z.boolean().optional(),
   videoMediaId: z.string().uuid().optional(),
@@ -101,6 +103,14 @@ export async function POST(req: NextRequest) {
   }
 
   const { videoMediaId } = parsed.data
+
+  // Text is required unless a video carries the testimony.
+  if (!videoMediaId && parsed.data.body.length < 20) {
+    return NextResponse.json(
+      { error: 'Share at least 20 characters, or add a video.' },
+      { status: 400 }
+    )
+  }
 
   // A video may only be attached if the caller owns it, it is a testimonial
   // video, and its upload finished. Without this a leaked media UUID could be
