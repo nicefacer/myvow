@@ -5342,6 +5342,12 @@ model PrayerCircleSession {
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
+  // Slice 16b recording: leader opt-in, LiveKit egress id, recorded MediaObject id.
+  recordRequested  Boolean   @default(false)
+  egressId         String?
+  recordingMediaId String?
+  recordedAt       DateTime?
+
   @@index([circleId, scheduledAt])
   @@map("prayer_circle_sessions")
 }

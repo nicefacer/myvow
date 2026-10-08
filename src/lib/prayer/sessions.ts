@@ -24,10 +24,13 @@ async function isLeader(circleId: string, userId: string): Promise<boolean> {
 export async function scheduleSession(
   circleId: string,
   leaderId: string,
-  scheduledAt: Date
+  scheduledAt: Date,
+  opts: { recordRequested?: boolean } = {}
 ): Promise<SessionResult> {
   if (!(await isLeader(circleId, leaderId))) return NOT_FOUND
-  const session = await prisma.prayerCircleSession.create({ data: { circleId, scheduledAt } })
+  const session = await prisma.prayerCircleSession.create({
+    data: { circleId, scheduledAt, recordRequested: opts.recordRequested === true },
+  })
   return { ok: true, session }
 }
 

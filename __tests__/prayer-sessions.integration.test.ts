@@ -25,6 +25,7 @@ const { PrismaClient } = require('@prisma/client')
 const { notify, notifyMany } = require('@/lib/notifications/notify')
 const { seedCircle100Badge, CIRCLE_100_BADGE_SLUG } = require('@/lib/prayer/seed-badge')
 const { awardCircleLeaderBadge } = require('@/lib/prayer/rewards')
+const { scheduleSession } = require('@/lib/prayer/sessions')
 const { POST: joinCircle } = require('@/app/api/prayer-circles/[id]/join/route')
 const { POST: scheduleRoute } = require('@/app/api/prayer-circles/[id]/sessions/route')
 const { POST: startRoute } = require('@/app/api/prayer-circles/[id]/sessions/[sessionId]/start/route')
@@ -137,6 +138,40 @@ describe('session lifecycle', () => {
     as(null)
     const anon = await scheduleRoute(jsonReq({ scheduledAt: when }), circleParams(circle.id))
     expect(anon.status).toBe(401)
+  })
+
+  it('scheduleSession persists recordRequested (default false), via the lib and the route', async () => {
+    const leader = await makeUser()
+    const other = await makeUser()
+    const circle = await makeCircle(leader.id)
+    const when = new Date(Date.now() + 86_400_000)
+
+    const plain = await scheduleSession(circle.id, leader.id, when)
+    expect(plain.ok).toBe(true)
+    expect(plain.session.recordRequested).toBe(false)
+    expect(plain.session.egressId).toBeNull()
+    expect(plain.session.recordingMediaId).toBeNull()
+    expect(plain.session.recordedAt).toBeNull()
+
+    const rec = await scheduleSession(circle.id, leader.id, when, { recordRequested: true })
+    expect(rec.ok).toBe(true)
+    expect(rec.session.recordRequested).toBe(true)
+    const row = await prisma.prayerCircleSession.findUnique({ where: { id: rec.session.id } })
+    expect(row.recordRequested).toBe(true)
+
+    // the leader gate is unchanged: a non-leader gets not_found and nothing is created
+    const denied = await scheduleSession(circle.id, other.id, when, { recordRequested: true })
+    expect(denied).toEqual({ ok: false, reason: 'not_found' })
+
+    // route: recordRequested true is persisted; omitted is false; non-boolean is a 400
+    as(leader)
+    const viaRoute = await scheduleRoute(jsonReq({ scheduledAt: when.toISOString(), recordRequested: true }), circleParams(circle.id))
+    expect(viaRoute.status).toBe(201)
+    expect((await viaRoute.json()).session.recordRequested).toBe(true)
+    const viaRouteDefault = await scheduleRoute(jsonReq({ scheduledAt: when.toISOString() }), circleParams(circle.id))
+    expect((await viaRouteDefault.json()).session.recordRequested).toBe(false)
+    const badType = await scheduleRoute(jsonReq({ scheduledAt: when.toISOString(), recordRequested: 'yes' }), circleParams(circle.id))
+    expect(badType.status).toBe(400)
   })
 
   it('start -> LIVE and end -> ENDED, leader only, scoped to the circle', async () => {

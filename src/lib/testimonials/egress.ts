@@ -1,56 +1,20 @@
 import { randomUUID } from 'crypto'
-import {
-  EgressClient,
-  EgressStatus,
-  EncodedFileOutput,
-  EncodedFileType,
-  RoomServiceClient,
-  S3Upload,
-} from 'livekit-server-sdk'
-import { isLiveKitConfigured } from '@/lib/livekit/livekit'
+import { EgressStatus, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk'
+import { isEgressConfigured, egressS3Upload, egressClient } from '@/lib/livekit/egress'
 import { prisma } from '@/lib/prisma'
 import { mediaKey } from '@/lib/storage/media-policy'
-import {
-  objectStore,
-  objectStoreConfigFromEnv,
-  objectStoreConfigured,
-  type ObjectStore,
-} from '@/lib/storage/object-store'
+import { objectStore, type ObjectStore } from '@/lib/storage/object-store'
 import { stripLinks } from '@/lib/text/strip-links'
 
 /**
  * LiveKit egress (Slice 18c) records a live testimonial straight into the
- * app's object-store bucket. Recording is graceful-disabled: it needs BOTH
- * LiveKit and the object store, and when either is missing the live session
- * simply runs unrecorded.
+ * app's object-store bucket. The generic helpers (isEgressConfigured,
+ * egressS3Upload, egressClient) live in '@/lib/livekit/egress' and are
+ * re-exported here so existing import paths keep resolving.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
-export function isEgressConfigured(): boolean {
-  return isLiveKitConfigured() && objectStoreConfigured()
-}
-
-/**
- * The egress S3 destination, built from the object-store env. S3Upload names
- * its credentials accessKey/secret (not accessKeyId/secretAccessKey). Throws
- * ObjectStoreNotConfiguredError when the object store is not configured, so
- * callers must gate on isEgressConfigured().
- */
-export function egressS3Upload(): S3Upload {
-  const cfg = objectStoreConfigFromEnv()
-  return new S3Upload({
-    accessKey: cfg.accessKeyId,
-    secret: cfg.secretAccessKey,
-    bucket: cfg.bucket,
-    region: cfg.region,
-    endpoint: cfg.endpoint ?? '',
-    forcePathStyle: cfg.forcePathStyle,
-  })
-}
-
-export function egressClient(): EgressClient {
-  return new EgressClient(process.env.LIVEKIT_URL!, process.env.LIVEKIT_API_KEY!, process.env.LIVEKIT_API_SECRET!)
-}
+export { isEgressConfigured, egressS3Upload, egressClient }
 
 /** The session fields the egress functions need (a TestimonialLiveSession row). */
 export type EgressSession = {

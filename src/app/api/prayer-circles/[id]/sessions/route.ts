@@ -10,6 +10,7 @@ const bodySchema = z.object({
     .union([z.string().min(1), z.number()])
     .pipe(z.coerce.date())
     .refine((d) => d instanceof Date && d.getTime() > Date.now() - 60_000, 'scheduledAt must be in the future'),
+  recordRequested: z.boolean().optional(),
 })
 
 /** POST schedules a live session -- circle leader only (404 for anyone else). */
@@ -21,7 +22,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'A valid scheduledAt is required.' }, { status: 400 })
 
-  const result = await scheduleSession(id, userId, parsed.data.scheduledAt)
+  const result = await scheduleSession(id, userId, parsed.data.scheduledAt, {
+    recordRequested: parsed.data.recordRequested,
+  })
   if (!result.ok) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json({ session: result.session }, { status: 201 })
 }
