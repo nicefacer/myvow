@@ -276,4 +276,51 @@ describe('createCoachTestimonial', () => {
     expect(stored.videoMediaId).toBe(media.id)
     expect(stored.isPublished).toBe(false)
   })
+  describe('video validation', () => {
+    async function coachWithProfile(tag: string) {
+      const u = await makeUser(tag)
+      const profile = await prisma.coachProfile.create({
+        data: { userId: u.id, handle: `tsub-${tag}-${run}`, displayName: 'Coach', title: 'Coach', about: 'About' },
+      })
+      return { u, profile }
+    }
+
+    it('rejects a video owned by a different user', async () => {
+      const { profile } = await coachWithProfile('vother')
+      const other = await makeUser('vother-owner')
+      const media = await makeMedia(other.id)
+      await expect(
+        createCoachTestimonial({ profileId: profile.id, body: 'Great', authorLabel: 'A', videoMediaId: media.id }),
+      ).rejects.toThrow('Invalid video.')
+      expect(await prisma.coachTestimonial.count({ where: { profileId: profile.id } })).toBe(0)
+    })
+
+    it('rejects a media object with a non-testimonial-video purpose', async () => {
+      const { u, profile } = await coachWithProfile('vpurpose')
+      const media = await makeMedia(u.id, { purpose: 'avatar' })
+      await expect(
+        createCoachTestimonial({ profileId: profile.id, body: 'Great', authorLabel: 'A', videoMediaId: media.id }),
+      ).rejects.toThrow('Invalid video.')
+    })
+
+    it('rejects a PENDING video', async () => {
+      const { u, profile } = await coachWithProfile('vpending')
+      const media = await makeMedia(u.id, { status: 'PENDING' })
+      await expect(
+        createCoachTestimonial({ profileId: profile.id, body: 'Great', authorLabel: 'A', videoMediaId: media.id }),
+      ).rejects.toThrow('Invalid video.')
+    })
+
+    it('rejects a nonexistent video id and an unknown profile', async () => {
+      const { profile } = await coachWithProfile('vmissing')
+      await expect(
+        createCoachTestimonial({ profileId: profile.id, body: 'Great', authorLabel: 'A', videoMediaId: crypto.randomUUID() }),
+      ).rejects.toThrow('Invalid video.')
+      const u = await makeUser('vnoprofile')
+      const media = await makeMedia(u.id)
+      await expect(
+        createCoachTestimonial({ profileId: 'no-such-profile', body: 'Great', authorLabel: 'A', videoMediaId: media.id }),
+      ).rejects.toThrow('Coach profile not found.')
+    })
+  })
 })

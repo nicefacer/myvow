@@ -5,9 +5,13 @@ import { stripLinks } from '@/lib/text/strip-links'
  * Create a CoachTestimonial. Links are removed silently from `body`; the row
  * is then written as-is.
  *
- * Authorization is the CALLER's responsibility: this helper does not check
- * that the acting user owns `profileId`, nor that `videoMediaId` is a READY
- * testimonial-video owned by that user. Gate both before calling.
+ * When `videoMediaId` is given it is validated here: it must be a READY
+ * `testimonial-video` owned by the coach who owns `profileId`. (canReadMedia
+ * opens a testimonial-video to anyone once a published testimonial references
+ * it, so an unvalidated id would expose someone else's private video.)
+ *
+ * Authorization that the ACTING user owns `profileId` is still the CALLER's
+ * responsibility.
  */
 export async function createCoachTestimonial(input: {
   profileId: string
@@ -16,6 +20,22 @@ export async function createCoachTestimonial(input: {
   videoMediaId?: string | null
   isPublished?: boolean
 }) {
+  if (input.videoMediaId) {
+    const profile = await prisma.coachProfile.findUnique({
+      where: { id: input.profileId },
+      select: { userId: true },
+    })
+    if (!profile) throw new Error('Coach profile not found.')
+    const media = await prisma.mediaObject.findUnique({ where: { id: input.videoMediaId } })
+    if (
+      !media ||
+      media.ownerUserId !== profile.userId ||
+      media.purpose !== 'testimonial-video' ||
+      media.status !== 'READY'
+    ) {
+      throw new Error('Invalid video.')
+    }
+  }
   return prisma.coachTestimonial.create({
     data: {
       profileId: input.profileId,
