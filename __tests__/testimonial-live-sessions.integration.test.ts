@@ -98,6 +98,19 @@ describe('scheduleSession', () => {
     expect(b.ok).toBe(true)
     expect(b.session.status).toBe('SCHEDULED')
   })
+
+  it('persists recordRequested when asked, and defaults it to false', async () => {
+    const host = await makeUser()
+    const rec = await scheduleSession(host.id, { recordRequested: true })
+    expect(rec.ok).toBe(true)
+    expect(rec.session.recordRequested).toBe(true)
+    const row = await prisma.testimonialLiveSession.findUniqueOrThrow({ where: { id: rec.session.id } })
+    expect(row.recordRequested).toBe(true)
+    expect(row.egressId).toBeNull()
+    expect(row.recordingMediaId).toBeNull()
+    const plain = await scheduleSession(host.id, {})
+    expect(plain.session.recordRequested).toBe(false)
+  })
 })
 
 describe('startSession / endSession', () => {

@@ -19,7 +19,12 @@ const NOT_FOUND: SessionResult = { ok: false, reason: 'not_found' }
 
 export async function scheduleSession(
   hostUserId: string,
-  input: { coachProfileId?: string | null; title?: string | null; scheduledAt?: Date | null }
+  input: {
+    coachProfileId?: string | null
+    title?: string | null
+    scheduledAt?: Date | null
+    recordRequested?: boolean
+  }
 ): Promise<SessionResult> {
   const coachProfileId = input.coachProfileId ?? null
   if (coachProfileId) {
@@ -36,6 +41,7 @@ export async function scheduleSession(
       coachProfileId,
       title: input.title ?? null,
       scheduledAt: input.scheduledAt ?? null,
+      recordRequested: input.recordRequested ?? false,
     },
   })
   return { ok: true, session }

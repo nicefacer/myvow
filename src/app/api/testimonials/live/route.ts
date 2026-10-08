@@ -15,6 +15,7 @@ const bodySchema = z.object({
     .pipe(z.coerce.date())
     .refine((d) => d instanceof Date && d.getTime() > Date.now() - 60_000, 'scheduledAt must be in the future')
     .optional(),
+  recordRequested: z.boolean().optional(),
 })
 
 /** POST schedules a live testimonial session hosted by the caller. */
@@ -31,6 +32,7 @@ export async function POST(req: Request) {
     coachProfileId: parsed.data.coachProfileId,
     title: parsed.data.title || null,
     scheduledAt: parsed.data.scheduledAt ?? null,
+    recordRequested: parsed.data.recordRequested ?? false,
   })
   if (!result.ok) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json({ session: result.session }, { status: 201 })

@@ -6072,6 +6072,9 @@ model TestimonialLiveSession {
   scheduledAt    DateTime?
   startedAt      DateTime?
   endedAt        DateTime?
+  recordRequested  Boolean                @default(false)
+  egressId         String?
+  recordingMediaId String?
   createdAt      DateTime                 @default(now())
   updatedAt      DateTime                 @updatedAt
   invites        TestimonialSessionInvite[]
