@@ -122,6 +122,41 @@ export async function inviteFriend(
   return { ok: true }
 }
 
+/**
+ * The caller's FRIENDS who can be invited: users the caller follows AND who
+ * follow the caller back, with no block in either direction. Exactly the set
+ * inviteFriend() accepts, so every person offered here can really be invited.
+ * Public displayName only (never legal name, email or other PII).
+ */
+export async function listInvitableFriends(userId: string): Promise<{ id: string; displayName: string }[]> {
+  const [outgoing, incoming] = await Promise.all([
+    prisma.follow.findMany({ where: { followerId: userId }, select: { followingId: true } }),
+    prisma.follow.findMany({ where: { followingId: userId }, select: { followerId: true } }),
+  ])
+  const followedBack = new Set(incoming.map((f) => f.followerId))
+  const mutualIds = outgoing.map((f) => f.followingId).filter((id) => followedBack.has(id))
+  if (mutualIds.length === 0) return []
+
+  const blocks = await prisma.block.findMany({
+    where: {
+      OR: [
+        { blockerId: userId, blockedId: { in: mutualIds } },
+        { blockedId: userId, blockerId: { in: mutualIds } },
+      ],
+    },
+    select: { blockerId: true, blockedId: true },
+  })
+  const blocked = new Set(blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId)))
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: mutualIds.filter((id) => !blocked.has(id)) }, isActive: true, deletedAt: null },
+    orderBy: { displayName: 'asc' },
+    take: 200,
+    select: { id: true, displayName: true },
+  })
+  return users.map((u) => ({ id: u.id, displayName: u.displayName?.trim() || 'A MyVow member' }))
+}
+
 /** True for the session's host or any user holding an invite to it. */
 export async function canWatch(sessionId: string, userId: string): Promise<boolean> {
   const session = await prisma.testimonialLiveSession.findUnique({

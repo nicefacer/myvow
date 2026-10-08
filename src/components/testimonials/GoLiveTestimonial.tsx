@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 
 const TestimonialLiveRoom = lazy(() => import('@/components/testimonials/TestimonialLiveRoom'))
 
-type Person = { id: string; firstName: string }
+type Person = { id: string; displayName: string }
 type InvitedSession = { id: string; title: string | null; status: string }
 type Active = { sessionId: string; isHost: boolean }
 
@@ -15,7 +15,7 @@ type Active = { sessionId: string; isHost: boolean }
  * Entry point for live testimonials: the host schedules + starts a session in
  * one click, then gets the room plus an invite-a-friend picker and an End
  * button. Invitees see any LIVE session they were invited to and can watch it.
- * (Friend gating is enforced server side by the invite route.)
+ * (The picker lists mutual friends only; the invite route enforces the same gate.)
  */
 export function GoLiveTestimonial() {
   const [active, setActive] = useState<Active | null>(null)
@@ -135,9 +135,10 @@ function InviteFriend({ sessionId }: { sessionId: string }) {
     setOpen(true)
     if (people !== null) return
     try {
-      const res = await fetch('/api/friends/discover')
+      // Mutual friends only: exactly the people the invite route will accept.
+      const res = await fetch('/api/testimonials/live/friends')
       const data = await res.json()
-      setPeople(data.people ?? [])
+      setPeople(data.friends ?? [])
     } catch {
       setPeople([])
     }
@@ -182,7 +183,7 @@ function InviteFriend({ sessionId }: { sessionId: string }) {
             <option value="">{people === null ? 'Loading...' : 'Choose a friend'}</option>
             {(people ?? []).map((p) => (
               <option key={p.id} value={p.id}>
-                {p.firstName}
+                {p.displayName}
               </option>
             ))}
           </select>

@@ -41,7 +41,7 @@ function mockApi(
     if (url === '/api/testimonials/live') return res(200, { hosted: [], invited: opts.invited ?? [] })
     if (url.endsWith('/start') || url.endsWith('/end')) return res(200, { session: { id: 'ts-1', status: 'LIVE' } })
     if (url.endsWith('/invite') && init?.method === 'POST') return res(200, { ok: true })
-    if (url.includes('/api/friends/discover')) return res(200, { people: [{ id: 'friend-1', firstName: 'Ruth' }] })
+    if (url === '/api/testimonials/live/friends') return res(200, { friends: [{ id: 'friend-1', displayName: 'Ruth' }] })
     return res(200, {})
   }) as any
   return calls
@@ -113,6 +113,8 @@ describe('GoLiveTestimonial', () => {
     fireEvent.change(screen.getByLabelText(/friend to invite/i), { target: { value: 'friend-1' } })
     fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
     expect(await screen.findByText(/invitation sent/i)).toBeTruthy()
+    expect(calls.some((c) => c.url === '/api/testimonials/live/friends')).toBe(true)
+    expect(calls.some((c) => c.url.includes('/api/friends/discover'))).toBe(false)
     const inv = calls.find((c) => c.url === '/api/testimonials/live/ts-1/invite')!
     expect(inv.init!.method).toBe('POST')
     expect(JSON.parse(String(inv.init!.body))).toEqual({ userId: 'friend-1' })
