@@ -12,7 +12,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { isBlockedEither } from '@/lib/social/block'
+import { DirectConversationError, getOrCreateDirectConversation } from '@/lib/chat/direct'
 
 const bodySchema = z.object({ userId: z.string().min(1).max(200) })
 
@@ -40,28 +40,12 @@ export async function POST(request: NextRequest) {
 
   const other = await prisma.user.findUnique({ where: { id: otherId }, select: { id: true } })
   if (!other) return notFound()
-  if (await isBlockedEither(callerId, otherId)) return notFound()
-
-  const pairKey = [callerId, otherId].sort().join(':')
-  const conversationId = await prisma.$transaction(async (tx) => {
-    // Serialize concurrent get-or-create calls for the same pair.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'direct:' + pairKey}))`
-    const existing = await tx.conversation.findFirst({
-      where: {
-        groupId: null,
-        AND: [{ participants: { some: { userId: callerId } } }, { participants: { some: { userId: otherId } } }],
-        participants: { every: { userId: { in: [callerId, otherId] } } },
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    })
-    if (existing) return existing.id
-    const created = await tx.conversation.create({
-      data: { participants: { create: [{ userId: callerId }, { userId: otherId }] } },
-      select: { id: true },
-    })
-    return created.id
-  })
-
-  return NextResponse.json({ conversationId })
+  try {
+    const conversationId = await getOrCreateDirectConversation(callerId, otherId)
+    return NextResponse.json({ conversationId })
+  } catch (err) {
+    // A blocked pair is the same 404 as an unknown user (no oracle).
+    if (err instanceof DirectConversationError && err.status === 404) return notFound()
+    throw err
+  }
 }
