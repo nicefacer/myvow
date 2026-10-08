@@ -141,6 +141,8 @@ model User {
   groupApplicationsReviewed GroupApplication[] @relation("GroupApplicationReviewedBy")
   prayerCirclesLed     PrayerCircle[]
   prayerCircleMemberships PrayerCircleMembership[]
+  testimonialSessionsHosted TestimonialLiveSession[] @relation("TestimonialSessionHost")
+  testimonialSessionInvites TestimonialSessionInvite[] @relation("TestimonialSessionInvitee")
   prayerCirclePosts    PrayerCirclePost[]
   // Slice 5 friends: affiliate attribution, social graph, private feed.
   referralAttributionsAsReferrer ReferralAttribution[] @relation("ReferralAttributionReferrer")
@@ -1915,6 +1917,7 @@ model CoachProfile {
   id     String @id @default(cuid())
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  testimonialLiveSessions TestimonialLiveSession[]
 
   /// The registry row this listing represents. Nullable during the backfill;
   /// once every listing is linked this becomes required, and the directory
@@ -6048,4 +6051,44 @@ model BookingRequest {
   @@index([coachUserId, status, startAt])
   @@index([clientUserId, startAt])
   @@map("booking_requests")
+}
+
+enum TestimonialSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+/// A live (audio/video) testimonial session hosted by a member, run over
+/// LiveKit. The room name is derived from the id; no media is stored here.
+model TestimonialLiveSession {
+  id             String                   @id @default(cuid())
+  hostUserId     String
+  host           User                     @relation("TestimonialSessionHost", fields: [hostUserId], references: [id], onDelete: Cascade)
+  coachProfileId String?
+  coachProfile   CoachProfile?            @relation(fields: [coachProfileId], references: [id], onDelete: SetNull)
+  title          String?
+  status         TestimonialSessionStatus @default(SCHEDULED)
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  invites        TestimonialSessionInvite[]
+
+  @@index([hostUserId, status])
+  @@map("testimonial_live_sessions")
+}
+
+model TestimonialSessionInvite {
+  id        String                 @id @default(cuid())
+  sessionId String
+  session   TestimonialLiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                   @relation("TestimonialSessionInvitee", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime               @default(now())
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+  @@map("testimonial_session_invites")
 }
