@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { EgressStatus, WebhookReceiver } from 'livekit-server-sdk'
 import { isLiveKitConfigured } from '@/lib/livekit/livekit'
 import { finalizeRecording } from '@/lib/testimonials/egress'
+import { finalizePrayerRecording } from '@/lib/prayer/egress'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,10 +41,18 @@ export async function POST(req: NextRequest) {
     (event.event === 'egress_updated' && info?.status === EgressStatus.EGRESS_COMPLETE)
 
   if (ended && info) {
+    // Route by room name: each feature names its LiveKit room with its own
+    // prefix. Any other prefix is not ours -- acknowledge and do nothing.
+    const roomName = info.roomName ?? ''
+    const finalize = roomName.startsWith('testimonial-')
+      ? finalizeRecording
+      : roomName.startsWith('prayer-')
+        ? finalizePrayerRecording
+        : null
     try {
-      await finalizeRecording(info)
+      if (finalize) await finalize(info)
     } catch (err) {
-      console.warn('[livekit-webhook] finalizeRecording failed', {
+      console.warn('[livekit-webhook] finalize failed', {
         egressId: info.egressId,
         error: err instanceof Error ? err.name : 'unknown',
       })

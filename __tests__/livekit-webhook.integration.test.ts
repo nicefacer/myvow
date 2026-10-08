@@ -22,6 +22,11 @@ jest.mock('@/lib/testimonials/egress', () => ({
   finalizeRecording: (...args: unknown[]) => mockFinalize(...args),
 }))
 
+const mockFinalizePrayer = jest.fn()
+jest.mock('@/lib/prayer/egress', () => ({
+  finalizePrayerRecording: (...args: unknown[]) => mockFinalizePrayer(...args),
+}))
+
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { EgressStatus } = require('livekit-server-sdk') as typeof import('livekit-server-sdk')
 const { POST } = require('@/app/api/webhooks/livekit/route') as typeof import('@/app/api/webhooks/livekit/route')
@@ -55,6 +60,7 @@ afterAll(() => {
 beforeEach(() => {
   jest.clearAllMocks()
   mockFinalize.mockResolvedValue(undefined)
+  mockFinalizePrayer.mockResolvedValue(undefined)
   setConfigured(true)
 })
 
@@ -74,7 +80,7 @@ describe('POST /api/webhooks/livekit', () => {
   })
 
   it('finalizes on a verified egress_ended event, passing the full egressInfo', async () => {
-    const egressInfo = { egressId: 'EG_1', status: EgressStatus.EGRESS_COMPLETE, fileResults: [{ size: BigInt(1234) }] }
+    const egressInfo = { egressId: 'EG_1', roomName: 'testimonial-s1', status: EgressStatus.EGRESS_COMPLETE, fileResults: [{ size: BigInt(1234) }] }
     mockReceive.mockResolvedValue({ event: 'egress_ended', egressInfo })
     const res = await call()
     expect(res.status).toBe(200)
@@ -83,7 +89,7 @@ describe('POST /api/webhooks/livekit', () => {
   })
 
   it('finalizes on egress_updated only once the egress is complete', async () => {
-    const done = { egressId: 'EG_2', status: EgressStatus.EGRESS_COMPLETE }
+    const done = { egressId: 'EG_2', roomName: 'testimonial-s2', status: EgressStatus.EGRESS_COMPLETE }
     mockReceive.mockResolvedValue({ event: 'egress_updated', egressInfo: done })
     expect((await call()).status).toBe(200)
     expect(mockFinalize).toHaveBeenCalledWith(done)
@@ -115,13 +121,52 @@ describe('POST /api/webhooks/livekit', () => {
   it('returns 500 when finalizeRecording throws so LiveKit retries', async () => {
     mockReceive.mockResolvedValue({
       event: 'egress_ended',
-      egressInfo: { egressId: 'EG_3', status: EgressStatus.EGRESS_COMPLETE },
+      egressInfo: { egressId: 'EG_3', roomName: 'testimonial-s3', status: EgressStatus.EGRESS_COMPLETE },
     })
     mockFinalize.mockRejectedValue(new Error('db down'))
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const res = await call()
     expect(res.status).toBe(500)
     expect(mockFinalize).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('routes a prayer- room to the prayer finalizer and not the testimonial one', async () => {
+    const egressInfo = { egressId: 'EG_P', roomName: 'prayer-x', status: EgressStatus.EGRESS_COMPLETE }
+    mockReceive.mockResolvedValue({ event: 'egress_ended', egressInfo })
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(mockFinalizePrayer).toHaveBeenCalledTimes(1)
+    expect(mockFinalizePrayer).toHaveBeenCalledWith(egressInfo)
+    expect(mockFinalize).not.toHaveBeenCalled()
+  })
+
+  it('routes a testimonial- room to the testimonial finalizer and not the prayer one', async () => {
+    const egressInfo = { egressId: 'EG_T', roomName: 'testimonial-x', status: EgressStatus.EGRESS_COMPLETE }
+    mockReceive.mockResolvedValue({ event: 'egress_ended', egressInfo })
+    expect((await call()).status).toBe(200)
+    expect(mockFinalize).toHaveBeenCalledWith(egressInfo)
+    expect(mockFinalizePrayer).not.toHaveBeenCalled()
+  })
+
+  it('is a 200 no-op for an unknown room prefix', async () => {
+    mockReceive.mockResolvedValue({
+      event: 'egress_ended',
+      egressInfo: { egressId: 'EG_U', roomName: 'mystery-x', status: EgressStatus.EGRESS_COMPLETE },
+    })
+    expect((await call()).status).toBe(200)
+    expect(mockFinalize).not.toHaveBeenCalled()
+    expect(mockFinalizePrayer).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 when the prayer finalizer throws', async () => {
+    mockReceive.mockResolvedValue({
+      event: 'egress_ended',
+      egressInfo: { egressId: 'EG_P2', roomName: 'prayer-y', status: EgressStatus.EGRESS_COMPLETE },
+    })
+    mockFinalizePrayer.mockRejectedValue(new Error('db down'))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect((await call()).status).toBe(500)
     warn.mockRestore()
   })
 })
