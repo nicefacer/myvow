@@ -2011,6 +2011,9 @@ model CoachTestimonial {
   authorLabel String // "David & Emma", or "Anonymous"
   isPublished Boolean @default(true)
 
+  /// Optional testimonial video (MediaObject id, purpose testimonial-video).
+  videoMediaId String?
+
   createdAt DateTime @default(now())
 
   @@index([profileId, isPublished])
@@ -4988,6 +4991,8 @@ model Testimonial {
   title             String? @db.VarChar(160)
   body              String @db.Text
   imageUrl          String?
+  /// Optional testimonial video (MediaObject id, purpose testimonial-video).
+  videoMediaId      String?
 
   status TestimonialStatus @default(PENDING)
 

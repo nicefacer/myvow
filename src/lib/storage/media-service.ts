@@ -267,6 +267,15 @@ export async function canReadMedia(
     // owner is handled above. Readable by any signed-in user; unguessable UUID id.
     return viewer !== null
   }
+  if (media.purpose === 'testimonial-video') {
+    // Public only once a testimonial referencing it is approved/published; the
+    // owner is handled above. Only READY rows get here.
+    const [t, c] = await Promise.all([
+      prisma.testimonial.findFirst({ where: { videoMediaId: media.id, status: 'APPROVED' }, select: { id: true } }),
+      prisma.coachTestimonial.findFirst({ where: { videoMediaId: media.id, isPublished: true }, select: { id: true } }),
+    ])
+    return Boolean(t || c)
+  }
   if (media.purpose.startsWith('chat-') && media.scopeId) {
     // Chat media (scopeId = Conversation id) is readable by that
     // conversation's participants only; the owner is handled above.

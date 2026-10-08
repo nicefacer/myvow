@@ -28,6 +28,7 @@ export type MediaPurpose =
   | 'chat-audio'
   | 'blog-ai-image'
   | 'coach-forum-logo'
+  | 'testimonial-video'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -151,6 +152,16 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 5 * 1024 * 1024,
     envVar: 'MEDIA_MAX_COACH_FORUM_LOGO_BYTES',
     scope: 'coach-forum',
+  },
+  // Slice 18a: a testimonial video. scopeId is the AUTHOR's own userId; only
+  // that user may upload to it. Readable by others only once the referencing
+  // testimonial is approved/published (see canReadMedia).
+  'testimonial-video': {
+    prefix: 'testimonial-videos',
+    types: { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' },
+    defaultMaxBytes: 200 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_TESTIMONIAL_VIDEO_BYTES',
+    scope: 'author',
   },
 }
 
