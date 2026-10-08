@@ -7,6 +7,7 @@ import { authOptions } from '@/lib/auth'
 import { viewerRoleFor, canView } from '@/lib/coach-forum/access'
 import { listCategories } from '@/lib/coach-forum/forum'
 import { ForumFeed } from '@/components/coach/forum/ForumFeed'
+import { BrandedForumHeader } from '@/components/coach/forum/BrandedForumHeader'
 
 export const metadata = { title: 'Coach Forum · MyVow' }
 export const dynamic = 'force-dynamic'
@@ -27,7 +28,13 @@ export default async function ClientForumPage({ params }: { params: Promise<{ fo
       isActive: true,
       name: true,
       guidelines: true,
-      profile: { select: { displayName: true } },
+      slogan: true,
+      logoMediaId: true,
+      brandColor: true,
+      contactEmail: true,
+      contactUrl: true,
+      showMemberCount: true,
+      _count: { select: { members: true } },
     },
   })
   if (!forum || !canView(role, forum)) notFound()
@@ -41,8 +48,17 @@ export default async function ClientForumPage({ params }: { params: Promise<{ fo
       >
         <ArrowLeft className="w-4 h-4" /> All forums
       </Link>
-      <h1 className="font-serif text-2xl text-slate-900">{forum.name}</h1>
-      <p className="text-sm text-slate-500 mb-2">with {forum.profile.displayName}</p>
+      <div className="mb-4">
+        <BrandedForumHeader
+          name={forum.name}
+          slogan={forum.slogan}
+          logoUrl={forum.logoMediaId ? '/api/media/objects/' + forum.logoMediaId : undefined}
+          brandColor={forum.brandColor}
+          contactEmail={forum.contactEmail}
+          contactUrl={forum.contactUrl}
+          memberCount={forum.showMemberCount ? forum._count.members : undefined}
+        />
+      </div>
       {forum.guidelines && (
         <div className="rounded-xl border border-plum-100 bg-plum-50/50 p-3 text-sm text-plum-900/80 mb-6">
           {forum.guidelines}
