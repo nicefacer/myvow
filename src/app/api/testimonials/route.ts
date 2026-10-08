@@ -4,12 +4,14 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { moderateTestimonial } from '@/lib/ai/agents'
+import { stripLinks } from '@/lib/text/strip-links'
 
 const bodySchema = z.object({
   title: z.string().max(160).optional(),
   body: z.string().min(20).max(5000),
   imageUrl: z.string().url().optional(),
   anonymous: z.boolean().optional(),
+  videoMediaId: z.string().uuid().optional(),
 })
 
 /**
@@ -40,6 +42,7 @@ export async function GET(req: NextRequest) {
         title: true,
         body: true,
         imageUrl: true,
+        videoMediaId: true,
         status: true,
         createdAt: true,
         approvedAt: true,
@@ -63,6 +66,7 @@ export async function GET(req: NextRequest) {
         title: true,
         body: true,
         imageUrl: true,
+        videoMediaId: true,
         approvedAt: true,
       },
     }),
@@ -96,6 +100,35 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  const { videoMediaId } = parsed.data
+
+  // A video may only be attached if the caller owns it, it is a testimonial
+  // video, and its upload finished. Without this a leaked media UUID could be
+  // attached to someone else's submission and opened publicly on approval.
+  if (videoMediaId) {
+    const media = await prisma.mediaObject.findUnique({
+      where: { id: videoMediaId },
+      select: { ownerUserId: true, purpose: true, status: true },
+    })
+    if (
+      !media ||
+      media.ownerUserId !== user.id ||
+      media.purpose !== 'testimonial-video' ||
+      media.status !== 'READY'
+    ) {
+      return NextResponse.json({ error: 'Invalid video.' }, { status: 400 })
+    }
+  }
+
+  // Links are removed silently (after validation, so length rules still apply
+  // to what the member typed). A link-only body is empty once stripped; that
+  // is only acceptable when a video carries the testimony.
+  const title = stripLinks(parsed.data.title ?? '').trim()
+  const body = stripLinks(parsed.data.body).trim()
+  if (!body && !videoMediaId) {
+    return NextResponse.json({ error: 'Add a few words or a video.' }, { status: 400 })
+  }
+
   // Never the sealed identity name -- displayName is the public, non-PHI pen
   // name, the same field blog bylines use. Anonymous falls back to a fixed
   // label rather than leaving the byline blank.
@@ -104,17 +137,18 @@ export async function POST(req: NextRequest) {
     : user.displayName?.trim() || 'A MyVow member'
 
   const moderation = await moderateTestimonial({
-    title: parsed.data.title,
-    body: parsed.data.body,
+    title: title || undefined,
+    body,
   })
 
   const testimonial = await prisma.testimonial.create({
     data: {
       userId: user.id,
       authorDisplayName,
-      title: parsed.data.title,
-      body: parsed.data.body,
+      title: title || null,
+      body,
       imageUrl: parsed.data.imageUrl,
+      videoMediaId: videoMediaId ?? null,
       status: 'PENDING',
       moderationFlag: moderation.flagged ? moderation.reason ?? 'Flagged for review' : null,
     },
