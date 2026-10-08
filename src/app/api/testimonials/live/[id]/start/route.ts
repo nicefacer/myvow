@@ -22,8 +22,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   try {
     const full = await prisma.testimonialLiveSession.findUnique({ where: { id } })
     if (full?.recordRequested && isEgressConfigured()) await startSessionRecording(full)
-  } catch {
-    console.warn('[egress] start failed')
+  } catch (e) {
+    console.warn('[egress] start failed:', e instanceof Error ? e.message : e)
   }
   return NextResponse.json({ session: result.session })
 }

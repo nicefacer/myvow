@@ -25,6 +25,7 @@ process.env.OBJECT_STORE_SECRET_ACCESS_KEY = 'os-secret'
 // Never hit real LiveKit: EgressClient is a fake; everything else is the real SDK.
 const mockStart = jest.fn()
 const mockStop = jest.fn()
+const mockCreateRoom = jest.fn()
 jest.mock('livekit-server-sdk', () => {
   const actual = jest.requireActual('livekit-server-sdk')
   class FakeEgressClient {
@@ -35,7 +36,12 @@ jest.mock('livekit-server-sdk', () => {
       return mockStop(...args)
     }
   }
-  return { ...actual, EgressClient: FakeEgressClient }
+  class FakeRoomServiceClient {
+    createRoom(...args: unknown[]) {
+      return mockCreateRoom(...args)
+    }
+  }
+  return { ...actual, EgressClient: FakeEgressClient, RoomServiceClient: FakeRoomServiceClient }
 })
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -77,6 +83,8 @@ const fakeStore = (size: number | null) => ({
 beforeEach(() => {
   mockStart.mockReset()
   mockStop.mockReset()
+  mockCreateRoom.mockReset()
+  mockCreateRoom.mockResolvedValue({})
   mockStart.mockResolvedValue({ egressId: 'eg_test' })
   mockStop.mockResolvedValue({})
 })
@@ -109,6 +117,29 @@ describe('startSessionRecording', () => {
     expect(output.filepath).toBe(media.key)
     expect(output.output.case).toBe('s3')
     expect(output.output.value.bucket).toBe('myvow-media')
+  })
+
+  it('creates the LiveKit room before starting egress', async () => {
+    const host = await makeUser()
+    const session = await makeSession(host.id)
+
+    await startSessionRecording(session)
+
+    expect(mockCreateRoom).toHaveBeenCalledTimes(1)
+    expect(mockCreateRoom).toHaveBeenCalledWith({ name: `testimonial-${session.id}` })
+    expect(mockCreateRoom.mock.invocationCallOrder[0]).toBeLessThan(mockStart.mock.invocationCallOrder[0])
+  })
+
+  it('still starts egress when createRoom throws (room already exists)', async () => {
+    const host = await makeUser()
+    const session = await makeSession(host.id)
+    mockCreateRoom.mockRejectedValue(new Error('already exists'))
+
+    await startSessionRecording(session)
+
+    expect(mockStart).toHaveBeenCalledTimes(1)
+    const after = await prisma.testimonialLiveSession.findUnique({ where: { id: session.id } })
+    expect(after.egressId).toBe('eg_test')
   })
 })
 
@@ -166,7 +197,7 @@ describe('finalizeRecording', () => {
     expect(media.status).toBe('READY')
   })
 
-  it('falls back to size 0 when head fails and a generic name when the host has no displayName', async () => {
+  it('uses the webhook size when head fails, and a generic name when the host has no displayName', async () => {
     const host = await makeUser(null)
     const session = await makeSession(host.id)
     mockStart.mockResolvedValue({ egressId: `eg_${uniq()}` })
@@ -174,13 +205,38 @@ describe('finalizeRecording', () => {
     const s = await prisma.testimonialLiveSession.findUnique({ where: { id: session.id } })
     const store = { head: jest.fn(async () => { throw new Error('boom') }) }
 
-    await finalizeRecording({ egressId: s.egressId, status: EgressStatus.EGRESS_COMPLETE }, store)
+    await finalizeRecording(
+      { egressId: s.egressId, status: EgressStatus.EGRESS_COMPLETE, fileResults: [{ size: BigInt(777) }] },
+      store
+    )
 
     const media = await prisma.mediaObject.findUnique({ where: { id: s.recordingMediaId } })
     expect(media.status).toBe('READY')
-    expect(media.sizeBytes).toBe(0)
+    expect(media.sizeBytes).toBe(777)
     const t = await prisma.testimonial.findFirst({ where: { videoMediaId: s.recordingMediaId } })
     expect(t.authorDisplayName).toBe('A MyVow member')
+  })
+
+  it('does not flip READY or create a testimonial when the object is missing and no webhook size', async () => {
+    for (const store of [fakeStore(null), { head: jest.fn(async () => { throw new Error('boom') }) }]) {
+      const { session } = await recorded(false)
+      await finalizeRecording({ egressId: session.egressId, status: EgressStatus.EGRESS_COMPLETE }, store)
+      const media = await prisma.mediaObject.findUnique({ where: { id: session.recordingMediaId } })
+      expect(media.status).toBe('PENDING')
+      expect(await prisma.testimonial.count({ where: { videoMediaId: session.recordingMediaId } })).toBe(0)
+    }
+  })
+
+  it('two concurrent finalizes create exactly one testimonial', async () => {
+    const { session } = await recorded(false)
+    const info = { egressId: session.egressId, status: EgressStatus.EGRESS_COMPLETE }
+
+    await Promise.all([finalizeRecording(info, fakeStore(2048)), finalizeRecording(info, fakeStore(2048))])
+
+    expect(await prisma.testimonial.count({ where: { videoMediaId: session.recordingMediaId } })).toBe(1)
+    const media = await prisma.mediaObject.findUnique({ where: { id: session.recordingMediaId } })
+    expect(media.status).toBe('READY')
+    expect(media.sizeBytes).toBe(2048)
   })
 
   it('does not finalize a non-complete egress', async () => {

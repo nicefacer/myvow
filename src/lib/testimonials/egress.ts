@@ -1,5 +1,12 @@
 import { randomUUID } from 'crypto'
-import { EgressClient, EgressStatus, EncodedFileOutput, EncodedFileType, S3Upload } from 'livekit-server-sdk'
+import {
+  EgressClient,
+  EgressStatus,
+  EncodedFileOutput,
+  EncodedFileType,
+  RoomServiceClient,
+  S3Upload,
+} from 'livekit-server-sdk'
 import { isLiveKitConfigured } from '@/lib/livekit/livekit'
 import { prisma } from '@/lib/prisma'
 import { mediaKey } from '@/lib/storage/media-policy'
@@ -58,7 +65,9 @@ export type EgressSession = {
  * Start recording the live room into the object store. Creates a PENDING
  * testimonial-video MediaObject owned by the host first (its key is the egress
  * output path), then starts a room-composite MP4 egress and records the egress
- * id + media id on the session. Callers gate on isEgressConfigured() and treat
+ * id + media id on the session. The LiveKit room is created first (idempotent)
+ * because this runs when the session goes LIVE, before the host has joined, and
+ * egress needs an existing room. Callers gate on isEgressConfigured() and treat
  * a throw as "run unrecorded".
  */
 export async function startSessionRecording(session: EgressSession): Promise<void> {
@@ -82,7 +91,18 @@ export async function startSessionRecording(session: EgressSession): Promise<voi
     filepath: key,
     output: { case: 's3', value: egressS3Upload() },
   })
-  const info = await egressClient().startRoomCompositeEgress(`testimonial-${session.id}`, output)
+  const roomName = `testimonial-${session.id}`
+  try {
+    await new RoomServiceClient(
+      process.env.LIVEKIT_URL!,
+      process.env.LIVEKIT_API_KEY!,
+      process.env.LIVEKIT_API_SECRET!
+    ).createRoom({ name: roomName })
+  } catch {
+    // createRoom on an existing room is harmless; if it reports "already
+    // exists" (or any transient error) carry on and let egress decide.
+  }
+  const info = await egressClient().startRoomCompositeEgress(roomName, output)
   await prisma.testimonialLiveSession.update({
     where: { id: session.id },
     data: { egressId: info.egressId, recordingMediaId: id },
@@ -96,12 +116,15 @@ export async function stopSessionRecording(session: Pick<EgressSession, 'egressI
 
 /**
  * Egress finished: flip the recording to READY and queue it as an unpublished
- * testimonial for review. Idempotent -- LiveKit webhooks are at-least-once, so
- * the PENDING->READY flip is an atomic claim and a testimonial is only created
- * when none already references the recording.
+ * testimonial for review. Idempotent under concurrent duplicate webhooks
+ * (LiveKit delivers at-least-once): the atomic PENDING->READY updateMany is the
+ * claim, and only the call that wins it (count === 1) creates the testimonial.
+ * A "testimonial already references this media" check remains as a secondary
+ * guard. If the recording file cannot be confirmed (no size from the webhook
+ * and no object at head()), nothing is flipped so a later retry can finish.
  */
 export async function finalizeRecording(
-  info: { egressId: string; status: EgressStatus },
+  info: { egressId: string; status: EgressStatus; fileResults?: { size?: bigint | number }[] },
   store?: Pick<ObjectStore, 'head'>
 ): Promise<void> {
   if (info.status !== EgressStatus.EGRESS_COMPLETE) return
@@ -112,17 +135,25 @@ export async function finalizeRecording(
   const media = await prisma.mediaObject.findUnique({ where: { id: mediaId } })
   if (!media) return
 
-  let sizeBytes = 0
-  try {
-    const head = await (store ?? objectStore()).head(media.key)
-    if (head) sizeBytes = head.contentLength
-  } catch {
-    // Best-effort: the size is informational; the recording is still usable.
+  // Prefer the size LiveKit reports; fall back to the stored object's size.
+  let sizeBytes = Number(info.fileResults?.[0]?.size ?? 0)
+  if (!(sizeBytes > 0)) {
+    sizeBytes = 0
+    try {
+      const head = await (store ?? objectStore()).head(media.key)
+      if (head) sizeBytes = head.contentLength
+    } catch {
+      // Treated the same as a missing object below.
+    }
   }
-  await prisma.mediaObject.updateMany({
+  // No evidence the file exists: leave PENDING and create nothing (retry later).
+  if (!(sizeBytes > 0)) return
+
+  const { count } = await prisma.mediaObject.updateMany({
     where: { id: mediaId, status: 'PENDING' },
     data: { status: 'READY', sizeBytes },
   })
+  if (count === 0) return // another finalize already claimed it (or it is not PENDING)
 
   const [existingPlatform, existingCoach] = await Promise.all([
     prisma.testimonial.count({ where: { videoMediaId: mediaId } }),
@@ -131,7 +162,7 @@ export async function finalizeRecording(
   if (existingPlatform + existingCoach > 0) return
 
   const host = await prisma.user.findUnique({ where: { id: session.hostUserId }, select: { displayName: true } })
-  const name = host?.displayName?.trim() || 'A MyVow member'
+  const name = (host?.displayName?.trim() || 'A MyVow member').slice(0, 120)
   if (session.coachProfileId) {
     await createCoachTestimonial({
       profileId: session.coachProfileId,
@@ -144,7 +175,7 @@ export async function finalizeRecording(
     await prisma.testimonial.create({
       data: {
         userId: session.hostUserId,
-        authorDisplayName: name.slice(0, 120),
+        authorDisplayName: name,
         body: '',
         videoMediaId: mediaId,
         status: 'PENDING',
