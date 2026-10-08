@@ -203,3 +203,54 @@ describe('categories and search', () => {
     expect(auto.find((p) => p.title === 'Rebuilding trust after conflict')).toBeTruthy()
   })
 })
+
+describe('settings toggles are enforced', () => {
+  it('membersCanPost=false blocks a member post/repost but not the owner', async () => {
+    const coachId = await makeCoach('nopost')
+    const f = (await access.ownerForumFor(coachId))!
+    const client = await makeMember('nopostclient')
+    await forum.addMemberByEmail(f.id, client.email)
+    const seed = await posts.createPost(f.id, coachId, { title: 'Seed', content: 'seed' })
+    await prisma.coachForum.update({ where: { id: f.id }, data: { membersCanPost: false } })
+
+    await expect(posts.createPost(f.id, client.id, { title: 'Nope', content: 'x' })).rejects.toMatchObject({
+      status: 403,
+    })
+    await expect(posts.repost(f.id, seed.id, client.id, 'x')).rejects.toMatchObject({ status: 403 })
+    // Comments and likes are governed by their own toggles, not membersCanPost.
+    await expect(posts.createComment(f.id, seed.id, client.id, 'still ok')).resolves.toBeTruthy()
+    const ownerPost = await posts.createPost(f.id, coachId, { title: 'Owner ok', content: 'x' })
+    expect(ownerPost.moderationStatus).toBe('APPROVED')
+  })
+
+  it('allowComments=false blocks a member comment but not the owner', async () => {
+    const coachId = await makeCoach('nocomment')
+    const f = (await access.ownerForumFor(coachId))!
+    const client = await makeMember('nocommentclient')
+    await forum.addMemberByEmail(f.id, client.email)
+    const post = await posts.createPost(f.id, coachId, { title: 'Thread', content: 'x' })
+    await prisma.coachForum.update({ where: { id: f.id }, data: { allowComments: false } })
+
+    await expect(posts.createComment(f.id, post.id, client.id, 'hi')).rejects.toMatchObject({ status: 403 })
+    await expect(posts.createComment(f.id, post.id, coachId, 'owner reply')).resolves.toBeTruthy()
+  })
+
+  it('isActive=false hides the forum from the member list and refuses member writes, owner keeps access', async () => {
+    const coachId = await makeCoach('inactive')
+    const f = (await access.ownerForumFor(coachId))!
+    const client = await makeMember('inactiveclient')
+    await forum.addMemberByEmail(f.id, client.email)
+    const post = await posts.createPost(f.id, coachId, { title: 'Thread', content: 'x' })
+
+    expect((await access.memberForumsFor(client.id)).map((x) => x.id)).toContain(f.id)
+    await prisma.coachForum.update({ where: { id: f.id }, data: { isActive: false } })
+    expect((await access.memberForumsFor(client.id)).map((x) => x.id)).not.toContain(f.id)
+
+    await expect(posts.createPost(f.id, client.id, { title: 'No', content: 'x' })).rejects.toMatchObject({ status: 403 })
+    await expect(posts.createComment(f.id, post.id, client.id, 'no')).rejects.toMatchObject({ status: 403 })
+    await expect(posts.toggleLike(f.id, post.id, client.id)).rejects.toMatchObject({ status: 403 })
+    // Role is identity: the owner is still OWNER and can still post.
+    expect(await access.viewerRoleFor(f.id, coachId)).toBe('OWNER')
+    await expect(posts.createPost(f.id, coachId, { title: 'Owner', content: 'x' })).resolves.toBeTruthy()
+  })
+})

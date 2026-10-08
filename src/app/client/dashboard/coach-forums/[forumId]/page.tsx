@@ -20,17 +20,17 @@ export default async function ClientForumPage({ params }: { params: Promise<{ fo
   if (!user) notFound()
 
   const role = await viewerRoleFor(forumId, user.id)
-  if (!canView(role)) notFound()
 
   const forum = await prisma.coachForum.findUnique({
     where: { id: forumId },
     select: {
+      isActive: true,
       name: true,
       guidelines: true,
       profile: { select: { displayName: true } },
     },
   })
-  if (!forum) notFound()
+  if (!forum || !canView(role, forum)) notFound()
   const categories = await listCategories(forumId)
 
   return (

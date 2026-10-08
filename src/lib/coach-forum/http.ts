@@ -5,6 +5,7 @@
  * and a viewer's role in a given forum (participation).
  */
 import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
 import { handle as baseHandle, HttpError, requireActor } from '@/lib/course-builder/http'
 import { ForumError } from './posts'
 import { ownerForumFor, viewerRoleFor, canView, type ForumRole } from './access'
@@ -43,6 +44,7 @@ export async function requireForumViewer(
 ): Promise<{ userId: string; role: ForumRole }> {
   const actor = await requireActor()
   const role = await viewerRoleFor(forumId, actor.userId)
-  if (!canView(role)) throw new HttpError(404, 'Forum not found.')
+  const forum = await prisma.coachForum.findUnique({ where: { id: forumId }, select: { isActive: true } })
+  if (!forum || !canView(role, forum)) throw new HttpError(404, 'Forum not found.')
   return { userId: actor.userId, role }
 }

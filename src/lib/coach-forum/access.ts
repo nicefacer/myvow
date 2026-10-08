@@ -3,8 +3,8 @@
  *
  * The role is the single gate every forum action goes through: the coach who
  * owns the profile is OWNER, an ACTIVE member is MEMBER, a banned member is
- * BANNED, and everyone else is NONE. Pure predicates (canPost/canModerate/
- * canView) are unit-tested; the resolvers hit the database.
+ * BANNED, and everyone else is NONE. Pure predicates (canView/canPost/
+ * canComment/canModerate) are unit-tested; the resolvers hit the database.
  */
 
 import { prisma } from '@/lib/prisma'
@@ -12,19 +12,34 @@ import type { CoachForum } from '@prisma/client'
 
 export type ForumRole = 'OWNER' | 'MEMBER' | 'BANNED' | 'NONE'
 
-/** Owner and active members may post, comment, like and repost. */
-export function canPost(role: ForumRole): boolean {
-  return role === 'OWNER' || role === 'MEMBER'
+/** The per-forum switches a coach controls from My Forum settings. */
+export type ForumSettings = { isActive: boolean; membersCanPost: boolean; allowComments: boolean }
+
+/**
+ * The owner always has access (even to a disabled forum); a member needs the
+ * forum to be active; banned and non-members never do.
+ */
+export function canView(role: ForumRole, s: Pick<ForumSettings, 'isActive'>): boolean {
+  if (role === 'OWNER') return true
+  if (role === 'MEMBER') return s.isActive
+  return false
+}
+
+/** Owner always posts; a member needs an active forum that lets members post. */
+export function canPost(role: ForumRole, s: Pick<ForumSettings, 'isActive' | 'membersCanPost'>): boolean {
+  if (role === 'OWNER') return true
+  return role === 'MEMBER' && s.isActive && s.membersCanPost
+}
+
+/** Owner always comments; a member needs an active forum with comments allowed. */
+export function canComment(role: ForumRole, s: Pick<ForumSettings, 'isActive' | 'allowComments'>): boolean {
+  if (role === 'OWNER') return true
+  return role === 'MEMBER' && s.isActive && s.allowComments
 }
 
 /** Only the owning coach moderates. */
 export function canModerate(role: ForumRole): boolean {
   return role === 'OWNER'
-}
-
-/** Owner and active members may read the feed. */
-export function canView(role: ForumRole): boolean {
-  return role === 'OWNER' || role === 'MEMBER'
 }
 
 const DEFAULT_GUIDELINES =
@@ -71,10 +86,10 @@ export async function viewerRoleFor(forumId: string, userId: string | null): Pro
   return member.status === 'BANNED' ? 'BANNED' : 'MEMBER'
 }
 
-/** Forums a user is an ACTIVE member of, for their dashboard. */
+/** Active forums a user is an ACTIVE member of, for their dashboard (disabled forums drop off). */
 export async function memberForumsFor(userId: string) {
   const memberships = await prisma.coachForumMember.findMany({
-    where: { userId, status: 'ACTIVE' },
+    where: { userId, status: 'ACTIVE', forum: { isActive: true } },
     select: {
       forum: {
         select: {

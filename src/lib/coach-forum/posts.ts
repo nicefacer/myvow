@@ -8,7 +8,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { moderateCommunityContent } from '@/lib/ai/agents'
-import { viewerRoleFor, canPost, type ForumRole } from './access'
+import { viewerRoleFor, canView, canPost, canComment, type ForumRole, type ForumSettings } from './access'
 
 export class ForumError extends Error {
   constructor(
@@ -37,11 +37,34 @@ async function recomputeEngagement(postId: string): Promise<void> {
   })
 }
 
-async function assertCanPost(forumId: string, userId: string): Promise<ForumRole> {
+type ForumAction = 'view' | 'post' | 'comment'
+
+/**
+ * Resolve the caller's role and the forum's settings, then gate the action:
+ * 404 for no access, 403 when the role/settings forbid it. 'view' covers likes
+ * (engagement open to anyone who can see the forum), 'post' covers creating a
+ * post or repost, 'comment' covers comments.
+ */
+async function assertCan(
+  forumId: string,
+  userId: string,
+  action: ForumAction
+): Promise<{ role: ForumRole; forum: ForumSettings & { postApprovalRequired: boolean } }> {
   const role = await viewerRoleFor(forumId, userId)
   if (role === 'NONE') throw new ForumError(404, 'Forum not found.')
-  if (!canPost(role)) throw new ForumError(403, 'You cannot post in this forum.')
-  return role
+  const forum = await prisma.coachForum.findUnique({
+    where: { id: forumId },
+    select: { isActive: true, membersCanPost: true, allowComments: true, postApprovalRequired: true },
+  })
+  if (!forum) throw new ForumError(404, 'Forum not found.')
+  const allowed =
+    action === 'post' ? canPost(role, forum) : action === 'comment' ? canComment(role, forum) : canView(role, forum)
+  if (!allowed) {
+    const message =
+      action === 'comment' ? 'You cannot comment in this forum.' : 'You cannot post in this forum.'
+    throw new ForumError(403, message)
+  }
+  return { role, forum }
 }
 
 export interface CreatePostInput {
@@ -57,7 +80,7 @@ export interface CreatePostInput {
  * (which may hold or reject off-policy content). Submission itself never blocks.
  */
 export async function createPost(forumId: string, userId: string, input: CreatePostInput) {
-  const role = await assertCanPost(forumId, userId)
+  const { role, forum } = await assertCan(forumId, userId, 'post')
   if (!input.title.trim()) throw new ForumError(400, 'A post needs a title.')
   if (!input.content.trim()) throw new ForumError(400, 'A post needs a body.')
 
@@ -69,14 +92,10 @@ export async function createPost(forumId: string, userId: string, input: CreateP
     if (!category) throw new ForumError(400, 'That category does not belong to this forum.')
   }
 
-  const forum = await prisma.coachForum.findUnique({
-    where: { id: forumId },
-    select: { postApprovalRequired: true },
-  })
   const moderation = await moderateCommunityContent({ content: `${input.title}\n\n${input.content}` })
 
   let status = moderation.status
-  if (role !== 'OWNER' && forum?.postApprovalRequired && status === 'APPROVED') {
+  if (role !== 'OWNER' && forum.postApprovalRequired && status === 'APPROVED') {
     status = 'PENDING'
   }
   if (role === 'OWNER') status = 'APPROVED'
@@ -130,7 +149,7 @@ export async function listPosts(
 }
 
 export async function createComment(forumId: string, postId: string, userId: string, content: string) {
-  await assertCanPost(forumId, userId)
+  await assertCan(forumId, userId, 'comment')
   if (!content.trim()) throw new ForumError(400, 'A comment cannot be empty.')
   const post = await prisma.coachForumPost.findFirst({
     where: { id: postId, forumId },
@@ -158,7 +177,7 @@ export async function createComment(forumId: string, postId: string, userId: str
 
 /** Toggle the caller's like. Returns the new liked state. */
 export async function toggleLike(forumId: string, postId: string, userId: string): Promise<{ liked: boolean }> {
-  await assertCanPost(forumId, userId)
+  await assertCan(forumId, userId, 'view')
   const post = await prisma.coachForumPost.findFirst({
     where: { id: postId, forumId },
     select: { id: true },
@@ -185,7 +204,7 @@ export async function toggleLike(forumId: string, postId: string, userId: string
 
 /** Repost a thread with an optional comment, incrementing the original's count. */
 export async function repost(forumId: string, postId: string, userId: string, comment = '') {
-  await assertCanPost(forumId, userId)
+  await assertCan(forumId, userId, 'post')
   const original = await prisma.coachForumPost.findFirst({
     where: { id: postId, forumId },
     select: { id: true, categoryId: true, title: true },
