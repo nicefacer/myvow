@@ -40,6 +40,8 @@ const hub = (over: Record<string, unknown> = {}) => ({
     { courseId: 'course-2', title: 'Daily Prayer', subtitle: null, thumbnailMediaId: null },
   ],
   forum: { id: 'forum-1', name: 'Jane Community', isMember: true },
+  upcomingAppointments: [],
+  pendingBookings: [],
   ...over,
 })
 

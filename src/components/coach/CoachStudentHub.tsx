@@ -101,6 +101,27 @@ export function CoachStudentHub({
         )}
       </section>
 
+      {(hub.pendingBookings ?? []).length > 0 ? (
+        <section className={card} aria-labelledby="hub-pending">
+          <h2 id="hub-pending" className="flex items-center gap-2 font-bold text-slate-900">
+            <CalendarCheck className="h-5 w-5 text-mv-plum" /> Pending confirmation
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {coach.displayName} will confirm these requests before they become appointments.
+          </p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {hub.pendingBookings.map((b) => (
+              <li key={b.id} className="py-2 text-sm">
+                <div className="font-medium text-slate-900">{b.title}</div>
+                <div className="text-slate-600">
+                  {formatDateTime(new Date(b.startAt), 'UTC')} - {formatTime(new Date(b.endAt), 'UTC')} UTC
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className={card} aria-labelledby="hub-courses">
         <h2 id="hub-courses" className="flex items-center gap-2 font-bold text-slate-900">
           <GraduationCap className="h-5 w-5 text-mv-plum" /> Courses

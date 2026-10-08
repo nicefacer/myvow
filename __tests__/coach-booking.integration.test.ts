@@ -326,3 +326,36 @@ describe('BookingError', () => {
     expect(e.message).toBe('nope')
   })
 })
+
+describe('student hub pendingBookings', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const hubLib = require('@/lib/coach/student-hub') as typeof import('@/lib/coach/student-hub')
+
+  it('shows the client PENDING request for that coach, not a CONFIRMED one', async () => {
+    const c = await makeCoach()
+    const client = await makeClient('Hub Client')
+    const pending = await createBookingRequest({ clientUserId: client.id, handle: c.handle, serviceId: c.serviceId, startAt: M0900 })
+    const toConfirm = await createBookingRequest({ clientUserId: client.id, handle: c.handle, serviceId: c.serviceId, startAt: M1000 })
+    await confirmBookingRequest(c.userId, toConfirm.id)
+
+    const hub = await hubLib.coachStudentHub(client.id, c.profileId)
+    expect(hub).not.toBeNull()
+    expect(hub!.pendingBookings).toHaveLength(1)
+    expect(hub!.pendingBookings[0]).toMatchObject({ id: pending.id, title: 'Intro Session' })
+    expect(hub!.pendingBookings[0].startAt.toISOString()).toBe(M0900.toISOString())
+    expect(hub!.pendingBookings[0].endAt.toISOString()).toBe(M1000.toISOString())
+    // The confirmed one is an appointment, surfaced by upcomingAppointments instead.
+    expect(hub!.upcomingAppointments.map((a) => a.startAt.toISOString())).toContain(M1000.toISOString())
+  })
+
+  it('does not leak another client or another coach PENDING request', async () => {
+    const c = await makeCoach()
+    const other = await makeCoach()
+    const me = await makeClient()
+    const them = await makeClient()
+    await createBookingRequest({ clientUserId: them.id, handle: c.handle, serviceId: c.serviceId, startAt: M0900 })
+    await createBookingRequest({ clientUserId: me.id, handle: other.handle, serviceId: other.serviceId, startAt: M0900 })
+    const hub = await hubLib.coachStudentHub(me.id, c.profileId)
+    expect(hub!.pendingBookings).toHaveLength(0)
+  })
+})

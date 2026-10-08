@@ -26,6 +26,13 @@ export type HubAppointment = {
   location: string | null
 }
 
+export type HubBooking = {
+  id: string
+  title: string
+  startAt: Date
+  endAt: Date
+}
+
 export type StudentHub = {
   /** Coach's User id, used to open the existing 1:1 conversation. */
   coachUserId: string
@@ -39,6 +46,11 @@ export type StudentHub = {
   forum: { id: string; name: string; isMember: boolean } | null
   /** This client's upcoming SCHEDULED appointments with this coach (read-only). */
   upcomingAppointments: HubAppointment[]
+  /**
+   * This client's PENDING booking requests to this coach, awaiting confirmation.
+   * A CONFIRMED request becomes an appointment (see upcomingAppointments).
+   */
+  pendingBookings: HubBooking[]
 }
 
 export async function coachStudentHub(
@@ -54,7 +66,7 @@ export async function coachStudentHub(
   ])
   if (!me || !profile) return null
 
-  const [enrolments, forum, sessionCount, appointments] = await Promise.all([
+  const [enrolments, forum, sessionCount, appointments, pending] = await Promise.all([
     prisma.coachCourseEnrollment.findMany({
       where: { userId, status: 'ACTIVE', course: { ownerUserId: profile.userId } },
       select: {
@@ -91,6 +103,12 @@ export async function coachStudentHub(
       take: 20,
       select: { id: true, title: true, startAt: true, endAt: true, meetingLink: true, location: true },
     }),
+    prisma.bookingRequest.findMany({
+      where: { clientUserId: userId, coachUserId: profile.userId, status: 'PENDING' },
+      orderBy: { startAt: 'asc' },
+      take: 20,
+      select: { id: true, startAt: true, endAt: true, service: { select: { title: true } } },
+    }),
   ])
 
   return {
@@ -105,5 +123,11 @@ export async function coachStudentHub(
     })),
     forum: forum ? { id: forum.id, name: forum.name, isMember: forum.members.length > 0 } : null,
     upcomingAppointments: appointments,
+    pendingBookings: pending.map((b) => ({
+      id: b.id,
+      title: b.service.title,
+      startAt: b.startAt,
+      endAt: b.endAt,
+    })),
   }
 }
