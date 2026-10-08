@@ -1,0 +1,53 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { EgressStatus, WebhookReceiver } from 'livekit-server-sdk'
+import { isLiveKitConfigured } from '@/lib/livekit/livekit'
+import { finalizeRecording } from '@/lib/testimonials/egress'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * LiveKit webhook (Slice 18c). Its job is to finalize a live-testimonial
+ * recording when the egress completes. The request is authenticated by the
+ * signed Authorization header, which WebhookReceiver verifies against the RAW
+ * body string -- so the body is read with text(), never json(). A bad or absent
+ * signature is a 401 and nothing is finalized.
+ *
+ * Every verified event gets a 200, including types we ignore and a finalize
+ * that threw: LiveKit retries non-2xx, and finalizeRecording is idempotent, so
+ * a failure here is logged and left to the retry rather than surfaced.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+export async function POST(req: NextRequest) {
+  // Unconfigured deployments acknowledge and do nothing (no throw).
+  if (!isLiveKitConfigured()) return new NextResponse(null, { status: 200 })
+
+  const body = await req.text()
+  const authHeader = req.headers.get('authorization') ?? undefined
+
+  let event: Awaited<ReturnType<WebhookReceiver['receive']>>
+  try {
+    const receiver = new WebhookReceiver(process.env.LIVEKIT_API_KEY!, process.env.LIVEKIT_API_SECRET!)
+    event = await receiver.receive(body, authHeader)
+  } catch {
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  }
+
+  const info = event.egressInfo
+  const ended =
+    event.event === 'egress_ended' ||
+    (event.event === 'egress_updated' && info?.status === EgressStatus.EGRESS_COMPLETE)
+
+  if (ended && info) {
+    try {
+      await finalizeRecording(info)
+    } catch (err) {
+      console.warn('[livekit-webhook] finalizeRecording failed', {
+        egressId: info.egressId,
+        error: err instanceof Error ? err.name : 'unknown',
+      })
+    }
+  }
+
+  return NextResponse.json({ received: true })
+}
