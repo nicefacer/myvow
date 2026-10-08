@@ -16,11 +16,12 @@ import { getCoachByHandle } from '@/lib/coach-directory'
 import { prisma } from '@/lib/prisma'
 import { listPublicCourses } from '@/lib/course-builder/learning'
 import { CourseCard } from '@/components/learn/CourseCard'
-import { mainSiteHref, coachSiteHref } from '@/lib/site-urls'
+import { mainSiteHref } from '@/lib/site-urls'
 import { getPublishedProductsForProfileId } from '@/lib/coach-products/public'
 import { ProductStoreSection } from '@/components/coach/ProductStoreSection'
 import { getPublishedCredentials } from '@/lib/coach-credentials/public'
 import { CredentialsShowcase } from '@/components/coach/CredentialsShowcase'
+import { BookSessionDialog } from '@/components/coach/BookSessionDialog'
 
 const SERVICE_ICON = {
   video: Video,
@@ -42,7 +43,6 @@ export async function CoachProfileView({
   basePath?: string
   embedded?: boolean
 }) {
-  const checkoutHref = embedded ? coachSiteHref('/checkout') : '/coach/checkout'
   const coach = await getCoachByHandle(handle)
 
   if (!coach) notFound()
@@ -212,13 +212,7 @@ export async function CoachProfileView({
                 })}
               </div>
 
-              <Link
-                href={checkoutHref}
-                className="mt-5 flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-white px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]"
-              >
-                <Calendar className="w-4 h-4" />
-                Request a session
-              </Link>
+              <BookSessionDialog handle={handle} services={coach.services} basePath={basePath} />
 
               <p className="text-[11px] text-mv-ink/40 mt-3 text-center leading-relaxed">
                 Coaches are independent practitioners. MyVow facilitates the introduction and

@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
 import { isSsoEnabled } from '@/lib/auth'
+import { safeNextPath } from '@/lib/safe-next'
 
 export const metadata: Metadata = {
   title: 'Member Portal · MyVow',
@@ -16,7 +17,17 @@ const BENEFITS = [
   { title: 'Real coaches when you need one', body: 'Escalate from AI to a trained human counsellor in a click.' },
 ]
 
-export default function ClientLoginPage() {
+export default async function ClientLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>
+}) {
+  // Honour a ?callbackUrl= only when it is a same-origin path; anything else
+  // falls back to the member dashboard.
+  const params = await searchParams
+  const raw = Array.isArray(params.callbackUrl) ? null : (params.callbackUrl ?? null)
+  const callbackUrl = safeNextPath(raw) ?? '/client/dashboard'
+
   return (
     <AuthShell
       portal="Member Portal"
@@ -31,7 +42,7 @@ export default function ClientLoginPage() {
       <Suspense fallback={null}>
         <LoginForm
           title="Member Portal"
-          callbackUrl="/client/dashboard"
+          callbackUrl={callbackUrl}
           registerHref="/register"
           ssoEnabled={isSsoEnabled()}
         />
