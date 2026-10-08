@@ -112,7 +112,7 @@ describe('POST /api/webhooks/livekit', () => {
     expect(mockFinalize).not.toHaveBeenCalled()
   })
 
-  it('still returns 200 when finalizeRecording throws', async () => {
+  it('returns 500 when finalizeRecording throws so LiveKit retries', async () => {
     mockReceive.mockResolvedValue({
       event: 'egress_ended',
       egressInfo: { egressId: 'EG_3', status: EgressStatus.EGRESS_COMPLETE },
@@ -120,7 +120,7 @@ describe('POST /api/webhooks/livekit', () => {
     mockFinalize.mockRejectedValue(new Error('db down'))
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const res = await call()
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(500)
     expect(mockFinalize).toHaveBeenCalledTimes(1)
     warn.mockRestore()
   })

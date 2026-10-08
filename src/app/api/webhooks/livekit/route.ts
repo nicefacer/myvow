@@ -12,9 +12,10 @@ export const dynamic = 'force-dynamic'
  * body string -- so the body is read with text(), never json(). A bad or absent
  * signature is a 401 and nothing is finalized.
  *
- * Every verified event gets a 200, including types we ignore and a finalize
- * that threw: LiveKit retries non-2xx, and finalizeRecording is idempotent, so
- * a failure here is logged and left to the retry rather than surfaced.
+ * Verified events we ignore, and a successful finalize, get a 200. If
+ * finalizeRecording THROWS we answer 500: LiveKit redelivers on non-2xx, and
+ * finalize is idempotent (its atomic claim + create is one transaction that
+ * rolls back on failure), so the retry is safe and no recording is lost.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
         egressId: info.egressId,
         error: err instanceof Error ? err.name : 'unknown',
       })
+      return NextResponse.json({ error: 'Finalize failed' }, { status: 500 })
     }
   }
 

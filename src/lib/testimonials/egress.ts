@@ -16,7 +16,7 @@ import {
   objectStoreConfigured,
   type ObjectStore,
 } from '@/lib/storage/object-store'
-import { createCoachTestimonial } from '@/lib/testimonials/coach-testimonials'
+import { stripLinks } from '@/lib/text/strip-links'
 
 /**
  * LiveKit egress (Slice 18c) records a live testimonial straight into the
@@ -116,12 +116,13 @@ export async function stopSessionRecording(session: Pick<EgressSession, 'egressI
 
 /**
  * Egress finished: flip the recording to READY and queue it as an unpublished
- * testimonial for review. Idempotent under concurrent duplicate webhooks
- * (LiveKit delivers at-least-once): the atomic PENDING->READY updateMany is the
- * claim, and only the call that wins it (count === 1) creates the testimonial.
- * A "testimonial already references this media" check remains as a secondary
- * guard. If the recording file cannot be confirmed (no size from the webhook
- * and no object at head()), nothing is flipped so a later retry can finish.
+ * testimonial for review. The PENDING->READY claim and the testimonial create
+ * run in a single transaction, so they succeed or fail together: duplicate or
+ * concurrent webhooks (LiveKit delivers at-least-once) yield exactly one
+ * testimonial, and a failed create rolls the claim back (media stays PENDING)
+ * so a retry can finish. Errors propagate to the caller. If the recording file
+ * cannot be confirmed (no size from the webhook and no object at head()),
+ * nothing is flipped so a later retry can finish.
  */
 export async function finalizeRecording(
   info: { egressId: string; status: EgressStatus; fileResults?: { size?: bigint | number }[] },
@@ -134,6 +135,7 @@ export async function finalizeRecording(
 
   const media = await prisma.mediaObject.findUnique({ where: { id: mediaId } })
   if (!media) return
+  if (media.status !== 'PENDING') return // already finalized (cheap early-out; the claim below is authoritative)
 
   // Prefer the size LiveKit reports; fall back to the stored object's size.
   let sizeBytes = Number(info.fileResults?.[0]?.size ?? 0)
@@ -149,37 +151,48 @@ export async function finalizeRecording(
   // No evidence the file exists: leave PENDING and create nothing (retry later).
   if (!(sizeBytes > 0)) return
 
-  const { count } = await prisma.mediaObject.updateMany({
-    where: { id: mediaId, status: 'PENDING' },
-    data: { status: 'READY', sizeBytes },
-  })
-  if (count === 0) return // another finalize already claimed it (or it is not PENDING)
-
-  const [existingPlatform, existingCoach] = await Promise.all([
-    prisma.testimonial.count({ where: { videoMediaId: mediaId } }),
-    prisma.coachTestimonial.count({ where: { videoMediaId: mediaId } }),
-  ])
-  if (existingPlatform + existingCoach > 0) return
-
   const host = await prisma.user.findUnique({ where: { id: session.hostUserId }, select: { displayName: true } })
   const name = (host?.displayName?.trim() || 'A MyVow member').slice(0, 120)
-  if (session.coachProfileId) {
-    await createCoachTestimonial({
-      profileId: session.coachProfileId,
-      body: '',
-      authorLabel: name,
-      videoMediaId: mediaId,
-      isPublished: false,
+  const hostUserId = session.hostUserId
+  const coachProfileId = session.coachProfileId
+
+  // Claim + testimonial create are ONE transaction: if the create throws, the
+  // PENDING->READY flip rolls back with it, so the media is PENDING again and a
+  // redelivered webhook re-claims cleanly (no lost recording). The throw is
+  // deliberately propagated so the webhook can answer non-2xx and LiveKit retries.
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.mediaObject.updateMany({
+      where: { id: mediaId, status: 'PENDING' },
+      data: { status: 'READY', sizeBytes },
     })
-  } else {
-    await prisma.testimonial.create({
-      data: {
-        userId: session.hostUserId,
-        authorDisplayName: name,
-        body: '',
-        videoMediaId: mediaId,
-        status: 'PENDING',
-      },
-    })
-  }
+    if (count === 0) return // another finalize already claimed it (or it is not PENDING)
+
+    if (coachProfileId) {
+      // Inlined equivalent of createCoachTestimonial: that helper uses its own
+      // connection and re-reads the media as READY, which is not visible until
+      // this transaction commits.
+      const profile = await tx.coachProfile.findUnique({ where: { id: coachProfileId }, select: { userId: true } })
+      if (!profile) throw new Error('Coach profile not found.')
+      if (profile.userId !== hostUserId) throw new Error('Invalid video.')
+      await tx.coachTestimonial.create({
+        data: {
+          profileId: coachProfileId,
+          body: stripLinks('').trim(),
+          authorLabel: name,
+          videoMediaId: mediaId,
+          isPublished: false,
+        },
+      })
+    } else {
+      await tx.testimonial.create({
+        data: {
+          userId: hostUserId,
+          authorDisplayName: name,
+          body: '',
+          videoMediaId: mediaId,
+          status: 'PENDING',
+        },
+      })
+    }
+  })
 }

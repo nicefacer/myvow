@@ -239,6 +239,52 @@ describe('finalizeRecording', () => {
     expect(media.sizeBytes).toBe(2048)
   })
 
+  it('rolls the READY claim back when the testimonial create fails, then a retry succeeds', async () => {
+    const { session } = await recorded(false)
+    const info = { egressId: session.egressId, status: EgressStatus.EGRESS_COMPLETE }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const appPrisma = require('@/lib/prisma').prisma
+    const realTx = appPrisma.$transaction.bind(appPrisma)
+    const spy = jest.spyOn(appPrisma, '$transaction').mockImplementationOnce(((fn: (tx: unknown) => unknown) =>
+      realTx((tx: any) =>
+        fn(
+          new Proxy(tx, {
+            get: (t, k) =>
+              k === 'testimonial'
+                ? { ...t.testimonial, create: async () => { throw new Error('create failed') } }
+                : t[k as string],
+          })
+        )
+      )) as any)
+
+    await expect(finalizeRecording(info, fakeStore(512))).rejects.toThrow('create failed')
+    spy.mockRestore()
+
+    const media = await prisma.mediaObject.findUnique({ where: { id: session.recordingMediaId } })
+    expect(media.status).toBe('PENDING')
+    expect(await prisma.testimonial.count({ where: { videoMediaId: session.recordingMediaId } })).toBe(0)
+
+    // redelivery re-claims cleanly
+    await finalizeRecording(info, fakeStore(512))
+    const after = await prisma.mediaObject.findUnique({ where: { id: session.recordingMediaId } })
+    expect(after.status).toBe('READY')
+    expect(await prisma.testimonial.count({ where: { videoMediaId: session.recordingMediaId } })).toBe(1)
+  })
+
+  it('coach session: media/profile owner mismatch throws and leaves the media PENDING', async () => {
+    const { profile, session } = await recorded(true)
+    const other = await makeUser()
+    await prisma.coachProfile.update({ where: { id: profile.id }, data: { userId: other.id } })
+
+    await expect(
+      finalizeRecording({ egressId: session.egressId, status: EgressStatus.EGRESS_COMPLETE }, fakeStore(64))
+    ).rejects.toThrow('Invalid video.')
+
+    const media = await prisma.mediaObject.findUnique({ where: { id: session.recordingMediaId } })
+    expect(media.status).toBe('PENDING')
+    expect(await prisma.coachTestimonial.count({ where: { videoMediaId: session.recordingMediaId } })).toBe(0)
+  })
+
   it('does not finalize a non-complete egress', async () => {
     const { session } = await recorded(false)
     for (const status of [EgressStatus.EGRESS_ACTIVE, EgressStatus.EGRESS_FAILED, EgressStatus.EGRESS_ENDING]) {
