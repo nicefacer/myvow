@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { currentTestimonialUserId } from '@/lib/testimonials/route-user'
 import { startSession } from '@/lib/testimonials/live-sessions'
+import { isEgressConfigured, startSessionRecording } from '@/lib/testimonials/egress'
+import { prisma } from '@/lib/prisma'
 
 /** POST start -- the session's host only (404 for anyone else). */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +16,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: 'This session cannot be changed from its current state.' }, { status: 409 })
     }
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  // Best-effort recording: a failure here must never fail the lifecycle.
+  try {
+    const full = await prisma.testimonialLiveSession.findUnique({ where: { id } })
+    if (full?.recordRequested && isEgressConfigured()) await startSessionRecording(full)
+  } catch {
+    console.warn('[egress] start failed')
   }
   return NextResponse.json({ session: result.session })
 }
