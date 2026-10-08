@@ -308,6 +308,35 @@ describe('POST .../booking-requests/[id]/payment-link', () => {
     expect((await paymentLinkRoute.POST(post({ url: 'https://pay.example.test/x' }), params({ id }))).status).toBe(403)
   })
 
+  it('409s (no message) for a DECLINED or WITHDRAWN request, but 200s a CONFIRMED one', async () => {
+    const coach = await makeCoach()
+    const declinedClient = await makeMember('paydeclined')
+    const withdrawnClient = await makeMember('paywithdrawn')
+    const confirmedClient = await makeMember('payconfirmed')
+    const declinedId = await pendingRequest(coach, declinedClient, M0900)
+    const withdrawnId = await pendingRequest(coach, withdrawnClient, M1000)
+
+    actAs(coach.userId)
+    expect((await declineRoute.POST(post({}), params({ id: declinedId }))).status).toBe(200)
+    actAs(withdrawnClient)
+    expect((await withdrawRoute.POST(post({}), params({ id: withdrawnId }))).status).toBe(200)
+
+    actAs(coach.userId)
+    for (const id of [declinedId, withdrawnId]) {
+      const res = await paymentLinkRoute.POST(post({ url: 'https://pay.example.test/dead' }), params({ id }))
+      expect(res.status).toBe(409)
+    }
+    expect(await prisma.message.count({ where: { senderId: coach.userId, body: { contains: 'pay.example.test/dead' } } })).toBe(0)
+
+    // A CONFIRMED request (slot reopened by the dead ones) is still allowed.
+    const confirmedId = await pendingRequest(coach, confirmedClient, M0900)
+    actAs(coach.userId)
+    expect((await confirmRoute.POST(post({}), params({ id: confirmedId }))).status).toBe(200)
+    const res = await paymentLinkRoute.POST(post({ url: 'https://pay.example.test/live' }), params({ id: confirmedId }))
+    expect(res.status).toBe(200)
+    expect(await prisma.message.count({ where: { senderId: coach.userId, body: { contains: 'pay.example.test/live' } } })).toBe(1)
+  })
+
   it('404s (no message) when either side has blocked the other', async () => {
     const coach = await makeCoach()
     const client = await makeMember('payblock')

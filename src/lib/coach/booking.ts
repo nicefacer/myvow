@@ -134,6 +134,9 @@ export async function createBookingRequest(input: CreateBookingInput): Promise<B
   })
   if (!profile) throw new BookingError(404, 'Coach not found.')
   const coachUserId = profile.userId
+  if (coachUserId === input.clientUserId) {
+    throw new BookingError(400, 'You cannot book yourself.')
+  }
 
   const service = await prisma.coachService.findFirst({
     where: { id: input.serviceId, profileId: profile.id },

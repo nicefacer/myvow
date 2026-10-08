@@ -188,6 +188,19 @@ describe('createBookingRequest', () => {
     ).rejects.toMatchObject({ status: 404 })
   })
 
+  it('400s a coach booking themselves and creates no request', async () => {
+    const c = await makeCoach()
+    const err = await createBookingRequest({
+      clientUserId: c.userId,
+      handle: c.handle,
+      serviceId: c.serviceId,
+      startAt: M0900,
+    }).catch((e) => e)
+    expect(err).toBeInstanceOf(BookingError)
+    expect(err.status).toBe(400)
+    expect(await prisma.bookingRequest.count({ where: { coachUserId: c.userId } })).toBe(0)
+  })
+
   it('400s a serviceId not owned by that coach', async () => {
     const c = await makeCoach()
     const other = await makeCoach()
