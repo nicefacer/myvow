@@ -11,8 +11,10 @@
  * "see www.spam.io/deal!!" becomes "see !!".
  */
 
-// Lazy tail: stop where only trailing punctuation remains before whitespace/end.
-const TAIL = String.raw`\S*?(?=[.,;:!?'"]*(?:\s|$))`
+// Tail: runs to the next whitespace but must end on a non-punctuation char, so
+// trailing sentence punctuation stays, and at least one char is required (a bare
+// "data:" / "http:" word in prose is kept). Greedy + single backtrack: linear.
+const TAIL = String.raw`\S*[^\s.,;:!?'"]`
 
 // scheme URLs
 const SCHEME_URL = new RegExp(String.raw`\b(?:https?|mailto|javascript|data):${TAIL}`, 'gi')
@@ -22,7 +24,7 @@ const WWW_URL = new RegExp(String.raw`\bwww\.${TAIL}`, 'gi')
 
 // bare host(.sub)*.tld with an optional 2-letter country suffix (co.uk) and /path
 const BARE_DOMAIN = new RegExp(
-  String.raw`\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|co|app|gov|edu|info|me|us|online|dev)\b(?:\.[a-z]{2}\b)?(?:\/${TAIL})?`,
+  String.raw`\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,9}\.(?:com|org|net|io|co|app|gov|edu|info|me|us|online|dev)\b(?:\.[a-z]{2}\b)?(?:\/${TAIL})?`,
   'gi',
 )
 
