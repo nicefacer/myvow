@@ -2246,6 +2246,16 @@ model CoachForum {
   /// When true, a member's new post starts PENDING and needs coach approval.
   postApprovalRequired Boolean @default(false)
 
+  isActive        Boolean @default(true)
+  slogan          String?
+  logoMediaId     String?
+  brandColor      String?
+  contactEmail    String?
+  contactUrl      String?
+  membersCanPost  Boolean @default(true)
+  allowComments   Boolean @default(true)
+  showMemberCount Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

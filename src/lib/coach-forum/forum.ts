@@ -10,7 +10,20 @@ import { ForumError } from './posts'
 
 export async function updateSettings(
   forumId: string,
-  patch: { name?: string; description?: string | null; guidelines?: string | null; postApprovalRequired?: boolean }
+  patch: {
+    name?: string
+    description?: string | null
+    guidelines?: string | null
+    postApprovalRequired?: boolean
+    isActive?: boolean
+    slogan?: string | null
+    brandColor?: string | null
+    contactEmail?: string | null
+    contactUrl?: string | null
+    membersCanPost?: boolean
+    allowComments?: boolean
+    showMemberCount?: boolean
+  }
 ) {
   return prisma.coachForum.update({ where: { id: forumId }, data: patch })
 }

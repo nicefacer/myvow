@@ -30,6 +30,26 @@ const settingsSchema = z
     description: z.string().trim().max(500).nullable(),
     guidelines: z.string().trim().max(4000).nullable(),
     postApprovalRequired: z.boolean(),
+    isActive: z.boolean(),
+    slogan: z.string().trim().max(160).nullable(),
+    brandColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a #rrggbb color.').nullable(),
+    contactEmail: z.string().trim().email().max(200).nullable(),
+    contactUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => {
+        try {
+          const u = new URL(v)
+          return u.protocol === 'http:' || u.protocol === 'https:'
+        } catch {
+          return false
+        }
+      }, 'Must be an http(s) URL.')
+      .nullable(),
+    membersCanPost: z.boolean(),
+    allowComments: z.boolean(),
+    showMemberCount: z.boolean(),
   })
   .partial()
 
