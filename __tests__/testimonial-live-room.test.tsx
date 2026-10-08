@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
 // Never load the real LiveKit client in jsdom.
 jest.mock('@livekit/components-react', () => ({
-  LiveKitRoom: ({ serverUrl, token, video, audio, children }: any) => (
+  LiveKitRoom: ({ serverUrl, token, video, audio, onDisconnected, children }: any) => (
     <div
       data-testid="stub-livekit-room"
       data-url={serverUrl}
@@ -11,6 +11,7 @@ jest.mock('@livekit/components-react', () => ({
       data-video={String(video)}
       data-audio={String(audio)}
     >
+      <button onClick={() => onDisconnected?.()}>simulate-disconnect</button>
       {children}
     </div>
   ),
@@ -27,8 +28,11 @@ function mockApi(
   opts: {
     token?: { status: number; body?: unknown }
     invited?: Array<{ id: string; title: string | null; status: string }>
+    hosted?: Array<{ id: string; title: string | null; status: string }>
   } = {},
 ) {
+  // Stateful hosted list: /start makes a session LIVE, /end ends it.
+  let hosted = opts.hosted ?? []
   const calls: Call[] = []
   const token = opts.token ?? { status: 200, body: { url: 'wss://lk.test', token: 'jwt-token' } }
   global.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -38,8 +42,15 @@ function mockApi(
       Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => body }) as any
     if (url.endsWith('/token')) return res(token.status, token.body ?? { error: 'x' })
     if (url === '/api/testimonials/live' && init?.method === 'POST') return res(201, { session: { id: 'ts-1' } })
-    if (url === '/api/testimonials/live') return res(200, { hosted: [], invited: opts.invited ?? [] })
-    if (url.endsWith('/start') || url.endsWith('/end')) return res(200, { session: { id: 'ts-1', status: 'LIVE' } })
+    if (url === '/api/testimonials/live') return res(200, { hosted, invited: opts.invited ?? [] })
+    if (url.endsWith('/start')) {
+      hosted = [{ id: 'ts-1', title: null, status: 'LIVE' }]
+      return res(200, { session: { id: 'ts-1', status: 'LIVE' } })
+    }
+    if (url.endsWith('/end')) {
+      hosted = []
+      return res(200, { session: { id: 'ts-1', status: 'ENDED' } })
+    }
     if (url.endsWith('/invite') && init?.method === 'POST') return res(200, { ok: true })
     if (url === '/api/testimonials/live/friends') return res(200, { friends: [{ id: 'friend-1', displayName: 'Ruth' }] })
     return res(200, {})
@@ -155,5 +166,51 @@ describe('GoLiveTestimonial', () => {
     const room = await screen.findByTestId('stub-livekit-room')
     expect(room.getAttribute('data-video')).toBe('false')
     expect(calls.some((c) => c.url === '/api/testimonials/live/ts-9/token')).toBe(true)
+  })
+
+  it('a host disconnect only closes the view (no POST /end) and offers Rejoin', async () => {
+    const calls = mockApi()
+    render(<GoLiveTestimonial />)
+    fireEvent.click(await screen.findByRole('button', { name: /record a live testimonial/i }))
+    await screen.findByTestId('stub-livekit-room')
+
+    fireEvent.click(screen.getByRole('button', { name: /simulate-disconnect/i }))
+    await waitFor(() => expect(screen.queryByTestId('stub-livekit-room')).toBeNull())
+    expect(await screen.findByRole('button', { name: /rejoin/i })).toBeTruthy()
+    expect(calls.some((c) => c.url.endsWith('/end'))).toBe(false)
+  })
+
+  it('Leave in the host room does not end the session either', async () => {
+    const calls = mockApi()
+    render(<GoLiveTestimonial />)
+    fireEvent.click(await screen.findByRole('button', { name: /record a live testimonial/i }))
+    await screen.findByTestId('stub-livekit-room')
+    fireEvent.click(screen.getByRole('button', { name: /^leave$/i }))
+    await screen.findByRole('button', { name: /rejoin/i })
+    expect(calls.some((c) => c.url.endsWith('/end'))).toBe(false)
+  })
+
+  it('a host with a LIVE hosted session sees Rejoin, which re-mounts without a new schedule/start', async () => {
+    const calls = mockApi({ hosted: [{ id: 'ts-7', title: null, status: 'LIVE' }] })
+    render(<GoLiveTestimonial />)
+    const rejoin = await screen.findByRole('button', { name: /rejoin/i })
+    expect(screen.queryByRole('button', { name: /record a live testimonial/i })).toBeNull()
+    fireEvent.click(rejoin)
+    const room = await screen.findByTestId('stub-livekit-room')
+    expect(room.getAttribute('data-video')).toBe('true')
+    expect(calls.some((c) => c.url === '/api/testimonials/live/ts-7/token')).toBe(true)
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('End session from the entry POSTs /end and restores the go-live button', async () => {
+    const calls = mockApi({ hosted: [{ id: 'ts-7', title: null, status: 'LIVE' }] })
+    render(<GoLiveTestimonial />)
+    await screen.findByRole('button', { name: /rejoin/i })
+    fireEvent.click(screen.getByRole('button', { name: /end session/i }))
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === '/api/testimonials/live/ts-7/end' && c.init?.method === 'POST')).toBe(true),
+    )
+    expect(await screen.findByRole('button', { name: /record a live testimonial/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /rejoin/i })).toBeNull()
   })
 })

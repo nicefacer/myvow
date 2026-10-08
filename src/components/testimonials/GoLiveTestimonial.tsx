@@ -8,33 +8,42 @@ import { Card, CardContent } from '@/components/ui/card'
 const TestimonialLiveRoom = lazy(() => import('@/components/testimonials/TestimonialLiveRoom'))
 
 type Person = { id: string; displayName: string }
-type InvitedSession = { id: string; title: string | null; status: string }
+type SessionRow = { id: string; title: string | null; status: string }
 type Active = { sessionId: string; isHost: boolean }
 
 /**
  * Entry point for live testimonials: the host schedules + starts a session in
  * one click, then gets the room plus an invite-a-friend picker and an End
- * button. Invitees see any LIVE session they were invited to and can watch it.
+ * button. Leaving or losing the connection only closes the room VIEW; the
+ * session stays LIVE until the host explicitly presses End session, and the
+ * entry offers Rejoin for a still-LIVE hosted session. Invitees see any LIVE
+ * session they were invited to and can watch it.
  * (The picker lists mutual friends only; the invite route enforces the same gate.)
  */
 export function GoLiveTestimonial() {
   const [active, setActive] = useState<Active | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [invited, setInvited] = useState<InvitedSession[]>([])
+  const [invited, setInvited] = useState<SessionRow[]>([])
+  const [hostedLive, setHostedLive] = useState<SessionRow | null>(null)
 
+  // Refresh whenever the entry view is (re)shown, so a LIVE hosted session that
+  // outlived a disconnect is offered for Rejoin / End.
   useEffect(() => {
+    if (active) return
     let cancelled = false
     fetch('/api/testimonials/live')
-      .then((r) => (r.ok ? r.json() : { invited: [] }))
+      .then((r) => (r.ok ? r.json() : { hosted: [], invited: [] }))
       .then((d) => {
-        if (!cancelled) setInvited((d.invited ?? []).filter((s: InvitedSession) => s.status === 'LIVE'))
+        if (cancelled) return
+        setInvited((d.invited ?? []).filter((s: SessionRow) => s.status === 'LIVE'))
+        setHostedLive((d.hosted ?? []).find((s: SessionRow) => s.status === 'LIVE') ?? null)
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [active])
 
   async function goLive() {
     setStarting(true)
@@ -58,14 +67,17 @@ export function GoLiveTestimonial() {
     }
   }
 
-  async function endSession() {
-    if (!active) return
+  /** The ONLY path that ends a session: the explicit End session button. */
+  async function endSession(sessionId: string) {
+    setError(null)
     try {
-      await fetch(`/api/testimonials/live/${active.sessionId}/end`, { method: 'POST' })
+      const res = await fetch(`/api/testimonials/live/${sessionId}/end`, { method: 'POST' })
+      if (!res.ok) throw new Error('end')
+      setHostedLive(null)
+      setActive(null)
     } catch {
-      // Leaving the room regardless; the host can end it again later.
+      setError('We could not end the session. Please try again.')
     }
-    setActive(null)
   }
 
   if (active) {
@@ -73,16 +85,18 @@ export function GoLiveTestimonial() {
       <Card>
         <CardContent className="p-5 space-y-4">
           <Suspense fallback={<p className="text-sm text-slate-500">Loading live room...</p>}>
-            <TestimonialLiveRoom
-              sessionId={active.sessionId}
-              isHost={active.isHost}
-              onLeave={active.isHost ? endSession : () => setActive(null)}
-            />
+            {/* Leave / disconnect only closes the view; it never ends the session. */}
+            <TestimonialLiveRoom sessionId={active.sessionId} isHost={active.isHost} onLeave={() => setActive(null)} />
           </Suspense>
+          {error && (
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+          )}
           {active.isHost && (
             <div className="space-y-3">
               <InviteFriend sessionId={active.sessionId} />
-              <Button size="sm" variant="outline" onClick={endSession}>
+              <Button size="sm" variant="outline" onClick={() => endSession(active.sessionId)}>
                 End session
               </Button>
             </div>
@@ -95,13 +109,27 @@ export function GoLiveTestimonial() {
   return (
     <Card>
       <CardContent className="p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-600">Share your story live with friends you invite.</p>
-          <Button size="sm" onClick={goLive} disabled={starting}>
-            {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4 mr-2" />}
-            Record a live testimonial
-          </Button>
-        </div>
+        {hostedLive ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">{hostedLive.title || 'Your live testimonial'} is still live.</p>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => setActive({ sessionId: hostedLive.id, isHost: true })}>
+                Rejoin
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => endSession(hostedLive.id)}>
+                End session
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">Share your story live with friends you invite.</p>
+            <Button size="sm" onClick={goLive} disabled={starting}>
+              {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4 mr-2" />}
+              Record a live testimonial
+            </Button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-sm text-red-600">
             {error}

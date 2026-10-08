@@ -173,6 +173,33 @@ describe('inviteFriend', () => {
     expect(await prisma.testimonialSessionInvite.count({ where: { sessionId: session.id, userId: friend.id } })).toBe(1)
   })
 
+  it('re-inviting the same friend does not notify a second time', async () => {
+    const host = await makeUser()
+    const friend = await makeUser()
+    await makeFriends(host.id, friend.id)
+    const { session } = await scheduleSession(host.id, {})
+    expect(await inviteFriend(session.id, host.id, friend.id)).toEqual({ ok: true })
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(await inviteFriend(session.id, host.id, friend.id)).toEqual({ ok: true })
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(await prisma.testimonialSessionInvite.count({ where: { sessionId: session.id, userId: friend.id } })).toBe(1)
+  })
+
+  it('an inactive or deleted mutual friend is rejected: no row, no notify', async () => {
+    const host = await makeUser()
+    const inactive = await makeUser()
+    const deleted = await makeUser()
+    await makeFriends(host.id, inactive.id)
+    await makeFriends(host.id, deleted.id)
+    await prisma.user.update({ where: { id: inactive.id }, data: { isActive: false } })
+    await prisma.user.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } })
+    const { session } = await scheduleSession(host.id, {})
+    expect(await inviteFriend(session.id, host.id, inactive.id)).toEqual({ ok: false })
+    expect(await inviteFriend(session.id, host.id, deleted.id)).toEqual({ ok: false })
+    expect(await prisma.testimonialSessionInvite.count({ where: { sessionId: session.id } })).toBe(0)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('a notifier failure never fails the invite', async () => {
     const host = await makeUser()
     const friend = await makeUser()

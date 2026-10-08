@@ -101,11 +101,21 @@ export async function inviteFriend(
   if (!outbound || !inbound) return { ok: false }
   if (await isBlockedEither(hostUserId, targetUserId)) return { ok: false }
 
-  await prisma.testimonialSessionInvite.upsert({
-    where: { sessionId_userId: { sessionId, userId: targetUserId } },
-    create: { sessionId, userId: targetUserId },
-    update: {},
+  // Same eligibility as listInvitableFriends(): no deactivated/deleted users.
+  const target = await prisma.user.findFirst({
+    where: { id: targetUserId, isActive: true, deletedAt: null },
+    select: { id: true },
   })
+  if (!target) return { ok: false }
+
+  // Create (not upsert) so we know whether the invite is NEW: a repeat invite
+  // is a quiet no-op success and must not re-notify the friend.
+  try {
+    await prisma.testimonialSessionInvite.create({ data: { sessionId, userId: targetUserId } })
+  } catch (err) {
+    if ((err as { code?: string })?.code === 'P2002') return { ok: true }
+    throw err
+  }
 
   // Best-effort: a notifier failure never fails the invite.
   try {
