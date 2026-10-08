@@ -27,6 +27,7 @@ export type MediaPurpose =
   | 'chat-video'
   | 'chat-audio'
   | 'blog-ai-image'
+  | 'coach-forum-logo'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -36,7 +37,7 @@ type PurposeRule = {
   defaultMaxBytes: number
   envVar: string
   /** Which owning record scopeId points at, and who may upload to it. */
-  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation' | 'author'
+  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation' | 'author' | 'coach-forum'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -141,6 +142,15 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 10 * 1024 * 1024,
     envVar: 'MEDIA_MAX_BLOG_AI_IMAGE_BYTES',
     scope: 'author',
+  },
+  // Slice 21: a coach's forum logo. scopeId is the CoachForum id (a cuid); only
+  // the coach who owns that forum may upload to it.
+  'coach-forum-logo': {
+    prefix: 'coach-forum-logos',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' },
+    defaultMaxBytes: 5 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COACH_FORUM_LOGO_BYTES',
+    scope: 'coach-forum',
   },
 }
 

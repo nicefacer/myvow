@@ -83,6 +83,14 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
     // scopeId is the uploader's own user id: you may only upload into your own
     // author folder. Anyone else gets the same 404 as a missing target.
     if (scopeId.toLowerCase() !== actor.userId.toLowerCase()) throw new MediaError(404, 'Not found.')
+  } else if (scope === 'coach-forum') {
+    // scopeId is a CoachForum id (a cuid). Only the coach who owns that forum
+    // (resolved via profile.userId, not a role check) may upload its logo.
+    const forum = await prisma.coachForum.findUnique({
+      where: { id: scopeId },
+      select: { profile: { select: { userId: true } } },
+    })
+    if (!forum || forum.profile.userId !== actor.userId) throw new MediaError(404, 'Forum not found.')
   }
 }
 
@@ -253,6 +261,11 @@ export async function canReadMedia(
     // signed-out, so the image must be too. Ids are unguessable UUIDs, the
     // imagery is AI-generated and carries no PHI. Only READY rows get here.
     return true
+  }
+  if (media.purpose === 'coach-forum-logo') {
+    // Low-sensitivity branding shown on the (sign-in-gated) forum page; the
+    // owner is handled above. Readable by any signed-in user; unguessable UUID id.
+    return viewer !== null
   }
   if (media.purpose.startsWith('chat-') && media.scopeId) {
     // Chat media (scopeId = Conversation id) is readable by that
