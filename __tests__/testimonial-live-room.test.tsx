@@ -135,6 +135,15 @@ describe('GoLiveTestimonial', () => {
     expect(JSON.parse(String(sched.init!.body))).toEqual({ recordRequested: false })
   })
 
+  it('includes coachProfileId in the schedule body for a coach storefront session', async () => {
+    const calls = mockApi()
+    render(<GoLiveTestimonial coachProfileId="cp-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: /record a live testimonial/i }))
+    await screen.findByTestId('stub-livekit-room')
+    const sched = calls.find((c) => c.url === '/api/testimonials/live' && c.init?.method === 'POST')!
+    expect(JSON.parse(String(sched.init!.body))).toEqual({ recordRequested: false, coachProfileId: 'cp-1' })
+  })
+
   it('invites a friend via the invite route with { userId }', async () => {
     const calls = mockApi()
     render(<GoLiveTestimonial />)

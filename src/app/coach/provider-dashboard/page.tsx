@@ -6,6 +6,7 @@ import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { GoLiveTestimonial } from '@/components/testimonials/GoLiveTestimonial'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +36,13 @@ function riskPillClass(riskLevel: string | null): string {
 
 export default async function ProviderDashboardPage() {
   const user = await requireUser('/auth/o/login')
+
+  // The coach's own storefront profile, used to host a storefront testimonial
+  // session (its recording becomes an unpublished CoachTestimonial for review).
+  const coachProfile = await prisma.coachProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true },
+  })
 
   const now = new Date()
   const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
@@ -219,6 +227,19 @@ export default async function ProviderDashboardPage() {
               Open ChatRestore &rarr;
             </Link>
           </div>
+
+          {coachProfile && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+              <h3 className="font-bold text-slate-900 mb-1 flex items-center gap-2">
+                <Star className="w-4 h-4 text-mv-rose" /> Live testimonial
+              </h3>
+              <p className="text-sm text-slate-500 mb-4">
+                Go live to capture a client testimony for your storefront. Opt in to record and it
+                becomes a testimonial on your profile after you review it.
+              </p>
+              <GoLiveTestimonial coachProfileId={coachProfile.id} />
+            </div>
+          )}
 
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
             <h3 className="font-bold text-slate-900 mb-4">Programs by reach</h3>

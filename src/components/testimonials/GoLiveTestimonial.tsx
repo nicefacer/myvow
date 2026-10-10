@@ -19,8 +19,12 @@ type Active = { sessionId: string; isHost: boolean }
  * entry offers Rejoin for a still-LIVE hosted session. Invitees see any LIVE
  * session they were invited to and can watch it.
  * (The picker lists mutual friends only; the invite route enforces the same gate.)
+ *
+ * When `coachProfileId` is set (the coach storefront entry), the session is a
+ * coach-storefront one: on completion the recording becomes an unpublished
+ * CoachTestimonial for that profile rather than a platform-wall testimonial.
  */
-export function GoLiveTestimonial() {
+export function GoLiveTestimonial({ coachProfileId }: { coachProfileId?: string } = {}) {
   const [active, setActive] = useState<Active | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,7 +57,7 @@ export function GoLiveTestimonial() {
       const sched = await fetch('/api/testimonials/live', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recordRequested }),
+        body: JSON.stringify(coachProfileId ? { recordRequested, coachProfileId } : { recordRequested }),
       })
       if (!sched.ok) throw new Error('schedule')
       const id: string | undefined = (await sched.json())?.session?.id
