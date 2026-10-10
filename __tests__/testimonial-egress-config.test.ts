@@ -19,6 +19,8 @@ const ALL_KEYS = [
   ...Object.keys(OS),
   'OBJECT_STORE_ENDPOINT',
   'OBJECT_STORE_FORCE_PATH_STYLE',
+  'EGRESS_S3_ACCESS_KEY_ID',
+  'EGRESS_S3_SECRET_ACCESS_KEY',
 ]
 
 let saved: NodeJS.ProcessEnv
@@ -72,5 +74,24 @@ describe('egressS3Upload', () => {
     const s3 = egressS3Upload()
     expect(s3.endpoint).toBe('')
     expect(s3.forcePathStyle).toBe(false)
+  })
+
+  it('prefers a write-scoped egress credential when EGRESS_S3_* is set', () => {
+    Object.assign(process.env, LK, OS, {
+      EGRESS_S3_ACCESS_KEY_ID: 'AKIAEGRESS',
+      EGRESS_S3_SECRET_ACCESS_KEY: 'egress-secret',
+    })
+    const s3 = egressS3Upload()
+    expect(s3.accessKey).toBe('AKIAEGRESS')
+    expect(s3.secret).toBe('egress-secret')
+    // bucket/region still come from the object store
+    expect(s3.bucket).toBe('myvow-media')
+  })
+
+  it('falls back to object-store creds when only one EGRESS_S3_* var is set', () => {
+    Object.assign(process.env, LK, OS, { EGRESS_S3_ACCESS_KEY_ID: 'AKIAEGRESS' })
+    const s3 = egressS3Upload()
+    expect(s3.accessKey).toBe('AKIATEST')
+    expect(s3.secret).toBe('os-secret')
   })
 })

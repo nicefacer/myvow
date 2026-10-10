@@ -2020,6 +2020,7 @@ model CoachTestimonial {
   createdAt DateTime @default(now())
 
   @@index([profileId, isPublished])
+  @@index([videoMediaId])
   @@map("coach_testimonials")
 }
 
@@ -5009,6 +5010,7 @@ model Testimonial {
 
   @@index([status, approvedAt])
   @@index([userId, createdAt])
+  @@index([videoMediaId])
   @@map("testimonials")
 }
 

@@ -19,12 +19,21 @@ export function isEgressConfigured(): boolean {
  * its credentials accessKey/secret (not accessKeyId/secretAccessKey). Throws
  * ObjectStoreNotConfiguredError when the object store is not configured, so
  * callers must gate on isEgressConfigured().
+ *
+ * These credentials are handed to the LiveKit egress worker (they leave the
+ * app server), so prefer a write-scoped, egress-only key when one is provided:
+ * set EGRESS_S3_ACCESS_KEY_ID + EGRESS_S3_SECRET_ACCESS_KEY (least privilege --
+ * ideally PutObject-only on the bucket). When those are unset we fall back to
+ * the general object-store credentials, so existing deployments keep working.
  */
 export function egressS3Upload(): S3Upload {
   const cfg = objectStoreConfigFromEnv()
+  const egressKey = process.env.EGRESS_S3_ACCESS_KEY_ID?.trim()
+  const egressSecret = process.env.EGRESS_S3_SECRET_ACCESS_KEY?.trim()
+  const useScoped = Boolean(egressKey && egressSecret)
   return new S3Upload({
-    accessKey: cfg.accessKeyId,
-    secret: cfg.secretAccessKey,
+    accessKey: useScoped ? egressKey! : cfg.accessKeyId,
+    secret: useScoped ? egressSecret! : cfg.secretAccessKey,
     bucket: cfg.bucket,
     region: cfg.region,
     endpoint: cfg.endpoint ?? '',
