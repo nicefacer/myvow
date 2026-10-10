@@ -1,19 +1,24 @@
-import Link from 'next/link'
-import { Sparkles, Lock, Check } from 'lucide-react'
-import { withRls } from '@/lib/rls'
+import { Sparkles } from 'lucide-react'
 import { requireUser } from '@/lib/session'
 import { ChatInterface } from '@/components/chatrestore/ChatInterface'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
-import { PAID_TIERS } from '@/lib/pricing'
-import { mainSiteHref } from '@/lib/site-urls'
 
 export const metadata = { title: 'ChatRestore | MyVow' }
 
 export const dynamic = 'force-dynamic'
 
-// Paid tiers come from the shared pricing source.
-
+/**
+ * ChatRestore for coaches. There is deliberately NO paywall here.
+ *
+ * ChatRestore is included in the coach membership (owner-confirmed
+ * 2026-10-10): an approved coach is floored at MIRACLE by ROLE_PLAN_FLOOR in
+ * src/lib/plans.ts, so every coach reaching this page already clears any gate
+ * that could be written. The only accounts a gate could still fire for are the
+ * STAFF/ADMIN/SUPER_ADMIN roles the middleware also admits to this portal --
+ * and showing them a subscription upsell inside an admin audit view is worse
+ * than simply letting the chat work at their own plan's volume.
+ */
 export default async function CoachAIPage() {
   const user = await requireUser('/auth/o/login')
 
@@ -27,74 +32,6 @@ export default async function CoachAIPage() {
     defaultContextClassFor(user.role)
   )
 
-  // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
-  // coach's own AI subscription.
-  const subscription = await withRls(user.id, 'COACH', (tx) =>
-    tx.covenantSubscription.findUnique({
-      where: { userId: user.id },
-      select: { tier: true, status: true },
-    })
-  )
-
-  const unlocked =
-    subscription != null &&
-    subscription.status === 'ACTIVE' &&
-    PAID_TIERS.includes(subscription.tier as any)
-
-  if (!unlocked) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[calc(100vh-12rem)] bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-center relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-plum-50/80 to-transparent" />
-
-        <div className="relative z-10 max-w-xl mx-auto space-y-8">
-          <div className="w-20 h-20 bg-plum-100 text-plum-800 rounded-2xl flex items-center justify-center mx-auto shadow-sm rotate-3">
-            <Lock className="w-9 h-9" />
-          </div>
-
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-3">
-              Unlock ChatRestore
-            </h1>
-            <p className="text-slate-500 leading-relaxed">
-              Draft coaching materials, analyse session notes and prepare exercises with the same
-              scripture-anchored model your clients use.
-            </p>
-            <p className="text-sm text-slate-400 mt-3">
-              Your plan: <strong>{subscription?.tier ?? 'FREE'}</strong>
-              {subscription && subscription.status !== 'ACTIVE'
-                ? ` (${subscription.status})`
-                : ''}
-            </p>
-          </div>
-
-          <ul className="text-left space-y-3 max-w-sm mx-auto">
-            {[
-              'Unlimited messaging',
-              'Deep Scripture Vault retrieval',
-              // This list is what a counsellor is PAYING for, so an
-              // unbuilt feature may not sit in it unmarked.
-              'Session summaries (planned, not yet available)',
-              'Priority safety review',
-            ].map((feature) => (
-              <li key={feature} className="flex items-start gap-2 text-sm text-slate-700">
-                <Check className="w-4 h-4 text-mv-leaf shrink-0 mt-0.5" />
-                {feature}
-              </li>
-            ))}
-          </ul>
-
-          <Link
-            href={mainSiteHref('/chatrestore#pricing')}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-plum hover:bg-mv-plum-soft text-white px-6 py-3.5 font-semibold transition-colors min-h-[48px]"
-          >
-            <Sparkles className="w-4 h-4" />
-            View plans
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6">
       <div>
@@ -104,6 +41,9 @@ export default async function CoachAIPage() {
         </h1>
         <p className="text-slate-500 mt-1">
           Draft materials, analyse notes, and prepare exercises for the couples you serve.
+        </p>
+        <p className="text-sm text-slate-400 mt-1">
+          Included with your coach membership &mdash; unlimited messaging, no separate subscription.
         </p>
       </div>
 

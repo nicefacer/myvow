@@ -17,6 +17,7 @@
  * being checked and others assumed. `community_groups` is the exception --
  * Slice 15a gates group-leader applications to STANDER+ (2026-09-29).
  */
+import type { Role } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 
 export type Plan = 'FREE' | 'STANDER' | 'MIRACLE'
@@ -94,11 +95,19 @@ export function resolvePlan(
   subscription:
     | { tier: string; status: string; compUntil?: Date | string | null }
     | null
-    | undefined
+    | undefined,
+  role?: Role | null
 ): Plan {
-  const billed = resolveBilledPlan(subscription)
-  const comp = resolveCompPlan(subscription?.compUntil)
-  return PLAN_RANK[comp] > PLAN_RANK[billed] ? comp : billed
+  return highestPlan(
+    resolveBilledPlan(subscription),
+    resolveCompPlan(subscription?.compUntil),
+    resolveRolePlan(role)
+  )
+}
+
+/** The highest-ranked of the plans offered. Never downgrades. */
+function highestPlan(...plans: Plan[]): Plan {
+  return plans.reduce((best, p) => (PLAN_RANK[p] > PLAN_RANK[best] ? p : best), 'FREE')
 }
 
 /**
@@ -139,17 +148,48 @@ function resolveCompPlan(compUntil: Date | string | null | undefined): Plan {
 }
 
 /**
+ * Plan floors that come with a role rather than with a payment.
+ *
+ * ChatRestore is included in the coach membership (owner-confirmed
+ * 2026-10-10): a coach is a revenue partner MyVow already earns commission
+ * from, and ChatRestore is a tool of their trade like the course builder and
+ * the forum. So an approved coach is floored at MIRACLE and never meets the
+ * ChatRestore paywall or a message cap below it.
+ *
+ * `role` is COACH only once an admin approves the application (see
+ * src/app/api/admin/coach-applications/route.ts), so a pending applicant --
+ * still MEMBER -- gains nothing here.
+ *
+ * Like `compUntil`, this floor is derived independently of `tier`/`status`:
+ * the Stripe downgrade path (downgradeAiSubscriptionToFree in
+ * src/lib/ai-subscription.ts) only ever writes those two fields, so it can
+ * never observe or clobber a coach's access. A coach who ALSO pays for a tier
+ * simply keeps the higher of the two -- resolvePlan takes the maximum.
+ */
+export const ROLE_PLAN_FLOOR: Partial<Record<Role, Plan>> = {
+  COACH: 'MIRACLE',
+}
+
+function resolveRolePlan(role: Role | null | undefined): Plan {
+  if (!role) return 'FREE'
+  return ROLE_PLAN_FLOOR[role] ?? 'FREE'
+}
+
+/**
  * A user's current plan. GUEST/unauthenticated callers and anyone without a
  * subscription row resolve to FREE -- there is no separate GUEST plan in the
  * gating engine, only in the caller's own auth state.
  */
 export async function getUserPlan(userId: string | null | undefined): Promise<Plan> {
   if (!userId) return 'FREE'
-  const subscription = await prisma.covenantSubscription.findUnique({
-    where: { userId },
-    select: { tier: true, status: true, compUntil: true },
-  })
-  return resolvePlan(subscription)
+  const [user, subscription] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    prisma.covenantSubscription.findUnique({
+      where: { userId },
+      select: { tier: true, status: true, compUntil: true },
+    }),
+  ])
+  return resolvePlan(subscription, user?.role)
 }
 
 export type FeatureGateResult =

@@ -5,6 +5,7 @@ import {
   FEATURE_MIN_PLAN,
   type Plan,
   type Feature,
+  ROLE_PLAN_FLOOR,
 } from '@/lib/plans'
 
 describe('PLAN_RANK', () => {
@@ -113,5 +114,50 @@ describe('resolvePlan (compUntil affiliate-reward comp floor, Slice 5 Friends ow
   it('no compUntil at all behaves exactly as before', () => {
     expect(resolvePlan({ tier: 'STANDER', status: 'ACTIVE' })).toBe('STANDER')
     expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE', compUntil: null })).toBe('FREE')
+  })
+})
+
+describe('resolvePlan (COACH membership floor, owner-confirmed 2026-10-10)', () => {
+  const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+
+  it('floors an approved coach with no subscription row at MIRACLE', () => {
+    // ChatRestore is included in the coach membership: a coach never sees a
+    // paywall and never needs a CovenantSubscription row to use it.
+    expect(resolvePlan(null, 'COACH')).toBe('MIRACLE')
+    expect(resolvePlan(undefined, 'COACH')).toBe('MIRACLE')
+  })
+
+  it('is immune to the Stripe downgrade path clobbering tier/status', () => {
+    // downgradeAiSubscriptionToFree only ever writes tier/status, so it can
+    // never observe this floor -- the same property compUntil has.
+    expect(resolvePlan({ tier: 'FREE', status: 'CANCELED' }, 'COACH')).toBe('MIRACLE')
+  })
+
+  it('never downgrades a coach who also pays: max wins', () => {
+    expect(resolvePlan({ tier: 'MIRACLE', status: 'ACTIVE' }, 'COACH')).toBe('MIRACLE')
+  })
+
+  it('beats a lower comp floor rather than being overridden by it', () => {
+    expect(resolvePlan({ tier: 'FREE', status: 'ACTIVE', compUntil: future }, 'COACH')).toBe('MIRACLE')
+  })
+
+  it('leaves every non-coach role exactly as it was', () => {
+    // role is COACH only after an admin approves the application, so a
+    // pending applicant (MEMBER) must gain nothing here.
+    for (const role of ['MEMBER', 'VOLUNTEER', 'STAFF', 'ADMIN', 'SUPER_ADMIN', 'GUEST'] as const) {
+      expect(resolvePlan(null, role)).toBe('FREE')
+      expect(resolvePlan({ tier: 'STANDER', status: 'ACTIVE' }, role)).toBe('STANDER')
+    }
+  })
+
+  it('behaves exactly as before when no role is passed', () => {
+    expect(resolvePlan(null)).toBe('FREE')
+    expect(resolvePlan({ tier: 'STANDER', status: 'ACTIVE' })).toBe('STANDER')
+  })
+})
+
+describe('ROLE_PLAN_FLOOR', () => {
+  it('floors COACH and nothing else', () => {
+    expect(ROLE_PLAN_FLOOR).toEqual({ COACH: 'MIRACLE' })
   })
 })

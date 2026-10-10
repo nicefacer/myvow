@@ -107,7 +107,7 @@ export const MYVOW_AI_TIERS: Tier[] = [
     cadence: '/month',
     tag: 'Deepest care',
     features: [
-      'Frontier model access',
+      'Unlimited messaging',
       'Custom audio prayers',
       'Priority safety review',
       'Direct counsellor routing',
@@ -115,9 +115,6 @@ export const MYVOW_AI_TIERS: Tier[] = [
     highlight: false,
   },
 ]
-
-/** Tier ids that unlock paid ChatRestore features. */
-export const PAID_TIERS: TierId[] = ['STANDER', 'MIRACLE']
 
 /* ===========================================================================
    ChatRestore — enterprise and API

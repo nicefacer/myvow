@@ -20,10 +20,15 @@ const { getUserPlan } = require('@/lib/plans')
 
 const prisma = new PrismaClient()
 
-async function makeUser() {
+async function makeUser(role?: string) {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   return prisma.user.create({
-    data: { email: `plan-${suffix}@test.invalid`, firstName: 'Plan', lastName: 'Test' },
+    data: {
+      email: `plan-${suffix}@test.invalid`,
+      firstName: 'Plan',
+      lastName: 'Test',
+      ...(role ? { role } : {}),
+    },
     select: { id: true },
   })
 }
@@ -68,6 +73,27 @@ describe('getUserPlan', () => {
     await prisma.covenantSubscription.create({
       data: { userId: u.id, tier: 'MIRACLE', status: 'CANCELED' },
     })
+    expect(await getUserPlan(u.id)).toBe('FREE')
+  })
+
+  // ChatRestore is included in the coach membership (owner-confirmed
+  // 2026-10-10). These read role off a real User row, which is the part
+  // resolvePlan's unit tests cannot cover.
+  it('floors an approved coach at MIRACLE with no subscription row', async () => {
+    const u = await makeUser('COACH')
+    expect(await getUserPlan(u.id)).toBe('MIRACLE')
+  })
+
+  it('keeps a coach at MIRACLE after the Stripe downgrade path writes FREE/CANCELED', async () => {
+    const u = await makeUser('COACH')
+    await prisma.covenantSubscription.create({
+      data: { userId: u.id, tier: 'FREE', status: 'CANCELED' },
+    })
+    expect(await getUserPlan(u.id)).toBe('MIRACLE')
+  })
+
+  it('gives a pending applicant (still MEMBER) nothing', async () => {
+    const u = await makeUser('MEMBER')
     expect(await getUserPlan(u.id)).toBe('FREE')
   })
 })
