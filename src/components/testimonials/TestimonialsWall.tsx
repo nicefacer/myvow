@@ -25,6 +25,7 @@ type MyTestimonial = {
   id: string
   title: string | null
   body: string
+  videoMediaId?: string | null
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
   createdAt: string
   approvedAt: string | null
@@ -176,7 +177,9 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                     {t.videoMediaId && (
                       <video
                         controls
+                        playsInline
                         preload="metadata"
+                        aria-label={`Video testimony from ${t.authorDisplayName}`}
                         src={'/api/media/objects/' + t.videoMediaId}
                         className="w-full rounded-xl bg-black mb-3 max-h-96"
                       />
@@ -268,8 +271,18 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
               {mine.map((t) => (
                 <Card key={t.id}>
                   <CardContent className="p-5 flex items-start justify-between gap-4">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       {t.title && <p className="font-medium text-slate-900">{t.title}</p>}
+                      {t.videoMediaId && (
+                        <video
+                          controls
+                          playsInline
+                          preload="metadata"
+                          aria-label="Your video testimony"
+                          src={'/api/media/objects/' + t.videoMediaId}
+                          className="w-full rounded-lg bg-black my-2 max-h-64"
+                        />
+                      )}
                       <p className="text-sm text-slate-600 line-clamp-2">{t.body}</p>
                       <p className="text-xs text-slate-400 mt-1">{formatDate(t.createdAt)}</p>
                     </div>

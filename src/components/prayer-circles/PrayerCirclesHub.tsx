@@ -381,7 +381,9 @@ function CircleView({
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                 <video
                   controls
+                  playsInline
                   preload="metadata"
+                  aria-label={`Prayer session recording from ${formatDate(x.scheduledAt)}`}
                   src={`/api/media/objects/${x.recordingMediaId}`}
                   className="w-full max-h-96 rounded-lg bg-black"
                 />

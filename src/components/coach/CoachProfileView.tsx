@@ -166,7 +166,9 @@ export async function CoachProfileView({
                     {testimonial.videoMediaId && (
                       <video
                         controls
+                        playsInline
                         preload="metadata"
+                        aria-label={`Video testimonial from ${testimonial.author}`}
                         src={'/api/media/objects/' + testimonial.videoMediaId}
                         className="w-full rounded-xl bg-black mb-3 max-h-80"
                       />
