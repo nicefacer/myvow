@@ -61,9 +61,18 @@ describe('stripLinks bare scheme words and pathological input', () => {
     expect(stripLinks('see https://a.com/b?c=1 now')).toBe('see now')
   })
 
-  it('handles pathological input without throwing', () => {
-    expect(typeof stripLinks('a.'.repeat(5000))).toBe('string')
+  it('removes a bare-domain trailing slash too (no stray "/")', () => {
+    expect(stripLinks('visit a.com/ now')).toBe('visit now')
+    expect(stripLinks('see foo.io/deal!! ok')).toBe('see !! ok')
+    expect(stripLinks('at example.com/ .')).toBe('at .')
+  })
+
+  it('handles pathological input quickly and correctly', () => {
+    const start = Date.now()
+    // A long run of "a." is not a link (no TLD), so it is returned collapsed/trimmed unchanged.
+    expect(stripLinks('a.'.repeat(5000))).toBe('a.'.repeat(5000))
     expect(typeof stripLinks('www.' + '!'.repeat(5000) + 'a')).toBe('string')
     expect(typeof stripLinks('a-'.repeat(5000) + '.com')).toBe('string')
+    expect(Date.now() - start).toBeLessThan(1000) // bounded quantifiers -> no ReDoS
   })
 })

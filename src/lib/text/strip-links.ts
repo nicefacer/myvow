@@ -24,7 +24,9 @@ const WWW_URL = new RegExp(String.raw`\bwww\.${TAIL}`, 'gi')
 
 // bare host(.sub)*.tld with an optional 2-letter country suffix (co.uk) and /path
 const BARE_DOMAIN = new RegExp(
-  String.raw`\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,9}\.(?:com|org|net|io|co|app|gov|edu|info|me|us|online|dev)\b(?:\.[a-z]{2}\b)?(?:\/${TAIL})?`,
+  // ...optionally followed by a path. The path is a bare "/" OR "/" + a tail,
+  // so "a.com/ next" loses the whole "a.com/" rather than leaving a stray "/".
+  String.raw`\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,9}\.(?:com|org|net|io|co|app|gov|edu|info|me|us|online|dev)\b(?:\.[a-z]{2}\b)?(?:\/(?:${TAIL})?)?`,
   'gi',
 )
 
