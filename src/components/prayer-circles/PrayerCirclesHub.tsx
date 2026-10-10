@@ -26,7 +26,13 @@ type CircleSummary = {
 }
 
 type CirclePost = { id: string; content: string; createdAt: string; authorFirstName: string }
-type CircleSession = { id: string; scheduledAt: string; status: string }
+type CircleSession = {
+  id: string
+  scheduledAt: string
+  status: string
+  recordingMediaId?: string | null
+  recordedAt?: string | null
+}
 type CircleDetail = {
   id: string
   name: string
@@ -272,6 +278,13 @@ function CircleView({
 
   const openSessions = sessions.filter((x) => x.status === 'SCHEDULED' || x.status === 'LIVE')
 
+  // Recordings still inside their 7-day member watch window (the media route
+  // enforces the real member + window gate; this only decides what to list).
+  const WATCH_MS = 7 * 24 * 60 * 60 * 1000
+  const recordings = sessions.filter(
+    (x) => x.recordingMediaId && x.recordedAt && Date.now() - new Date(x.recordedAt).getTime() < WATCH_MS
+  )
+
   return (
     <div className="space-y-4">
       <button
@@ -354,6 +367,28 @@ function CircleView({
             )}
           </CardContent>
         </Card>
+      )}
+
+      {recordings.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-slate-700">Recordings</h3>
+          {recordings.map((x) => (
+            <Card key={`rec-${x.id}`}>
+              <CardContent className="p-4 space-y-2">
+                <p className="text-xs text-slate-500 flex items-center gap-1">
+                  <Video className="w-3.5 h-3.5 text-mv-rose" /> {formatDate(x.scheduledAt)}
+                </p>
+                {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                <video
+                  controls
+                  preload="metadata"
+                  src={`/api/media/objects/${x.recordingMediaId}`}
+                  className="w-full max-h-96 rounded-lg bg-black"
+                />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       )}
 
       <InviteFriend circleId={circle.id} disabled={isFull} />

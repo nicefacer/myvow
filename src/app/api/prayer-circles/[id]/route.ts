@@ -42,7 +42,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     where: { circleId: id, OR: [{ scheduledAt: { gte: since } }, { status: { in: ['SCHEDULED', 'LIVE'] } }] },
     orderBy: { scheduledAt: 'desc' },
     take: 50,
-    select: { id: true, scheduledAt: true, status: true, startedAt: true, endedAt: true },
+    select: { id: true, scheduledAt: true, status: true, startedAt: true, endedAt: true, recordingMediaId: true, recordedAt: true },
   })
 
   const identities = await getIdentities(circle.posts.map((p) => p.authorId))
