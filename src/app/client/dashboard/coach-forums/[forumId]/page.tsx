@@ -34,6 +34,7 @@ export default async function ClientForumPage({ params }: { params: Promise<{ fo
       contactEmail: true,
       contactUrl: true,
       showMemberCount: true,
+      profile: { select: { displayName: true } },
       _count: { select: { members: { where: { status: 'ACTIVE' } } } },
     },
   })
@@ -51,6 +52,7 @@ export default async function ClientForumPage({ params }: { params: Promise<{ fo
       <div className="mb-4">
         <BrandedForumHeader
           name={forum.name}
+          coachName={forum.profile?.displayName}
           slogan={forum.slogan}
           logoUrl={forum.logoMediaId ? '/api/media/objects/' + forum.logoMediaId : undefined}
           brandColor={forum.brandColor}

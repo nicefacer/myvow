@@ -65,6 +65,26 @@ describe('BrandedForumHeader', () => {
     rerender(<BrandedForumHeader name="X" memberCount={undefined} />)
     expect(screen.queryByText(/member/)).toBeNull()
   })
+
+  it('renders the "with {coachName}" subtitle when provided', () => {
+    render(<BrandedForumHeader name="Morning Circle" coachName="Grace" />)
+    expect(screen.getByText('with Grace')).toBeTruthy()
+  })
+
+  it('does not tint the title with a near-white brand colour (contrast guard)', () => {
+    render(<BrandedForumHeader name="Pale" brandColor="#fefefe" />)
+    const title = screen.getByRole('heading', { name: 'Pale' }) as HTMLElement
+    // near-white colour is NOT applied to the title (would be invisible on white)
+    expect(title.style.color).toBe('')
+  })
+
+  it('uses a dark foreground on a light brand-coloured contact button', () => {
+    render(<BrandedForumHeader name="X" brandColor="#ffe08a" contactEmail="a@b.co" />)
+    const link = screen.getByRole('link', { name: /email/i }) as HTMLAnchorElement
+    const fg = link.style.color.toLowerCase().replace(/\s/g, '')
+    // dark foreground (#1a1a1a, however the DOM serialises it), not white
+    expect(fg === '#1a1a1a' || fg === 'rgb(26,26,26)').toBe(true)
+  })
 })
 
 describe('client forum page wiring', () => {

@@ -232,7 +232,9 @@ export function CoachForumSettings() {
     setError(null)
     try {
       const forum = await uploadLogo(file, saved.id)
-      setSaved({ ...saved, logoMediaId: forum.logoMediaId })
+      // Functional update: a concurrent Save must not be clobbered by a
+      // render-time snapshot of `saved` taken before it resolved.
+      setSaved((prev) => (prev ? { ...prev, logoMediaId: forum.logoMediaId } : prev))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not upload the logo.')
     } finally {
@@ -247,7 +249,7 @@ export function CoachForumSettings() {
     setError(null)
     try {
       await api('/api/coach/forum/logo', { method: 'DELETE' })
-      setSaved({ ...saved, logoMediaId: null })
+      setSaved((prev) => (prev ? { ...prev, logoMediaId: null } : prev))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not remove the logo.')
     } finally {
