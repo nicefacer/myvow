@@ -149,14 +149,40 @@ describe('POST /api/webhooks/livekit', () => {
     expect(mockFinalizePrayer).not.toHaveBeenCalled()
   })
 
-  it('is a 200 no-op for an unknown room prefix', async () => {
+  it('falls back to BOTH finalizers when roomName is absent or empty', async () => {
+    for (const egressInfo of [
+      { egressId: 'EG_N1', status: EgressStatus.EGRESS_COMPLETE },
+      { egressId: 'EG_N2', roomName: '', status: EgressStatus.EGRESS_COMPLETE },
+    ]) {
+      jest.clearAllMocks()
+      mockFinalize.mockResolvedValue(undefined)
+      mockFinalizePrayer.mockResolvedValue(undefined)
+      mockReceive.mockResolvedValue({ event: 'egress_ended', egressInfo })
+      expect((await call()).status).toBe(200)
+      expect(mockFinalize).toHaveBeenCalledTimes(1)
+      expect(mockFinalize).toHaveBeenCalledWith(egressInfo)
+      expect(mockFinalizePrayer).toHaveBeenCalledTimes(1)
+      expect(mockFinalizePrayer).toHaveBeenCalledWith(egressInfo)
+    }
+  })
+
+  it('falls back to BOTH finalizers for an unknown room prefix', async () => {
+    const egressInfo = { egressId: 'EG_U', roomName: 'mystery-x', status: EgressStatus.EGRESS_COMPLETE }
+    mockReceive.mockResolvedValue({ event: 'egress_ended', egressInfo })
+    expect((await call()).status).toBe(200)
+    expect(mockFinalize).toHaveBeenCalledWith(egressInfo)
+    expect(mockFinalizePrayer).toHaveBeenCalledWith(egressInfo)
+  })
+
+  it('returns 500 when a fallback finalizer throws', async () => {
     mockReceive.mockResolvedValue({
       event: 'egress_ended',
-      egressInfo: { egressId: 'EG_U', roomName: 'mystery-x', status: EgressStatus.EGRESS_COMPLETE },
+      egressInfo: { egressId: 'EG_F', status: EgressStatus.EGRESS_COMPLETE },
     })
-    expect((await call()).status).toBe(200)
-    expect(mockFinalize).not.toHaveBeenCalled()
-    expect(mockFinalizePrayer).not.toHaveBeenCalled()
+    mockFinalizePrayer.mockRejectedValue(new Error('db down'))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect((await call()).status).toBe(500)
+    warn.mockRestore()
   })
 
   it('returns 500 when the prayer finalizer throws', async () => {

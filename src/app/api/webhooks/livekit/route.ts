@@ -42,15 +42,19 @@ export async function POST(req: NextRequest) {
 
   if (ended && info) {
     // Route by room name: each feature names its LiveKit room with its own
-    // prefix. Any other prefix is not ours -- acknowledge and do nothing.
+    // prefix. If roomName is missing or matches neither prefix we cannot be
+    // sure which feature owns the egress, so fall back to BOTH finalizers --
+    // each looks the session up by egressId and returns quietly on a miss.
     const roomName = info.roomName ?? ''
-    const finalize = roomName.startsWith('testimonial-')
-      ? finalizeRecording
-      : roomName.startsWith('prayer-')
-        ? finalizePrayerRecording
-        : null
     try {
-      if (finalize) await finalize(info)
+      if (roomName.startsWith('testimonial-')) {
+        await finalizeRecording(info)
+      } else if (roomName.startsWith('prayer-')) {
+        await finalizePrayerRecording(info)
+      } else {
+        await finalizeRecording(info)
+        await finalizePrayerRecording(info)
+      }
     } catch (err) {
       console.warn('[livekit-webhook] finalize failed', {
         egressId: info.egressId,

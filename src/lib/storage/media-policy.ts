@@ -177,6 +177,17 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
   },
 }
 
+/**
+ * Purposes written ONLY server-side by the LiveKit egress webhook, never by a
+ * browser. The public /api/media/uploads route refuses them: a client-created
+ * object of these purposes would be referenced by no session or testimonial, so
+ * no purge job would ever clean it up. createServerUpload / egress are unaffected.
+ */
+export const EGRESS_ONLY_PURPOSES: ReadonlySet<MediaPurpose> = new Set<MediaPurpose>([
+  'prayer-recording',
+  'testimonial-video',
+])
+
 export function isMediaPurpose(value: unknown): value is MediaPurpose {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(MEDIA_PURPOSES, value)
 }

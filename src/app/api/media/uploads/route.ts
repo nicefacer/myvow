@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createUpload } from '@/lib/storage/media-service'
-import { isMediaPurpose, isSafeScopeId } from '@/lib/storage/media-policy'
+import { EGRESS_ONLY_PURPOSES, isMediaPurpose, isSafeScopeId, type MediaPurpose } from '@/lib/storage/media-policy'
 import { handle, limitWrites, parseBody, requireActor } from '@/lib/course-builder/http'
 
 export const dynamic = 'force-dynamic'
 
 const schema = z.object({
-  purpose: z.string().refine(isMediaPurpose, 'Unknown upload purpose'),
+  purpose: z
+    .string()
+    .refine(isMediaPurpose, 'Unknown upload purpose')
+    // Egress-only purposes (prayer-recording, testimonial-video) are written by
+    // the LiveKit webhook server-side; a browser may never create them.
+    .refine((p) => !EGRESS_ONLY_PURPOSES.has(p as MediaPurpose), 'Unknown upload purpose'),
   // A generated id only -- a UUID (course scopes) or a cuid (coach product
   // and covenant community room scopes). Matches the same check mediaKey()
   // enforces server-side, so a cuid-scoped purpose (e.g. community-image
