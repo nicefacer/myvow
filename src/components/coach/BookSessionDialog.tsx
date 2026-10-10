@@ -60,8 +60,13 @@ export function BookSessionDialog({
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
 
-  // The page the visitor returns to after signing up.
-  const bookingPath = `${basePath.replace(/\/+$/, '')}/${handle}`
+  // Where a signed-out visitor returns after registering a client account.
+  // Always the IN-DASHBOARD coach page (not the public storefront path they
+  // may be on), so a new client lands inside the dashboard at this coach and
+  // continues the booking from there. It is a path within the member role
+  // home, which the post-signup redirect (landingDestination) honours --
+  // whereas a public /coach/... path would fall back to the role home.
+  const bookingPath = `/client/dashboard/meet-your-coach/${encodeURIComponent(handle)}`
 
   const openDialog = () => {
     setService(null)
