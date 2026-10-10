@@ -41,7 +41,7 @@ export async function startPrayerRecording(session: PrayerEgressSession): Promis
   if (!circle?.leaderUserId) throw new Error('Prayer circle has no leader to own the recording.')
 
   const id = randomUUID()
-  const key = mediaKey({ purpose: 'prayer-recording', scopeId: session.circleId, objectId: id, extension: 'mp4' })
+  const key = mediaKey({ purpose: 'prayer-recording', scopeId: session.circleId.toLowerCase(), objectId: id, extension: 'mp4' })
   await prisma.mediaObject.create({
     data: {
       id,
@@ -67,9 +67,11 @@ export async function startPrayerRecording(session: PrayerEgressSession): Promis
       process.env.LIVEKIT_API_KEY!,
       process.env.LIVEKIT_API_SECRET!
     ).createRoom({ name: roomName })
-  } catch {
+  } catch (e) {
     // createRoom on an existing room is harmless; if it reports "already
-    // exists" (or any transient error) carry on and let egress decide.
+    // exists" (or any transient error) carry on and let egress decide. Logged
+    // (message only, no secrets) so a real misconfig is diagnosable.
+    console.warn('[prayer-egress] createRoom failed', e instanceof Error ? e.message : e)
   }
   const info = await egressClient().startRoomCompositeEgress(roomName, output)
   await prisma.prayerCircleSession.update({

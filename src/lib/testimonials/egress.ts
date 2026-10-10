@@ -36,7 +36,7 @@ export type EgressSession = {
  */
 export async function startSessionRecording(session: EgressSession): Promise<void> {
   const id = randomUUID()
-  const key = mediaKey({ purpose: 'testimonial-video', scopeId: session.hostUserId, objectId: id, extension: 'mp4' })
+  const key = mediaKey({ purpose: 'testimonial-video', scopeId: session.hostUserId.toLowerCase(), objectId: id, extension: 'mp4' })
   await prisma.mediaObject.create({
     data: {
       id,
@@ -62,9 +62,11 @@ export async function startSessionRecording(session: EgressSession): Promise<voi
       process.env.LIVEKIT_API_KEY!,
       process.env.LIVEKIT_API_SECRET!
     ).createRoom({ name: roomName })
-  } catch {
+  } catch (e) {
     // createRoom on an existing room is harmless; if it reports "already
-    // exists" (or any transient error) carry on and let egress decide.
+    // exists" (or any transient error) carry on and let egress decide. Logged
+    // (message only, no secrets) so a real misconfig is diagnosable.
+    console.warn('[egress] createRoom failed', e instanceof Error ? e.message : e)
   }
   const info = await egressClient().startRoomCompositeEgress(roomName, output)
   await prisma.testimonialLiveSession.update({

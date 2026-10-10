@@ -20,7 +20,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
-  if (!parsed.success) return NextResponse.json({ error: 'A valid scheduledAt is required.' }, { status: 400 })
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? 'A valid scheduledAt is required.' },
+      { status: 400 }
+    )
+  }
 
   const result = await scheduleSession(id, userId, parsed.data.scheduledAt, {
     recordRequested: parsed.data.recordRequested,
