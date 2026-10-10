@@ -59,6 +59,8 @@ export function BookSessionDialog({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
+  // Bumped to force a fresh slot load (e.g. after a 409 "slot just taken").
+  const [reloadKey, setReloadKey] = useState(0)
 
   // Where a signed-out visitor returns after registering a client account.
   // Always the IN-DASHBOARD coach page (not the public storefront path they
@@ -118,7 +120,7 @@ export function BookSessionDialog({
     return () => {
       cancelled = true
     }
-  }, [service, handle])
+  }, [service, handle, reloadKey])
 
   const days = useMemo(() => {
     const groups: { label: string; slots: Slot[] }[] = []
@@ -151,6 +153,15 @@ export function BookSessionDialog({
         return
       }
       const data = await res.json().catch(() => ({}))
+      if (res.status === 409) {
+        // Someone grabbed that slot first (or it is no longer open). Drop the
+        // stale selection and reload the open times so the visitor re-picks.
+        setSlot(null)
+        setError(data?.error ?? 'That time was just taken. Please pick another.')
+        setReloadKey((k) => k + 1)
+        setSubmitting(false)
+        return
+      }
       if (!res.ok) {
         setError(data?.error ?? 'Could not send your request. Please try again.')
         setSubmitting(false)

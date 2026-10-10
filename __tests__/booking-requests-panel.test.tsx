@@ -89,13 +89,16 @@ describe('BookingRequestsPanel', () => {
     expect(screen.getByText('Intro Session')).toBeTruthy()
   })
 
-  it('Send payment link prompts for a URL and POSTs { url }, keeping the row', async () => {
+  it('Send payment link opens an inline input and POSTs { url }, keeping the row', async () => {
     const calls = mockFetch({
       'POST /api/coach/schedule/booking-requests/r1/payment-link': { json: { sent: true } },
     })
-    jest.spyOn(window, 'prompt').mockReturnValue('https://pay.example.com/inv/1')
     render(<BookingRequestsPanel requests={[req()]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Send payment link' }))
+    fireEvent.change(screen.getByLabelText('Payment link'), {
+      target: { value: 'https://pay.example.com/inv/1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0].url).toBe('/api/coach/schedule/booking-requests/r1/payment-link')
     expect(calls[0].body).toEqual({ url: 'https://pay.example.com/inv/1' })
@@ -103,11 +106,22 @@ describe('BookingRequestsPanel', () => {
     expect(screen.getByText('Intro Session')).toBeTruthy()
   })
 
-  it('does nothing when the payment-link prompt is cancelled', async () => {
+  it('rejects a non-http(s) payment link client-side without POSTing', async () => {
     const calls = mockFetch({})
-    jest.spyOn(window, 'prompt').mockReturnValue(null)
     render(<BookingRequestsPanel requests={[req()]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Send payment link' }))
+    fireEvent.change(screen.getByLabelText('Payment link'), { target: { value: 'ftp://x' } })
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }))
+    expect(await screen.findByText(/valid http/i)).toBeTruthy()
+    expect(calls).toHaveLength(0)
+  })
+
+  it('Cancel closes the payment-link input without POSTing', async () => {
+    const calls = mockFetch({})
+    render(<BookingRequestsPanel requests={[req()]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Send payment link' }))
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByLabelText('Payment link')).toBeNull()
     expect(calls).toHaveLength(0)
   })
 })

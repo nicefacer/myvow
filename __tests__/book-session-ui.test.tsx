@@ -115,8 +115,8 @@ describe('BookSessionDialog (Slice 20b Task 5)', () => {
     )
   })
 
-  it('shows an inline error for a 409', async () => {
-    mockFetch({
+  it('on a 409 shows the error and reloads the open slots', async () => {
+    const calls = mockFetch({
       '/api/coach/jane-doe/slots': { json: { slots: [SLOT] } },
       'POST /api/coach/jane-doe/book': {
         ok: false,
@@ -126,9 +126,14 @@ describe('BookSessionDialog (Slice 20b Task 5)', () => {
     })
     renderDialog()
     await openAndPickSlot()
+    const slotsBefore = calls.filter((c) => c.url.includes('/slots')).length
     fireEvent.click(screen.getByRole('button', { name: /send request/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/just taken/i)
     expect(push).not.toHaveBeenCalled()
+    // the stale slot is cleared and the open times are re-fetched
+    await waitFor(() =>
+      expect(calls.filter((c) => c.url.includes('/slots')).length).toBeGreaterThan(slotsBefore)
+    )
   })
 })
 
