@@ -2,6 +2,10 @@
  * @jest-environment node
  */
 import { isEgressConfigured, egressS3Upload } from '@/lib/testimonials/egress'
+// The generic helpers were extracted to @/lib/livekit/egress (Slice 16b) and
+// re-exported from testimonials/egress; both import paths must resolve to the
+// same functions so prayer + testimonial egress share one implementation.
+import * as sharedEgress from '@/lib/livekit/egress'
 
 const LK = {
   LIVEKIT_URL: 'wss://lk.example.test',
@@ -31,6 +35,16 @@ beforeEach(() => {
 })
 afterEach(() => {
   process.env = saved
+})
+
+describe('shared egress helpers (livekit/egress)', () => {
+  it('exports the helpers directly and they are the same as the testimonials re-export', () => {
+    expect(typeof sharedEgress.isEgressConfigured).toBe('function')
+    expect(typeof sharedEgress.egressS3Upload).toBe('function')
+    expect(typeof sharedEgress.egressClient).toBe('function')
+    expect(sharedEgress.isEgressConfigured).toBe(isEgressConfigured)
+    expect(sharedEgress.egressS3Upload).toBe(egressS3Upload)
+  })
 })
 
 describe('isEgressConfigured', () => {

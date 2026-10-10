@@ -155,6 +155,22 @@ describe('CoachForumSettings (Slice 21 Task 4)', () => {
     expect(await screen.findByRole('button', { name: /remove logo/i })).toBeInTheDocument()
   })
 
+  it('removes an existing logo via DELETE and clears it', async () => {
+    const calls = await renderLoaded({
+      'GET /api/coach/forum': { json: { forum: { ...FORUM, logoMediaId: 'm0' }, pendingCount: 0 } },
+      'DELETE /api/coach/forum/logo': { json: { forum: { ...FORUM, logoMediaId: null } } },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /remove logo/i }))
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/api/coach/forum/logo'))
+      ).toBe(true)
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /remove logo/i })).toBeNull()
+    )
+  })
+
   it('live preview reflects edited name, slogan and brand color', async () => {
     await renderLoaded()
     const preview = screen.getByTestId('forum-preview')
