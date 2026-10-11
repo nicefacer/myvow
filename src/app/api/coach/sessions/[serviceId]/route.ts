@@ -1,0 +1,48 @@
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { handle, requireOwnerProfile, requireActor, limitWrites, parseBody } from '@/lib/coach-storefront/http'
+import { updateService, deleteService } from '@/lib/coach-storefront/services'
+
+export const dynamic = 'force-dynamic'
+
+type Ctx = { params: Promise<{ serviceId: string }> }
+
+const patchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(2000).nullable(),
+    priceCents: z.number().int().min(0).max(100_000_000),
+    currency: z.string().trim().length(3).toUpperCase(),
+    pricingModel: z.enum(['FIXED', 'SLIDING_SCALE', 'INTRO', 'PACKAGE', 'RETAINER']),
+    durationMinutes: z.number().int().min(1).max(10_080).nullable(),
+    durationLabel: z.string().trim().max(60).nullable(),
+    deliveryMode: z.enum(['VIDEO', 'IN_PERSON', 'ASYNC']),
+    sortOrder: z.number().int().min(0).max(999),
+  })
+  .partial()
+
+export async function PATCH(req: Request, ctx: Ctx) {
+  return handle(async () => {
+    const actor = await requireActor()
+    limitWrites(actor, 'coach-sessions')
+    const { profileId } = await requireOwnerProfile()
+    const { serviceId } = await ctx.params
+    const input = await parseBody(req, patchSchema)
+    const service = await updateService(profileId, serviceId, input)
+    // 404, not 403: a 403 would confirm that another coach's id exists.
+    if (!service) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json({ service })
+  })
+}
+
+export async function DELETE(_req: Request, ctx: Ctx) {
+  return handle(async () => {
+    const actor = await requireActor()
+    limitWrites(actor, 'coach-sessions')
+    const { profileId } = await requireOwnerProfile()
+    const { serviceId } = await ctx.params
+    const removed = await deleteService(profileId, serviceId)
+    if (!removed) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json({ ok: true })
+  })
+}
