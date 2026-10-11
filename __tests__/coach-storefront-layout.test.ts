@@ -41,7 +41,7 @@ describe('resolveLayout', () => {
     const result = resolveLayout([
       { kind: 'ABOUT', isVisible: true, sortOrder: 0, settings: { heading: 'My story', junk: 1 } },
     ])
-    expect(result[0].settings).toEqual({ heading: 'My story', body: null })
+    expect(result.find((s) => s.kind === 'ABOUT')?.settings).toEqual({ heading: 'My story', body: null })
   })
 
   it('REGRESSION: ties on sortOrder resolve by canonical order, deterministically', () => {
@@ -49,9 +49,10 @@ describe('resolveLayout', () => {
     const rows = [
       { kind: 'ABOUT' as const, isVisible: true, sortOrder: 0, settings: {} },
       { kind: 'BANNER' as const, isVisible: true, sortOrder: 0, settings: {} },
+      { kind: 'IDENTITY' as const, isVisible: true, sortOrder: 5, settings: {} },
     ]
-    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'ABOUT'])
-    expect(resolveLayout([...rows].reverse()).map((s) => s.kind)).toEqual(['BANNER', 'ABOUT'])
+    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'ABOUT', 'IDENTITY'])
+    expect(resolveLayout([...rows].reverse()).map((s) => s.kind)).toEqual(['BANNER', 'ABOUT', 'IDENTITY'])
   })
 
   it('falls back when every stored kind is unrecognized, rather than rendering nothing', () => {
@@ -67,5 +68,21 @@ describe('resolveLayout', () => {
       { kind: 'IDENTITY' as const, isVisible: true, sortOrder: 2, settings: {} },
     ]
     expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY'])
+  })
+
+  it('REGRESSION: re-adds an omitted BANNER and IDENTITY at their canonical position', () => {
+    // ALWAYS_VISIBLE only rescues a row that exists but is hidden. A row set
+    // that never contained them must still not produce a nameless page.
+    const result = resolveLayout([{ kind: 'ABOUT', isVisible: true, sortOrder: 0, settings: {} }])
+    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT'])
+  })
+
+  it('does not duplicate BANNER and IDENTITY when they are already present', () => {
+    const result = resolveLayout([
+      { kind: 'IDENTITY', isVisible: true, sortOrder: 0, settings: {} },
+      { kind: 'ABOUT', isVisible: true, sortOrder: 1, settings: {} },
+      { kind: 'BANNER', isVisible: true, sortOrder: 2, settings: {} },
+    ])
+    expect(result.map((s) => s.kind)).toEqual(['IDENTITY', 'ABOUT', 'BANNER'])
   })
 })

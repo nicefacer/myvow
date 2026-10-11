@@ -44,7 +44,7 @@ export function resolveLayout(rows: SectionRow[]): ResolvedSection[] {
     return SECTION_KINDS.map((kind) => ({ kind, settings: parseSettings(kind, {}) }))
   }
 
-  return known
+  const resolved: ResolvedSection[] = known
     .filter((row) => row.isVisible || ALWAYS_VISIBLE.includes(row.kind))
     .sort((a, b) => {
       if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder
@@ -53,4 +53,15 @@ export function resolveLayout(rows: SectionRow[]): ResolvedSection[] {
       return (CANONICAL_INDEX.get(a.kind) ?? 0) - (CANONICAL_INDEX.get(b.kind) ?? 0)
     })
     .map((row) => ({ kind: row.kind, settings: parseSettings(row.kind, row.settings) }))
+
+  // ALWAYS_VISIBLE above only rescues a row that exists but is hidden. A row
+  // set that never contained BANNER or IDENTITY (a future code path, a hand
+  // edit) must not yield a nameless, pictureless page, so re-add any that are
+  // absent at their canonical position. Ascending order keeps indexes valid.
+  for (const kind of ALWAYS_VISIBLE) {
+    if (resolved.some((section) => section.kind === kind)) continue
+    const at = Math.min(CANONICAL_INDEX.get(kind) ?? 0, resolved.length)
+    resolved.splice(at, 0, { kind, settings: parseSettings(kind, {}) })
+  }
+  return resolved
 }

@@ -56,6 +56,14 @@ export async function PATCH(req: Request) {
       if (new Set(kinds).size !== kinds.length) {
         return NextResponse.json({ error: 'Each section may appear only once.' }, { status: 400 })
       }
+      // Reordering is allowed, omitting is not: a patch replaces the whole
+      // list, so leaving these out would delete them.
+      if (ALWAYS_VISIBLE.some((kind) => !kinds.includes(kind))) {
+        return NextResponse.json(
+          { error: 'Your banner and your details must stay on your storefront.' },
+          { status: 400 }
+        )
+      }
       // A storefront with no name and no picture is not a storefront.
       const hidden = input.sections.filter(
         (s) => !s.isVisible && ALWAYS_VISIBLE.includes(s.kind as never)

@@ -150,6 +150,64 @@ describe('PATCH /api/coach/storefront', () => {
     expect(res.status).toBe(400)
   })
 
+  it('REGRESSION: refuses a sections patch that omits BANNER, and writes nothing', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+          { kind: 'ABOUT', isVisible: true, sortOrder: 2, settings: {} },
+        ],
+      })
+    )
+    const res = await route.PATCH(
+      patchReq({
+        profile: { title: 'SHOULD NOT SAVE' },
+        sections: [
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'FAQ', isVisible: true, sortOrder: 1, settings: {} },
+        ],
+      })
+    )
+    expect(res.status).toBe(400)
+    const rows = await prisma.coachStorefrontSection.findMany({
+      where: { profileId: coach.profileId },
+      select: { kind: true, sortOrder: true },
+      orderBy: { sortOrder: 'asc' },
+    })
+    expect(rows).toEqual([
+      { kind: 'BANNER', sortOrder: 0 },
+      { kind: 'IDENTITY', sortOrder: 1 },
+      { kind: 'ABOUT', sortOrder: 2 },
+    ])
+    const profile = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { title: true },
+    })
+    expect(profile?.title).toBe('T')
+  })
+
+  it('REGRESSION: refuses a sections patch that omits IDENTITY', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({ sections: [{ kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} }] })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('403 on PATCH for a user with no coach profile', async () => {
+    const member = await prisma.user.create({
+      data: { email: `sfmem-patch-${run}@example.test`, firstName: 'M', lastName: 'P', role: 'MEMBER' },
+      select: { id: true },
+    })
+    actAs(member.id)
+    const res = await route.PATCH(patchReq({ publish: true }))
+    expect(res.status).toBe(403)
+  })
+
   it('rejects an unknown kind', async () => {
     const coach = await makeCoach()
     actAs(coach.userId)
