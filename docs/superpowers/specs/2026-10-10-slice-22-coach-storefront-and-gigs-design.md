@@ -85,8 +85,13 @@ Owner decisions, 2026-10-10 (items 4-7 from the second round):
    coach takes it from there and modifies the page however she wants. A one-off
    backfill gives every already-approved coach a DRAFT profile.
 
-One question remains OPEN and is marked at its point of use in 5.2: what "tax"
-means in "less payment, admin and tax". See O1 below.
+8. **Tax is sales tax/VAT added to the buyer's total**, not a deduction from the
+   coach (resolves O1; see 5.3). Boost fees are charged on the content's
+   POSITION in the app, with the admin setting them per placement (resolves O2;
+   see 6.4) -- and that fee is a different number from the selling commission,
+   which the admin also sets from the dashboard (6.3).
+
+No open questions remain.
 
 Out of scope: changing `CoachService`, its escrow relations, or any existing
 escrow row; the membership checkout page; search ranking itself (only its
@@ -300,11 +305,11 @@ order matters because each is computed on a different base:
 2. **Admin** -- MyVow's platform take, `platformFeeBps` frozen on the order at
    checkout (17% per the 2026-09 product decisions, resolved through
    `activePlatformFeeBps` so a coach override still applies).
-3. **Tax** -- see O1.
+3. **Tax** -- not a deduction from the coach at all; see O1 below and 6.3.
 
 The payout never goes below zero.
 
-**O1 (OPEN -- owner decision needed).** "Tax" has two incompatible readings and
+**O1 (RESOLVED -- see the decision below).** "Tax" had two incompatible readings and
 the codebase currently implements neither: the shop checkout hardcodes
 `tax: 0`, and the only mention of tax in the money code is Stripe's own fee
 tax folded into `PROCESSOR_FEE_TYPES`.
@@ -322,11 +327,18 @@ tax folded into `PROCESSOR_FEE_TYPES`.
   W-8BEN collection, nexus determination, per-jurisdiction rates and filing --
   a compliance programme, not a slice.
 
-This spec is written for **Reading A**: tax is added to the buyer's total via
-Stripe Tax and does not reduce the coach's payout, and the coach's own income
-tax remains hers to file with the 1099 Stripe already issues. If the owner
-means Reading B, this section and the payout arithmetic change, and the
-compliance work must be scoped separately before any money moves.
+**RESOLVED 2026-10-10: Reading A.** Tax is computed by Stripe Tax and ADDED to
+the buyer's total; MyVow remits it. It does not reduce the coach's payout,
+because it was never the coach's money. The coach's own income tax remains hers
+to file against the 1099 Stripe Connect already issues, which keeps the
+existing "Stripe holds the KYC" decision intact.
+
+So the coach's payout is `gross - processor fee - platform take`, and tax sits
+outside that subtraction entirely. Section 3's wording "less payment, admin and
+tax" is therefore accurate about what the BUYER pays and what MyVow forwards,
+not about three deductions from the coach -- the spec says so here because that
+is exactly the kind of sentence a later reader would implement as a third
+deduction.
 
 ### 5.4 The general marketplace
 
@@ -437,7 +449,44 @@ coach's own aggregates and returns concrete suggestions. It never sees another
 coach's numbers, never names another coach, and is withheld entirely below a
 minimum event count rather than inventing advice from nothing.
 
-### 6.3 Boost (section 7): admin-priced per placement
+### 6.3 Two admin-set fees, and they are not the same number
+
+Owner clarification 2026-10-10: the boost fee and the selling commission are
+separate, and BOTH are set by an admin from the dashboard. Writing them down
+side by side because they are easy to conflate -- both are "the admin fee",
+both are admin-configured, and they are charged to different people at
+different moments.
+
+| | Boost fee | Selling commission |
+|---|---|---|
+| What it buys | Position on MyVow's pages | The right to sell on MyVow |
+| Charged to | The coach, up front | The coach, deducted at payout |
+| Charged when | Once per boost period | Once per sale |
+| Priced by | `BoostPricing(entityType, placement)` | `PlatformFeeSetting.feeBps`, with `Counselor.platformFeeBpsOverride` |
+| Frozen onto | The `PromotionRequest` at checkout | `CoachProductOrder.platformFeeBps` at checkout |
+| Admin UI | `/admin/boost-pricing` -- a mockup, rewritten by this slice | `/admin/platform-fee` -- read-only, gains a form in this slice |
+
+**The selling commission is already modelled correctly and is already
+admin-writable -- but no admin can actually change it.**
+`POST /api/admin/platform-fee` exists, is ADMIN/SUPER_ADMIN gated, validates
+with zod, caps at 5000 bps ("a platform fee above 50% is far more likely to be
+a typo than an intention"), and changes the rate by retiring the current
+version and inserting a new one inside one transaction, recording
+`changedByUserId` -- so "what was our rate in March, and who changed it" has an
+answer and rates already frozen onto past orders are untouched. The page at
+`/admin/platform-fee`, however, renders only the current rate and the history
+table: there is no form, so the one correct way to change the commission is
+unreachable from the dashboard.
+
+This slice adds that form. It does NOT touch the versioning behaviour, which is
+right as it stands, and it does not introduce a second commission rate per
+surface: one platform rate plus the existing per-coach override covers both the
+coach's own storefront and the general marketplace. If selling through the
+marketplace should ever cost a coach more than selling through her own
+storefront, that is a new rate dimension and a separate decision -- flagged
+here rather than guessed at.
+
+### 6.4 Boost (section 7): admin-priced per placement
 
 Owner decision 5: an admin sets the fee according to where on MyVow's pages
 the listing appears.
@@ -506,12 +555,25 @@ AI moderation applies, as for every other promotion. A toggle in the coach's
 Settings opts in; with it off, section 7 explains what boosting does and offers
 nothing.
 
-**O2 (OPEN -- owner decision needed).** Which placements are sold, since the
-fee depends on them. This spec assumes a starting set of
-`DIRECTORY_TOP`, `CATEGORY_TOP`, `SEARCH_RESULTS_TOP`, `HOMEPAGE_FEATURED`,
-`MARKETPLACE_TOP` -- enough to build the pricing table and the directory
-ordering against. Adding or renaming placements later is an enum migration
-plus a `BoostPricing` row, not a redesign.
+**RESOLVED 2026-10-10.** The fee is charged on the POSITION the content holds
+in the app, and an admin sets it. `BoostPlacement` members:
+
+```
+enum BoostPlacement {
+  DIRECTORY_TOP        // top of /meet-your-coach
+  CATEGORY_TOP         // top of one specialty's results
+  SEARCH_RESULTS_TOP   // top of keyword search results
+  HOMEPAGE_FEATURED    // a slot on the MyVow homepage
+}
+```
+
+Each is priced per `entityType`, so a boosted coach profile and a boosted event
+in the same position can cost different amounts. Adding a placement later is an
+enum migration plus a `BoostPricing` row, not a redesign.
+
+Ordering within a placement is by `boostedUntil` descending (most recently
+bought first) and never by amount paid: an auction is a different product, and
+pricing position by bid would make the admin-set fee meaningless.
 
 ## 7. Testing
 
@@ -527,6 +589,15 @@ plus a `BoostPricing` row, not a redesign.
   featured set.
 - Analytics: zero rows yields 0 everywhere and no crash; the suggestion job
   withholds below the floor.
+- Fees: the platform-fee form retires the old version and inserts a new one
+  rather than editing (and a rate already frozen onto an order is unchanged by
+  a later change); a boost refuses when no active `BoostPricing` row exists for
+  the requested `(entityType, placement)`; the amount charged is frozen onto
+  the `PromotionRequest`; `paymentMethod: 'CARD'` on `/api/boost/payment`
+  grants nothing.
+- Tax: a checkout adds tax to the buyer's total and the coach's payout is
+  unchanged by it -- the regression guard against a later reader implementing
+  tax as a third deduction from the coach.
 - Every new integration suite needs `@jest-environment node`, the
   repoint-then-require pattern, and `export {}`. Run with `--runInBand` and
   `--testPathIgnorePatterns "/node_modules/" "\.claude"`.
@@ -545,7 +616,9 @@ plus a `BoostPricing` row, not a redesign.
 5. My Bookings section 1.
 6. Event capture, then sections 2-5 reading zeros.
 7. Suggestions (6).
-8. Boost: consolidate the two rails onto `BoostPricing` (placement dimension,
+8. The `/admin/platform-fee` form, so the selling commission is settable from
+   the dashboard (6.3).
+9. Boost: consolidate the two rails onto `BoostPricing` (placement dimension,
    `priceCents`, the dead admin page rewritten, the free-boost CARD branch
    removed, `PROMOTION_FEE_TIERS` deleted), THEN add `COACH_PROFILE`. The
    consolidation comes first deliberately: adding a sixth entity type to two
