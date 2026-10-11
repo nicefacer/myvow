@@ -257,6 +257,37 @@ export const SAMPLE_COACHES: CoachListing[] = [
    Data access
    --------------------------------------------------------------------------- */
 
+/**
+ * A session card's price.
+ *
+ * Reads priceCents, NOT the `price` Decimal: that column's own schema comment
+ * says "@deprecated read priceCents instead" and it is nullable, while
+ * priceCents is non-null with @default(0). toListing used to read `price`, so
+ * a CoachService created with only priceCents set rendered broken money on the
+ * public storefront -- which is every service a coach creates.
+ */
+export function servicePrice(service: { priceCents: number; currency: string }): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: service.currency || 'USD',
+  }).format(service.priceCents / 100)
+}
+
+/**
+ * How long or how often, in the coach's words where she gave them.
+ *
+ * The derived "<n> min" cannot say "3 hours" and says nothing at all for a
+ * RETAINER, which has no durationMinutes.
+ */
+export function serviceLabel(service: {
+  durationLabel: string | null
+  durationMinutes: number | null
+}): string {
+  const label = service.durationLabel?.trim()
+  if (label) return label
+  return service.durationMinutes ? `${service.durationMinutes} min` : ''
+}
+
 /** Map a published CoachProfile row onto the listing shape the UI renders. */
 function toListing(profile: any): CoachListing {
   return {
@@ -277,13 +308,16 @@ function toListing(profile: any): CoachListing {
     about: profile.about,
     isBoosted: profile.isFeatured,
     acceptingClients: profile.acceptingClients,
-    services: (profile.services ?? []).map((service: any) => ({
-      id: service.id,
-      title: service.title,
-      price: formatMoney(service.price, service.currency),
-      type: DELIVERY_MODE[service.deliveryMode] ?? 'video',
-      duration: service.durationMinutes ? `${service.durationMinutes} min` : '',
-    })),
+    services: (profile.services ?? [])
+      // A one-client price agreed in chat is not part of the public storefront.
+      .filter((service: any) => service.isListed !== false)
+      .map((service: any) => ({
+        id: service.id,
+        title: service.title,
+        price: servicePrice(service),
+        type: DELIVERY_MODE[service.deliveryMode] ?? 'video',
+        duration: serviceLabel(service),
+      })),
     testimonials: (profile.testimonials ?? []).map((testimonial: any) => ({
       id: testimonial.id,
       text: testimonial.body,

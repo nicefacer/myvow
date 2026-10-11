@@ -2040,6 +2040,15 @@ model CoachService {
   packageSessionCount Int?
 
   durationMinutes Int?
+  /// The coach's own words for how long or how often: "3 hours", "Weekly",
+  /// "6 sessions". A derived "<n> min" cannot express a cadence, and a
+  /// RETAINER has no durationMinutes at all, so the label is the only thing
+  /// that can describe every pricingModel. Falls back to the derived minutes
+  /// when unset.
+  durationLabel   String?
+  /// False for a service created by accepting a custom offer in chat: a price
+  /// agreed with one client must never appear on the public storefront.
+  isListed        Boolean @default(true)
   deliveryMode    String @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
   sortOrder       Int    @default(0)
 
