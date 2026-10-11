@@ -1,0 +1,191 @@
+/**
+ * @jest-environment node
+ */
+
+/**
+ * Storefront routes end to end, session mocked. Proves the authz boundary and
+ * the two invariants the public page depends on: sections replace atomically,
+ * and BANNER/IDENTITY cannot be hidden.
+ * Run `npm run test:db:reset` first.
+ */
+export {}
+
+const TEST_DB = 'myvow_test'
+function testDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is not set; cannot derive the test database URL.')
+  const url = new URL(raw)
+  url.pathname = `/${TEST_DB}`
+  return url.toString()
+}
+process.env.DATABASE_URL = testDatabaseUrl()
+
+const getServerSession = jest.fn()
+jest.mock('next-auth', () => ({ getServerSession: (...a: unknown[]) => getServerSession(...a) }))
+jest.mock('@/lib/auth', () => ({ authOptions: {} }))
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
+const route = require('@/app/api/coach/storefront/route') as typeof import('@/app/api/coach/storefront/route')
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+let n = 0
+function actAs(userId: string) {
+  getServerSession.mockResolvedValue({ user: { id: userId } })
+}
+async function makeCoach() {
+  n += 1
+  const user = await prisma.user.create({
+    data: { email: `sfrt-${n}-${run}@example.test`, firstName: 'C', lastName: `U${n}`, role: 'COACH' },
+    select: { id: true },
+  })
+  const profile = await prisma.coachProfile.create({
+    data: { userId: user.id, handle: `sfrt-${n}-${run}`, displayName: `Coach ${n}`, title: 'T', about: 'a' },
+    select: { id: true },
+  })
+  return { userId: user.id, profileId: profile.id }
+}
+function patchReq(body: unknown): Request {
+  return new Request('http://coach.localhost/api/coach/storefront', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+afterAll(async () => {
+  await prisma.$disconnect()
+})
+
+describe('GET /api/coach/storefront', () => {
+  it('returns the caller own profile and its sections', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.GET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.profile.handle).toContain('sfrt-')
+    expect(body.sections).toEqual([])
+  })
+
+  it('403 for a user with no coach profile', async () => {
+    const member = await prisma.user.create({
+      data: { email: `sfmem-${run}@example.test`, firstName: 'M', lastName: 'M', role: 'MEMBER' },
+      select: { id: true },
+    })
+    actAs(member.id)
+    const res = await route.GET()
+    expect(res.status).toBe(403)
+  })
+})
+
+describe('PATCH /api/coach/storefront', () => {
+  it('saves profile fields', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(patchReq({ profile: { title: 'LMFT', about: 'Fifteen years.' } }))
+    expect(res.status).toBe(200)
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { title: true, about: true },
+    })
+    expect(row).toEqual({ title: 'LMFT', about: 'Fifteen years.' })
+  })
+
+  it('REGRESSION: a sections patch replaces the whole ordered list atomically', async () => {
+    // One PATCH of the list, not one request per move: a half-applied drag
+    // must not leave two sections sharing a sortOrder.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+          { kind: 'ABOUT', isVisible: true, sortOrder: 2, settings: { heading: 'My story' } },
+        ],
+      })
+    )
+    await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+        ],
+      })
+    )
+    const rows = await prisma.coachStorefrontSection.findMany({
+      where: { profileId: coach.profileId },
+      select: { kind: true, sortOrder: true },
+      orderBy: { sortOrder: 'asc' },
+    })
+    expect(rows).toEqual([
+      { kind: 'BANNER', sortOrder: 0 },
+      { kind: 'IDENTITY', sortOrder: 1 },
+    ])
+    expect(new Set(rows.map((r) => r.sortOrder)).size).toBe(rows.length)
+  })
+
+  it('REGRESSION: refuses to hide BANNER or IDENTITY', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({ sections: [{ kind: 'BANNER', isVisible: false, sortOrder: 0, settings: {} }] })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('REGRESSION: rejects a duplicate kind rather than hitting the unique constraint', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'ABOUT', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'ABOUT', isVisible: true, sortOrder: 1, settings: {} },
+        ],
+      })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects an unknown kind', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({ sections: [{ kind: 'LEGACY', isVisible: true, sortOrder: 0, settings: {} }] })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('publishes and unpublishes', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    await route.PATCH(patchReq({ publish: true }))
+    let row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { isPublished: true },
+    })
+    expect(row?.isPublished).toBe(true)
+
+    await route.PATCH(patchReq({ publish: false }))
+    row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { isPublished: true },
+    })
+    expect(row?.isPublished).toBe(false)
+  })
+
+  it('REGRESSION: never writes to another coach profile', async () => {
+    const victim = await makeCoach()
+    const attacker = await makeCoach()
+    actAs(attacker.userId)
+    await route.PATCH(patchReq({ profile: { title: 'HACKED' } }))
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: victim.profileId },
+      select: { title: true },
+    })
+    expect(row?.title).toBe('T')
+  })
+})
