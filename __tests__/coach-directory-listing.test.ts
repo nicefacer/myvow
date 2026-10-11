@@ -17,6 +17,15 @@ describe('servicePrice', () => {
   it('respects the currency', () => {
     expect(servicePrice({ priceCents: 450000, currency: 'NGN' })).toContain('4,500.00')
   })
+
+  it('REGRESSION: a malformed currency code falls back instead of throwing', () => {
+    // Intl.NumberFormat throws RangeError on a currency code it does not
+    // recognise. servicePrice runs inside getCoaches's try block, so that
+    // throw was swallowed and the WHOLE marketplace returned an empty list --
+    // and the storefront 404'd -- with no signal. formatMoney already guards
+    // the identical call.
+    expect(servicePrice({ priceCents: 12000, currency: 'US$' })).toBe('$120.00')
+  })
 })
 
 describe('serviceLabel', () => {

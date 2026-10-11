@@ -93,6 +93,113 @@ describe('PATCH /api/coach/storefront', () => {
     expect(row).toEqual({ title: 'LMFT', about: 'Fifteen years.' })
   })
 
+  it('saves the avatar, the cover image and the starting rate', async () => {
+    // The editor is the only coachProfile writer in the application. Until it
+    // collected these, the first real coach to publish got two broken images
+    // and a permanent "Enquire" where her rate belongs.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({
+        profile: {
+          avatar: 'https://cdn.example.test/a.jpg',
+          coverImage: 'https://cdn.example.test/c.jpg',
+          startingRate: '120.50',
+        },
+      })
+    )
+    expect(res.status).toBe(200)
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { avatar: true, coverImage: true, startingRate: true },
+    })
+    expect(row?.avatar).toBe('https://cdn.example.test/a.jpg')
+    expect(row?.coverImage).toBe('https://cdn.example.test/c.jpg')
+    // Exact cents. A float round trip is how 120.50 becomes 120.49999.
+    expect(row?.startingRate?.toFixed(2)).toBe('120.50')
+  })
+
+  it('reads the starting rate back as a plain decimal string', async () => {
+    // A Prisma Decimal cannot cross the server/client boundary, so
+    // readStorefront hands the editor a string.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    await route.PATCH(patchReq({ profile: { startingRate: '95' } }))
+    const body = await (await route.GET()).json()
+    expect(typeof body.profile.startingRate).toBe('string')
+    expect(Number(body.profile.startingRate)).toBe(95)
+  })
+
+  it('clears the starting rate when the coach empties the field', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    await route.PATCH(patchReq({ profile: { startingRate: '120' } }))
+    const res = await route.PATCH(patchReq({ profile: { startingRate: null } }))
+    expect(res.status).toBe(200)
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { startingRate: true },
+    })
+    expect(row?.startingRate).toBeNull()
+  })
+
+  it('rejects a starting rate that is not a plain non-negative amount', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    for (const startingRate of ['120.555', '-5', 'free', '1e3', '999999999']) {
+      const res = await route.PATCH(patchReq({ profile: { startingRate } }))
+      expect(res.status).toBe(400)
+    }
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { startingRate: true },
+    })
+    expect(row?.startingRate).toBeNull()
+  })
+
+  it('REGRESSION: rejects a section heading longer than the read-time cap', async () => {
+    // settings was z.record(z.unknown()): an authenticated coach could store
+    // arbitrary unbounded JSON in ten rows. It is validated per kind at the
+    // API boundary now, with the same caps sections.ts enforces on read.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+          { kind: 'FAQ', isVisible: true, sortOrder: 2, settings: { heading: 'x'.repeat(121) } },
+        ],
+      })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('REGRESSION: drops an unknown settings key rather than storing it', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+          {
+            kind: 'FAQ',
+            isVisible: true,
+            sortOrder: 2,
+            settings: { heading: 'Common questions', payload: { blob: 'x'.repeat(5000) } },
+          },
+        ],
+      })
+    )
+    expect(res.status).toBe(200)
+    const row = await prisma.coachStorefrontSection.findFirst({
+      where: { profileId: coach.profileId, kind: 'FAQ' },
+      select: { settings: true },
+    })
+    expect(row?.settings).toEqual({ heading: 'Common questions' })
+  })
+
   it('REGRESSION: a sections patch replaces the whole ordered list atomically', async () => {
     // One PATCH of the list, not one request per move: a half-applied drag
     // must not leave two sections sharing a sortOrder.

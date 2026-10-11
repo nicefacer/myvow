@@ -89,7 +89,8 @@ export default async function TrainingPage() {
             <CoachCredentials initial={credentialRows} profileId={profile.id} />
           ) : (
             <p className="text-sm text-slate-500">
-              Set up your public coach profile first, then you can add certifications and awards here.
+              Certifications and awards belong to coaches. This page is empty because this
+              account is staff or admin rather than an approved coach.
             </p>
           )}
         </CardContent>

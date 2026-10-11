@@ -21,7 +21,8 @@ export default async function CoachForumPage() {
       <div className="p-6">
         <h1 className="font-serif text-2xl">My Forum</h1>
         <p className="mt-3 text-sm text-slate-500">
-          Set up your public coach profile first, then your community forum will appear here.
+          Forums belong to coaches. This page is empty because this account is staff or admin
+          rather than an approved coach.
         </p>
       </div>
     )

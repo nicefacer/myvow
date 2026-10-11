@@ -4,21 +4,28 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { SECTION_KINDS, ALWAYS_VISIBLE } from '@/lib/coach-storefront/sections'
+import {
+  SECTION_KINDS,
+  ALWAYS_VISIBLE,
+  STOREFRONT_THEMES,
+  type CoachStorefrontTheme,
+} from '@/lib/coach-storefront/sections'
+import { coachSiteHref } from '@/lib/site-urls'
 import { SectionList, type EditorSection } from './SectionList'
 import { SessionCardList, type SessionRow } from './SessionCardList'
-
-const THEMES = ['PLUM', 'LEAF', 'ROSE', 'SLATE'] as const
-type Theme = (typeof THEMES)[number]
 
 export interface StorefrontProfile {
   displayName: string
   title: string
   about: string
+  avatar: string | null
+  coverImage: string | null
   location: string | null
   languages: string[]
   specialties: string[]
-  theme: Theme
+  /** A decimal amount as a string, e.g. "120.50". Never a float. */
+  startingRate: string | null
+  theme: CoachStorefrontTheme
   acceptingClients: boolean
   isPublished: boolean
 }
@@ -93,10 +100,13 @@ export function StorefrontEditor({
   const [displayName, setDisplayName] = useState(initialProfile.displayName)
   const [title, setTitle] = useState(initialProfile.title)
   const [about, setAbout] = useState(initialProfile.about)
+  const [avatar, setAvatar] = useState(initialProfile.avatar ?? '')
+  const [coverImage, setCoverImage] = useState(initialProfile.coverImage ?? '')
   const [location, setLocation] = useState(initialProfile.location ?? '')
   const [languages, setLanguages] = useState(initialProfile.languages.join(', '))
   const [specialties, setSpecialties] = useState(initialProfile.specialties.join(', '))
-  const [theme, setTheme] = useState<Theme>(initialProfile.theme)
+  const [startingRate, setStartingRate] = useState(initialProfile.startingRate ?? '')
+  const [theme, setTheme] = useState<CoachStorefrontTheme>(initialProfile.theme)
   const [acceptingClients, setAcceptingClients] = useState(initialProfile.acceptingClients)
   const [sections, setSections] = useState<EditorSection[]>(() => seedSections(initialSections))
   const [isPublished, setIsPublished] = useState(initialProfile.isPublished)
@@ -137,9 +147,12 @@ export function StorefrontEditor({
         displayName,
         title,
         about,
+        avatar: avatar.trim() || null,
+        coverImage: coverImage.trim() || null,
         location: location.trim() || null,
         languages: splitList(languages),
         specialties: splitList(specialties),
+        startingRate: startingRate.trim() || null,
         theme,
         acceptingClients,
       },
@@ -209,7 +222,9 @@ export function StorefrontEditor({
               </button>
               {handle && (
                 <a
-                  href={`/coach/meet-your-coach/${handle}`}
+                  // The main domain rewrites every /coach/* path but the
+                  // portal to /404, so the preview has to be absolute.
+                  href={coachSiteHref(`/meet-your-coach/${handle}`)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-sm font-medium text-plum-600 hover:underline"
@@ -253,6 +268,30 @@ export function StorefrontEditor({
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Photo URL</span>
+              <input
+                type="url"
+                className={FIELD}
+                maxLength={2000}
+                placeholder="https://..."
+                value={avatar}
+                onChange={(e) => edit(setAvatar)(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Cover image URL</span>
+              <input
+                type="url"
+                className={FIELD}
+                maxLength={2000}
+                placeholder="https://..."
+                value={coverImage}
+                onChange={(e) => edit(setCoverImage)(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm">
               <span className="mb-1 block font-medium text-slate-700">Location</span>
               <input
                 className={FIELD}
@@ -262,13 +301,30 @@ export function StorefrontEditor({
               />
             </label>
             <label className="block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">
+                Starting rate per hour
+              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                className={FIELD}
+                maxLength={11}
+                placeholder="120.00"
+                value={startingRate}
+                onChange={(e) => edit(setStartingRate)(e.target.value)}
+              />
+              <span className="mt-1 block text-xs text-slate-500">
+                Leave this blank and your storefront says &ldquo;Enquire&rdquo; instead.
+              </span>
+            </label>
+            <label className="block text-sm">
               <span className="mb-1 block font-medium text-slate-700">Theme</span>
               <select
                 className={FIELD}
                 value={theme}
-                onChange={(e) => edit(setTheme)(e.target.value as Theme)}
+                onChange={(e) => edit(setTheme)(e.target.value as CoachStorefrontTheme)}
               >
-                {THEMES.map((t) => (
+                {STOREFRONT_THEMES.map((t) => (
                   <option key={t} value={t}>
                     {t.charAt(0) + t.slice(1).toLowerCase()}
                   </option>

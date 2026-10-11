@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { handle, requireOwnerProfile, requireActor, limitWrites, parseBody } from '@/lib/coach-storefront/http'
 import { readStorefront, updateStorefront } from '@/lib/coach-storefront/store'
-import { SECTION_KINDS, ALWAYS_VISIBLE } from '@/lib/coach-storefront/sections'
+import {
+  SECTION_KINDS,
+  ALWAYS_VISIBLE,
+  STOREFRONT_THEMES,
+  HEADING_MAX,
+  BODY_MAX,
+} from '@/lib/coach-storefront/sections'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,14 +19,48 @@ export async function GET() {
   })
 }
 
-const kindSchema = z.enum(SECTION_KINDS as unknown as [string, ...string[]])
+const kindSchema = z.enum(SECTION_KINDS)
+
+/**
+ * A section's coach-authored overrides.
+ *
+ * Validated at the boundary, never trusted from the client: this was
+ * z.record(z.unknown()), so an authenticated coach could store arbitrary
+ * unbounded JSON in ten rows. The shape is exactly what parseSettings reads,
+ * under the same caps it enforces on read, and `.strip()` drops anything else
+ * rather than persisting it. Per-kind fields, when a section grows one, are
+ * added here alongside parseSettings.
+ */
+const settingsSchema = z
+  .object({
+    heading: z.string().trim().max(HEADING_MAX).optional(),
+    body: z.string().trim().max(BODY_MAX).optional(),
+  })
+  .strip()
+  .default({})
 
 const sectionSchema = z.object({
   kind: kindSchema,
   isVisible: z.boolean(),
   sortOrder: z.number().int().min(0).max(999),
-  settings: z.record(z.unknown()).default({}),
+  settings: settingsSchema,
 })
+
+/**
+ * The coach's starting rate, as a decimal amount.
+ *
+ * Kept as a string the whole way to the Decimal(10,2) column -- up to 8 digits
+ * and at most 2 decimal places, which is exactly what that column holds, so an
+ * over-precise amount is a sentence rather than a Prisma 500. A cleared field
+ * sends null.
+ */
+const startingRateSchema = z
+  .union([z.string().trim(), z.number()])
+  .nullable()
+  .transform((value) => (value === null || value === '' ? null : String(value)))
+  .refine((value) => value === null || /^\d{1,8}(\.\d{1,2})?$/.test(value), {
+    message: 'Enter a rate like 120 or 120.50, or leave it blank.',
+  })
 
 const patchSchema = z.object({
   profile: z
@@ -33,7 +73,8 @@ const patchSchema = z.object({
       location: z.string().trim().max(160).nullable(),
       languages: z.array(z.string().trim().min(1).max(40)).max(12),
       specialties: z.array(z.string().trim().min(1).max(60)).max(20),
-      theme: z.enum(['PLUM', 'LEAF', 'ROSE', 'SLATE']),
+      startingRate: startingRateSchema,
+      theme: z.enum(STOREFRONT_THEMES),
       acceptingClients: z.boolean(),
     })
     .partial()
@@ -66,7 +107,7 @@ export async function PATCH(req: Request) {
       }
       // A storefront with no name and no picture is not a storefront.
       const hidden = input.sections.filter(
-        (s) => !s.isVisible && ALWAYS_VISIBLE.includes(s.kind as never)
+        (s) => !s.isVisible && ALWAYS_VISIBLE.includes(s.kind)
       )
       if (hidden.length > 0) {
         return NextResponse.json(
@@ -76,7 +117,7 @@ export async function PATCH(req: Request) {
       }
     }
 
-    await updateStorefront(profileId, input as Parameters<typeof updateStorefront>[1])
+    await updateStorefront(profileId, input)
     return NextResponse.json({ ok: true })
   })
 }

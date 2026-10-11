@@ -107,6 +107,55 @@ describe('getCoachByHandle', () => {
   })
 })
 
+describe('toListing', () => {
+  it('REGRESSION: an unlisted service never reaches the public storefront', async () => {
+    // isListed is the one privacy guarantee in toListing: a bespoke price
+    // agreed with one client in chat must not appear on the public page.
+    const user = await prisma.user.create({
+      data: {
+        email: `dirlist-${run}@example.test`,
+        firstName: 'List',
+        lastName: 'Coach',
+        role: 'COACH',
+      },
+      select: { id: true },
+    })
+    const profile = await prisma.coachProfile.create({
+      data: {
+        userId: user.id,
+        handle: `dirlist-${run}`,
+        displayName: 'List Coach',
+        title: 'LMFT',
+        about: 'Real',
+        isPublished: true,
+      },
+      select: { id: true },
+    })
+    await prisma.coachService.createMany({
+      data: [
+        {
+          profileId: profile.id,
+          title: 'Initial consultation',
+          priceCents: 12000,
+          currency: 'USD',
+          sortOrder: 0,
+        },
+        {
+          profileId: profile.id,
+          title: 'Bespoke retainer for one client',
+          priceCents: 90000,
+          currency: 'USD',
+          isListed: false,
+          sortOrder: 1,
+        },
+      ],
+    })
+
+    const listing = await dir.getCoachByHandle(`dirlist-${run}`)
+    expect(listing?.services.map((s) => s.title)).toEqual(['Initial consultation'])
+  })
+})
+
 describe('getCoachHandles', () => {
   it('REGRESSION: in production, no sample handle is pre-rendered', async () => {
     await inProduction(async () => {

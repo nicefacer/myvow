@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import type { CoachStorefrontTheme } from '@/lib/coach-storefront/sections'
 
 /**
  * Coach marketplace directory.
@@ -39,6 +40,8 @@ export interface CoachListing {
   about: string
   isBoosted: boolean
   acceptingClients: boolean
+  /** The accent the storefront renders in; the coach picks it in her editor. */
+  theme: CoachStorefrontTheme
   services: CoachService[]
   testimonials: CoachTestimonial[]
 }
@@ -83,6 +86,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
       'I help couples rebuild trust and change how they speak to each other. Fifteen years of clinical practice, and a conviction that most marriages do not fail from lack of love but from unrepaired ruptures.',
     isBoosted: true,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Initial consultation', price: '$120', type: 'video', duration: '60 min' },
       { id: 's2', title: 'Couples intensive', price: '$300', type: 'video', duration: '3 hours' },
@@ -119,6 +123,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
       'Twenty-two years of pastoral counselling. I work with couples who want scripture at the centre of the room, not as a footnote — and who are ready to do the unglamorous work of repair.',
     isBoosted: true,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Pre-marital course', price: '$400', type: 'video', duration: '6 sessions' },
       { id: 's2', title: 'Restoration session', price: '$95', type: 'video', duration: '60 min' },
@@ -149,6 +154,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
       'We coach as a couple, because hearing it from both sides changes what lands. We came through our own separation in 2014 and have walked with couples ever since.',
     isBoosted: false,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Couple-to-couple session', price: '$140', type: 'video', duration: '75 min' },
       { id: 's2', title: 'Weekend reset', price: '$650', type: 'in-person', duration: '2 days' },
@@ -179,6 +185,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
       'I work with women who have been told to be patient for too long. Restoration is the goal, and safety is the floor — never the other way round.',
     isBoosted: false,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Safety-first assessment', price: '$110', type: 'video', duration: '60 min' },
       { id: 's2', title: 'Ongoing support', price: '$95', type: 'video', duration: '50 min' },
@@ -209,6 +216,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
       'Most of the couples I see are not falling apart — they are simply exhausted and out of sync. I help them get their week, their money and their words back in order.',
     isBoosted: false,
     acceptingClients: false,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Discovery call', price: 'Free', type: 'video', duration: '20 min' },
       { id: 's2', title: 'Coaching block', price: '$320', type: 'video', duration: '4 sessions' },
@@ -239,6 +247,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
       'I specialise in the season after a separation, when both people want to try again but neither knows how to start. Slow, structured, and honest about what it costs.',
     isBoosted: false,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Reconnection session', price: '$130', type: 'video', duration: '60 min' },
       { id: 's2', title: 'Six-week programme', price: '$700', type: 'video', duration: '6 sessions' },
@@ -267,10 +276,19 @@ export const SAMPLE_COACHES: CoachListing[] = [
  * public storefront -- which is every service a coach creates.
  */
 export function servicePrice(service: { priceCents: number; currency: string }): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: service.currency || 'USD',
-  }).format(service.priceCents / 100)
+  const amount = service.priceCents / 100
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: service.currency || 'USD',
+    }).format(amount)
+  } catch {
+    // Intl.NumberFormat throws RangeError on a currency code it does not
+    // recognise, and this runs inside getCoaches's try block -- so the throw
+    // was swallowed and the WHOLE marketplace returned an empty list. Same
+    // guard as formatMoney above.
+    return `$${amount.toFixed(2)}`
+  }
 }
 
 /**
@@ -308,6 +326,7 @@ function toListing(profile: any): CoachListing {
     about: profile.about,
     isBoosted: profile.isFeatured,
     acceptingClients: profile.acceptingClients,
+    theme: profile.theme ?? 'PLUM',
     services: (profile.services ?? [])
       // A one-client price agreed in chat is not part of the public storefront.
       .filter((service: any) => service.isListed !== false)

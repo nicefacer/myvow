@@ -8,7 +8,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
-import { type CoachStorefrontSectionKind } from './sections'
+import { type CoachStorefrontSectionKind, type CoachStorefrontTheme } from './sections'
 
 export interface SectionInput {
   kind: CoachStorefrontSectionKind
@@ -27,7 +27,14 @@ export interface StorefrontPatch {
     location?: string | null
     languages?: string[]
     specialties?: string[]
-    theme?: 'PLUM' | 'LEAF' | 'ROSE' | 'SLATE'
+    /**
+     * A decimal amount as a STRING, e.g. "120.50", or null to clear it.
+     *
+     * Prisma takes a string straight into the Decimal(10,2) column. Parsing it
+     * to a float on the way in and back out again is where cents go missing.
+     */
+    startingRate?: string | null
+    theme?: CoachStorefrontTheme
     acceptingClients?: boolean
   }
   sections?: SectionInput[]
@@ -48,6 +55,7 @@ export async function readStorefront(profileId: string) {
         location: true,
         languages: true,
         specialties: true,
+        startingRate: true,
         theme: true,
         acceptingClients: true,
         isPublished: true,
@@ -59,7 +67,13 @@ export async function readStorefront(profileId: string) {
       orderBy: { sortOrder: 'asc' },
     }),
   ])
-  return { profile, sections }
+  return {
+    // startingRate is a Prisma Decimal, which neither JSON.stringify nor the
+    // server/client boundary can carry. A plain decimal string survives both
+    // and keeps the exact cents a float round trip would lose.
+    profile: profile && { ...profile, startingRate: profile.startingRate?.toString() ?? null },
+    sections,
+  }
 }
 
 /**

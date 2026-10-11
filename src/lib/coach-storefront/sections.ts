@@ -12,6 +12,7 @@
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
+import type { $Enums } from '@prisma/client'
 
 export type CoachStorefrontSectionKind =
   | 'BANNER'
@@ -30,7 +31,7 @@ export type CoachStorefrontSectionKind =
  * section rows -- it reproduces what CoachProfileView renders today, so an
  * existing published profile looks identical after the refactor.
  */
-export const SECTION_KINDS: readonly CoachStorefrontSectionKind[] = [
+export const SECTION_KINDS = [
   'BANNER',
   'IDENTITY',
   'ABOUT',
@@ -41,7 +42,7 @@ export const SECTION_KINDS: readonly CoachStorefrontSectionKind[] = [
   'TESTIMONIALS',
   'FAQ',
   'CONTACT_CTA',
-]
+] as const satisfies readonly $Enums.CoachStorefrontSectionKind[]
 
 /**
  * Sections a coach may reorder but not hide. A storefront with no name and no
@@ -50,13 +51,30 @@ export const SECTION_KINDS: readonly CoachStorefrontSectionKind[] = [
  */
 export const ALWAYS_VISIBLE: readonly CoachStorefrontSectionKind[] = ['BANNER', 'IDENTITY']
 
+/**
+ * The storefront themes a coach may pick from.
+ *
+ * One spelling, checked against the Prisma enum. The API schema, the store
+ * patch and the editor's picker all derive their union from here, so the
+ * union cannot be widened in one of them alone -- which is how a theme the
+ * coach can save but no renderer knows gets in.
+ */
+export const STOREFRONT_THEMES = [
+  'PLUM',
+  'LEAF',
+  'ROSE',
+  'SLATE',
+] as const satisfies readonly $Enums.CoachStorefrontTheme[]
+
+export type CoachStorefrontTheme = (typeof STOREFRONT_THEMES)[number]
+
 export interface SectionSettings {
   heading: string | null
   body: string | null
 }
 
-const HEADING_MAX = 120
-const BODY_MAX = 4000
+export const HEADING_MAX = 120
+export const BODY_MAX = 4000
 
 function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null

@@ -11,10 +11,22 @@ interface ShowcaseCredential {
 }
 
 /** Public "Credentials & Awards" section on a coach's store page. */
-export function CredentialsShowcase({ credentials }: { credentials: ShowcaseCredential[] }) {
+export function CredentialsShowcase({
+  credentials,
+  heading = 'Credentials & Awards',
+  body,
+}: {
+  credentials: ShowcaseCredential[]
+  /** The coach's own heading for this section, when she wrote one. */
+  heading?: string
+  body?: string
+}) {
   return (
     <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
-      <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">Credentials &amp; Awards</h2>
+      <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">{heading}</h2>
+      {body && (
+        <p className="text-mv-ink/75 leading-relaxed whitespace-pre-line mb-5">{body}</p>
+      )}
       <ul className="space-y-4">
         {credentials.map((c) => (
           <li key={c.id} className="flex items-start gap-3">

@@ -40,7 +40,20 @@ export async function PATCH(request: NextRequest) {
     },
   })
 
-  let storefrontHandle: string | undefined
+  // Before the storefront work, not after it. These four steps are not in one
+  // transaction, so a throw in ensureProfileForUser used to leave the
+  // application APPROVED and the account COACH with no audit row at all -- a
+  // real status change with no trail. The storefront handle is therefore no
+  // longer part of the payload: keeping it would mean creating the storefront
+  // first, which is the ordering that loses the trail.
+  await logAudit({
+    userId: reviewerId,
+    userEmail: session!.user?.email ?? undefined,
+    action: 'UPDATE',
+    entity: 'CoachApplication',
+    entityId: id,
+    changes: { status: { old: application.status, new: status } },
+  })
 
   // Approving promotes the linked account so they can reach the coach portal.
   if (status === 'APPROVED') {
@@ -55,11 +68,10 @@ export async function PATCH(request: NextRequest) {
       // showed "Set up your public coach profile first" with nothing to
       // click. The profile is created unpublished; she fills it in and
       // publishes it herself.
-      const storefront = await ensureProfileForUser(
+      await ensureProfileForUser(
         account.id,
         [account.firstName, account.lastName].filter(Boolean).join(' ') || application.email
       )
-      storefrontHandle = storefront.handle
 
       await prisma.notification.create({
         data: {
@@ -73,18 +85,6 @@ export async function PATCH(request: NextRequest) {
       })
     }
   }
-
-  await logAudit({
-    userId: reviewerId,
-    userEmail: session!.user?.email ?? undefined,
-    action: 'UPDATE',
-    entity: 'CoachApplication',
-    entityId: id,
-    changes: {
-      status: { old: application.status, new: status },
-      ...(storefrontHandle ? { storefrontHandle: { new: storefrontHandle } } : {}),
-    },
-  })
 
   return NextResponse.json({ success: true, application: updated })
 }

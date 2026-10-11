@@ -344,6 +344,28 @@
 .course-prose ul[data-type='taskList'] li { @apply flex items-start gap-2; }
 .course-prose .selectedCell { @apply bg-mv-mist; }
 
+/* A coach's storefront theme.
+   The theme she picks in her editor round-tripped through the enum, the store,
+   the route and the picker without any renderer reading it. CoachProfileView
+   sets data-storefront-theme on the page root; each theme names an accent the
+   page rules and the section borders take, so a visitor sees the difference. */
+.coach-storefront {
+  --storefront-accent: hsl(var(--mv-plum));
+  border-top: 4px solid var(--storefront-accent);
+}
+.coach-storefront[data-storefront-theme='LEAF'] {
+  --storefront-accent: hsl(var(--mv-leaf));
+}
+.coach-storefront[data-storefront-theme='ROSE'] {
+  --storefront-accent: hsl(var(--mv-rose));
+}
+.coach-storefront[data-storefront-theme='SLATE'] {
+  --storefront-accent: hsl(215 20% 45%);
+}
+.coach-storefront blockquote {
+  border-left-color: var(--storefront-accent);
+}
+
 /* Printable worksheets: CoursePlayer mounts #worksheet-print-root while
    printing; only it is printed. */
 #worksheet-print-root { display: none; }

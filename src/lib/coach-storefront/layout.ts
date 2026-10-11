@@ -57,8 +57,13 @@ export function resolveLayout(rows: SectionRow[]): ResolvedSection[] {
   // ALWAYS_VISIBLE above only rescues a row that exists but is hidden. A row
   // set that never contained BANNER or IDENTITY (a future code path, a hand
   // edit) must not yield a nameless, pictureless page, so re-add any that are
-  // absent at their canonical position. Ascending order keeps indexes valid.
-  for (const kind of ALWAYS_VISIBLE) {
+  // absent at their canonical position. Re-adding in ascending canonical order
+  // keeps each splice index valid, so sort rather than relying on
+  // ALWAYS_VISIBLE happening to be written in that order.
+  const reAdd = [...ALWAYS_VISIBLE].sort(
+    (a, b) => (CANONICAL_INDEX.get(a) ?? 0) - (CANONICAL_INDEX.get(b) ?? 0)
+  )
+  for (const kind of reAdd) {
     if (resolved.some((section) => section.kind === kind)) continue
     const at = Math.min(CANONICAL_INDEX.get(kind) ?? 0, resolved.length)
     resolved.splice(at, 0, { kind, settings: parseSettings(kind, {}) })

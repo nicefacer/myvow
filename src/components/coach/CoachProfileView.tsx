@@ -37,19 +37,37 @@ type Courses = Awaited<ReturnType<typeof listPublicCourses>>
 type Credentials = Awaited<ReturnType<typeof getPublishedCredentials>>
 
 /**
- * Every section but the banner sits in the same centred column. A section that
- * has nothing to show returns null before reaching this, so an empty section
- * adds no gap.
+ * Every section but the banner sits in the same centred column. A section with
+ * nothing to show returns null before reaching this -- all seven of the ones
+ * that can be empty, SESSIONS and TESTIMONIALS included -- so an empty section
+ * adds no gap and no empty box.
  */
 function Frame({ children, className = 'mt-6' }: { children: React.ReactNode; className?: string }) {
   return <div className={`max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 ${className}`}>{children}</div>
 }
 
+/**
+ * A coach's note for a section, when she wrote one.
+ *
+ * The editor collects a heading and a body for every kind, so a section that
+ * ignores them persists the coach's words and silently discards them.
+ */
+function SectionBody({ settings }: { settings: SectionSettings }) {
+  if (!settings.body) return null
+  return (
+    <p className="text-mv-ink/75 leading-relaxed whitespace-pre-line mb-5">{settings.body}</p>
+  )
+}
+
 function BannerSection({ coach }: { coach: Coach; settings: SectionSettings }) {
   return (
     <div className="h-44 sm:h-56 relative overflow-hidden bg-mv-blush">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={coach.cover} alt="" className="w-full h-full object-cover opacity-85" />
+      {/* A coach with no cover yet must not get <img src="">, which the
+          browser resolves against this page and draws as a broken image. */}
+      {coach.cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={coach.cover} alt="" className="w-full h-full object-cover opacity-85" />
+      ) : null}
       <div className="absolute inset-0 bg-gradient-to-t from-mv-plum/45 to-transparent" />
     </div>
   )
@@ -88,12 +106,20 @@ function IdentitySection({
       {/* Identity card */}
       <div className={`relative z-10 ${overlapsBanner ? 'mt-24 sm:mt-28 ' : ''}rounded-3xl border border-mv-plum/10 bg-white p-6 sm:p-8 shadow-sm`}>
         <div className="flex flex-col sm:flex-row sm:items-start gap-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={coach.avatar}
-            alt=""
-            className={`w-24 h-24 rounded-2xl object-cover border-4 border-white shadow-md ${overlapsBanner ? '-mt-16 sm:-mt-20 ' : ''}shrink-0`}
-          />
+          {coach.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={coach.avatar}
+              alt=""
+              className={`w-24 h-24 rounded-2xl object-cover border-4 border-white shadow-md ${overlapsBanner ? '-mt-16 sm:-mt-20 ' : ''}shrink-0`}
+            />
+          ) : (
+            <div
+              className={`w-24 h-24 rounded-2xl bg-mv-mist border-4 border-white shadow-md flex items-center justify-center font-serif text-3xl font-bold text-mv-plum ${overlapsBanner ? '-mt-16 sm:-mt-20 ' : ''}shrink-0`}
+            >
+              {coach.name.charAt(0)}
+            </div>
+          )}
 
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -144,11 +170,14 @@ function IdentitySection({
   )
 }
 
-function AboutSection({ coach }: { coach: Coach; settings: SectionSettings }) {
+function AboutSection({ coach, settings }: { coach: Coach; settings: SectionSettings }) {
   return (
     <Frame>
       <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
-        <h2 className="font-serif text-xl font-semibold text-mv-plum mb-3">About</h2>
+        <h2 className="font-serif text-xl font-semibold text-mv-plum mb-3">
+          {settings.heading ?? 'About'}
+        </h2>
+        <SectionBody settings={settings} />
         <p className="text-mv-ink/75 leading-relaxed">{coach.about}</p>
 
         <div className="flex flex-wrap gap-2 mt-5">
@@ -170,6 +199,7 @@ function ServicesSection({
   products,
   handle,
   basePath,
+  settings,
 }: {
   products: Products
   handle: string
@@ -179,7 +209,13 @@ function ServicesSection({
   if (products.length === 0) return null
   return (
     <Frame>
-      <ProductStoreSection handle={handle} products={products} basePath={basePath} />
+      <ProductStoreSection
+        handle={handle}
+        products={products}
+        basePath={basePath}
+        heading={settings.heading ?? undefined}
+        body={settings.body ?? undefined}
+      />
     </Frame>
   )
 }
@@ -188,16 +224,21 @@ function SessionsSection({
   coach,
   handle,
   basePath,
+  settings,
 }: {
   coach: Coach
   handle: string
   basePath: string
   settings: SectionSettings
 }) {
+  if (coach.services.length === 0) return null
   return (
     <Frame>
       <section className="rounded-2xl border border-mv-plum/10 bg-white p-6">
-        <h2 className="font-serif text-lg font-semibold text-mv-plum mb-4">Sessions</h2>
+        <h2 className="font-serif text-lg font-semibold text-mv-plum mb-4">
+          {settings.heading ?? 'Sessions'}
+        </h2>
+        <SectionBody settings={settings} />
         <div className="space-y-3">
           {coach.services.map((service) => {
             const Icon = SERVICE_ICON[service.type]
@@ -234,12 +275,23 @@ function SessionsSection({
   )
 }
 
-function CoursesSection({ courses, coach }: { courses: Courses; coach: Coach; settings: SectionSettings }) {
+function CoursesSection({
+  courses,
+  coach,
+  settings,
+}: {
+  courses: Courses
+  coach: Coach
+  settings: SectionSettings
+}) {
   if (courses.length === 0) return null
   return (
     <Frame>
       <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
-        <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">Courses by {coach.name}</h2>
+        <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">
+          {settings.heading ?? `Courses by ${coach.name}`}
+        </h2>
+        <SectionBody settings={settings} />
         <div className="grid gap-4 sm:grid-cols-2">
           {courses.map((c) => (
             <CourseCard key={c.id} course={c} href={mainSiteHref(`/learn/${c.slug}`)} />
@@ -250,22 +302,34 @@ function CoursesSection({ courses, coach }: { courses: Courses; coach: Coach; se
   )
 }
 
-function CredentialsSection({ credentials }: { credentials: Credentials; settings: SectionSettings }) {
+function CredentialsSection({
+  credentials,
+  settings,
+}: {
+  credentials: Credentials
+  settings: SectionSettings
+}) {
   if (credentials.length === 0) return null
   return (
     <Frame>
-      <CredentialsShowcase credentials={credentials} />
+      <CredentialsShowcase
+        credentials={credentials}
+        heading={settings.heading ?? undefined}
+        body={settings.body ?? undefined}
+      />
     </Frame>
   )
 }
 
-function TestimonialsSection({ coach }: { coach: Coach; settings: SectionSettings }) {
+function TestimonialsSection({ coach, settings }: { coach: Coach; settings: SectionSettings }) {
+  if (coach.testimonials.length === 0) return null
   return (
     <Frame>
       <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
         <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">
-          What couples say
+          {settings.heading ?? 'What couples say'}
         </h2>
+        <SectionBody settings={settings} />
         <div className="space-y-5">
           {coach.testimonials.map((testimonial) => (
             <blockquote
@@ -367,7 +431,10 @@ export async function CoachProfileView({
   const overlapsBanner = layout[0]?.kind === 'BANNER' && layout[1]?.kind === 'IDENTITY'
 
   return (
-    <div className={embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}>
+    <div
+      className={`coach-storefront ${embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}`}
+      data-storefront-theme={coach.theme}
+    >
       {layout.map(({ kind, settings }) => {
         switch (kind) {
           case 'BANNER':
