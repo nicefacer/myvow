@@ -91,7 +91,26 @@ Owner decisions, 2026-10-10 (items 4-7 from the second round):
    see 6.4) -- and that fee is a different number from the selling commission,
    which the admin also sets from the dashboard (6.3).
 
+9. **Two price models, chosen by SALES CHANNEL rather than by what the thing
+   is.** A coach's counselling time (a "gig") and anything bundled with it bills
+   Model B on the marketplace. A digital product sold standalone bills Model A
+   on the shop, after admin approval. The same course can therefore bill either
+   way: inside a storefront bundle it is part of a gig (Model B); listed on its
+   own it is retail (Model A). Full arithmetic in 5.5.
+10. **Two commissions, both admin-set.** The shop's sell commission (percentage
+    OR flat amount) and the marketplace gig rate (17%). Both get admin UI.
+11. **Tax and the transaction fee are each charged ONCE**, not on both sides.
+    The commission is charged on both sides. See 5.5.
+
 No open questions remain.
+
+**Scope warning.** Decisions 9-11 add a fourth subsystem -- seller support in
+the general shop -- to a spec that already carries three. The shop has no
+concept of a seller at all today (see 5.5), so this is not a small addition.
+It is therefore specified here only as the RULE and the data it needs, and
+carved out as **Slice 23** with its own spec. Slice 22 stays: storefront
+builder, gig pipeline on Model B, My Bookings. Slice 23 is: shop seller
+support, add-to-shop approval, Model A arithmetic, and the two fee admin UIs.
 
 Out of scope: changing `CoachService`, its escrow relations, or any existing
 escrow row; the membership checkout page; search ranking itself (only its
@@ -294,7 +313,7 @@ follows and is covered by the existing no-interpolation test on
 `ProductView`'s "Book now" is repointed at the new checkout route, which is the
 line that closes the current dead end.
 
-### 5.3 What the coach is paid, and OPEN QUESTION O1 on tax
+### 5.3 What the coach is paid on a gig (Model B)
 
 The coach receives the gross less three deductions, in this order, and the
 order matters because each is computed on a different base:
@@ -350,19 +369,104 @@ What already exists: `/learn` is the public marketplace for coach COURSES
 `CoachProduct` has no general listing at all -- only
 `/meet-your-coach/[handle]` and its client-dashboard mirror.
 
-So this slice adds `/services`: a public marketplace over published
-`CoachProduct` rows, with search, category and delivery-method filters, each
-card linking to the existing
-`/meet-your-coach/[handle]/[productSlug]` page. It reuses
-`getPublishedProductsForProfileId`'s sibling query rather than a new read
-model, and it is the surface that `SEARCH_IMPRESSION` and `SEARCH_CLICK`
-(6.1) are recorded against, so section 2's position data has a place to come
-from.
+**CORRECTED 2026-10-10.** An earlier draft of this section invented a new
+`/services` page. The owner has since named the surfaces directly, and they
+already exist:
 
-`/shop` is deliberately NOT extended to carry coach products: it is a cart-
-and-`Order` flow over physical ministry goods settling to the PLATFORM, while a
-coach product is a single-item purchase settling to the COUNSELOR. Merging the
-two would put two different settlement rules behind one cart.
+- **`/meet-your-coach` IS the gig marketplace.** Counselling time and bundles
+  are discovered and bought there, Model B. This slice adds a product-level
+  view to it -- today it lists coaches, and a buyer can only reach a product
+  through a specific coach's page -- so gigs are searchable and filterable
+  across coaches. No new route.
+- **`/shop` is where standalone digital products go**, Model A, after admin
+  approval (Slice 23).
+- **`/learn`** keeps listing courses; a course listed there standalone is the
+  thing that gets approved onto the shop and billed Model A.
+
+`/meet-your-coach` is the surface `SEARCH_IMPRESSION` and `SEARCH_CLICK` (6.1)
+are recorded against, so section 2's position data has somewhere to come from.
+It reuses the existing published-product query rather than a new read model.
+
+The earlier reasoning for keeping coach products OUT of `/shop` -- that one
+cart cannot hold both platform-settled and seller-settled lines -- was correct
+as far as it went, but the owner's answer is to make the shop able to express
+both. That is exactly the per-line settlement work in 5.5, and it is why
+Slice 23 exists rather than this being a small addition.
+
+### 5.5 The two price models, and which channel picks which
+
+Owner-confirmed 2026-10-10. The discriminator is the CHANNEL, not the artifact:
+
+| Sold as | Channel | Model | Approval |
+|---|---|---|---|
+| Counselling time (a gig) | `/meet-your-coach` | B | none |
+| A bundle that includes a course alongside counselling | storefront | **B** -- the bundle is a gig | none |
+| A digital course or product on its own | `/shop` | **A** | admin approves before listing |
+
+So one course bills either way depending on how it is sold: inside a coach's
+service bundle it is part of a counselling engagement (Model B); listed on its
+own it is retail (Model A). This is a deliberate rule, not an inconsistency,
+and it is the reason `coach_course`'s existing Model B path does NOT have to be
+migrated -- see the conflict note at the end of this section.
+
+**Model B (gigs and bundles) -- already how the platform works.**
+
+```
+buyer pays    = price + tax
+coach receives = price - gigCommission - processorFee
+```
+
+`gigCommission` is 17% (admin-settable, `PlatformFeeSetting`, with the existing
+per-coach override). This is exactly what `coach_course` and the escrow ledger
+already implement: "the platform's take plus the processor fee come out of the
+coach's share."
+
+**Model A (standalone digital products on the shop).**
+
+```
+buyer pays      = price + buyerFee + tax + processorFee
+seller receives = price - sellerCommission
+MyVow retains   = buyerFee + sellerCommission
+```
+
+Both `buyerFee` and `sellerCommission` are admin-set and may each be a
+PERCENTAGE or a FLAT AMOUNT. The commission is charged on both sides, which is
+an ordinary marketplace arrangement (a guest fee and a host fee). Tax and the
+processor fee are each charged ONCE: tax is computed by Stripe Tax and remitted
+in full, and the processor fee appears once, on the buyer's side, at Stripe's
+actual settled cost.
+
+Charging tax or the processor fee on BOTH sides was considered and rejected
+2026-10-10: collecting $0.40 of "tax" to remit $0.20, or showing a "transaction
+fee" of $3.50 against roughly $1.02 of real cost, puts platform margin under a
+label that claims to be a pass-through cost. The commission carries no such
+expectation, so the same total take is reached by setting the two commission
+rates -- and because both are admin-set, any effective take is reachable
+without mislabelling anything.
+
+The seller here is not only a coach: staff, ambassadors and admins list on the
+shop too, so seller support is a shop-level concept, not a coach one.
+
+**What exists, and the one real conflict.**
+
+- `Product` has NO seller. No `sellerId`, no owner column; its `proceedsTo` is
+  `"general" | "building" | "programs"`, meaning proceeds go to the NGO. The
+  shop today cannot express "pay this person".
+- `OrderItem` carries `quantity`, `unitPrice`, `totalPrice` and nothing else:
+  no commission, no payout, no settlement target. Since one cart can mix
+  ministry goods (settle to the PLATFORM) with seller goods (settle to the
+  SELLER), commission and payout have to live PER LINE, not per order.
+- `/api/checkout/route.ts` computes `tax: 0, shipping: 0, total: subtotal`.
+  None of Model A's four components exist; they are absent rather than wrong.
+- **The conflict that decision 9 resolves:** `coach_course` implements Model B,
+  and a course is a digital product. Without the channel rule, the same course
+  would pay the coach differently depending on which page the buyer used.
+  Because a bundled course stays Model B and only a STANDALONE listing is
+  Model A, the existing Slice 11 payout path and its tests are untouched -- the
+  standalone listing is a new sales path, not a migration of the old one.
+
+All of the above is Slice 23. Slice 22 implements Model B only, which is the
+model its gig pipeline (5.1-5.2) already assumes.
 
 ## 6. My Bookings
 
@@ -449,13 +553,17 @@ coach's own aggregates and returns concrete suggestions. It never sees another
 coach's numbers, never names another coach, and is withheld entirely below a
 minimum event count rather than inventing advice from nothing.
 
-### 6.3 Two admin-set fees, and they are not the same number
+### 6.3 Three admin-set fees, and they are not the same number
 
-Owner clarification 2026-10-10: the boost fee and the selling commission are
-separate, and BOTH are set by an admin from the dashboard. Writing them down
-side by side because they are easy to conflate -- both are "the admin fee",
-both are admin-configured, and they are charged to different people at
-different moments.
+Owner clarification 2026-10-10: the boost fee, the gig commission and the shop
+sell commission are three separate numbers, all set by an admin from the
+dashboard. Writing them down side by side because they are easy to conflate --
+each is "the admin fee" to someone -- and they are charged to different people
+at different moments.
+
+The shop sell commission (Model A, percentage or flat, charged to both buyer
+and seller) belongs to Slice 23 and is listed here only so the three are not
+confused with one another.
 
 | | Boost fee | Selling commission |
 |---|---|---|
@@ -465,6 +573,11 @@ different moments.
 | Priced by | `BoostPricing(entityType, placement)` | `PlatformFeeSetting.feeBps`, with `Counselor.platformFeeBpsOverride` |
 | Frozen onto | The `PromotionRequest` at checkout | `CoachProductOrder.platformFeeBps` at checkout |
 | Admin UI | `/admin/boost-pricing` -- a mockup, rewritten by this slice | `/admin/platform-fee` -- read-only, gains a form in this slice |
+
+A third column, the shop sell commission, is priced by a new admin-set rate
+supporting a percentage OR a flat amount, charged per `OrderItem` to both the
+buyer and the seller. It has no model yet -- `PlatformFeeSetting` is bps-only
+and cannot express a flat amount -- so it is specified in Slice 23.
 
 **The selling commission is already modelled correctly and is already
 admin-writable -- but no admin can actually change it.**
@@ -616,8 +729,8 @@ pricing position by bid would make the admin-set fee meaningless.
 5. My Bookings section 1.
 6. Event capture, then sections 2-5 reading zeros.
 7. Suggestions (6).
-8. The `/admin/platform-fee` form, so the selling commission is settable from
-   the dashboard (6.3).
+8. The `/admin/platform-fee` form, so the gig commission is settable from the
+   dashboard (6.3).
 9. Boost: consolidate the two rails onto `BoostPricing` (placement dimension,
    `priceCents`, the dead admin page rewritten, the free-boost CARD branch
    removed, `PROMOTION_FEE_TIERS` deleted), THEN add `COACH_PROFILE`. The
@@ -627,3 +740,15 @@ pricing position by bid would make the admin-set fee meaningless.
 
 Steps 1 and 3 each deliver something usable on their own; nothing after step 1
 is a prerequisite for a coach having a working storefront.
+
+**Slice 23, separately specified** (decisions 9-11, sections 5.5 and 6.3): a
+seller column on `Product`, per-line commission and payout on `OrderItem` so
+one cart can settle some lines to the platform and others to a seller, the
+"add to shop" flow with admin approval, automatic display of an approved
+digital product on its owner's storefront with the buy button handing off to
+`/shop` for payment, Model A arithmetic, Stripe Tax, and the admin UI for the
+shop sell commission (percentage or flat amount).
+
+Slice 22 does not depend on Slice 23 and does not block it. Slice 22 bills
+Model B only, which is what its gig pipeline already assumes and what the
+platform already implements.
