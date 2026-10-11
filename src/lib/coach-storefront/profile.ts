@@ -40,9 +40,16 @@ export async function ensureProfileForUser(
   })
   if (existing) return { ...existing, created: false }
 
+  // Callers fall back to the account email for a coach with no name. An email
+  // may seed the handle (local part only) but must never become the display
+  // name: she can publish the storefront unedited, and a published email is a
+  // disclosure of sealed PII.
+  const isEmail = nameHint.includes('@')
+  const handleSource = isEmail ? nameHint.split('@')[0] : nameHint
+
   // slugify() falls back to "product" for a name that reduces to nothing,
   // which would read oddly as a coach URL.
-  const base = slugify(nameHint)
+  const base = slugify(handleSource)
   const handleBase = base === 'product' ? 'coach' : base
 
   // The handle is unique platform-wide, not per profile, so the collision set
@@ -57,7 +64,7 @@ export async function ensureProfileForUser(
     data: {
       userId,
       handle,
-      displayName: nameHint.trim() || 'MyVow coach',
+      displayName: isEmail ? 'MyVow coach' : nameHint.trim() || 'MyVow coach',
       title: '',
       about: '',
       isPublished: false,

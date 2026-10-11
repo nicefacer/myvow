@@ -96,6 +96,25 @@ describe('ensureProfileForUser', () => {
     const result = await ensureProfileForUser(await makeUser(), '!!!')
     expect(result.handle).toMatch(/^coach(-\d+)?$/)
   })
+
+  it('REGRESSION: an email-shaped hint never becomes the public display name', async () => {
+    // Callers fall back to the account email for a coach with no name. Publishing
+    // the storefront unedited would otherwise disclose that address.
+    const result = await ensureProfileForUser(await makeUser(), 'coach-nameless@example.test')
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: result.id },
+      select: { displayName: true },
+    })
+    expect(row?.displayName).toBe('MyVow coach')
+    expect(row?.displayName).not.toContain('@')
+  })
+
+  it('derives the handle from the local part of an email-shaped hint', async () => {
+    const result = await ensureProfileForUser(await makeUser(), 'coach-nameless@example.test')
+    expect(result.handle.startsWith('coach-nameless')).toBe(true)
+    expect(result.handle).not.toContain('@')
+    expect(result.handle).not.toContain('example')
+  })
 })
 
 /* eslint-disable @typescript-eslint/no-require-imports */
