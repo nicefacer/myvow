@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SECTION_KINDS, ALWAYS_VISIBLE } from '@/lib/coach-storefront/sections'
@@ -88,6 +89,7 @@ export function StorefrontEditor({
   initialServices: SessionRow[]
   handle: string | null
 }) {
+  const router = useRouter()
   const [displayName, setDisplayName] = useState(initialProfile.displayName)
   const [title, setTitle] = useState(initialProfile.title)
   const [about, setAbout] = useState(initialProfile.about)
@@ -152,13 +154,17 @@ export function StorefrontEditor({
     if (ok) {
       setDirty(false)
       setSaved(true)
+      router.refresh()
     }
   }
 
   async function togglePublish() {
     const next = !isPublished
     const ok = await save({ publish: next })
-    if (ok) setIsPublished(next)
+    if (ok) {
+      setIsPublished(next)
+      router.refresh()
+    }
   }
 
   function edit<T>(setter: (v: T) => void) {
@@ -195,7 +201,8 @@ export function StorefrontEditor({
               <button
                 type="button"
                 onClick={togglePublish}
-                disabled={saving}
+                disabled={saving || dirty}
+                title={dirty ? 'Save your changes before publishing' : undefined}
                 className="rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 {isPublished ? 'Unpublish' : 'Publish'}
@@ -322,7 +329,14 @@ export function StorefrontEditor({
         >
           {saving ? 'Saving...' : 'Save storefront'}
         </button>
-        {dirty && !saving && <span className="text-sm text-amber-700">Unsaved changes</span>}
+        {dirty && !saving && (
+          <span className="text-sm text-amber-700">Unsaved changes -- save before publishing</span>
+        )}
+        {error && (
+          <span className="text-sm text-rose-700">
+            {error}
+          </span>
+        )}
         {saved && !dirty && <span className="text-sm text-green-700">Saved</span>}
       </div>
 

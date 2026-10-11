@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Pencil, Trash2 } from 'lucide-react'
 import { formatPriceCents } from '@/lib/coach-products/pricing'
 
@@ -26,6 +27,12 @@ const PRICING_MODELS = [
   { value: 'RETAINER', label: 'Retainer' },
 ] as const
 
+// Stored models this form cannot express; shown in prose, never as the raw token.
+const LEGACY_MODEL_LABELS: Record<string, string> = {
+  SLIDING_SCALE: 'Sliding scale',
+  PACKAGE: 'Package',
+}
+
 const DELIVERY_MODES = [
   { value: 'VIDEO', label: 'Video call' },
   { value: 'IN_PERSON', label: 'In person' },
@@ -38,7 +45,6 @@ const FIELD =
 interface FormState {
   title: string
   amount: string
-  currency: string
   pricingModel: string
   minutes: string
   durationLabel: string
@@ -48,7 +54,6 @@ interface FormState {
 const EMPTY: FormState = {
   title: '',
   amount: '',
-  currency: 'USD',
   pricingModel: 'FIXED',
   minutes: '',
   durationLabel: '',
@@ -59,7 +64,6 @@ function fromRow(row: SessionRow): FormState {
   return {
     title: row.title,
     amount: (row.priceCents / 100).toFixed(2),
-    currency: row.currency,
     pricingModel: row.pricingModel,
     minutes: row.durationMinutes === null ? '' : String(row.durationMinutes),
     durationLabel: row.durationLabel ?? '',
@@ -91,7 +95,6 @@ function toBody(form: FormState): { body: Record<string, unknown> } | { error: s
     body: {
       title,
       priceCents: Math.round(Number(form.amount) * 100),
-      currency: form.currency.trim().toUpperCase(),
       pricingModel: form.pricingModel,
       durationMinutes,
       durationLabel: form.durationLabel.trim() || null,
@@ -134,15 +137,6 @@ function SessionForm({
         />
       </label>
       <label className="block text-sm">
-        <span className="mb-1 block font-medium text-slate-700">Currency</span>
-        <input
-          className={FIELD}
-          maxLength={3}
-          value={form.currency}
-          onChange={(e) => set('currency')(e.target.value)}
-        />
-      </label>
-      <label className="block text-sm">
         <span className="mb-1 block font-medium text-slate-700">Pricing</span>
         <select
           className={FIELD}
@@ -151,7 +145,7 @@ function SessionForm({
         >
           {legacyModel && (
             <option value={legacyModel} disabled>
-              {legacyModel} (not editable here)
+              {LEGACY_MODEL_LABELS[legacyModel] ?? 'Custom pricing'} (not editable here)
             </option>
           )}
           {PRICING_MODELS.map((m) => (
@@ -202,6 +196,7 @@ function SessionForm({
 }
 
 export function SessionCardList({ initial }: { initial: SessionRow[] }) {
+  const router = useRouter()
   const [rows, setRows] = useState(initial)
   const [adding, setAdding] = useState<FormState>(EMPTY)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -236,6 +231,7 @@ export function SessionCardList({ initial }: { initial: SessionRow[] }) {
       const { service } = await res.json()
       setRows((r) => [...r, service])
       setAdding(EMPTY)
+      router.refresh()
     } catch {
       setAddError('Could not add the session. Please check your connection.')
     } finally {
@@ -267,6 +263,7 @@ export function SessionCardList({ initial }: { initial: SessionRow[] }) {
       const { service } = await res.json()
       setRows((r) => r.map((x) => (x.id === row.id ? service : x)))
       setEditingId(null)
+      router.refresh()
     } catch {
       setRowError({ id: row.id, message: 'Could not save. Please check your connection.' })
     } finally {
@@ -286,6 +283,7 @@ export function SessionCardList({ initial }: { initial: SessionRow[] }) {
         return
       }
       setRows((r) => r.filter((x) => x.id !== row.id))
+      router.refresh()
     } catch {
       setRowError({ id: row.id, message: 'Could not delete. Please check your connection.' })
     } finally {
