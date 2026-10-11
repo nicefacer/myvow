@@ -58,7 +58,7 @@ a `CoachProduct`, so there is nothing for a bookings page to read.
 In scope: the storefront template builder (B), the gig pipeline (C), and the My
 Bookings page with all seven sections. My Schedule is NOT changed.
 
-Owner decisions, 2026-10-10:
+Owner decisions, 2026-10-10 (items 4-7 from the second round):
 
 1. **My Schedule stays calendar-only** -- appointments, availability, time off.
    All gig delivery lives on My Bookings, so the two pages never overlap.
@@ -68,23 +68,25 @@ Owner decisions, 2026-10-10:
 3. **ChatRestore is included in the coach membership** (slice A, already landed:
    `ROLE_PLAN_FLOOR` in `src/lib/plans.ts`).
 
-Two assumptions taken for this draft, flagged for the review gate because they
-are the owner's calls, not the implementer's:
+4. **A coach product is listed in two places**: the general marketplace AND
+   the coach's own storefront. One product record, two surfaces.
+5. **Boost fees are set by an admin per placement** -- what it costs depends on
+   where on MyVow's pages the listing appears. The hardcoded two-tier schedule
+   is retired.
+6. **The money rail mirrors `coach_course`, not full escrow** (resolves draft
+   assumption A1). A `CoachProductOrder` row, a `coach_product` payment kind,
+   the sale visible on the coach's dashboard, and the coach paid the gross less
+   the payment-processor fee, the platform's admin fee, and tax. Product buyers
+   therefore get no dispute-claim or two-party-completion protection; if that
+   is ever wanted for high-value gigs, the alternative is adding
+   `coachProductId`/`coachProductPackageId` to `EscrowTransaction`.
+7. **A DRAFT `CoachProfile` is auto-created on admin approval** (resolves draft
+   assumption A2), handle derived from their name, `isPublished: false`. The
+   coach takes it from there and modifies the page however she wants. A one-off
+   backfill gives every already-approved coach a DRAFT profile.
 
-- **A1. The money rail mirrors `coach_course`, not full escrow.** A new
-  `CoachProductOrder` table and a `coach_product` payment kind, copying Slice
-  11: the buyer pays the platform account, a refund hold runs, then
-  `gross - take - real processor fee` transfers to the coach's connected
-  account. Chosen because it is proven, needs no migration against the
-  populated `escrow_transactions`, and already has a payouts-cron pattern. The
-  cost is that product buyers get no dispute-claim or two-party-completion
-  protection. If high-value gigs need that, the alternative is adding
-  `coachProductId`/`coachProductPackageId` to `EscrowTransaction` instead.
-- **A2. A DRAFT `CoachProfile` is auto-created when an admin approves a coach
-  application**, handle derived from their name, `isPublished: false`. The coach
-  then fills it in and publishes. A one-off backfill gives every
-  already-approved coach a DRAFT profile, since otherwise existing coaches stay
-  stuck.
+One question remains OPEN and is marked at its point of use in 5.2: what "tax"
+means in "less payment, admin and tax". See O1 below.
 
 Out of scope: changing `CoachService`, its escrow relations, or any existing
 escrow row; the membership checkout page; search ranking itself (only its
@@ -287,6 +289,69 @@ follows and is covered by the existing no-interpolation test on
 `ProductView`'s "Book now" is repointed at the new checkout route, which is the
 line that closes the current dead end.
 
+### 5.3 What the coach is paid, and OPEN QUESTION O1 on tax
+
+The coach receives the gross less three deductions, in this order, and the
+order matters because each is computed on a different base:
+
+1. **Payment** -- the processor's actual fee for this charge, read from
+   Stripe's balance transaction, never estimated. The payout refuses to run
+   while it is unknown.
+2. **Admin** -- MyVow's platform take, `platformFeeBps` frozen on the order at
+   checkout (17% per the 2026-09 product decisions, resolved through
+   `activePlatformFeeBps` so a coach override still applies).
+3. **Tax** -- see O1.
+
+The payout never goes below zero.
+
+**O1 (OPEN -- owner decision needed).** "Tax" has two incompatible readings and
+the codebase currently implements neither: the shop checkout hardcodes
+`tax: 0`, and the only mention of tax in the money code is Stripe's own fee
+tax folded into `PROCESSOR_FEE_TYPES`.
+
+- **Reading A -- sales tax / VAT on the buyer.** Stripe Tax computes it and
+  ADDS it to what the buyer pays; MyVow remits it. This does not reduce the
+  coach's payout at all, because it was never the coach's money. Low
+  compliance burden, and it is what "transaction fees" normally means.
+- **Reading B -- withholding from the coach's earnings.** MyVow deducts tax
+  from what the coach is owed and remits it on her behalf. This contradicts a
+  deliberate existing architecture decision: the `Counselor` model states that
+  Stripe Connect Express "holds the counselor's banking details and KYC and
+  files their 1099s; MyVow never sees any of it, because counselor banking data
+  is a liability we have no reason to hold." Withholding would require W-9/
+  W-8BEN collection, nexus determination, per-jurisdiction rates and filing --
+  a compliance programme, not a slice.
+
+This spec is written for **Reading A**: tax is added to the buyer's total via
+Stripe Tax and does not reduce the coach's payout, and the coach's own income
+tax remains hers to file with the 1099 Stripe already issues. If the owner
+means Reading B, this section and the payout arithmetic change, and the
+compliance work must be scoped separately before any money moves.
+
+### 5.4 The general marketplace
+
+A `CoachProduct` is listed on two surfaces from one record (decision 4).
+
+What already exists: `/learn` is the public marketplace for coach COURSES
+(`listPublicCourses`), and `/shop` is the ministry shop over the separate
+`Product` model, whose category filter already lists "Courses". A
+`CoachProduct` has no general listing at all -- only
+`/meet-your-coach/[handle]` and its client-dashboard mirror.
+
+So this slice adds `/services`: a public marketplace over published
+`CoachProduct` rows, with search, category and delivery-method filters, each
+card linking to the existing
+`/meet-your-coach/[handle]/[productSlug]` page. It reuses
+`getPublishedProductsForProfileId`'s sibling query rather than a new read
+model, and it is the surface that `SEARCH_IMPRESSION` and `SEARCH_CLICK`
+(6.1) are recorded against, so section 2's position data has a place to come
+from.
+
+`/shop` is deliberately NOT extended to carry coach products: it is a cart-
+and-`Order` flow over physical ministry goods settling to the PLATFORM, while a
+coach product is a single-item purchase settling to the COUNSELOR. Merging the
+two would put two different settlement rules behind one cart.
+
 ## 6. My Bookings
 
 New page `/coach/provider-dashboard/bookings`, seven sections, every counter
@@ -372,17 +437,81 @@ coach's own aggregates and returns concrete suggestions. It never sees another
 coach's numbers, never names another coach, and is withheld entirely below a
 minimum event count rather than inventing advice from nothing.
 
-### 6.3 Boost (section 7)
+### 6.3 Boost (section 7): admin-priced per placement
 
-Extends the existing spine rather than adding a second one:
-`PromotionEntityType` gains `COACH_PROFILE`; `CoachProfile` gains
-`boostedUntil DateTime?`; the `promotion_fee` handler in
-`src/lib/stripe-checkout.ts` gains a `COACH_PROFILE` branch setting
-`boostedUntil` from `feeTierFor(tier).boostDays`. `coach-directory.ts` reads
-`boostedUntil > now()` in place of the current permanent `isFeatured` boolean,
-so a boost expires on its own with no job. AI moderation applies, as for every
-other promotion. A toggle in the coach's Settings opts in; with it off, the
-section explains what boosting does and offers nothing.
+Owner decision 5: an admin sets the fee according to where on MyVow's pages
+the listing appears.
+
+**What is there now, and why it has to be consolidated first.** Boost exists
+TWICE, and neither half is usable as it stands:
+
+- **Rail 1 -- `BoostPricing`.** The model exists (`entityType @unique`,
+  `price`, `durationDays`), and `/api/admin/boost-pricing` (GET/POST) and
+  `/api/boost/payment` read it. But `/admin/boost-pricing/page.tsx` is a dead
+  mockup: a hardcoded `CONTENT_TYPES` array (which already lists
+  `COACH_PROFILE` at $100/30 days), `defaultValue` inputs, and a Save button
+  with no handler in a server component. It reads nothing from the table and
+  writes nothing to it, so every price an admin sees there is fiction.
+- **Rail 2 -- `PromotionRequest` + `promotion_fee`.** Fully wired through
+  Stripe with AI moderation, but its amounts come from the hardcoded
+  `PROMOTION_FEE_TIERS` ($25/7d, $75/30d) -- whose own header comment already
+  flags this as an unresolved owner question and names
+  "BoostPricing-style admin config" as the fix. This decision is that fix.
+
+**Defect to fix on the way through, not to build on.** In
+`/api/boost/payment`, `paymentMethod: 'CARD'` takes no money: it runs
+`console.log('[Payoneer Simulation] Successfully charged ...')` and then grants
+the boost. Any caller can obtain a paid placement for free. The CARD branch is
+removed and that route is restricted to the WALLET rail it actually implements;
+card payment goes through the Stripe `promotion_fee` rail, which is real.
+
+**The model.** `BoostPricing` gains a placement dimension, and its uniqueness
+moves from `entityType` alone to the pair:
+
+```
+model BoostPricing {
+  entityType   String
+  placement    BoostPlacement
+  priceCents   Int            // was Decimal `price`; minor units, as everywhere else
+  durationDays Int
+  isActive     Boolean @default(true)
+  @@unique([entityType, placement])
+}
+```
+
+`priceCents` replaces the `Decimal price`: every other money column on this
+platform is integer minor units, and a decimal-to-float-to-cents round trip is
+the exact hazard `CoachService.priceCents` was introduced to remove.
+
+`BoostPlacement` is an enum rather than free text so a placement cannot be
+invented at the call site and so the directory can only sort by positions that
+exist. Its members are the OPEN item O2 below.
+
+**Wiring.** `PromotionEntityType` gains `COACH_PROFILE`; `CoachProfile` gains
+`boostedUntil DateTime?` and `boostPlacement BoostPlacement?`;
+`feeTierFor`/`PROMOTION_FEE_TIERS` is deleted and the `promotion_fee` handler
+reads `BoostPricing` for the requested `(entityType, placement)` instead,
+refusing when no active row exists -- the same shape `/api/boost/payment`
+already uses, so one table now prices both rails. `coach-directory.ts` reads
+`boostedUntil > now()` and orders by placement, replacing the permanent
+`isFeatured` boolean, so a boost expires on its own with no job. The amount
+charged is frozen onto the `PromotionRequest` at checkout, so an admin's later
+price change never rewrites what a past boost cost -- the rule
+`PlatformFeeSetting` already follows for the platform take.
+
+The admin page is rewritten against its existing API: one row per
+`(entityType, placement)`, reading real values and saving them.
+
+AI moderation applies, as for every other promotion. A toggle in the coach's
+Settings opts in; with it off, section 7 explains what boosting does and offers
+nothing.
+
+**O2 (OPEN -- owner decision needed).** Which placements are sold, since the
+fee depends on them. This spec assumes a starting set of
+`DIRECTORY_TOP`, `CATEGORY_TOP`, `SEARCH_RESULTS_TOP`, `HOMEPAGE_FEATURED`,
+`MARKETPLACE_TOP` -- enough to build the pricing table and the directory
+ordering against. Adding or renaming placements later is an enum migration
+plus a `BoostPricing` row, not a redesign.
 
 ## 7. Testing
 
@@ -415,7 +544,13 @@ section explains what boosting does and offers nothing.
 4. Payout cron, refunds.
 5. My Bookings section 1.
 6. Event capture, then sections 2-5 reading zeros.
-7. Suggestions (6) and Boost (7).
+7. Suggestions (6).
+8. Boost: consolidate the two rails onto `BoostPricing` (placement dimension,
+   `priceCents`, the dead admin page rewritten, the free-boost CARD branch
+   removed, `PROMOTION_FEE_TIERS` deleted), THEN add `COACH_PROFILE`. The
+   consolidation comes first deliberately: adding a sixth entity type to two
+   contradictory half-built rails would double the problem rather than ship a
+   feature.
 
 Steps 1 and 3 each deliver something usable on their own; nothing after step 1
 is a prerequisite for a coach having a working storefront.
