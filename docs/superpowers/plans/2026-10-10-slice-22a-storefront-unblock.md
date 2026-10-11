@@ -29,8 +29,8 @@ storefront, and the marketplace stops showing invented coaches. Nothing in
 
 - **Plain ASCII only.** Non-ASCII characters are silently transliterated in this repository. Write escapes (`&mdash;`, `&rsquo;`) in JSX; verify by codepoint count, not by eye.
 - **Integer minor units for money.** `priceCents`, never a float or a Decimal round trip.
-- **Run tests as:** `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude"` — the bare command exhausts Postgres connections, and the `.claude` worktrees hold duplicate copies of every test file.
-- **The suite is not green.** 19-32 suites fail from flaky infrastructure, and the count differs between identical runs. Judge your change by the suites you touch, baselined with `git stash` — never by the total.
+- **Run tests as:** `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude"` -- the bare command exhausts Postgres connections, and the `.claude` worktrees hold duplicate copies of every test file.
+- **The suite is not green.** 19-32 suites fail from flaky infrastructure, and the count differs between identical runs. Judge your change by the suites you touch, baselined with `git stash` -- never by the total.
 - **Integration tests** need `@jest-environment node`, `export {}` for module scope, the repoint-then-require pattern (set `process.env.DATABASE_URL` to the `myvow_test` database BEFORE `require`), and `npm run test:db:reset` beforehand.
 - **Migrations:** `prisma migrate diff --from-migrations` then `migrate deploy`. Never `--from-schema-datasource`. Strip the pgvector `DROP INDEX` that every diff emits.
 - **Every new Prisma model must be added to `MODEL_CLASSIFICATION`** in `src/lib/residency/classification.ts`, or `__tests__/residency-classification.test.ts` fails the build.
@@ -42,11 +42,11 @@ storefront, and the marketplace stops showing invented coaches. Nothing in
 
 Five input classes the spec implies but which no task's happy path exercises. Each has its test pinned to the task that owns the code.
 
-1. **A coach approved twice** (an admin re-approves, or a webhook redelivers) must not get a second profile or a 500 from the unique `userId` — Task 1.
-2. **Two coaches whose names slugify identically** ("Dr. Sarah Jenkins" and "dr sarah jenkins") must both get a profile; the handle is `@unique` platform-wide, so the collision is across profiles, not within one — Task 1.
-3. **A profile with no section rows** (every existing published profile, and every freshly backfilled one) must render exactly as today, not blank — Task 4.
-4. **A `settings` JSON blob with an unknown key or a wrong type** (hand-edited, or left behind by an older section version) must render the default, not crash the public page — Task 3.
-5. **A `CoachService` with `priceCents` set and the deprecated `price` null** must render real money on the storefront. This is the live bug in spec 4.3: `toListing` reads the deprecated column, so every service a coach creates in Task 7 would render broken — Task 6.
+1. **A coach approved twice** (an admin re-approves, or a webhook redelivers) must not get a second profile or a 500 from the unique `userId` -- Task 1.
+2. **Two coaches whose names slugify identically** ("Dr. Sarah Jenkins" and "dr sarah jenkins") must both get a profile; the handle is `@unique` platform-wide, so the collision is across profiles, not within one -- Task 1.
+3. **A profile with no section rows** (every existing published profile, and every freshly backfilled one) must render exactly as today, not blank -- Task 4.
+4. **A `settings` JSON blob with an unknown key or a wrong type** (hand-edited, or left behind by an older section version) must render the default, not crash the public page -- Task 3.
+5. **A `CoachService` with `priceCents` set and the deprecated `price` null** must render real money on the storefront. This is the live bug in spec 4.3: `toListing` reads the deprecated column, so every service a coach creates in Task 7 would render broken -- Task 6.
 
 ---
 
@@ -59,7 +59,7 @@ Five input classes the spec implies but which no task's happy path exercises. Ea
 
 **Interfaces:**
 - Consumes: `slugify`, `uniqueSlug` from `@/lib/coach-products/slug`; `prisma` from `@/lib/prisma`.
-- Produces: `ensureProfileForUser(userId: string, nameHint: string): Promise<{ id: string; handle: string; created: boolean }>` — idempotent; returns the existing profile with `created: false` when one exists.
+- Produces: `ensureProfileForUser(userId: string, nameHint: string): Promise<{ id: string; handle: string; created: boolean }>` -- idempotent; returns the existing profile with `created: false` when one exists.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -156,7 +156,7 @@ describe('ensureProfileForUser', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-storefront-profile"`
-Expected: FAIL — `Cannot find module '@/lib/coach-storefront/profile'`.
+Expected: FAIL -- `Cannot find module '@/lib/coach-storefront/profile'`.
 
 - [ ] **Step 3: Write minimal implementation**
 
@@ -300,7 +300,7 @@ must not 500."
 
 **Interfaces:**
 - Consumes: `ensureProfileForUser` from Task 1.
-- Produces: `backfillCoachProfiles(): Promise<{ scanned: number; created: number }>` — exported from the script so it is testable without spawning a process.
+- Produces: `backfillCoachProfiles(): Promise<{ scanned: number; created: number }>` -- exported from the script so it is testable without spawning a process.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -345,7 +345,7 @@ describe('backfillCoachProfiles', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-storefront-profile"`
-Expected: FAIL — cannot find `scripts/backfill-coach-profiles`.
+Expected: FAIL -- cannot find `scripts/backfill-coach-profiles`.
 
 - [ ] **Step 3: Write minimal implementation**
 
@@ -444,9 +444,9 @@ to re-run."
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
 - Produces:
-  - `SECTION_KINDS: readonly CoachStorefrontSectionKind[]` — the canonical render order used as the fallback.
-  - `ALWAYS_VISIBLE: readonly CoachStorefrontSectionKind[]` — `['BANNER', 'IDENTITY']`.
-  - `parseSettings(kind, raw: unknown): SectionSettings` — never throws; returns defaults for anything unrecognized.
+  - `SECTION_KINDS: readonly CoachStorefrontSectionKind[]` -- the canonical render order used as the fallback.
+  - `ALWAYS_VISIBLE: readonly CoachStorefrontSectionKind[]` -- `['BANNER', 'IDENTITY']`.
+  - `parseSettings(kind, raw: unknown): SectionSettings` -- never throws; returns defaults for anything unrecognized.
   - `type SectionSettings = { heading: string | null; body: string | null }`
 
 - [ ] **Step 1: Write the failing test**
@@ -516,7 +516,7 @@ describe('parseSettings', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-storefront-sections"`
-Expected: FAIL — cannot find `@/lib/coach-storefront/sections`.
+Expected: FAIL -- cannot find `@/lib/coach-storefront/sections`.
 
 - [ ] **Step 3: Write the pure module**
 
@@ -702,7 +702,7 @@ npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamode
 ```
 
 Open `prisma/migrations/temp.sql`. **Delete any `DROP INDEX` line touching a
-pgvector index** — every diff emits one and applying it drops a production
+pgvector index** -- every diff emits one and applying it drops a production
 index. Create the migration directory and move the cleaned file in:
 
 ```bash
@@ -715,7 +715,7 @@ npx prisma generate
 - [ ] **Step 8: Verify the residency guard and typecheck**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "residency-classification"`
-Expected: PASS — proves the new model is classified.
+Expected: PASS -- proves the new model is classified.
 
 Run: `npx tsc --noEmit`
 Expected: exit 0.
@@ -745,7 +745,7 @@ a hand-edited blob must not be able to break a public page."
 - Consumes: `SECTION_KINDS`, `ALWAYS_VISIBLE`, `parseSettings` from Task 3.
 - Produces: `resolveLayout(rows: SectionRow[]): ResolvedSection[]` where
   `SectionRow = { kind: CoachStorefrontSectionKind; isVisible: boolean; sortOrder: number; settings: unknown }`
-  and `ResolvedSection = { kind: CoachStorefrontSectionKind; settings: SectionSettings }` — visible sections only, in render order.
+  and `ResolvedSection = { kind: CoachStorefrontSectionKind; settings: SectionSettings }` -- visible sections only, in render order.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -818,7 +818,7 @@ describe('resolveLayout', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-storefront-layout"`
-Expected: FAIL — cannot find `@/lib/coach-storefront/layout`.
+Expected: FAIL -- cannot find `@/lib/coach-storefront/layout`.
 
 - [ ] **Step 3: Write the implementation**
 
@@ -895,9 +895,9 @@ hardcodes the order: cover, identity card, then a two-column grid with About /
 products / courses on the left and Sessions on the right.
 
 Extract each existing block verbatim into a local function component in the
-same file — `BannerSection`, `IdentitySection`, `AboutSection`,
+same file -- `BannerSection`, `IdentitySection`, `AboutSection`,
 `ServicesSection`, `CoursesSection`, `CredentialsSection`,
-`TestimonialsSection`, `FaqSection`, `ContactCtaSection` — each taking the data
+`TestimonialsSection`, `FaqSection`, `ContactCtaSection` -- each taking the data
 it already used plus `settings: SectionSettings`. Do not change any markup in
 this step; the goal is that the page renders byte-identically when the layout
 is the canonical order.
@@ -966,7 +966,7 @@ coach-arranged order is the point of this slice, and a fixed sidebar fights it.
 Run: `npx tsc --noEmit`
 Expected: exit 0.
 
-Then verify in the browser against the user's already-running dev server —
+Then verify in the browser against the user's already-running dev server --
 **do not start a second one**. Open the storefront of any coach and confirm the
 page looks as it did before. If no profile is published, the page still falls
 back to `SAMPLE_COACHES`, which is the correct behaviour until a coach
@@ -999,7 +999,7 @@ resolve by canonical order so a page cannot reorder between requests."
 - Consumes: `requireActor`, `limitWrites`, `parseBody`, `handle`, `HttpError` from `@/lib/course-builder/http`; `ensureProfileForUser` (Task 1); `SECTION_KINDS`, `ALWAYS_VISIBLE` (Task 3).
 - Produces:
   - `requireOwnerProfile(): Promise<{ userId: string; profileId: string }>`
-  - `readStorefront(profileId: string)` — profile fields plus section rows.
+  - `readStorefront(profileId: string)` -- profile fields plus section rows.
   - `updateStorefront(profileId: string, input: StorefrontPatch): Promise<void>`
   - `StorefrontPatch = { profile?: {...}; sections?: Array<{ kind; isVisible; sortOrder; settings }>; publish?: boolean }`
 
@@ -1204,7 +1204,7 @@ describe('PATCH /api/coach/storefront', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-storefront-routes"`
-Expected: FAIL — cannot find `@/app/api/coach/storefront/route`.
+Expected: FAIL -- cannot find `@/app/api/coach/storefront/route`.
 
 - [ ] **Step 3: Write the http helper**
 
@@ -1508,7 +1508,7 @@ describe('serviceLabel', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-directory-listing"`
-Expected: FAIL — `serviceLabel` / `servicePrice` are not exported.
+Expected: FAIL -- `serviceLabel` / `servicePrice` are not exported.
 
 - [ ] **Step 3: Add `durationLabel` to the schema**
 
@@ -1634,7 +1634,7 @@ has no durationMinutes. isListed hides a price agreed with one client."
 - Produces:
   - `listServices(profileId: string)`
   - `createService(profileId: string, input: ServiceInput)`
-  - `updateService(profileId: string, serviceId: string, input: Partial<ServiceInput>)` — returns `null` when not owned.
+  - `updateService(profileId: string, serviceId: string, input: Partial<ServiceInput>)` -- returns `null` when not owned.
   - `deleteService(profileId: string, serviceId: string): Promise<boolean>`
   - `ServiceInput = { title: string; description: string | null; priceCents: number; currency: string; pricingModel: 'FIXED' | 'SLIDING_SCALE' | 'INTRO' | 'PACKAGE' | 'RETAINER'; durationMinutes: number | null; durationLabel: string | null; deliveryMode: string; sortOrder: number }`
 
@@ -1810,7 +1810,7 @@ describe('PATCH and DELETE /api/coach/sessions/[serviceId]', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-sessions-routes"`
-Expected: FAIL — cannot find `@/app/api/coach/sessions/route`.
+Expected: FAIL -- cannot find `@/app/api/coach/sessions/route`.
 
 - [ ] **Step 3: Write the repository**
 
@@ -2041,7 +2041,7 @@ Ownership is fail-closed: another coach service id is a 404, never a 403."
 
 In `src/app/coach/provider-dashboard/pricing/page.tsx`, the `!profile` branch
 currently renders a card reading "Set up your public coach profile first, then
-you can add services here." — with nothing to click. Every approved coach now
+you can add services here." -- with nothing to click. Every approved coach now
 has a profile (Task 1) and every pre-existing one was backfilled (Task 2), so
 this branch is now only reachable by the STAFF/ADMIN roles the middleware also
 admits to the portal. Replace its body with:
@@ -2098,18 +2098,18 @@ to build one:
 - [ ] **Step 3: Write the editor shell**
 
 Create `src/components/coach/storefront/StorefrontEditor.tsx`. It must start
-with `'use client'` — it holds form state and passes lucide icon components to
+with `'use client'` -- it holds form state and passes lucide icon components to
 its children, and a dashboard component that does either without the directive
 renders blank.
 
 The component holds three concerns in one card stack:
 
-1. **Details** — controlled inputs for `displayName`, `title`, `about`,
+1. **Details** -- controlled inputs for `displayName`, `title`, `about`,
    `location`, `languages` (comma-separated), `specialties`
    (comma-separated), `acceptingClients`, and a `theme` select over
    `['PLUM', 'LEAF', 'ROSE', 'SLATE']`.
-2. **Sections** — `<SectionList>`.
-3. **Session cards** — `<SessionCardList>`.
+2. **Sections** -- `<SectionList>`.
+3. **Session cards** -- `<SessionCardList>`.
 
 Plus a publish toggle and a "Preview" link to
 `/coach/meet-your-coach/<handle>` when `handle` is set.
@@ -2169,7 +2169,7 @@ contiguous and the API's atomic replace cannot leave a gap:
   }
 ```
 
-When `sections` arrives empty — a coach who has never arranged her page — seed
+When `sections` arrives empty -- a coach who has never arranged her page -- seed
 the local state from `SECTION_KINDS` with everything visible and
 `sortOrder: index`, so the editor shows the same order the public page is
 already falling back to.
@@ -2199,8 +2199,8 @@ string beside the form.
 Run: `npx tsc --noEmit`
 Expected: exit 0.
 
-Then, against the user's already-running dev server — **do not start a second
-one** — open `/coach/provider-dashboard/pricing` as a coach and confirm:
+Then, against the user's already-running dev server -- **do not start a second
+one** -- open `/coach/provider-dashboard/pricing` as a coach and confirm:
 the page is not blank (the `'use client'` check), details save, hiding BANNER
 is impossible, reordering then saving persists, a session card can be created
 with "Weekly" as its label, and Preview shows the storefront with the sections
@@ -2328,7 +2328,7 @@ describe('getCoachByHandle', () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-directory-samples"`
-Expected: FAIL — the production cases return `SAMPLE_COACHES`.
+Expected: FAIL -- the production cases return `SAMPLE_COACHES`.
 
 - [ ] **Step 3: Gate the fallback**
 
@@ -2371,7 +2371,7 @@ returning `[]` in production so no sample handle is pre-rendered.
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --runInBand --testPathIgnorePatterns "/node_modules/" "\.claude" --testPathPattern "coach-directory"`
-Expected: PASS — both the listing suite from Task 6 and this one.
+Expected: PASS -- both the listing suite from Task 6 and this one.
 
 - [ ] **Step 5: Check the directory page handles an empty list**
 
@@ -2444,7 +2444,7 @@ and must be fixed before handoff. Report every such suite by name.
 
 - [ ] **Step 3: Verify the whole flow in the browser**
 
-Against the user's already-running dev server — **do not start a second one** —
+Against the user's already-running dev server -- **do not start a second one** --
 walk the path a real coach takes:
 
 1. Approve a coach application in the admin dashboard; confirm the notification
