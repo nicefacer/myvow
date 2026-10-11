@@ -39,6 +39,11 @@ async function makeUser(): Promise<string> {
 // clear the stems the assertions below pin exactly; otherwise a re-run without
 // `npm run test:db:reset` would get "-2" suffixes.
 beforeAll(async () => {
+  // Guard first: never run a destructive statement unless the connection really
+  // landed on the test database.
+  const rows = await prisma.$queryRawUnsafe<{ current_database: string }[]>('SELECT current_database()')
+  if (rows[0].current_database !== TEST_DB) throw new Error(`connected to ${rows[0].current_database}`)
+
   await prisma.coachProfile.deleteMany({
     where: { OR: [{ handle: { startsWith: 'dr-sarah-jenkins' } }, { handle: { startsWith: 'mary-okonkwo' } }] },
   })
