@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
+import { ensureProfileForUser } from '@/lib/coach-storefront/profile'
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN']
 const ALLOWED_STATUS = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'] as const
@@ -39,6 +40,8 @@ export async function PATCH(request: NextRequest) {
     },
   })
 
+  let storefrontHandle: string | undefined
+
   // Approving promotes the linked account so they can reach the coach portal.
   if (status === 'APPROVED') {
     const account = application.userId
@@ -48,14 +51,24 @@ export async function PATCH(request: NextRequest) {
     if (account) {
       await prisma.user.update({ where: { id: account.id }, data: { role: 'COACH' } })
 
+      // Promotion alone left the coach with no storefront, so My Services
+      // showed "Set up your public coach profile first" with nothing to
+      // click. The profile is created unpublished; she fills it in and
+      // publishes it herself.
+      const storefront = await ensureProfileForUser(
+        account.id,
+        [account.firstName, account.lastName].filter(Boolean).join(' ') || application.email
+      )
+      storefrontHandle = storefront.handle
+
       await prisma.notification.create({
         data: {
           userId: account.id,
           type: 'system',
           title: 'Your coach application was approved',
           message:
-            'Welcome aboard. Sign in to the coach portal to set up your profile and start taking clients.',
-          link: '/coach/provider-dashboard',
+            'Welcome aboard. Your storefront has been created as a draft -- open My Services to fill it in and publish it.',
+          link: '/coach/provider-dashboard/pricing',
         },
       })
     }
@@ -67,7 +80,10 @@ export async function PATCH(request: NextRequest) {
     action: 'UPDATE',
     entity: 'CoachApplication',
     entityId: id,
-    changes: { status: { old: application.status, new: status } },
+    changes: {
+      status: { old: application.status, new: status },
+      ...(storefrontHandle ? { storefrontHandle: { new: storefrontHandle } } : {}),
+    },
   })
 
   return NextResponse.json({ success: true, application: updated })
