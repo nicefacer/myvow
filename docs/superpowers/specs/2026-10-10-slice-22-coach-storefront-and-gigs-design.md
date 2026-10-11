@@ -47,6 +47,14 @@ sees the dead end "Set up your public coach profile first" with no link to
 anywhere. The storefront has been unreachable since it shipped: no coach can
 list a product, and no coach can enter the directory.
 
+**The marketplace is showing invented coaches.** Because no published
+`CoachProfile` can exist, `getCoaches` and `getCoachByHandle` both fall back to
+`SAMPLE_COACHES`, a hardcoded array in `src/lib/coach-directory.ts`. Every
+coach, rating, price and session card on `/meet-your-coach` today is mock data
+-- including the three session cards that look like a finished feature. Fixing
+profile creation is what turns the marketplace real; until then no amount of
+storefront work is visible to anyone.
+
 **A coach product cannot be bought.** `ProductView`'s "Book now" points at
 `/coach/checkout?productId=...&packageId=...`, and that page ignores both
 parameters: it is a membership checkout that sells Covenant Stander / Miracle
@@ -102,6 +110,23 @@ Owner decisions, 2026-10-10 (items 4-7 from the second round):
 11. **Tax and the transaction fee are each charged ONCE**, not on both sides.
     The commission is charged on both sides. See 5.5.
 
+12. **Terminology, fixed.** The *gig marketplace* is `/meet-your-coach`. A
+    *coach storefront* is that coach's profile page on it,
+    `/meet-your-coach/[handle]`. Everything on a storefront -- products AND
+    session cards -- bills **Model B**. Only an individual product listed on
+    `/shop` bills Model A.
+13. **The storefront is a Fiverr-style gig page**, arranged and visually edited
+    by the coach herself.
+14. **My Services IS the visual editor.** The coach edits her storefront from
+    `/coach/provider-dashboard/pricing` (labelled "My Services"), not from a
+    separate page. This supersedes the `/coach/provider-dashboard/storefront`
+    route an earlier draft of 4.1 proposed.
+15. **`SESSIONS` is a section kind**, rendering session cards (name, duration
+    or cadence, price), and **`CONTACT_CTA` is a chatbox** -- leave a message,
+    or chat live when the coach is online. Coach online availability and
+    time-to-respond are tracked, and later feed marketplace ranking. See 4.3
+    and 4.4.
+
 No open questions remain.
 
 **Scope warning.** Decisions 9-11 add a fourth subsystem -- seller support in
@@ -128,12 +153,15 @@ measurement).
   sets `role: 'COACH'`.
 - `scripts/backfill-coach-profiles.ts`: one DRAFT profile per existing COACH
   without one. Idempotent, reports counts, changes nothing else.
-- New page `/coach/provider-dashboard/storefront` plus
-  `/api/coach/storefront` (GET/PATCH) for the profile fields the coach owns:
+- `/api/coach/storefront` (GET/PATCH) for the profile fields the coach owns:
   `displayName`, `title`, `about`, `avatar`, `coverImage`, `location`,
   `languages`, `specialties`, `startingRate`, `acceptingClients`, and publish.
-- My Services' empty state gains the link that is missing today: "Set up your
-  storefront" pointing at that page, instead of a sentence with nowhere to go.
+- **The editor lives in My Services** (`/coach/provider-dashboard/pricing`),
+  per decision 14 -- not a separate `/storefront` route, which an earlier draft
+  of this section proposed. My Services becomes the one page where a coach
+  builds her storefront: the section arranger (4.2), her products, her session
+  cards (4.3), and her discount codes. Its current dead-end empty state is
+  replaced by the editor itself, so there is nothing left to link to.
 
 Handle changes are deliberately NOT offered after first publish: the handle is
 the public URL, and silently breaking a coach's shared links is worse than
@@ -161,6 +189,7 @@ enum CoachStorefrontSectionKind {
   IDENTITY      // avatar, name, title, rating, location, languages, rate
   ABOUT
   SERVICES      // published CoachProducts
+  SESSIONS      // CoachService cards: name, duration or cadence, price
   COURSES
   CREDENTIALS
   TESTIMONIALS
@@ -190,11 +219,118 @@ yet -- so every existing published profile renders exactly as it does today
 with no backfill required. `settings` is read through a per-kind parser, so an
 unknown key or a wrong type renders the default rather than breaking the page.
 
-The editor at `/coach/provider-dashboard/storefront` lists sections with
-show/hide, reorder and per-section fields, plus a theme picker and a "Preview"
-link to the real page. Reorder is a single PATCH of the whole ordered list, not
+The editor in My Services (`/coach/provider-dashboard/pricing`, decision 14)
+lists sections with show/hide, reorder and per-section fields, plus a theme
+picker and a "Preview" link to the live storefront. Reorder is a single PATCH of the whole ordered list, not
 one request per move, so a half-applied drag cannot leave two sections sharing
 a `sortOrder`.
+
+### 4.3 SESSIONS: the session cards, and why they are not new
+
+**These cards already render, and the owner's three examples are MOCK DATA.**
+`CoachProfileView`'s Sessions sidebar already draws exactly the requested shape
+-- name, duration, price, with a delivery-mode icon and a Book button. And the
+three examples quoted by the owner:
+
+    Initial consultation      60 min    $120
+    Couples intensive         3 hours   $300
+    Between-session support   Weekly    $45
+
+are `SAMPLE_COACHES[0].services`, hardcoded in `src/lib/coach-directory.ts`.
+They are on screen because `getCoaches` and `getCoachByHandle` fall back to
+`SAMPLE_COACHES` whenever no published `CoachProfile` exists -- and none can
+exist, because nothing creates one (section 2). So the whole marketplace is
+currently showing invented coaches, and what looks like a built feature is a
+placeholder.
+
+**The real model is already there.** `CoachService` carries `title`,
+`description`, `priceCents`, `currency`, `pricingModel`
+(FIXED/SLIDING_SCALE/INTRO/PACKAGE/RETAINER), `durationMinutes`,
+`deliveryMode`, `sortOrder`, `introPerClientLimit`, `packageSessionCount` --
+and it is already wired to escrow, booking requests and retainers. A session
+card is a `CoachService` row. Nothing new is modelled here.
+
+Three real gaps between that model and the mock:
+
+1. **No coach can create one.** `coachService.create` appears nowhere in
+   `src/`, exactly as with `CoachProfile`. My Services gains the CRUD.
+2. **The duration label cannot be reproduced.** `toListing` derives it as
+   `durationMinutes ? "<n> min" : ''`, so the mock's "3 hours" would render as
+   "180 min" and "Weekly" -- a RETAINER, which has no `durationMinutes` -- would
+   render as an empty string. `CoachService` gains
+   `durationLabel String?`: the coach's own words ("3 hours", "Weekly",
+   "6 sessions"), falling back to the derived "<n> min" when unset. A label the
+   coach writes is the only thing that can express a cadence as well as a
+   length.
+3. **BUG, fix on the way through.** `toListing` formats the price from
+   `service.price` -- the Decimal column whose own schema comment says
+   `@deprecated read priceCents instead`, kept only "for the dual-read window".
+   `priceCents` is the non-null one (`@default(0)`). So a `CoachService`
+   created with only `priceCents` set renders a blank or broken price on the
+   public storefront. Since this slice is what first lets coaches create
+   services, every real card would hit it. `toListing` is repointed at
+   `priceCents`.
+
+### 4.4 CONTACT_CTA: the chatbox, presence and response time
+
+`CONTACT_CTA` is a chatbox, not a mailto button: a visitor leaves a message, or
+chats live when the coach is online.
+
+**What exists.** `Conversation`, `ConversationParticipant` and `Message` are
+real and adequate -- `lastMessageAt`, per-participant `lastReadAt`, per-message
+`readAt`, `MessageKind` for text/image/video/audio/voice, and `Block`
+enforcement in `src/lib/social/block.ts`. The chatbox reuses all of it rather
+than adding a second messaging system; the coach's existing
+`/coach/provider-dashboard/messages` inbox is where the message lands.
+
+**What does not exist: presence.** There is no `lastSeenAt`, no `isOnline`, no
+heartbeat anywhere in the schema (the only `respondedAt` belongs to case
+handoffs and is unrelated). So "chat directly if online" cannot be answered
+today. Added:
+
+```
+model UserPresence {
+  userId     String   @id   // User, onDelete: Cascade
+  lastSeenAt DateTime
+  @@index([lastSeenAt])
+}
+```
+
+One row per user, upserted by a heartbeat from an open dashboard tab. "Online"
+is `lastSeenAt` within a short window (`PRESENCE_WINDOW_SECONDS`, default 90)
+rather than a stored boolean, so a browser that closes without saying goodbye
+goes offline on its own and no cleanup job is needed. Deliberately a separate
+table, not columns on `User`: `User` carries sealed PII under RLS, and a row
+written on every heartbeat has no business sharing that table's contention or
+its policies.
+
+**What does not exist: response time.** Added to `Conversation`, since
+time-to-first-reply is a property of the thread:
+
+```
+firstInboundAt DateTime?   // first message from the non-coach party
+firstReplyAt   DateTime?   // coach's first message after it
+```
+
+Both write-once (set only when null), so a long thread measures the first
+reply and not the most recent one. A coach's response time is the median over
+her threads -- median, not mean, because one holiday absence should not define
+a year of service. It is surfaced on the storefront only once she has enough
+threads to be meaningful, and withheld rather than estimated below that floor.
+
+**Ranking: recorded now, used later.** Directory order today is
+`isFeatured desc, ratingAverage desc` in `getCoaches`. Presence and response
+time are RECORDED by this slice and do NOT yet change that order. Ranking on a
+metric before it has data would rank every coach identically while looking
+authoritative -- the same reason My Bookings ships honest zeros (decision 2).
+The ranking formula that consumes them is **Slice 24**, after the numbers exist.
+
+**Who may message.** A signed-in member messages the coach directly. An
+anonymous visitor is asked to sign in first rather than having a parallel
+guest-message path built: `Conversation` requires a `User` participant, a
+guest thread could not be blocked under `Block`, and an unauthenticated inbox
+on a marriage-counselling profile is a spam and safety surface with no
+compensating benefit.
 
 ## 5. Part C: the gig pipeline
 
@@ -702,6 +838,19 @@ pricing position by bid would make the admin-set fee meaningless.
   featured set.
 - Analytics: zero rows yields 0 everywhere and no crash; the suggestion job
   withholds below the floor.
+- Sessions: `toListing` formats from `priceCents` (a service with a null
+  deprecated `price` and a set `priceCents` renders the right money -- the
+  regression guard for the bug in 4.3); `durationLabel` wins over the derived
+  "<n> min" and a RETAINER with no `durationMinutes` still renders a label.
+- Presence: a user is online inside the window and offline once it lapses, with
+  no job having run; a missing `UserPresence` row reads as offline rather than
+  throwing.
+- Response time: `firstInboundAt`/`firstReplyAt` are write-once (a second
+  inbound or a second coach reply does not move them); the median is withheld
+  below the thread floor rather than estimated; `getCoaches` ordering is
+  UNCHANGED by presence and response time in this slice.
+- Messaging: an anonymous visitor is asked to sign in; a blocked pair cannot
+  open a storefront chat.
 - Fees: the platform-fee form retires the old version and inserts a new one
   rather than editing (and a rate already frozen onto an order is unchanged by
   a later change); a boost refuses when no active `BoostPricing` row exists for
@@ -722,7 +871,14 @@ pricing position by bid would make the admin-set fee meaningless.
 
 1. Profile creation, backfill, storefront page, My Services empty-state link.
    This alone unblocks every coach.
-2. Section model, `CoachProfileView` refactor with fallback, editor, theme.
+2. Section model, `CoachProfileView` refactor with fallback, the My Services
+   editor, theme. Replaces the sample-data fallback with real published
+   profiles.
+2a. `SESSIONS`: `CoachService` CRUD in My Services, `durationLabel`, and the
+   `priceCents` fix in `toListing` (4.3).
+2b. `CONTACT_CTA`: the chatbox over the existing `Conversation`/`Message`,
+   `UserPresence` heartbeat, and response-time recording (4.4). Ranking stays
+   unchanged; that is Slice 24.
 3. Order model, state machine, payment kind, checkout, webhook, repoint
    "Book now".
 4. Payout cron, refunds.
@@ -749,6 +905,10 @@ digital product on its owner's storefront with the buy button handing off to
 `/shop` for payment, Model A arithmetic, Stripe Tax, and the admin UI for the
 shop sell commission (percentage or flat amount).
 
-Slice 22 does not depend on Slice 23 and does not block it. Slice 22 bills
+**Slice 24, separately specified** (4.4): the marketplace ranking formula,
+consuming the presence and response-time metrics Slice 22 records, once they
+have enough data to rank on.
+
+Slice 22 does not depend on Slice 23 or Slice 24 and does not block either. Slice 22 bills
 Model B only, which is what its gig pipeline already assumes and what the
 platform already implements.
