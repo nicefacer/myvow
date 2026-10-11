@@ -126,6 +126,14 @@ Owner decisions, 2026-10-10 (items 4-7 from the second round):
     or chat live when the coach is online. Coach online availability and
     time-to-respond are tracked, and later feed marketplace ranking. See 4.3
     and 4.4.
+16. **Registration before contact is mandatory**, so the chatbox cannot become
+    a spam surface: no guest path, no email-capture fallback. The storefront
+    CTA reads "Chat with your coach before booking a session" -- chat comes
+    BEFORE booking (4.4).
+17. **A coach can send a custom gig inside the chat** -- a custom session, a
+    bundle, or a link to one of her products -- during or after the
+    conversation, the Fiverr custom-offer pattern. The chatbox is the enquiry
+    box she closes clients through (4.5).
 
 No open questions remain.
 
@@ -325,12 +333,115 @@ metric before it has data would rank every coach identically while looking
 authoritative -- the same reason My Bookings ships honest zeros (decision 2).
 The ranking formula that consumes them is **Slice 24**, after the numbers exist.
 
-**Who may message.** A signed-in member messages the coach directly. An
-anonymous visitor is asked to sign in first rather than having a parallel
-guest-message path built: `Conversation` requires a `User` participant, a
+**Who may message -- owner-confirmed 2026-10-10: registration is mandatory.**
+Anyone clicking the chatbox must register (or sign in) BEFORE they can contact
+a coach. There is deliberately no guest-message path and no email-capture
+fallback: the chatbox must not become a spam surface. This is reinforced by
+three structural reasons -- `Conversation` requires a `User` participant, a
 guest thread could not be blocked under `Block`, and an unauthenticated inbox
-on a marriage-counselling profile is a spam and safety surface with no
-compensating benefit.
+on a marriage-counselling profile is a safety surface with no compensating
+benefit.
+
+Clicking the CTA while signed out opens registration with a return-to
+parameter, so the visitor lands back on the coach's storefront with the
+chatbox open rather than being dropped on a dashboard.
+
+**The CTA copy is "Chat with your coach before booking a session."** The chat
+is positioned ahead of booking on purpose: it is the enquiry step through which
+a coach closes a client, not an afterthought beside a Book button.
+
+### 4.5 Custom offers: closing the client inside the chat
+
+Owner-confirmed 2026-10-10. The chatbox is an enquiry box a coach closes
+business through, the Fiverr custom-offer pattern. During or after a chat, a
+coach can compose an offer and send it into the thread. Three kinds:
+
+- **CUSTOM_SESSION** -- a one-off session priced for this client: title,
+  duration label, price.
+- **BUNDLE** -- several things together at one price (e.g. three sessions plus
+  a workbook).
+- **PRODUCT_LINK** -- points at something already listed, optionally at a
+  different price, so a coach can discount her own product in conversation.
+
+```
+model CoachOffer {
+  id             String
+  conversationId String   // Conversation, onDelete: Cascade
+  coachProfileId String   // CoachProfile, onDelete: Cascade
+  buyerUserId    String   // the recipient
+  kind           CoachOfferKind
+  title          String
+  description    String?
+  /// Integer minor units, like every other price on the platform.
+  priceCents     Int
+  currency       String
+  durationLabel  String?
+  deliveryDays   Int?
+  /// Set only for PRODUCT_LINK, so an offer can reprice a listed item.
+  productId      String?
+  packageId      String?
+  status         CoachOfferStatus @default(SENT)
+  expiresAt      DateTime?
+  acceptedAt     DateTime?
+  declinedAt     DateTime?
+  withdrawnAt    DateTime?
+  /// What acceptance produced, for the audit trail from chat to money.
+  serviceId      String?
+  escrowId       String?
+  @@index([conversationId, createdAt])
+  @@index([coachProfileId, status])
+}
+
+enum CoachOfferKind   { CUSTOM_SESSION  BUNDLE  PRODUCT_LINK }
+enum CoachOfferStatus { SENT  ACCEPTED  DECLINED  WITHDRAWN  EXPIRED }
+```
+
+`MessageKind` gains `OFFER` and `Message` gains `offerId`, so an offer appears
+in the thread in sequence with the conversation that produced it rather than in
+a separate list. Unlike `attachmentMediaId` -- which the schema deliberately
+leaves un-FK'd -- `offerId` IS a real relation: an offer is a commerce object,
+and a message pointing at a deleted offer would be a priced promise with
+nothing behind it.
+
+**Expiry is lazy.** An offer past `expiresAt` reads as `EXPIRED` without a job
+having run, the same approach as `boostedUntil` and `UserPresence`. Nothing
+schedules a sweep.
+
+**Acceptance is Model B, through escrow.** A `CUSTOM_SESSION` or `BUNDLE`
+acceptance creates a `CoachService` row and books it through the existing
+escrow rail -- which already carries `scopeAgreements`, `DisputeClaim`,
+two-party completion and auto-release. Bespoke work is exactly where
+expectations are least defined and a dispute path matters most, so a custom
+offer gets the strongest rail the platform has rather than the simpler
+course-style one. `CoachService` gains `isListed Boolean @default(true)`; an
+offer-created service is `isListed: false`, so a one-client price never appears
+on the public storefront. A `PRODUCT_LINK` acceptance goes down the ordinary
+product checkout (5.1-5.2) at the offer's price.
+
+**Known duplication, stated rather than hidden.** The platform now has two
+Model B money rails: escrow (sessions, bundles, custom offers) and the
+course-style `CoachProductOrder` (listed products, 5.1). Both compute the same
+arithmetic -- price less the 17% take less the processor fee -- but through
+different tables. That is a deliberate consequence of the owner's earlier
+choice to mirror `coach_course` for listed products rather than migrate them
+into escrow. It is not a defect, but it is a thing a future reader will trip
+over, and unifying them is a candidate slice of its own.
+
+**Two guards this needs, because offers are the classic abuse vector.**
+
+1. **No off-platform payment.** An offer is priced in-platform and charged
+   in-platform; the platform take applies identically whether a client arrives
+   through a listing or through a chat. An offer whose text solicits payment
+   outside MyVow is exactly what a custom-offer box invites, so offer `title`
+   and `description` are screened by the moderation agent on the advisory
+   pattern of `moderatePromotionRequest` -- flagged for an admin, never
+   silently auto-removed. Private 1:1 message bodies are NOT screened: a
+   counselling conversation is not forum content, and this slice does not start
+   reading it.
+2. **Only the coach may offer, only the recipient may accept.** The coach side
+   is scoped to her own `CoachProfile`; acceptance is scoped to
+   `buyerUserId`. Another user's offer id is a 404, never a 403, matching the
+   fail-closed rule the product repository already follows.
 
 ## 5. Part C: the gig pipeline
 
@@ -849,8 +960,17 @@ pricing position by bid would make the admin-set fee meaningless.
   inbound or a second coach reply does not move them); the median is withheld
   below the thread floor rather than estimated; `getCoaches` ordering is
   UNCHANGED by presence and response time in this slice.
-- Messaging: an anonymous visitor is asked to sign in; a blocked pair cannot
-  open a storefront chat.
+- Messaging: a signed-out visitor cannot create a conversation at all (the
+  mandatory-registration guard, asserted at the API, not only hidden in the
+  UI); registration returns them to the coach's storefront; a blocked pair
+  cannot open a storefront chat.
+- Offers: only the owning coach may send and only `buyerUserId` may accept
+  (another user's offer id is a 404); an offer past `expiresAt` reads EXPIRED
+  with no job run; acceptance is idempotent and a second accept does not create
+  a second service or escrow; a WITHDRAWN or DECLINED offer cannot be accepted;
+  an offer-created `CoachService` has `isListed: false` and does NOT appear in
+  `getCoachByHandle`'s services; the platform take on an offer equals the take
+  on the same price sold from a listing.
 - Fees: the platform-fee form retires the old version and inserts a new one
   rather than editing (and a rate already frozen onto an order is unchanged by
   a later change); a boost refuses when no active `BoostPricing` row exists for
@@ -877,8 +997,11 @@ pricing position by bid would make the admin-set fee meaningless.
 2a. `SESSIONS`: `CoachService` CRUD in My Services, `durationLabel`, and the
    `priceCents` fix in `toListing` (4.3).
 2b. `CONTACT_CTA`: the chatbox over the existing `Conversation`/`Message`,
-   `UserPresence` heartbeat, and response-time recording (4.4). Ranking stays
-   unchanged; that is Slice 24.
+   mandatory registration, `UserPresence` heartbeat, and response-time
+   recording (4.4). Ranking stays unchanged; that is Slice 24.
+2c. `CoachOffer`: compose, send, withdraw, decline, accept; `MessageKind.OFFER`;
+   `CoachService.isListed`; escrow on acceptance; moderation screening of offer
+   text (4.5).
 3. Order model, state machine, payment kind, checkout, webhook, repoint
    "Book now".
 4. Payout cron, refunds.
