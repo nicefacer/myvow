@@ -92,3 +92,37 @@ describe('ensureProfileForUser', () => {
     expect(result.handle).toMatch(/^coach(-\d+)?$/)
   })
 })
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { backfillCoachProfiles } = require('../scripts/backfill-coach-profiles') as typeof import('../scripts/backfill-coach-profiles')
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+describe('backfillCoachProfiles', () => {
+  it('gives an existing COACH without a profile a draft one', async () => {
+    const userId = await makeUser() // role: 'COACH', no profile
+    const result = await backfillCoachProfiles()
+
+    expect(result.created).toBeGreaterThanOrEqual(1)
+    const row = await prisma.coachProfile.findUnique({
+      where: { userId },
+      select: { isPublished: true },
+    })
+    expect(row?.isPublished).toBe(false)
+  })
+
+  it('REGRESSION: is idempotent -- a second run creates nothing', async () => {
+    await makeUser()
+    await backfillCoachProfiles()
+    const second = await backfillCoachProfiles()
+    expect(second.created).toBe(0)
+  })
+
+  it('leaves non-coaches alone', async () => {
+    const member = await prisma.user.create({
+      data: { email: `sfmember-${run}@example.test`, firstName: 'M', lastName: 'M', role: 'MEMBER' },
+      select: { id: true },
+    })
+    await backfillCoachProfiles()
+    expect(await prisma.coachProfile.count({ where: { userId: member.id } })).toBe(0)
+  })
+})
