@@ -1952,12 +1952,63 @@ model CoachProfile {
   products     CoachProduct[]
   forum        CoachForum?
   credentials  CoachCredential[]
+  sections     CoachStorefrontSection[]
+  theme        CoachStorefrontTheme     @default(PLUM)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([isPublished, isFeatured])
   @@map("coach_profiles")
+}
+
+/// One arranged section of a coach's storefront.
+///
+/// A coach arranges a fixed palette of sections rather than composing
+/// arbitrary blocks: @@unique([profileId, kind]) keeps each section's
+/// `settings` shape knowable and the public page's structure predictable for
+/// the directory and for SEO. If repeatable blocks are wanted later, drop the
+/// constraint and add a label -- no migration of existing rows is needed.
+model CoachStorefrontSection {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  kind      CoachStorefrontSectionKind
+  isVisible Boolean                    @default(true)
+  sortOrder Int                        @default(0)
+
+  /// Coach-authored overrides: heading, body, and kind-specific settings.
+  /// Validated per kind at the API boundary and parsed through parseSettings
+  /// on every read, never trusted as-is.
+  settings Json @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([profileId, kind])
+  @@index([profileId, sortOrder])
+  @@map("coach_storefront_sections")
+}
+
+enum CoachStorefrontSectionKind {
+  BANNER
+  IDENTITY
+  ABOUT
+  SERVICES
+  SESSIONS
+  COURSES
+  CREDENTIALS
+  TESTIMONIALS
+  FAQ
+  CONTACT_CTA
+}
+
+enum CoachStorefrontTheme {
+  PLUM
+  LEAF
+  ROSE
+  SLATE
 }
 
 model CoachService {

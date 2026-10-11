@@ -78,6 +78,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachForumPostLike: 'REGIONAL',
   // My Trainings: a coach's self-reported certifications and awards.
   CoachCredential: 'REGIONAL',
+  // A coach's own page arrangement: her layout choices and headings, which
+  // describe her listing rather than any client.
+  CoachStorefrontSection: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   // Slice 20a coach schedule: availability, time off, appointments (client link).
