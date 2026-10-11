@@ -10,6 +10,8 @@
  */
 export {}
 
+import { randomUUID } from 'crypto'
+
 const TEST_DB = 'myvow_test'
 function testDatabaseUrl(): string {
   const raw = process.env.DATABASE_URL
@@ -100,6 +102,32 @@ describe('POST /api/coach/sessions', () => {
     expect(res.status).toBe(400)
   })
 
+  it('REGRESSION: rejects SLIDING_SCALE and PACKAGE, which need fields this form does not collect', async () => {
+    // SLIDING_SCALE needs min/max bounds and PACKAGE a session count. Accepting
+    // them here would store incoherent rows the escrow and booking paths read.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    for (const pricingModel of ['SLIDING_SCALE', 'PACKAGE']) {
+      const res = await collection.POST(jsonReq({ title: 'Bad', priceCents: 100, pricingModel }))
+      expect(res.status).toBe(400)
+    }
+    expect(await prisma.coachService.count({ where: { profileId: coach.profileId } })).toBe(0)
+  })
+
+  it('REGRESSION: rejects a malformed currency code', async () => {
+    // Intl.NumberFormat throws RangeError on a bad code, which would take down
+    // the whole public storefront render for one bad row.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    for (const currency of ['12!', 'US1', 'US D']) {
+      const res = await collection.POST(jsonReq({ title: 'Bad', priceCents: 100, currency }))
+      expect(res.status).toBe(400)
+    }
+    const ok = await collection.POST(jsonReq({ title: 'Fine', priceCents: 100, currency: 'eur' }))
+    expect(ok.status).toBe(201)
+    expect((await ok.json()).service.currency).toBe('EUR')
+  })
+
   it('403 for a user with no coach profile', async () => {
     const member = await prisma.user.create({
       data: { email: `sessmem-${run}@example.test`, firstName: 'M', lastName: 'M', role: 'MEMBER' },
@@ -146,6 +174,65 @@ describe('PATCH and DELETE /api/coach/sessions/[serviceId]', () => {
       select: { priceCents: true },
     })
     expect(row?.priceCents).toBe(100)
+  })
+
+  it('REGRESSION: PATCH rejects SLIDING_SCALE and a malformed currency', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const created = await (await collection.POST(jsonReq({ title: 'Intro', priceCents: 9000 }))).json()
+    const ctx = { params: Promise.resolve({ serviceId: created.service.id }) }
+    expect((await item.PATCH(jsonReq({ pricingModel: 'SLIDING_SCALE' }, 'PATCH'), ctx)).status).toBe(400)
+    expect((await item.PATCH(jsonReq({ currency: '12!' }, 'PATCH'), ctx)).status).toBe(400)
+  })
+
+  it('REGRESSION: another coach card cannot be deleted, and the response is a 404', async () => {
+    const victim = await makeCoach()
+    actAs(victim.userId)
+    const created = await (await collection.POST(jsonReq({ title: 'Private', priceCents: 100 }))).json()
+
+    const attacker = await makeCoach()
+    actAs(attacker.userId)
+    const res = await item.DELETE(new Request('http://coach.localhost/api', { method: 'DELETE' }), {
+      params: Promise.resolve({ serviceId: created.service.id }),
+    })
+    expect(res.status).toBe(404)
+    expect(await prisma.coachService.count({ where: { id: created.service.id } })).toBe(1)
+  })
+
+  it('a service that has bookings is a 409 with a specific message, not a 500', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const created = await (await collection.POST(jsonReq({ title: 'Sold', priceCents: 100 }))).json()
+    const counselor = await prisma.counselor.create({
+      data: {
+        providerType: 'PASTORAL_COACH',
+        firstName: 'C',
+        lastName: 'O',
+        emailAddress: `sessctr-${run}-${n}@example.test`,
+        hourlyRateCents: 100,
+      },
+      select: { id: true },
+    })
+    await prisma.retainerSubscription.create({
+      data: {
+        subjectId: randomUUID(),
+        counselorId: counselor.id,
+        serviceId: created.service.id,
+        monthlyPriceCents: 100,
+        currency: 'USD',
+        stripeSubscriptionId: `sub_${run}_${n}`,
+        consentTermsText: 't',
+        consentTermsHash: 'h',
+        consentedAt: new Date(),
+      },
+    })
+
+    const res = await item.DELETE(new Request('http://coach.localhost/api', { method: 'DELETE' }), {
+      params: Promise.resolve({ serviceId: created.service.id }),
+    })
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toMatch(/bookings/i)
+    expect(await prisma.coachService.count({ where: { id: created.service.id } })).toBe(1)
   })
 
   it('deletes the owner card', async () => {

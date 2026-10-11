@@ -17,8 +17,12 @@ const createSchema = z.object({
   description: z.string().trim().max(2000).nullable().optional(),
   // Integer minor units. A fractional value is a float that slipped in.
   priceCents: z.number().int().min(0).max(100_000_000),
-  currency: z.string().trim().length(3).toUpperCase().default('USD'),
-  pricingModel: z.enum(['FIXED', 'SLIDING_SCALE', 'INTRO', 'PACKAGE', 'RETAINER']).default('FIXED'),
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/, 'Currency must be a 3-letter code').toUpperCase().default('USD'),
+  // SLIDING_SCALE (needs min/max bounds) and PACKAGE (needs a session count) are
+  // deliberately excluded: this form collects neither, so accepting them would
+  // store incoherent rows that escrow and booking read. Add them back only
+  // together with those fields and a superRefine.
+  pricingModel: z.enum(['FIXED', 'INTRO', 'RETAINER']).default('FIXED'),
   durationMinutes: z.number().int().min(1).max(10_080).nullable().optional(),
   durationLabel: z.string().trim().max(60).nullable().optional(),
   deliveryMode: z.enum(['VIDEO', 'IN_PERSON', 'ASYNC']).default('VIDEO'),

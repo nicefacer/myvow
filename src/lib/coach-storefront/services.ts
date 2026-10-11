@@ -11,9 +11,20 @@
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 
-export type ServicePricingModel = 'FIXED' | 'SLIDING_SCALE' | 'INTRO' | 'PACKAGE' | 'RETAINER'
+/** The service has escrow, package or retainer rows that restrict its deletion. */
+export class ServiceInUseError extends Error {
+  constructor() {
+    super('This session has bookings, so it cannot be deleted.')
+    this.name = 'ServiceInUseError'
+  }
+}
+
+// SLIDING_SCALE and PACKAGE are excluded on purpose: they need min/max bounds or
+// a session count that the session-card form does not collect.
+export type ServicePricingModel = 'FIXED' | 'INTRO' | 'RETAINER'
 
 export interface ServiceInput {
   title: string
@@ -63,7 +74,8 @@ export async function updateService(
   input: Partial<ServiceInput>
 ) {
   // updateMany scoped by profileId, so a row the caller does not own matches
-  // nothing and the count tells us to 404 without a second query revealing it.
+  // nothing and count === 0 means 404. The read-back is owner-scoped as well, so
+  // neither query can ever return or reveal another coach's row.
   const { count } = await prisma.coachService.updateMany({
     where: { id: serviceId, profileId },
     data: input,
@@ -73,6 +85,15 @@ export async function updateService(
 }
 
 export async function deleteService(profileId: string, serviceId: string): Promise<boolean> {
-  const { count } = await prisma.coachService.deleteMany({ where: { id: serviceId, profileId } })
-  return count > 0
+  try {
+    const { count } = await prisma.coachService.deleteMany({ where: { id: serviceId, profileId } })
+    return count > 0
+  } catch (err) {
+    // Two relations to CoachService are onDelete: Restrict. P2003 is a foreign
+    // key violation, P2014 a required-relation violation.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && (err.code === 'P2003' || err.code === 'P2014')) {
+      throw new ServiceInUseError()
+    }
+    throw err
+  }
 }
