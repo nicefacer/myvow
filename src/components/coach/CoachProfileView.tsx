@@ -92,7 +92,7 @@ function IdentitySection({
           <img
             src={coach.avatar}
             alt=""
-            className="w-24 h-24 rounded-2xl object-cover border-4 border-white shadow-md -mt-16 sm:-mt-20 shrink-0"
+            className={`w-24 h-24 rounded-2xl object-cover border-4 border-white shadow-md ${overlapsBanner ? '-mt-16 sm:-mt-20 ' : ''}shrink-0`}
           />
 
           <div className="flex-1 min-w-0">
@@ -357,9 +357,18 @@ export async function CoachProfileView({
     : []
   const layout = resolveLayout(sectionRows as SectionRow[])
 
+  // The identity card overlaps the cover only when it is the second section
+  // and the banner the first. This is a deliberate single rule: asking whether
+  // the banner is the nearest RENDERED section would mean hoisting the
+  // emptiness checks of four sections out of their components, and the overlap
+  // is a visual flourish -- one rule that is always true beats an expression
+  // that is usually true. A coach who puts IDENTITY third loses the overlap and
+  // gets a normal-flow card, which is the safe direction.
+  const overlapsBanner = layout[0]?.kind === 'BANNER' && layout[1]?.kind === 'IDENTITY'
+
   return (
     <div className={embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}>
-      {layout.map(({ kind, settings }, index) => {
+      {layout.map(({ kind, settings }) => {
         switch (kind) {
           case 'BANNER':
             return <BannerSection key={kind} coach={coach} settings={settings} />
@@ -369,7 +378,7 @@ export async function CoachProfileView({
                 key={kind}
                 coach={coach}
                 basePath={basePath}
-                overlapsBanner={layout[index - 1]?.kind === 'BANNER'}
+                overlapsBanner={overlapsBanner}
                 settings={settings}
               />
             )
@@ -389,6 +398,11 @@ export async function CoachProfileView({
             return <FaqSection key={kind} settings={settings} />
           case 'CONTACT_CTA':
             return <ContactCtaSection key={kind} settings={settings} />
+          default: {
+            // A new kind must be a compile error, not an invisible section.
+            const _never: never = kind
+            return _never
+          }
         }
       })}
     </div>

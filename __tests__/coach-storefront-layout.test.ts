@@ -58,4 +58,14 @@ describe('resolveLayout', () => {
     const rows = [{ kind: 'LEGACY_BLOCK' as never, isVisible: true, sortOrder: 0, settings: {} }]
     expect(resolveLayout(rows).map((s) => s.kind)).toEqual([...SECTION_KINDS])
   })
+
+  it('drops one unrecognized kind but keeps the recognized rows, without falling back', () => {
+    // A stale enum row sitting beside valid ones is what a removed kind produces.
+    const rows = [
+      { kind: 'BANNER' as const, isVisible: true, sortOrder: 0, settings: {} },
+      { kind: 'LEGACY_BLOCK' as never, isVisible: true, sortOrder: 1, settings: {} },
+      { kind: 'IDENTITY' as const, isVisible: true, sortOrder: 2, settings: {} },
+    ]
+    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY'])
+  })
 })
