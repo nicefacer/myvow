@@ -7,6 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DiscountCodeList } from '@/components/coach/DiscountCodeList'
 import { ProductList, type ProductRow } from '@/components/coach/ProductList'
 import { listProducts, resolveOwnerProfile } from '@/lib/coach-products/products'
+import { readStorefront } from '@/lib/coach-storefront/store'
+import { listServices } from '@/lib/coach-storefront/services'
+import { StorefrontEditor } from '@/components/coach/storefront/StorefrontEditor'
 
 export const metadata = { title: 'My Services | MyVow Coach' }
 export const dynamic = 'force-dynamic'
@@ -23,6 +26,8 @@ export default async function MyServicesPage() {
     : null
 
   const products = profile ? await listProducts(profile.id) : []
+  const storefront = profile ? await readStorefront(profile.id) : null
+  const services = profile ? await listServices(profile.id) : []
   const rows: ProductRow[] = products.map((p) => ({
     id: p.id,
     slug: p.slug,
@@ -52,8 +57,8 @@ export default async function MyServicesPage() {
         <div>
           <h1 className="font-serif text-2xl">My Services</h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Build the products on your public storefront. Each product gets its own page, and can
-            offer up to three packages. Discounts you set come out of your share, not the
+            Build your storefront: arrange the sections, write your details, set your session
+            cards and your products. Discounts you set come out of your share, not the
             platform&rsquo;s.
           </p>
         </div>
@@ -71,11 +76,19 @@ export default async function MyServicesPage() {
         <Card className="mt-6">
           <CardContent className="py-6">
             <p className="text-sm text-slate-500">
-              Set up your public coach profile first, then you can add services here.
+              Storefronts belong to coaches. This page is empty because this account is staff or
+              admin rather than an approved coach.
             </p>
           </CardContent>
         </Card>
       ) : (
+        <>
+        <StorefrontEditor
+          initialProfile={storefront!.profile!}
+          initialSections={storefront!.sections}
+          initialServices={services}
+          handle={handleRow?.handle ?? null}
+        />
         <Card className="mt-6">
           <CardHeader>
             <CardTitle className="text-base">Your products</CardTitle>
@@ -84,6 +97,7 @@ export default async function MyServicesPage() {
             <ProductList initial={rows} coachHandle={handleRow?.handle ?? null} />
           </CardContent>
         </Card>
+        </>
       )}
 
       <Card className="mt-6">
