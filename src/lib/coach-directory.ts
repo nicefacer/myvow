@@ -3,9 +3,9 @@ import { prisma } from '@/lib/prisma'
 /**
  * Coach marketplace directory.
  *
- * Backed by the real `CoachProfile` model. The sample listings below are used
- * only while no profile has been published, so the marketplace is never blank
- * on a fresh install — exactly the same contract as events and blog posts.
+ * Backed by the real `CoachProfile` model. The sample listings below are a
+ * development-only stand-in while no profile has been published; production
+ * never serves them.
  */
 
 export interface CoachService {
@@ -332,7 +332,23 @@ export interface DirectoryResult {
   usingSamples: boolean
 }
 
-/** Published coaches, featured first, falling back to samples when empty. */
+/**
+ * Whether invented listings may stand in for real ones.
+ *
+ * The samples exist so a local or preview environment has something to render
+ * before any coach has published. In production they are a liability: a
+ * visitor could open a storefront, read a rating and try to book a person who
+ * does not exist. Now that a coach can actually create and publish a
+ * storefront, the fallback is development-only.
+ */
+function samplesAllowed(): boolean {
+  return process.env.NODE_ENV !== 'production'
+}
+
+/**
+ * Published coaches, featured first. When none are published, development
+ * falls back to samples; production returns an honest empty list.
+ */
 export async function getCoaches(): Promise<DirectoryResult> {
   try {
     const profiles = await prisma.coachProfile.findMany({
@@ -351,10 +367,12 @@ export async function getCoaches(): Promise<DirectoryResult> {
     console.error('[coach-directory] query failed', err)
   }
 
-  return { coaches: SAMPLE_COACHES, usingSamples: true }
+  return samplesAllowed()
+    ? { coaches: SAMPLE_COACHES, usingSamples: true }
+    : { coaches: [], usingSamples: false }
 }
 
-/** One coach by handle, falling back to the samples. */
+/** One coach by handle; development also resolves the sample handles. */
 export async function getCoachByHandle(handle: string): Promise<CoachListing | undefined> {
   try {
     const profile = await prisma.coachProfile.findFirst({
@@ -369,10 +387,15 @@ export async function getCoachByHandle(handle: string): Promise<CoachListing | u
     console.error('[coach-directory] lookup failed', err)
   }
 
-  return SAMPLE_COACHES.find((coach) => coach.handle === handle)
+  return samplesAllowed()
+    ? SAMPLE_COACHES.find((coach) => coach.handle === handle)
+    : undefined
 }
 
-/** Handles to pre-render. Published profiles when they exist, else samples. */
+/**
+ * Handles to pre-render. Published profiles when they exist; otherwise the
+ * sample handles in development and nothing in production.
+ */
 export async function getCoachHandles(): Promise<string[]> {
   try {
     const profiles = await prisma.coachProfile.findMany({
@@ -383,7 +406,7 @@ export async function getCoachHandles(): Promise<string[]> {
   } catch {
     /* fall through to samples */
   }
-  return SAMPLE_COACHES.map((coach) => coach.handle)
+  return samplesAllowed() ? SAMPLE_COACHES.map((coach) => coach.handle) : []
 }
 
 /** Every specialty in the directory, for the filter chips. */

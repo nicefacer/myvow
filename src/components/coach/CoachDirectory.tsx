@@ -125,12 +125,23 @@ export function CoachDirectory({
           </p>
         )}
 
-        <p className="text-sm text-mv-ink/55 mb-6">
-          {results.length} coach{results.length === 1 ? '' : 'es'}
-          {specialty ? ` in ${specialty}` : ''}
-        </p>
+        {coaches.length > 0 && (
+          <p className="text-sm text-mv-ink/55 mb-6">
+            {results.length} coach{results.length === 1 ? '' : 'es'}
+            {specialty ? ` in ${specialty}` : ''}
+          </p>
+        )}
 
-        {results.length === 0 ? (
+        {coaches.length === 0 ? (
+          // Nothing published yet (production never shows sample coaches). A
+          // calm note, not an error, and no invented date or number.
+          <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
+            <p className="text-sm text-mv-ink/60">
+              We are onboarding our first coaches. No listings are available yet &mdash; please check
+              back soon.
+            </p>
+          </div>
+        ) : results.length === 0 ? (
           <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
             <p className="text-sm text-mv-ink/60">
               No coaches match that search. Try a different word, or clear the filters.
