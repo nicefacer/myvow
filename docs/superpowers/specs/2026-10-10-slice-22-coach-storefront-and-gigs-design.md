@@ -363,38 +363,64 @@ coach can compose an offer and send it into the thread. Three kinds:
 - **PRODUCT_LINK** -- points at something already listed, optionally at a
   different price, so a coach can discount her own product in conversation.
 
-```
-model CoachOffer {
-  id             String
-  conversationId String   // Conversation, onDelete: Cascade
-  coachProfileId String   // CoachProfile, onDelete: Cascade
-  buyerUserId    String   // the recipient
-  kind           CoachOfferKind
-  title          String
-  description    String?
-  /// Integer minor units, like every other price on the platform.
-  priceCents     Int
-  currency       String
-  durationLabel  String?
-  deliveryDays   Int?
-  /// Set only for PRODUCT_LINK, so an offer can reprice a listed item.
-  productId      String?
-  packageId      String?
-  status         CoachOfferStatus @default(SENT)
-  expiresAt      DateTime?
-  acceptedAt     DateTime?
-  declinedAt     DateTime?
-  withdrawnAt    DateTime?
-  /// What acceptance produced, for the audit trail from chat to money.
-  serviceId      String?
-  escrowId       String?
-  @@index([conversationId, createdAt])
-  @@index([coachProfileId, status])
-}
+**AMENDED 2026-10-12 (owner-confirmed): extend `ServiceQuote`, do not add a
+new model.** This section originally specified a new `CoachOffer`. Writing the
+plan surfaced that `ServiceQuote` already exists and already is most of it:
+`title`, `description`, `amountCents`, `currency`, `expiresAt`, an enforced
+expiry verdict, `QuoteStatus` (SENT / ACCEPTED / WITHDRAWN / EXPIRED -- the
+same four), `acceptedEscrowId`, a working send route
+(`POST /api/counselor/quotes`) and a working accept route
+(`POST /api/counseling/quotes/[quoteId]/accept`). It also carries
+`includedDeliverables`, `exclusions` and a `contentHash` -- a scope agreement
+hashed at send so what was promised cannot be rewritten afterwards -- which the
+original CoachOffer design did not have at all.
 
-enum CoachOfferKind   { CUSTOM_SESSION  BUNDLE  PRODUCT_LINK }
-enum CoachOfferStatus { SENT  ACCEPTED  DECLINED  WITHDRAWN  EXPIRED }
+Building a second bespoke-pricing table beside it would mean two expiry
+semantics, two escrow wirings and two acceptance paths, on a platform whose own
+5.5 already flags "two Model B rails" as a thing a future reader trips over.
+
+`ServiceQuote` gains only what the in-chat pattern needs:
+
 ```
+conversationId String?        // the thread the offer was sent into; null for
+                              // a quote sent outside a chat, as today
+kind           QuoteKind      @default(CUSTOM_SESSION)
+durationLabel  String?        // "90 minutes", "3 sessions over a month"
+deliveryDays   Int?
+```
+
+and `QuoteStatus` gains `DECLINED`, which it lacks -- today a client can only
+let a quote lapse.
+
+```
+enum QuoteKind { CUSTOM_SESSION  BUNDLE  PRODUCT_LINK }
+```
+
+**`PRODUCT_LINK` is accepted into the enum but REFUSED by the API until Slice
+22c.** Its acceptance is specified to go down the ordinary product checkout
+(5.1-5.2), which does not exist yet. A coach must not be able to send an offer
+a buyer cannot accept -- that is the dead-end class this work exists to remove
+-- so the compose API rejects it with a message saying so, exactly as the
+session form refuses SLIDING_SCALE and PACKAGE for want of fields it does not
+collect.
+
+**Keying.** `ServiceQuote` is keyed on `Counselor` and on the client's
+pseudonymous `subjectId`, not on `CoachProfile` and a `User` id. That is a
+feature rather than friction: `payoutsEnabled` also lives on `Counselor`, so a
+coach with no registry row cannot be paid at all, and keying offers there puts
+the "can this coach actually be paid?" precondition in the model instead of
+leaving it to a runtime check that someone can forget.
+
+**The clinical gate is mandatory, owner-confirmed 2026-10-12.** Accepting an
+offer MUST call `requireClinicalGates` before any escrow exists, exactly as the
+existing quote-acceptance route does. That route's own comment states the
+reasoning: a quote is a price, not a different kind of engagement, so accepting
+one from a clinical therapist starts the same covered-entity relationship a
+booking does and owes the same notice under 45 CFR 164.520(c)(2)(i) and the
+same signed business associate agreement. A custom offer sent in a chat is the
+same thing. Pastoral coaches pass straight through. Extending `ServiceQuote`
+inherits this gate by construction rather than by memory, which is the main
+reason the amendment was taken.
 
 `MessageKind` gains `OFFER` and `Message` gains `offerId`, so an offer appears
 in the thread in sequence with the conversation that produced it rather than in
@@ -999,7 +1025,8 @@ pricing position by bid would make the admin-set fee meaningless.
 2b. `CONTACT_CTA`: the chatbox over the existing `Conversation`/`Message`,
    mandatory registration, `UserPresence` heartbeat, and response-time
    recording (4.4). Ranking stays unchanged; that is Slice 24.
-2c. `CoachOffer`: compose, send, withdraw, decline, accept; `MessageKind.OFFER`;
+2c. In-chat offers on the EXTENDED `ServiceQuote` (see 4.5): compose, send,
+   withdraw, decline, accept; `MessageKind.OFFER`;
    `CoachService.isListed`; escrow on acceptance; moderation screening of offer
    text (4.5).
 3. Order model, state machine, payment kind, checkout, webhook, repoint
