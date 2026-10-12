@@ -104,6 +104,7 @@ model User {
   coachProfile         CoachProfile?
   coachApplications    CoachApplication[]
   conversations        ConversationParticipant[]
+  presence             UserPresence?
   sentMessages         Message[]
   aiConversations      AiConversation[]
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
@@ -2548,11 +2549,35 @@ model Conversation {
   participants ConversationParticipant[]
   messages     Message[]
 
+  /// Time-to-first-reply, measured on the thread because that is what it is a
+  /// property of. Both are WRITE-ONCE (set only while null): a long thread
+  /// must measure the first reply, not the most recent one.
+  firstInboundAt DateTime?
+  firstReplyAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([lastMessageAt])
   @@map("conversations")
+}
+
+/// One row per user, upserted by a heartbeat from an open dashboard tab.
+///
+/// Deliberately a separate table rather than columns on User: User carries
+/// sealed PII under row-level security, and a row rewritten on every heartbeat
+/// has no business sharing that table's contention or its policies.
+///
+/// There is no `isOnline` boolean on purpose. Online is derived as "lastSeenAt
+/// within PRESENCE_WINDOW_SECONDS", so a browser that closes without saying
+/// goodbye goes offline on its own and no cleanup job is needed.
+model UserPresence {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeenAt DateTime @default(now())
+
+  @@index([lastSeenAt])
+  @@map("user_presence")
 }
 
 model ConversationParticipant {

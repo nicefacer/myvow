@@ -217,6 +217,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // --- Messaging and community -------------------------------------------
   Conversation: 'REGIONAL',
   ConversationParticipant: 'REGIONAL',
+  // When an identifiable person was last active. Behavioural data about a
+  // named user, so it follows Conversation rather than the config tables.
+  UserPresence: 'REGIONAL',
   Message: 'REGIONAL',
   Notification: 'REGIONAL',
   // A room is a container; its posts are what people wrote.
