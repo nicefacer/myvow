@@ -48,7 +48,9 @@ afterAll(async () => { await prisma.$disconnect() })
 beforeEach(() => { currentSession = null })
 
 describe('PromotionRequest state machine (promote an event end to end)', () => {
-  it('inquiry -> DRAFT event, admin approve -> APPROVED, pay -> LIVE + PUBLISHED + boosted', async () => {
+  // Slice 25c: only a PAID listing waits for a fee after approval; this case is
+  // a paid event, still settled through the legacy tier rail.
+  it('paid event: inquiry -> DRAFT event, admin approve -> APPROVED, pay -> LIVE + PUBLISHED + boosted', async () => {
     const member = await makeUser()
     const admin = await makeUser('ADMIN')
 
@@ -61,6 +63,8 @@ describe('PromotionRequest state machine (promote an event end to end)', () => {
       description: 'A weekend retreat for couples.',
       startDate, endDate,
       location: 'Online',
+      isFree: false,
+      price: '120.00',
     }))
     expect(createRes.status).toBe(201)
     const { promotion } = await createRes.json()

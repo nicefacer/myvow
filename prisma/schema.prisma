@@ -5150,6 +5150,13 @@ model PromotionRequest {
   adminNote      String?
   feeTier        String?
 
+  /// Slice 25c: the listing fee for a PAID event/program, frozen here when the
+  /// checkout is created so a later admin price change never rewrites what
+  /// this listing cost. Null for free listings, which pay nothing.
+  listingFeeCents    Int?
+  listingFeeCurrency String?   @db.VarChar(3)
+  listingPaidAt      DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5157,6 +5164,24 @@ model PromotionRequest {
   @@index([userId, createdAt])
   @@index([entityType, entityId])
   @@map("promotion_requests")
+}
+
+/// Slice 25c: what it costs to LIST a paid event or program on MyVow, set by
+/// an admin. Free events/programs are listed free. Distinct from a boost
+/// (position on the page) and from the selling commission. One row per entity
+/// type; a missing or inactive row means paid listings of that type cannot be
+/// paid for yet, and the checkout says so rather than inventing a price.
+model ListingFee {
+  id              String              @id @default(cuid())
+  entityType      PromotionEntityType @unique
+  priceCents      Int
+  currency        String              @default("USD") @db.VarChar(3)
+  isActive        Boolean             @default(true)
+  updatedByUserId String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@map("listing_fees")
 }
 
 // === SLICE 2 COMMERCE-CONTENT: USER-FACING PROGRAM LISTINGS ===
@@ -5185,6 +5210,22 @@ model ProgramListing {
   category    String?
   contactInfo String?
   website     String?
+
+  /// Slice 25c: what the PROGRAM costs its participants (not the listing
+  /// fee). A free program is listed free on approval; a paid one pays the
+  /// admin-set ListingFee before it goes live. Integer minor units.
+  isFree       Boolean   @default(true)
+  priceCents   Int       @default(0)
+  currency     String    @default("USD") @db.VarChar(3)
+  /// ONLINE | IN_PERSON | HYBRID (validated at the API boundary).
+  deliveryMode String?   @db.VarChar(16)
+  location     String?
+  /// The coach's own words for cadence, e.g. "8 weeks, Tuesday evenings".
+  scheduleText String?   @db.VarChar(200)
+  startDate    DateTime?
+  endDate      DateTime?
+  /// An absolute https image address, validated at the API boundary.
+  imageUrl     String?
 
   status ProgramListingStatus @default(DRAFT)
 

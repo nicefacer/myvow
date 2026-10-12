@@ -4,6 +4,8 @@ import { ShieldAlert, CalendarDays, Building2 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { formatDate } from '@/lib/utils'
 import { PromotionApprovalActions } from '@/components/admin/PromotionApprovalActions'
+import { ListingFeeSettings } from '@/components/admin/ListingFeeSettings'
+import { formatCents } from '@/lib/listings/input'
 
 export const metadata = { title: 'Promotion requests | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -22,17 +24,33 @@ export default async function AdminPromotionsPage() {
       <div>
         <h1 className="text-2xl font-bold text-mv-plum">Promotion requests</h1>
         <p className="text-slate-500 mt-1">
-          &ldquo;Promote my event/program&rdquo; submissions waiting for review. Approving does not publish
-          anything yet -- the submitter still chooses a fee tier and pays.
+          Event, program and group listings waiting for review. Approving a FREE event or program puts it
+          live at once; a PAID one goes live after the submitter pays the listing fee set below.
         </p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Listing fees for paid events and programs</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ListingFeeSettings />
+        </CardContent>
+      </Card>
 
       {queue.length === 0 ? (
         <p className="text-sm text-slate-500">Nothing pending review.</p>
       ) : (
         <div className="grid gap-4">
           {queue.map((item) => {
-            const details = item.details as { title?: string; description?: string; category?: string }
+            const details = item.details as {
+              title?: string
+              description?: string
+              category?: string
+              isFree?: boolean
+              priceCents?: number
+              currency?: string
+            }
             const Icon = TYPE_ICON[item.entityType as keyof typeof TYPE_ICON] ?? CalendarDays
             return (
               <Card key={item.id}>
@@ -41,6 +59,13 @@ export default async function AdminPromotionsPage() {
                     <Icon className="w-4 h-4 text-plum-500" />
                     {details?.title ?? 'Untitled'}
                     <Badge variant="outline">{item.entityType}</Badge>
+                    {(item.entityType === 'EVENT' || item.entityType === 'PROGRAM') && (
+                      <Badge variant={details?.isFree === false ? 'warning' : 'secondary'}>
+                        {details?.isFree === false
+                          ? `Paid ${formatCents(details.priceCents ?? 0, details.currency ?? 'USD')} - listing fee due after approval`
+                          : 'Free - live on approval'}
+                      </Badge>
+                    )}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">

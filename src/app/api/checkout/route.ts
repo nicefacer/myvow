@@ -5,6 +5,9 @@ import { prisma } from '@/lib/prisma'
 import { createShopCheckout, createOneTimeCheckout } from '@/lib/stripe'
 import { rateLimit } from '@/lib/rate-limit'
 import { feeTierFor, isPromotionFeeTier } from '@/lib/pricing/promotion-fees'
+import { activeListingFee, isPaidListing } from '@/lib/listings/listings'
+import { specFor } from '@/lib/escrow/payment-kinds'
+import { requireContactDetails } from '@/lib/contact-details-guard'
 
 const DEFAULT_BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
 
@@ -124,6 +127,56 @@ export async function POST(request: NextRequest) {
       metadata: { type: 'promotion_fee', promotionRequestId, feeTier },
       successUrl: successUrl ?? `${DEFAULT_BASE_URL}/events?promoted=1`,
       cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}/events`,
+    })
+    return NextResponse.json({ url: checkout.url })
+  }
+
+  if (type === 'listing') {
+    // Slice 25c: the listing fee for an approved PAID event or program. The
+    // amount comes from the admin-set ListingFee and is frozen on the request
+    // here; the webhook checks the charge against it. Nothing the member wrote
+    // reaches Stripe: the line item is the registry label.
+    const authSession = await getServerSession(authOptions)
+    if (!authSession?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const user = authSession.user as any
+
+    const { promotionRequestId, successUrl, cancelUrl } = body
+    if (typeof promotionRequestId !== 'string' || !promotionRequestId) {
+      return NextResponse.json({ error: 'Missing promotionRequestId' }, { status: 400 })
+    }
+    const promotion = await prisma.promotionRequest.findFirst({
+      where: { id: promotionRequestId, userId: user.id, entityType: { in: ['EVENT', 'PROGRAM'] } },
+    })
+    if (!promotion) return NextResponse.json({ error: 'Listing not found' }, { status: 404 })
+    if (promotion.status !== 'APPROVED') {
+      return NextResponse.json({ error: 'This listing is not awaiting a listing fee' }, { status: 409 })
+    }
+    if (!(await isPaidListing(promotion.entityType, promotion.entityId))) {
+      return NextResponse.json({ error: 'Free listings have no listing fee' }, { status: 409 })
+    }
+    const fee = await activeListingFee(promotion.entityType)
+    if (!fee) {
+      return NextResponse.json(
+        { error: 'Listing fees for paid listings are not available yet. Please try again later.' },
+        { status: 409 }
+      )
+    }
+    const gate = await requireContactDetails(user.id)
+    if (gate) return gate
+
+    await prisma.promotionRequest.update({
+      where: { id: promotion.id },
+      data: { listingFeeCents: fee.priceCents, listingFeeCurrency: fee.currency },
+    })
+    const spec = specFor('listing_fee')
+    const back = promotion.entityType === 'EVENT' ? '/events' : '/programs'
+    const checkout = await createOneTimeCheckout({
+      lineItemName: spec.label,
+      amount: fee.priceCents / 100,
+      customerEmail: authSession.user.email ?? undefined,
+      metadata: { type: spec.metadataType, promotionRequestId: promotion.id },
+      successUrl: successUrl ?? `${DEFAULT_BASE_URL}${back}?listed=1`,
+      cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}${back}`,
     })
     return NextResponse.json({ url: checkout.url })
   }
