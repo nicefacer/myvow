@@ -22,7 +22,7 @@ export default async function AdminPromotionsPage() {
       <div>
         <h1 className="text-2xl font-bold text-mv-plum">Promotion requests</h1>
         <p className="text-slate-500 mt-1">
-          "Promote my event/program" submissions waiting for review. Approving does not publish
+          &ldquo;Promote my event/program&rdquo; submissions waiting for review. Approving does not publish
           anything yet -- the submitter still chooses a fee tier and pays.
         </p>
       </div>

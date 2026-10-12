@@ -506,6 +506,10 @@ export function Workspace({
                 </span>
               </span>
             </div>
+            {/* NextAuth's sign-out endpoint is an API route, not a page, so it
+                needs a real navigation -- <Link> would client-route and never
+                hit it. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               href="/api/auth/signout"
               className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"

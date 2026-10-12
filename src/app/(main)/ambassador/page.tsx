@@ -90,7 +90,7 @@ export default function AmbassadorPage() {
         <div className="container mx-auto px-4 max-w-6xl">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold font-serif text-gray-900 mb-4">Premium Ambassador Benefits</h2>
-            <p className="text-gray-600 max-w-2xl mx-auto">We equip our Ambassadors with everything they need to succeed and expand the ministry's reach with excellence.</p>
+            <p className="text-gray-600 max-w-2xl mx-auto">We equip our Ambassadors with everything they need to succeed and expand the ministry&rsquo;s reach with excellence.</p>
           </div>
 
           <div className="grid md:grid-cols-3 gap-8">

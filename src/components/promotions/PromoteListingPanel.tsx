@@ -129,14 +129,14 @@ export function PromoteListingPanel({ entityType }: { entityType: 'EVENT' | 'PRO
             Promote {entityType === 'EVENT' ? 'your event' : 'your program'}
           </h3>
           <p className="text-sm text-slate-500 mb-4">
-            MyVow's directory only promotes marriage/family, Christian ministry, or small-business
+            MyVow&rsquo;s directory only promotes marriage/family, Christian ministry, or small-business
             listings relevant to our community. An admin reviews every submission before it goes live.
           </p>
           {submitted ? (
             <div className="text-center py-6">
               <p className="font-medium text-slate-900">Submitted for review.</p>
               <p className="text-sm text-slate-500 mt-1">
-                We'll notify you once an admin approves it -- you'll then choose a fee tier and pay to go live.
+                We&rsquo;ll notify you once an admin approves it -- you&rsquo;ll then choose a fee tier and pay to go live.
               </p>
               <Button variant="outline" className="mt-4" onClick={() => setSubmitted(false)}>
                 Submit another

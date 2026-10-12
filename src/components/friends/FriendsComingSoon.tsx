@@ -17,7 +17,7 @@ export function FriendsComingSoon() {
           </span>
           <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Friends</h1>
           <p className="text-slate-600 leading-relaxed">
-            Invite friends, follow their journey, chat, and earn when they join through you. We're
+            Invite friends, follow their journey, chat, and earn when they join through you. We&rsquo;re
             building this out now — it will be available to every plan.
           </p>
         </CardContent>

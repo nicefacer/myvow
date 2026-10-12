@@ -58,7 +58,7 @@ export default function CoupleLinkPage() {
             <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-4" />
             <h3 className="text-xl font-bold text-green-800 mb-2">Invitation Sent!</h3>
             <p className="text-green-700">
-              We've emailed an invitation to <strong>{email}</strong>. 
+              We&rsquo;ve emailed an invitation to <strong>{email}</strong>. 
               Once they accept the privacy obligations and sign up, your accounts will be linked.
             </p>
             <button 
@@ -77,7 +77,7 @@ export default function CoupleLinkPage() {
               </h3>
               <form onSubmit={handleInvite}>
                 <div className="mb-4">
-                  <label className="block text-sm font-bold text-mv-ink/80 mb-2">Spouse's Email Address</label>
+                  <label className="block text-sm font-bold text-mv-ink/80 mb-2">Spouse&rsquo;s Email Address</label>
                   <input 
                     type="email" 
                     required

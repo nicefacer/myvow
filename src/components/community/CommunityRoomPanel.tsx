@@ -126,7 +126,7 @@ export async function CommunityRoomPanel({
           {room.posts.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-3xl border border-mv-plum/5">
               <ShieldAlert className="w-12 h-12 text-mv-ink/20 mx-auto mb-4" />
-              <h3 className="text-xl font-serif font-bold text-mv-ink/40 mb-2">It's quiet in here</h3>
+              <h3 className="text-xl font-serif font-bold text-mv-ink/40 mb-2">It&rsquo;s quiet in here</h3>
               <p className="text-mv-ink/40 text-sm max-w-sm mx-auto">Be the first to share an encouragement or ask for prayer in this safe space.</p>
             </div>
           ) : (

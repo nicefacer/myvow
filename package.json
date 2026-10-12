@@ -8,7 +8,7 @@
     "build": "prisma generate && next build",
     "postinstall": "prisma generate",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:check": "npx ts-node --project scripts/tsconfig.json scripts/check-migration-drift.ts",

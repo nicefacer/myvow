@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useCart } from '@/hooks/use-cart'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,7 +21,7 @@ export function Cart() {
           <Heart className="w-12 h-12 text-gray-300 mx-auto mb-4" />
           <p className="text-gray-500">Your cart is empty</p>
           <Button variant="link" className="mt-2" asChild>
-            <a href="/shop">Continue Shopping</a>
+            <Link href="/shop">Continue Shopping</Link>
           </Button>
         </CardContent>
       </Card>
@@ -36,7 +37,8 @@ export function Cart() {
         {items.map((item) => (
           <Card key={item.productId}>
             <CardContent className="p-4 flex gap-4">
-              <img 
+              {/* eslint-disable-next-line @next/next/no-img-element -- cart thumbnail from an arbitrary product URL */}
+              <img
                 src={item.image ?? '/placeholder.jpg'} 
                 alt={item.name}
                 className="w-20 h-20 rounded object-cover"
@@ -123,7 +125,7 @@ export function Cart() {
           </div>
         </CardContent>
         <CardFooter className="bg-gray-50 text-xs text-center text-gray-500">
-          By purchasing, you support MyVow's mission to restore broken homes through faith.
+          By purchasing, you support MyVow&rsquo;s mission to restore broken homes through faith.
         </CardFooter>
       </Card>
     </div>

@@ -64,7 +64,7 @@ export default async function PrayerCompanionPage() {
                 </div>
                 
                 <p className="text-slate-600 mb-6 italic border-l-2 border-rose-200 pl-4 py-1">
-                  "{prayer.prayerRequest}"
+                  &ldquo;{prayer.prayerRequest}&rdquo;
                 </p>
 
                 {prayer.scripture && (

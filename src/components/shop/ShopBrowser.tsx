@@ -33,7 +33,7 @@ export function ShopBrowser({ basePath }: { basePath: string }) {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Shop</h1>
-          <p className="text-slate-500 mt-1">Every purchase supports MyVow's ministry programs.</p>
+          <p className="text-slate-500 mt-1">Every purchase supports MyVow&rsquo;s ministry programs.</p>
         </div>
         <Link href={`${basePath}/shop/cart`}>
           <Button variant="outline" className="gap-2">

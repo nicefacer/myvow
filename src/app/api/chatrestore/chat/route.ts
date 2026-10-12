@@ -404,20 +404,20 @@ export async function POST(req: Request) {
     // Pathway Context Injection (Phase 3)
     let pathwayContext = "";
     if (profile?.activePathway) {
-      const module = await prisma.knowledgeBaseArticle.findFirst({
+      const pathwayArticle = await prisma.knowledgeBaseArticle.findFirst({
         where: {
           category: 'PATHWAY_DAY',
           title: { contains: `${profile.activePathway}: Day ${profile.pathwayDay}` }
         }
       });
-      if (module) {
-        allowlistSources.push({ reference: module.reference, body: module.content });
+      if (pathwayArticle) {
+        allowlistSources.push({ reference: pathwayArticle.reference, body: pathwayArticle.content });
         pathwayContext = `
 [PATHWAY MODULE - BEGIN]
 The user is on Day ${profile.pathwayDay} of the '${profile.activePathway}' pathway.
-Today's module is: "${module.title}"
-Content: ${module.content}
-Reference: ${module.reference}
+Today's module is: "${pathwayArticle.title}"
+Content: ${pathwayArticle.content}
+Reference: ${pathwayArticle.reference}
 
 Incorporate this module, explain its scripture in their situation, and
 encourage them in this step. Do not introduce scripture from outside the

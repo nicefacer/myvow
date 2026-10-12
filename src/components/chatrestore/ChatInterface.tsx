@@ -80,6 +80,10 @@ export function ChatInterface({
     if (initialMsg) {
       handleSendMessage(initialMsg)
     }
+    // Mount only, deliberately: re-running on `locked`, `pending` or a new
+    // `handleSendMessage` identity would replay the opening message the
+    // comment above says is read once and cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -336,7 +340,7 @@ export function ChatInterface({
 
                   {msg.structured?.personalised_prayer && (
                     <div className="italic text-slate-600 border-l-4 border-slate-300 pl-4 py-2 mt-4">
-                      " {msg.structured.personalised_prayer} "
+                      &ldquo; {msg.structured.personalised_prayer} &rdquo;
                     </div>
                   )}
                 </div>

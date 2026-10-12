@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -17,7 +17,7 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState('')
   const { toast } = useToast()
 
-  const fetchUsers = () => {
+  const fetchUsers = useCallback(() => {
     setLoading(true)
     const params = new URLSearchParams()
     if (search) params.set('search', search)
@@ -26,11 +26,11 @@ export default function AdminUsersPage() {
       .then(data => setUsers(data.users ?? []))
       .catch(() => {})
       .finally(() => setLoading(false))
-  }
+  }, [search])
 
   useEffect(() => {
     fetchUsers()
-  }, [search])
+  }, [fetchUsers])
 
   const handleAction = async (userId: string, action: string) => {
     if (!confirm(`Are you sure you want to ${action.toLowerCase()} this user?`)) return;

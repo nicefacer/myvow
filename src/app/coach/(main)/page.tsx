@@ -39,7 +39,7 @@ export default function CoachLandingPage() {
           </div>
           
           <p className="font-serif italic border-l-4 border-mv-rose/60 pl-6 text-mv-mist/90 max-w-xl mx-auto text-lg sm:text-xl mt-16 text-left">
-            "And though a man might prevail against one who is alone, two will withstand him—a threefold cord is not quickly broken."
+            &ldquo;And though a man might prevail against one who is alone, two will withstand him—a threefold cord is not quickly broken.&rdquo;
             <br />
             <span className="not-italic text-sm font-sans font-semibold uppercase tracking-[0.2em] text-mv-rose mt-4 inline-block">Ecclesiastes 4:12</span>
           </p>

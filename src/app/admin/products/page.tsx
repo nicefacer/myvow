@@ -20,7 +20,8 @@ const columns = [
     accessorKey: "image",
     header: "",
     cell: ({ row }: any) => (
-      <img 
+      // eslint-disable-next-line @next/next/no-img-element -- 48px table thumbnail from an arbitrary product URL
+      <img
         src={row.original.images?.[0] || '/placeholder-product.jpg'} 
         alt={row.original.name}
         className="w-12 h-12 rounded object-cover"

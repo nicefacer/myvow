@@ -138,6 +138,7 @@ export default function ProviderLayout({
         <div className="p-4 border-t border-plum-950/50 space-y-2 bg-plum-950">
           <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-plum-950/30 rounded-xl border border-plum-900/50">
             <div className="w-8 h-8 rounded-full bg-plum-600 overflow-hidden shrink-0">
+               {/* eslint-disable-next-line @next/next/no-img-element -- 32px remote avatar */}
                <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&q=80" alt="Avatar" className="w-full h-full object-cover" />
             </div>
             <div className="flex-1 min-w-0">
