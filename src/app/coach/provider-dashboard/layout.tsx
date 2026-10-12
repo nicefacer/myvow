@@ -4,6 +4,7 @@ import '../../globals.css'
 import Link from 'next/link'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
+import { PresenceHeartbeat } from '@/components/presence/PresenceHeartbeat'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { 
   LayoutDashboard, 
@@ -75,6 +76,7 @@ export default function ProviderLayout({
 
   return (
     <AuthProvider>
+    <PresenceHeartbeat />
     <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
       <Suspense fallback={null}>
         <AdminAuditBanner />
