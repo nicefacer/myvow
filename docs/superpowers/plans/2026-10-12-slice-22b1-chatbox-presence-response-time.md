@@ -103,9 +103,17 @@ In `src/lib/residency/classification.ts`, beside the other messaging entries (`C
 
 - [ ] **Step 3: Generate the migration**
 
+`migrate diff --from-migrations` REQUIRES a shadow database; without
+`--shadow-database-url` the command fails. Create a scratch one, diff, then
+drop it (this is the documented workflow for this repository):
+
 ```bash
-npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/temp.sql
+SHADOW="postgresql://postgres:postgres@localhost:5433/myvow_shadow_22b1"
+npx prisma db execute --url "postgresql://postgres:postgres@localhost:5433/postgres"   --stdin <<< 'DROP DATABASE IF EXISTS myvow_shadow_22b1; CREATE DATABASE myvow_shadow_22b1;'
+npx prisma migrate diff --from-migrations prisma/migrations   --to-schema-datamodel prisma/schema.prisma   --shadow-database-url "$SHADOW" --script > prisma/migrations/temp.sql
 ```
+
+Drop `myvow_shadow_22b1` again once the migration is applied.
 
 Open `prisma/migrations/temp.sql` and **delete the pgvector `DROP INDEX "sermon_chunks_embedding_idx"` line** -- every diff emits it and applying it drops a production index. Confirm the remainder is only: one `CREATE TABLE "user_presence"`, its two indexes, its foreign key, and two `ALTER TABLE "conversations" ADD COLUMN`. If anything else appears, STOP and report rather than applying.
 
