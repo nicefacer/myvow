@@ -411,6 +411,8 @@ function ContactCtaSection({
         <StorefrontChat
           handle={coach.handle}
           coachName={coach.name}
+          coachUserId={coach.userId}
+          hasHeading={Boolean(settings.heading)}
           online={coach.online}
           responseMinutes={coach.responseMinutes}
           signedIn={signedIn}

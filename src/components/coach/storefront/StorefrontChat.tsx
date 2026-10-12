@@ -23,9 +23,36 @@ interface ChatMessage {
   createdAt: string
 }
 
+/** Union by id (the fetched copy wins), oldest first. Never drops a message. */
+function mergeMessages(current: ChatMessage[], fetched: ChatMessage[]): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>()
+  for (const m of current) byId.set(m.id, m)
+  for (const m of fetched) byId.set(m.id, m)
+  return Array.from(byId.values()).sort((a, b) =>
+    a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
+  )
+}
+
+/** Read one thread entry from untrusted JSON; null when it is not a usable message. */
+function parseMessage(raw: unknown): ChatMessage | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const m = raw as Record<string, unknown>
+  if (typeof m.id !== 'string' || typeof m.body !== 'string') return null
+  return {
+    id: m.id,
+    body: m.body,
+    senderId: typeof m.senderId === 'string' ? m.senderId : '',
+    createdAt: typeof m.createdAt === 'string' ? m.createdAt : '',
+  }
+}
+
 interface Props {
   handle: string
   coachName: string
+  /** The coach's own user id, to tell her messages from the buyer's. */
+  coachUserId: string
+  /** True when the coach wrote her own heading, which then leads the section. */
+  hasHeading: boolean
   online: boolean
   responseMinutes: number | null
   signedIn: boolean
@@ -43,6 +70,8 @@ function presenceLine(online: boolean, responseMinutes: number | null): string |
 export function StorefrontChat({
   handle,
   coachName,
+  coachUserId,
+  hasHeading,
   online,
   responseMinutes,
   signedIn,
@@ -69,7 +98,10 @@ export function StorefrontChat({
     <SignedInChat
       handle={handle}
       coachName={coachName}
-      presence={presence}
+      coachUserId={coachUserId}
+      hasHeading={hasHeading}
+      initialOnline={online}
+      responseMinutes={responseMinutes}
     />
   )
 }
@@ -77,19 +109,28 @@ export function StorefrontChat({
 function SignedInChat({
   handle,
   coachName,
-  presence,
+  coachUserId,
+  hasHeading,
+  initialOnline,
+  responseMinutes,
 }: {
   handle: string
   coachName: string
-  presence: string | null
+  coachUserId: string
+  hasHeading: boolean
+  initialOnline: boolean
+  responseMinutes: number | null
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [sendError, setSendError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  // Seeded from the server render, then kept fresh by every poll.
+  const [online, setOnline] = useState(initialOnline)
   const endpoint = `/api/coach/chat/${encodeURIComponent(handle)}`
-  const endRef = useRef<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const presence = presenceLine(online, responseMinutes)
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -101,7 +142,15 @@ function SignedInChat({
           return
         }
         setLoadError(null)
-        setMessages(Array.isArray(data?.messages) ? data.messages : [])
+        if (typeof data?.coachOnline === 'boolean') setOnline(data.coachOnline)
+        const fetched: ChatMessage[] = Array.isArray(data?.messages)
+          ? (data.messages as unknown[])
+              .map(parseMessage)
+              .filter((m: ChatMessage | null): m is ChatMessage => m !== null)
+          : []
+        // Merge rather than replace: a poll that began before a send must not
+        // wipe the message the buyer just sent.
+        setMessages((current) => mergeMessages(current, fetched))
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return
         setLoadError('Could not load your conversation.')
@@ -120,8 +169,12 @@ function SignedInChat({
     }
   }, [load])
 
+  // Keep the newest message visible inside the list itself. Setting scrollTop
+  // (not scrollIntoView) means the public page never scrolls on its own.
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'nearest' })
+    if (messages.length === 0) return
+    const list = listRef.current
+    if (list) list.scrollTop = list.scrollHeight
   }, [messages.length])
 
   async function send(event: React.FormEvent) {
@@ -144,14 +197,19 @@ function SignedInChat({
       }
       // Only after a 2xx does the message join the thread.
       setDraft('')
-      const sent: ChatMessage | undefined = data?.message
-      if (sent && typeof sent.id === 'string') {
-        setMessages((current) =>
-          current.some((m) => m.id === sent.id) ? current : [...current, sent]
-        )
-      } else {
-        await load()
+      // The route returns an id only, so show what the buyer typed, then let
+      // the refetch replace it with the stored copy.
+      const sentId: unknown = data?.message?.id
+      if (typeof sentId === 'string') {
+        const local: ChatMessage = {
+          id: sentId,
+          body,
+          senderId: '',
+          createdAt: new Date().toISOString(),
+        }
+        setMessages((current) => mergeMessages(current, [local]))
       }
+      await load()
     } catch {
       setSendError('Your message was not sent. Please check your connection and try again.')
     } finally {
@@ -161,28 +219,34 @@ function SignedInChat({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-1">
-        <MessageCircle className="w-4 h-4 text-mv-rose" aria-hidden="true" />
-        <p className="font-semibold text-mv-plum">{CTA_COPY}</p>
-      </div>
+      {!hasHeading && (
+        <h2 className="font-serif text-xl font-semibold text-mv-plum mb-1">{CTA_COPY}</h2>
+      )}
       {presence && <p className="text-sm text-mv-ink/60 mb-3">{presence}</p>}
 
       {messages.length > 0 && (
         <ul
+          ref={listRef}
           className="my-4 max-h-72 overflow-y-auto space-y-2"
           aria-label={`Conversation with ${coachName}`}
         >
-          {messages.map((m) => (
-            <li
-              key={m.id}
-              className="rounded-xl bg-mv-mist-soft px-3 py-2 text-sm text-mv-ink/80 whitespace-pre-line"
-            >
-              {m.body}
-            </li>
-          ))}
+          {messages.map((m) => {
+            const fromCoach = m.senderId === coachUserId
+            return (
+              <li key={m.id} className={fromCoach ? 'mr-8' : 'ml-8 text-right'}>
+                <p className="text-xs text-mv-ink/45 mb-0.5">{fromCoach ? coachName : 'You'}</p>
+                <p
+                  className={`inline-block rounded-xl px-3 py-2 text-sm text-left whitespace-pre-line ${
+                    fromCoach ? 'bg-mv-mist-soft text-mv-ink/80' : 'bg-mv-plum/10 text-mv-plum'
+                  }`}
+                >
+                  {m.body}
+                </p>
+              </li>
+            )
+          })}
         </ul>
       )}
-      <div ref={endRef} />
 
       <form onSubmit={send} className="mt-3">
         <label htmlFor="storefront-chat-body" className="sr-only">
