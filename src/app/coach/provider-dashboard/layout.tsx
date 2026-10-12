@@ -41,7 +41,7 @@ const navigation = [
   { name: 'My Services', href: '/coach/provider-dashboard/pricing', icon: Tag },
   { name: 'Earnings', href: '/coach/provider-dashboard/earnings', icon: DollarSign },
   { name: 'Messages', href: '/coach/provider-dashboard/messages', icon: MessageSquare },
-  { name: 'Group Oversight', href: '/oversight/groups', icon: ShieldCheck },
+  { name: 'Group Oversight', href: '/coach/provider-dashboard/group-oversight', icon: ShieldCheck },
 ]
 
 const contentNavigation = [

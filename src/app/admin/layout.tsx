@@ -72,6 +72,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/community-rooms', icon: DoorOpen, label: 'Community Rooms' },
   { href: '/admin/group-applications', icon: ClipboardCheck, label: 'Group Applications' },
+  { href: '/admin/group-oversight', icon: ShieldCheck, label: 'Group Oversight' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
   { href: '/admin/promotions', icon: ArrowUpRight, label: 'Promotion Requests' },
   { href: '/admin/community-moderation', icon: ShieldCheck, label: 'Community Moderation' },
