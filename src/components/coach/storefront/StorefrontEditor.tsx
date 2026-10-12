@@ -47,7 +47,7 @@ function asSettings(raw: unknown): Record<string, unknown> {
  * Local section state. A coach who has never arranged her page has no rows,
  * so seed from the canonical order with everything visible -- the order the
  * public page already falls back to. A partial stored list is completed with
- * the missing kinds (hidden, apart from the two that cannot be hidden), since
+ * the missing kinds (hidden, apart from the three that cannot be hidden), since
  * every save must carry all ten kinds.
  */
 function seedSections(stored: StoredSection[]): EditorSection[] {

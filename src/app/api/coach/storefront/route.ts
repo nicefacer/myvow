@@ -120,7 +120,7 @@ export async function PATCH(req: Request) {
       // list, so leaving these out would delete them.
       if (ALWAYS_VISIBLE.some((kind) => !kinds.includes(kind))) {
         return NextResponse.json(
-          { error: 'Your banner and your details must stay on your storefront.' },
+          { error: 'Your banner, your details and your contact section must stay on your storefront.' },
           { status: 400 }
         )
       }
@@ -130,7 +130,7 @@ export async function PATCH(req: Request) {
       )
       if (hidden.length > 0) {
         return NextResponse.json(
-          { error: 'The banner and your details cannot be hidden.' },
+          { error: 'The banner, your details and your contact section cannot be hidden.' },
           { status: 400 }
         )
       }

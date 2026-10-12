@@ -17,6 +17,9 @@ import { prisma } from '@/lib/prisma'
 /** Threads needed before a median is worth showing anyone. */
 export const RESPONSE_TIME_THREAD_FLOOR = 3
 
+/** How many of a coach's most recent answered threads the median is drawn from. */
+export const RESPONSE_TIME_SAMPLE_LIMIT = 200
+
 /** The median of the samples in whole minutes, or null below the floor. Pure. */
 export function medianMinutes(samples: number[]): number | null {
   if (samples.length < RESPONSE_TIME_THREAD_FLOOR) return null
@@ -62,10 +65,20 @@ export async function recordThreadTiming(
 export async function coachResponseMinutes(coachUserId: string): Promise<number | null> {
   const threads = await prisma.conversation.findMany({
     where: {
+      // 1:1 enquiries only. A group conversation can be stamped too (the inbox
+      // reply route exempts groups from its block check), and its latency is
+      // not a buyer waiting on a coach, so it must not reach a PUBLIC median.
+      groupId: null,
       participants: { some: { userId: coachUserId } },
       firstInboundAt: { not: null },
       firstReplyAt: { not: null },
     },
+    // Recent behaviour, not all history, and a bounded read: this runs twice
+    // per public storefront view (generateMetadata and the page both call
+    // getCoachByHandle), so an unbounded scan would scale with a coach's
+    // whole career on every visit.
+    orderBy: { firstReplyAt: 'desc' },
+    take: RESPONSE_TIME_SAMPLE_LIMIT,
     select: { firstInboundAt: true, firstReplyAt: true },
   })
   const samples = threads

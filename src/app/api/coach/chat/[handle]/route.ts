@@ -53,6 +53,13 @@ export async function GET(_req: Request, ctx: Ctx) {
     const actor = await requireActor()
     const coach = await requireCoach(ctx)
 
+    // A blocked pair cannot re-read the thread either, in both directions. 404,
+    // not 403, to match GET /api/conversations/[id]/messages: a block must not
+    // be an oracle for "this person blocked me".
+    if (await isBlockedEither(actor.userId, coach.userId)) {
+      throw new HttpError(404, 'Coach not found.')
+    }
+
     const [conversationId, coachOnline] = await Promise.all([
       findThread(actor.userId, coach.userId),
       isUserOnline(coach.userId),

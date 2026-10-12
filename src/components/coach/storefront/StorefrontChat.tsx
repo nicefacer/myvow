@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { MessageCircle, Send } from 'lucide-react'
+import { usualReplyLine } from '@/lib/presence/format'
 
 /**
  * The storefront enquiry box.
@@ -63,7 +64,7 @@ interface Props {
 /** Presence shows only what is known; an absent number stays absent. */
 function presenceLine(online: boolean, responseMinutes: number | null): string | null {
   if (online) return 'Online now'
-  if (responseMinutes != null) return `Usually replies in about ${responseMinutes} minutes`
+  if (responseMinutes != null) return usualReplyLine(responseMinutes)
   return null
 }
 

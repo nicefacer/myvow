@@ -241,6 +241,22 @@ describe('GET /api/coach/chat/[handle]', () => {
     expect(body.messages).toEqual([])
   })
 
+  it('REGRESSION: a blocked buyer cannot re-read the thread (404, not an oracle)', async () => {
+    actAs(buyerId)
+    await route.POST(jsonReq({ body: 'before the block' }), ctx(coachHandle))
+    await blockUser(coachUserId, buyerId)
+    const res = await route.GET(getReq(), ctx(coachHandle))
+    expect(res.status).toBe(404)
+    expect(JSON.stringify(await res.json())).not.toContain('before the block')
+  })
+
+  it('REGRESSION: a block in the other direction is also a 404 on read', async () => {
+    actAs(buyerId)
+    await route.POST(jsonReq({ body: 'before the block' }), ctx(coachHandle))
+    await blockUser(buyerId, coachUserId)
+    expect((await route.GET(getReq(), ctx(coachHandle))).status).toBe(404)
+  })
+
   it('401 for a signed-out visitor', async () => {
     getServerSession.mockResolvedValue(null)
     const res = await route.GET(getReq(), ctx(coachHandle))

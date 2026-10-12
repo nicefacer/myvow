@@ -18,6 +18,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { DirectConversationError, getOrCreateDirectConversation } from '@/lib/chat/direct'
+import { HttpError } from '@/lib/course-builder/http'
 import { recordThreadTiming } from '@/lib/presence/response-time'
 
 /** A coach as a visitor can reach her: published, or she does not exist. */
@@ -75,21 +76,36 @@ export async function openThread(
     return { conversationId: await getOrCreateDirectConversation(buyerUserId, coach.userId) }
   } catch (err) {
     // A raced block (404) is as good as no coach. A self-thread (400) is a
-    // caller bug: the route refuses it first, so let it surface.
-    if (err instanceof DirectConversationError && err.status === 404) return null
+    // caller bug (the route refuses it first); surface it as the HttpError that
+    // handle() maps, since handle() does not know DirectConversationError and
+    // would turn it into a 500.
+    if (err instanceof DirectConversationError) {
+      if (err.status === 404) return null
+      throw new HttpError(err.status, err.message)
+    }
     throw err
   }
 }
 
 /**
  * Whether this user is a coach, for response-time purposes: she owns a
- * CoachProfile. The ONE definition of "the coach side of a thread", used by
- * postMessage and by the inbox reply route. It degrades harmlessly -- in a
- * thread between two non-coaches nothing ever stamps a reply, and
+ * PUBLISHED CoachProfile. The ONE definition of "the coach side of a thread",
+ * used by postMessage and by the inbox reply route.
+ *
+ * Published, not merely present: every approved coach is auto-given a DRAFT
+ * profile (slice 22a), so a bare "has a profile" test would class a coach who
+ * enquires on ANOTHER coach's storefront as the coach side. Her enquiry would
+ * then never stamp firstInboundAt, and because both stamps are write-once that
+ * thread would be permanently unmeasurable. A draft profile is not a public
+ * storefront, so its owner is a buyer here. It degrades harmlessly otherwise --
+ * in a thread between two non-coaches nothing ever stamps a reply, and
  * coachResponseMinutes only reads threads a coach takes part in.
  */
 export async function ownsCoachProfile(tx: Prisma.TransactionClient, userId: string): Promise<boolean> {
-  const profile = await tx.coachProfile.findUnique({ where: { userId }, select: { id: true } })
+  const profile = await tx.coachProfile.findFirst({
+    where: { userId, isPublished: true },
+    select: { id: true },
+  })
   return profile !== null
 }
 
@@ -135,8 +151,15 @@ export async function postMessage(input: {
 }
 
 /**
- * A thread's messages, oldest first, capped. Null when the viewer is not a
- * participant, for the same reason postMessage is.
+ * A thread's NEWEST `take` messages, returned oldest first. Null when the
+ * viewer is not a participant, for the same reason postMessage is.
+ *
+ * The query is DESCENDING and the return is ASCENDING on purpose. The storefront
+ * reuses whatever 1:1 thread already exists, so it can pass `take` messages; an
+ * ascending query would then return the OLDEST `take` and every later reply
+ * would be invisible, silently. Take the newest, then reverse so the chatbox
+ * (which renders in array order) still reads top to bottom. Do not "simplify"
+ * this back to a single ascending query.
  */
 export async function listThreadMessages(conversationId: string, viewerUserId: string, take = 100) {
   const member = await prisma.conversationParticipant.findUnique({
@@ -144,10 +167,12 @@ export async function listThreadMessages(conversationId: string, viewerUserId: s
     select: { id: true },
   })
   if (!member) return null
-  return prisma.message.findMany({
+  const newestFirst = await prisma.message.findMany({
     where: { conversationId },
-    orderBy: { createdAt: 'asc' },
+    // id breaks a createdAt tie so the page boundary is deterministic.
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take,
     select: { id: true, body: true, kind: true, senderId: true, createdAt: true, readAt: true },
   })
+  return newestFirst.reverse()
 }

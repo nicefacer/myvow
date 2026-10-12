@@ -21,7 +21,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
-const { recordThreadTiming, coachResponseMinutes } =
+const { recordThreadTiming, coachResponseMinutes, RESPONSE_TIME_SAMPLE_LIMIT } =
   require('@/lib/presence/response-time') as typeof import('@/lib/presence/response-time')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -148,5 +148,59 @@ describe('coachResponseMinutes', () => {
     )
     // Still the median of the three answered ones.
     expect(await coachResponseMinutes(coachUserId)).toBe(20)
+  })
+
+  it('REGRESSION: a group conversation never enters the median', async () => {
+    // A group thread can be stamped (the inbox reply route exempts groups from
+    // its block check), but its latency is not a buyer waiting on a coach and
+    // this number is PUBLIC.
+    const coachUserId = await makeUser()
+    for (const minutes of [10, 20, 30]) {
+      const { conversationId } = await makeThread(coachUserId)
+      const t0 = new Date('2026-10-12T10:00:00Z')
+      await prisma.$transaction((tx) => recordThreadTiming(tx, conversationId, false, t0))
+      await prisma.$transaction((tx) =>
+        recordThreadTiming(tx, conversationId, true, new Date(t0.getTime() + minutes * 60_000))
+      )
+    }
+    // Three slow group threads that would drag the median to hours if counted.
+    for (const minutes of [600, 700, 800]) {
+      const group = await prisma.group.create({
+        data: { name: 'G', createdByUserId: coachUserId, inviteCode: `rt-${run}-${minutes}` },
+        select: { id: true },
+      })
+      const convo = await prisma.conversation.create({
+        data: { groupId: group.id, participants: { create: [{ userId: coachUserId }, { userId: await makeUser() }] } },
+        select: { id: true },
+      })
+      const t0 = new Date('2026-10-12T10:00:00Z')
+      await prisma.$transaction((tx) => recordThreadTiming(tx, convo.id, false, t0))
+      await prisma.$transaction((tx) =>
+        recordThreadTiming(tx, convo.id, true, new Date(t0.getTime() + minutes * 60_000))
+      )
+    }
+    expect(await coachResponseMinutes(coachUserId)).toBe(20)
+  })
+
+  it('draws the median from the most recent answered threads only', async () => {
+    // Bounded read: the oldest answered threads fall outside the window.
+    const coachUserId = await makeUser()
+    const stamp = async (minutes: number, repliedAt: Date) => {
+      const { conversationId } = await makeThread(coachUserId)
+      const asked = new Date(repliedAt.getTime() - minutes * 60_000)
+      await prisma.conversation.update({
+        where: { id: conversationId },
+        data: { firstInboundAt: asked, firstReplyAt: repliedAt },
+      })
+    }
+    // RESPONSE_TIME_SAMPLE_LIMIT recent fast threads, then older very slow ones.
+    const limit = RESPONSE_TIME_SAMPLE_LIMIT
+    for (let i = 0; i < limit; i += 1) {
+      await stamp(5, new Date(Date.UTC(2026, 9, 12, 12, 0, 0) + i * 1000))
+    }
+    for (let i = 0; i < 5; i += 1) {
+      await stamp(9000, new Date(Date.UTC(2026, 0, 1, 12, 0, 0) + i * 1000))
+    }
+    expect(await coachResponseMinutes(coachUserId)).toBe(5)
   })
 })
