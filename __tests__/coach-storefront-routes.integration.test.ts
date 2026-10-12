@@ -143,6 +143,49 @@ describe('PATCH /api/coach/storefront', () => {
     expect(row?.startingRate).toBeNull()
   })
 
+  it('REGRESSION: rejects an image address that is not absolute', async () => {
+    // A bare "photo.jpg" was stored happily and then rendered as a relative
+    // URL, which resolves against the storefront itself and shows a broken
+    // image -- the outcome collecting these fields was meant to prevent.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    for (const avatar of ['photo.jpg', 'www.example.com/a.jpg', '/local/a.jpg', 'ftp://x/a.jpg']) {
+      const res = await route.PATCH(patchReq({ profile: { avatar } }))
+      expect(res.status).toBe(400)
+    }
+    const row = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { avatar: true },
+    })
+    expect(row?.avatar).toBeNull()
+  })
+
+  it('accepts an absolute image address and clears it on an empty string', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const ok = await route.PATCH(
+      patchReq({ profile: { avatar: 'https://cdn.example.test/a.jpg', coverImage: 'http://cdn.example.test/c.jpg' } })
+    )
+    expect(ok.status).toBe(200)
+    const saved = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { avatar: true, coverImage: true },
+    })
+    expect(saved?.avatar).toBe('https://cdn.example.test/a.jpg')
+    expect(saved?.coverImage).toBe('http://cdn.example.test/c.jpg')
+
+    // Clearing the box must mean "no image", never src="".
+    const cleared = await route.PATCH(patchReq({ profile: { avatar: '' } }))
+    expect(cleared.status).toBe(200)
+    const after = await prisma.coachProfile.findUnique({
+      where: { id: coach.profileId },
+      select: { avatar: true, coverImage: true },
+    })
+    expect(after?.avatar).toBeNull()
+    // Clearing one image must not disturb the other.
+    expect(after?.coverImage).toBe('http://cdn.example.test/c.jpg')
+  })
+
   it('rejects a starting rate that is not a plain non-negative amount', async () => {
     const coach = await makeCoach()
     actAs(coach.userId)

@@ -62,14 +62,33 @@ const startingRateSchema = z
     message: 'Enter a rate like 120 or 120.50, or leave it blank.',
   })
 
+/**
+ * An image a coach points her storefront at.
+ *
+ * Length alone is not enough: a bare "photo.jpg" or "www.example.com/a.jpg"
+ * is stored happily and then rendered as a relative URL, which resolves
+ * against the storefront itself and shows a broken image -- the exact outcome
+ * collecting these fields was meant to prevent. An empty string is coerced to
+ * null so clearing the box means "no image" rather than src="".
+ */
+const imageUrlSchema = z
+  .string()
+  .trim()
+  .max(2000)
+  .nullable()
+  .transform((value) => (value === '' ? null : value))
+  .refine((value) => value === null || /^https?:\/\/\S+$/.test(value), {
+    message: 'Enter a full image address starting with http:// or https://',
+  })
+
 const patchSchema = z.object({
   profile: z
     .object({
       displayName: z.string().trim().min(1).max(120),
       title: z.string().trim().max(160),
       about: z.string().trim().max(4000),
-      avatar: z.string().trim().max(2000).nullable(),
-      coverImage: z.string().trim().max(2000).nullable(),
+      avatar: imageUrlSchema,
+      coverImage: imageUrlSchema,
       location: z.string().trim().max(160).nullable(),
       languages: z.array(z.string().trim().min(1).max(40)).max(12),
       specialties: z.array(z.string().trim().min(1).max(60)).max(20),

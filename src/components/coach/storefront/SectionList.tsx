@@ -26,6 +26,16 @@ const LABELS: Record<CoachStorefrontSectionKind, string> = {
   CONTACT_CTA: 'Contact',
 }
 
+/**
+ * Kinds with no heading or text slot on the public page.
+ *
+ * BANNER and IDENTITY render an image and the coach's own details, not an
+ * <h2> and a paragraph, so collecting a heading and body for them would
+ * persist words the storefront never shows. Offering an input that silently
+ * discards what a coach types is worse than offering none.
+ */
+const TEXTLESS = new Set<CoachStorefrontSectionKind>(['BANNER', 'IDENTITY'])
+
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
@@ -111,26 +121,28 @@ export function SectionList({
                 </button>
               </div>
             </div>
-            <div className="mt-3 grid gap-2">
-              <input
-                type="text"
-                className={FIELD}
-                maxLength={120}
-                placeholder="Heading (optional)"
-                aria-label={`${LABELS[s.kind]} heading`}
-                value={str(s.settings.heading)}
-                onChange={(e) => setText(i, 'heading', e.target.value)}
-              />
-              <textarea
-                className={FIELD}
-                rows={2}
-                maxLength={4000}
-                placeholder="Text (optional)"
-                aria-label={`${LABELS[s.kind]} text`}
-                value={str(s.settings.body)}
-                onChange={(e) => setText(i, 'body', e.target.value)}
-              />
-            </div>
+            {!TEXTLESS.has(s.kind) && (
+              <div className="mt-3 grid gap-2">
+                <input
+                  type="text"
+                  className={FIELD}
+                  maxLength={120}
+                  placeholder="Heading (optional)"
+                  aria-label={`${LABELS[s.kind]} heading`}
+                  value={str(s.settings.heading)}
+                  onChange={(e) => setText(i, 'heading', e.target.value)}
+                />
+                <textarea
+                  className={FIELD}
+                  rows={2}
+                  maxLength={4000}
+                  placeholder="Text (optional)"
+                  aria-label={`${LABELS[s.kind]} text`}
+                  value={str(s.settings.body)}
+                  onChange={(e) => setText(i, 'body', e.target.value)}
+                />
+              </div>
+            )}
           </li>
         )
       })}
