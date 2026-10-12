@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { notifyUser } from '@/lib/notifications/emit'
 
 const bodySchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('APPROVE'), note: z.string().max(1000).optional() }),
@@ -67,5 +68,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
+  // Slice 25b: the submitter hears the decision. CHANGES_REQUESTED waits on them.
+  const title = (promotion.details as { title?: string } | null)?.title ?? 'your listing'
+  const area = promotion.entityType === 'EVENT' ? 'events' : promotion.entityType === 'PROGRAM' ? 'programs' : 'notifications'
+  await notifyUser(promotion.userId, {
+    category: 'approvals',
+    severity: nextStatus === 'REJECTED' ? 'INFO' : 'ACTION',
+    title:
+      nextStatus === 'APPROVED'
+        ? 'Your listing was approved'
+        : nextStatus === 'CHANGES_REQUESTED'
+          ? 'Changes requested on your listing'
+          : 'Your listing was not approved',
+    message:
+      nextStatus === 'APPROVED'
+        ? `"${title}" was approved. Complete the next step to put it live.`
+        : nextStatus === 'CHANGES_REQUESTED'
+          ? `An admin asked for changes to "${title}".`
+          : `"${title}" was not approved.`,
+    area,
+  })
   return NextResponse.json({ promotion: updated })
 }

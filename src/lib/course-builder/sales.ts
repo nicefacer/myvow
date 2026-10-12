@@ -34,6 +34,7 @@ import { activePlatformFeeBps } from '@/lib/escrow/ledger'
 import type { SettledProcessorFee } from '@/lib/escrow/gateway'
 import { isCourseModerator, type CourseActor } from './permissions'
 import { CourseBuilderError } from './errors'
+import { notifyUser } from '@/lib/notifications/emit'
 
 /** The Stripe calls this module makes, so tests can substitute them. */
 export interface CourseSalesStripe {
@@ -172,7 +173,7 @@ export async function markSalePaid(session: Pick<Stripe.Checkout.Session, 'id' |
   const transferAfter = new Date(now.getTime() + payoutHoldDays() * 24 * 60 * 60 * 1000)
   const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const res = await tx.coachCourseSale.updateMany({
       where: { id: sale.id, status: { in: ['PENDING', 'EXPIRED'] } },
       data: { status: 'PAID', paidAt: now, transferAfter, stripePaymentIntentId: paymentIntentId, stripeCheckoutSessionId: session.id },
@@ -185,6 +186,56 @@ export async function markSalePaid(session: Pick<Stripe.Checkout.Session, 'id' |
     })
     return { updated: true }
   })
+  // Slice 25b: tell the coach, only on the transition (a redelivered webhook
+  // returns updated:false above and sends nothing). Never throws.
+  if (result.updated) await tellCoachOfSale(sale.id)
+  return result
+}
+
+/** Best-effort sale notice to the selling coach. No buyer identity, no amounts beyond her own. */
+async function tellCoachOfSale(saleId: string): Promise<void> {
+  try {
+    const row = await prisma.coachCourseSale.findUnique({
+      where: { id: saleId },
+      select: { counselorId: true, course: { select: { title: true } } },
+    })
+    if (!row) return
+    const counselor = await prisma.counselor.findUnique({ where: { id: row.counselorId }, select: { userId: true } })
+    await notifyUser(counselor?.userId ?? null, {
+      category: 'sales',
+      title: 'New course sale',
+      message: `Someone enrolled in "${row.course.title}". The payout follows after the refund hold.`,
+      area: 'earnings',
+    })
+  } catch {
+    console.warn('[course-sales] sale notice failed')
+  }
+}
+
+/** Best-effort payout notices. `payoutsDisabled` is an ACTION: money is waiting on the coach. */
+async function tellCoachOfPayout(counselorId: string, kind: 'sent' | 'payoutsDisabled'): Promise<void> {
+  try {
+    const counselor = await prisma.counselor.findUnique({ where: { id: counselorId }, select: { userId: true } })
+    await notifyUser(
+      counselor?.userId ?? null,
+      kind === 'sent'
+        ? {
+            category: 'sales',
+            title: 'Payout sent',
+            message: 'A course payout is on its way to your connected account.',
+            area: 'earnings',
+          }
+        : {
+            category: 'sales',
+            severity: 'ACTION',
+            title: 'Set up payouts to get paid',
+            message: 'You have a course payout waiting. Connect your payout account so it can be sent.',
+            area: 'earnings',
+          }
+    )
+  } catch {
+    console.warn('[course-sales] payout notice failed')
+  }
 }
 
 export async function markSaleExpired(session: Pick<Stripe.Checkout.Session, 'id' | 'metadata'>) {
@@ -199,6 +250,8 @@ export async function markSaleExpired(session: Pick<Stripe.Checkout.Session, 'id
 
 export type PayoutRunResult = { examined: number; transferred: number; deferred: number }
 
+const PAYOUTS_DISABLED_REASON = 'coach payouts are not enabled'
+
 export async function runCoursePayouts(stripeApi: CourseSalesStripe, opts: { now?: Date; limit?: number } = {}): Promise<PayoutRunResult> {
   const now = opts.now ?? new Date()
   const due = await prisma.coachCourseSale.findMany({
@@ -210,8 +263,18 @@ export async function runCoursePayouts(stripeApi: CourseSalesStripe, opts: { now
   let deferred = 0
   for (const sale of due) {
     const outcome = await payOne(sale, stripeApi)
-    if (outcome === 'transferred') transferred += 1
-    else deferred += 1
+    if (outcome === 'transferred') {
+      transferred += 1
+      if (sale.transferredAt === null) await tellCoachOfPayout(sale.counselorId, 'sent')
+    } else {
+      deferred += 1
+      // Alert once per cause, not on every cron run: only when the recorded
+      // reason has just become "payouts are not enabled".
+      if (sale.lastTransferError !== PAYOUTS_DISABLED_REASON) {
+        const after = await prisma.coachCourseSale.findUnique({ where: { id: sale.id }, select: { lastTransferError: true } })
+        if (after?.lastTransferError === PAYOUTS_DISABLED_REASON) await tellCoachOfPayout(sale.counselorId, 'payoutsDisabled')
+      }
+    }
   }
   return { examined: due.length, transferred, deferred }
 }
@@ -230,7 +293,7 @@ async function payOne(
     where: { id: sale.counselorId },
     select: { stripeConnectAccountId: true, payoutsEnabled: true },
   })
-  if (!counselor?.stripeConnectAccountId || !counselor.payoutsEnabled) return defer(sale.id, 'coach payouts are not enabled')
+  if (!counselor?.stripeConnectAccountId || !counselor.payoutsEnabled) return defer(sale.id, PAYOUTS_DISABLED_REASON)
 
   let fee: SettledProcessorFee
   try {

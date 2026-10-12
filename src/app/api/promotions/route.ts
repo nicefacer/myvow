@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { moderatePromotionRequest } from '@/lib/ai/agents'
 import { slugify } from '@/lib/utils'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 const bodySchema = z.object({
   entityType: z.enum(['EVENT', 'PROGRAM', 'GROUP']),
@@ -130,5 +131,15 @@ export async function POST(req: NextRequest) {
     },
   })
 
+  // Slice 25b: promotion review is a staff/admin queue.
+  await notifyAdmins(
+    {
+      severity: 'ACTION',
+      title: 'New listing to review',
+      message: `A ${data.entityType.toLowerCase()} listing "${data.title}" is waiting for review.`,
+      link: '/admin/promotions',
+    },
+    { staff: true, exclude: user.id }
+  )
   return NextResponse.json({ promotion }, { status: 201 })
 }

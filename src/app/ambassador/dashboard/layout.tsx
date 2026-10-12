@@ -69,6 +69,7 @@ export default function AmbassadorDashboardLayout({ children }: { children: Reac
         roleLabel="Ambassador"
         sections={SECTIONS}
         upgradeHref="/ambassador/dashboard/upgrade"
+        notificationsHref="/ambassador/dashboard/notifications"
       >
         {children}
       </PortalShell>

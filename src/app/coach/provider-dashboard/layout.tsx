@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import { PresenceHeartbeat } from '@/components/presence/PresenceHeartbeat'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { 
   LayoutDashboard, 
@@ -161,11 +162,12 @@ export default function ProviderLayout({
 
       {/* Main content */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden">
-        {/* Header for mobile */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 md:hidden">
-           <Link href="/coach/provider-dashboard" className="font-serif font-bold text-xl text-slate-900">
+        {/* Top bar: the portal name on mobile, the notification bell everywhere (Slice 25b). */}
+        <header className="h-16 md:h-14 shrink-0 bg-white border-b border-slate-200 flex items-center justify-between md:justify-end px-6 md:px-8">
+           <Link href="/coach/provider-dashboard" className="font-serif font-bold text-xl text-slate-900 md:hidden">
             Coach Portal
           </Link>
+          <NotificationBell centerHref="/coach/provider-dashboard/notifications" />
         </header>
 
         {/* Scrollable content area */}

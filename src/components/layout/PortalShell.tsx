@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
@@ -32,6 +33,11 @@ interface PortalShellProps {
   roleLabel: string
   /** Shown as a prominent call-to-action at the top of the sidebar and in the mobile header. */
   upgradeHref: string
+  /**
+   * This dashboard's notification centre. When set, the notification bell is
+   * shown in the desktop top bar and the mobile header (Slice 25b).
+   */
+  notificationsHref?: string
   children: React.ReactNode
 }
 
@@ -65,6 +71,7 @@ export function PortalShell({
   sections,
   roleLabel,
   upgradeHref,
+  notificationsHref,
   children,
 }: PortalShellProps) {
   const pathname = usePathname()
@@ -179,6 +186,7 @@ export function PortalShell({
           <Link href={homeHref} className="flex-1 font-serif font-bold text-lg text-slate-900 truncate">
             {portalName} Portal
           </Link>
+          {notificationsHref && <NotificationBell centerHref={notificationsHref} />}
           <Link
             href={upgradeHref}
             className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-500 px-4 py-2 text-sm font-bold text-white shadow-md"
@@ -224,6 +232,11 @@ export function PortalShell({
           </nav>
         )}
 
+        {notificationsHref && (
+          <div className="hidden md:flex h-14 shrink-0 items-center justify-end border-b border-slate-200 bg-white px-8">
+            <NotificationBell centerHref={notificationsHref} />
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto bg-slate-50 p-6 md:p-8">
           <div className="max-w-6xl mx-auto">{children}</div>
         </div>

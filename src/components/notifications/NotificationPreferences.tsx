@@ -1,25 +1,32 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { CATEGORIES, DEFAULT_PREFS, type ChannelPrefs, type NotificationCategory } from '@/lib/notifications/categories'
+import {
+  CATEGORIES,
+  DEFAULT_PREFS,
+  categoriesForRole,
+  type ChannelPrefs,
+  type NotificationCategory,
+} from '@/lib/notifications/categories'
+import { CATEGORY_LABELS } from '@/components/notifications/notification-format'
 import { EnablePushButton } from '@/components/notifications/EnablePushButton'
 
 const PREFS_URL = '/api/notifications/preferences'
 
-export const CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  group: 'Groups',
-  community: 'Community / Forum',
-  friends: 'Friends',
-  chat: 'Chat messages',
-  courses: 'Courses',
-  billing: 'Billing',
-  announcements: 'Announcements',
-}
+// Labels live with the other display helpers so the bell, centre and this
+// matrix never disagree; re-exported for existing importers.
+export { CATEGORY_LABELS }
 
 type Channel = 'email' | 'push'
 type PrefMap = Record<NotificationCategory, ChannelPrefs>
 
-export function NotificationPreferences() {
+/**
+ * `role` narrows the matrix to the categories that role can receive (a member
+ * is never sent sales or admin-queue notices). Without it every category is
+ * shown, which is the behaviour before Slice 25b.
+ */
+export function NotificationPreferences({ role }: { role?: string } = {}) {
+  const visible: readonly NotificationCategory[] = role ? categoriesForRole(role) : CATEGORIES
   const [prefs, setPrefs] = useState<PrefMap | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +106,7 @@ export function NotificationPreferences() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {CATEGORIES.map((category) => (
+              {visible.map((category) => (
                 <tr key={category} data-category={category}>
                   <th scope="row" className="py-3 pr-4 text-left font-medium text-slate-900">
                     {CATEGORY_LABELS[category]}

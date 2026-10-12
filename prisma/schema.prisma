@@ -808,10 +808,15 @@ model Notification {
   /// Routing category (see src/lib/notifications/categories.ts); drives the
   /// per-user email/push preferences. `type` is the legacy free-form label.
   category String @default("system")
+  /// INFO | ACTION | URGENT (src/lib/notifications/categories.ts SEVERITIES).
+  /// ACTION/URGENT are alerts: something waits on the reader. A string rather
+  /// than an enum, like `category`, so a new level is a code change only.
+  severity String @default("INFO")
 
   createdAt DateTime @default(now())
 
   @@index([userId, isRead])
+  @@index([userId, createdAt])
   @@map("notifications")
 }
 

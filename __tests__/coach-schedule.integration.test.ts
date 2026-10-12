@@ -240,7 +240,7 @@ describe('appointments', () => {
     expect(notify).toHaveBeenCalledTimes(1)
     expect(notify.mock.calls[0][0]).toMatchObject({
       userId: client.id,
-      category: 'group',
+      category: 'bookings',
     })
     const handle = (await prisma.coachProfile.findUniqueOrThrow({ where: { userId: coach.userId } })).handle
     expect(notify.mock.calls[0][0].link).toBe(`/client/dashboard/my-coaches/${handle}`)

@@ -217,7 +217,7 @@ export async function AccountSettings({
           <Bell className="w-5 h-5 text-mv-rose" />
           Notifications
         </h2>
-        <NotificationPreferences />
+        <NotificationPreferences role={user.role} />
       </section>
 
       {/* Security ------------------------------------------------------ */}

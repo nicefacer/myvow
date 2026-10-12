@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { notify } from '@/lib/notifications/notify'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -77,13 +78,12 @@ export async function PATCH(request: NextRequest) {
 
     // Send Notification to author if known
     if (authorId) {
-      await prisma.notification.create({
-        data: {
-          userId: authorId,
-          type: 'system',
-          title: `Content ${isApproval ? 'Approved' : 'Rejected'}`,
-          message: `Your content "${title}" has been ${isApproval ? 'approved and published' : 'rejected and returned to drafts'}.`,
-        }
+      // Slice 25b: through notify() so the author's channel preferences apply.
+      await notify({
+        userId: authorId,
+        category: 'approvals',
+        title: `Content ${isApproval ? 'Approved' : 'Rejected'}`,
+        message: `Your content "${title}" has been ${isApproval ? 'approved and published' : 'rejected and returned to drafts'}.`,
       })
     }
 

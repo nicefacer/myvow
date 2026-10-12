@@ -8,6 +8,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { moderateCommunityContent } from '@/lib/ai/agents'
+import { notifyUser, notifyUsers } from '@/lib/notifications/emit'
 import { viewerRoleFor, canView, canPost, canComment, type ForumRole, type ForumSettings } from './access'
 
 export class ForumError extends Error {
@@ -100,7 +101,7 @@ export async function createPost(forumId: string, userId: string, input: CreateP
   }
   if (role === 'OWNER') status = 'APPROVED'
 
-  return prisma.coachForumPost.create({
+  const post = await prisma.coachForumPost.create({
     data: {
       forumId,
       categoryId: input.categoryId ?? null,
@@ -111,6 +112,36 @@ export async function createPost(forumId: string, userId: string, input: CreateP
       moderationFlag: status !== 'APPROVED' ? moderation.reason ?? null : null,
     },
   })
+
+  // Slice 25b: the coach hears about activity in her forum. A post held for her
+  // approval is an ACTION alert; her own posts notify nobody.
+  if (role !== 'OWNER' && status !== 'REJECTED') {
+    const ownerUserId = await forumOwnerUserId(forumId)
+    await notifyUser(ownerUserId === userId ? null : ownerUserId, {
+      category: 'community',
+      severity: status === 'PENDING' ? 'ACTION' : 'INFO',
+      title: status === 'PENDING' ? 'A forum post needs your approval' : 'New post in your forum',
+      message:
+        status === 'PENDING'
+          ? `"${post.title}" is waiting for you to approve it.`
+          : `A member posted "${post.title}".`,
+      area: 'forum',
+    })
+  }
+  return post
+}
+
+/** The coach (User id) who owns a forum, or null. Best-effort. */
+async function forumOwnerUserId(forumId: string): Promise<string | null> {
+  try {
+    const forum = await prisma.coachForum.findUnique({
+      where: { id: forumId },
+      select: { profile: { select: { userId: true } } },
+    })
+    return forum?.profile.userId ?? null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -153,7 +184,7 @@ export async function createComment(forumId: string, postId: string, userId: str
   if (!content.trim()) throw new ForumError(400, 'A comment cannot be empty.')
   const post = await prisma.coachForumPost.findFirst({
     where: { id: postId, forumId },
-    select: { id: true },
+    select: { id: true, title: true, authorUserId: true },
   })
   if (!post) throw new ForumError(404, 'Post not found.')
 
@@ -172,6 +203,20 @@ export async function createComment(forumId: string, postId: string, userId: str
   // Off-policy comments are recorded but the count still moves; a follow-up
   // moderation UI can hide them. Kept simple and non-blocking, like posts.
   void moderation
+
+  // Slice 25b: the post's author and the forum's coach hear about a reply,
+  // never the commenter herself (notifyUsers drops the actor).
+  const ownerUserId = await forumOwnerUserId(forumId)
+  await notifyUsers(
+    [post.authorUserId, ownerUserId].filter((id): id is string => Boolean(id)),
+    {
+      category: 'community',
+      title: 'New comment',
+      message: `Someone replied to "${post.title}".`,
+      area: 'forum',
+    },
+    { exclude: userId }
+  )
   return comment
 }
 
