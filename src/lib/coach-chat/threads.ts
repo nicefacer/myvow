@@ -15,6 +15,7 @@
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { DirectConversationError, getOrCreateDirectConversation } from '@/lib/chat/direct'
 import { recordThreadTiming } from '@/lib/presence/response-time'
@@ -81,6 +82,18 @@ export async function openThread(
 }
 
 /**
+ * Whether this user is a coach, for response-time purposes: she owns a
+ * CoachProfile. The ONE definition of "the coach side of a thread", used by
+ * postMessage and by the inbox reply route. It degrades harmlessly -- in a
+ * thread between two non-coaches nothing ever stamps a reply, and
+ * coachResponseMinutes only reads threads a coach takes part in.
+ */
+export async function ownsCoachProfile(tx: Prisma.TransactionClient, userId: string): Promise<boolean> {
+  const profile = await tx.coachProfile.findUnique({ where: { userId }, select: { id: true } })
+  return profile !== null
+}
+
+/**
  * Writes one message into a thread and keeps the thread's bookkeeping honest.
  * Null when the sender is not a participant -- the route's 404, so another
  * person's thread is indistinguishable from one that does not exist.
@@ -101,17 +114,10 @@ export async function postMessage(input: {
     })
     if (!member) return null
 
-    // A storefront thread is opened by the visitor, so the coach is whoever did
-    // NOT send the thread's first message. Decided from the thread itself rather
-    // than from "owns a CoachProfile", which would mislabel a coach who is
-    // enquiring on another coach's storefront. (A thread a coach starts from her
-    // inbox is not a storefront enquiry and is not measured as one.)
-    const first = await tx.message.findFirst({
-      where: { conversationId },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { senderId: true },
-    })
-    const senderIsCoach = first !== null && first.senderId !== senderUserId
+    // THE rule, shared with POST /api/coach/messages: the sender is "the coach"
+    // when she owns a CoachProfile. One definition in both places, so a reply
+    // is stamped the same way whichever door it came through.
+    const senderIsCoach = await ownsCoachProfile(tx, senderUserId)
 
     const now = new Date()
     const message = await tx.message.create({

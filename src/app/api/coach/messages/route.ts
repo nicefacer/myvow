@@ -6,6 +6,8 @@ import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { getIdentities } from '@/lib/identity'
 import { isBlockedEither } from '@/lib/social/block'
+import { ownsCoachProfile } from '@/lib/coach-chat/threads'
+import { recordThreadTiming } from '@/lib/presence/response-time'
 
 const sendSchema = z.object({
   conversationId: z.string().min(1),
@@ -104,19 +106,27 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const [message] = await prisma.$transaction([
-    prisma.message.create({
-      data: { conversationId: parsed.data.conversationId, senderId: userId, body: parsed.data.body },
-    }),
-    prisma.conversation.update({
-      where: { id: parsed.data.conversationId },
-      data: { lastMessageAt: new Date() },
-    }),
-    prisma.conversationParticipant.update({
-      where: { conversationId_userId: { conversationId: parsed.data.conversationId, userId } },
-      data: { lastReadAt: new Date() },
-    }),
-  ])
+  // One `at` for every write, so the timestamps agree rather than drifting.
+  const at = new Date()
+  const { conversationId } = parsed.data
+  const message = await prisma.$transaction(async (tx) => {
+    const created = await tx.message.create({
+      data: { conversationId, senderId: userId, body: parsed.data.body },
+    })
+    await tx.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageAt: at },
+    })
+    await tx.conversationParticipant.update({
+      where: { conversationId_userId: { conversationId, userId } },
+      data: { lastReadAt: at },
+    })
+    // Response time: the sender is "the coach" when she owns a CoachProfile --
+    // the same rule postMessage uses for the storefront chat. Recorded in THIS
+    // transaction, so a reply can never be saved without its timing.
+    await recordThreadTiming(tx, conversationId, await ownsCoachProfile(tx, userId), at)
+    return created
+  })
 
   return NextResponse.json({ message }, { status: 201 })
 }
