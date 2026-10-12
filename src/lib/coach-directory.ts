@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import type { CoachStorefrontTheme } from '@/lib/coach-storefront/sections'
+import { isUserOnline } from '@/lib/presence/presence'
+import { coachResponseMinutes } from '@/lib/presence/response-time'
 
 /**
  * Coach marketplace directory.
@@ -26,6 +28,8 @@ export interface CoachTestimonial {
 
 export interface CoachListing {
   id: string
+  /** The coach's own user id, so the storefront can ask about her presence. */
+  userId: string
   handle: string
   name: string
   title: string
@@ -44,6 +48,9 @@ export interface CoachListing {
   theme: CoachStorefrontTheme
   services: CoachService[]
   testimonials: CoachTestimonial[]
+  online: boolean
+  /** Median minutes to first reply, or null when below the floor. */
+  responseMinutes: number | null
 }
 
 const DELIVERY_MODE: Record<string, CoachService['type']> = {
@@ -70,6 +77,7 @@ function formatMoney(amount: unknown, currency: string): string {
 export const SAMPLE_COACHES: CoachListing[] = [
   {
     id: 'sample-1',
+    userId: 'sample-user-1',
     handle: 'dr-sarah-jenkins',
     name: 'Dr. Sarah Jenkins',
     title: 'Licensed Marriage & Family Therapist',
@@ -104,9 +112,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Anonymous',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-2',
+    userId: 'sample-user-2',
     handle: 'pastor-michael-owens',
     name: 'Pastor Michael Owens',
     title: 'Certified Christian Counselor',
@@ -135,9 +146,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'The Adeyemi family',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-3',
+    userId: 'sample-user-3',
     handle: 'emma-david-coaching',
     name: 'Emma & David Hart',
     title: 'Relationship Coaches',
@@ -166,9 +180,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Rachel & Tom',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-4',
+    userId: 'sample-user-4',
     handle: 'grace-abiodun',
     name: 'Grace Abiodun',
     title: 'Trauma-Informed Marriage Counsellor',
@@ -197,9 +214,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Anonymous',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-5',
+    userId: 'sample-user-5',
     handle: 'james-wilson',
     name: 'James Wilson',
     title: 'Life & Relationship Coach',
@@ -228,9 +248,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Priya & Sam',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-6',
+    userId: 'sample-user-6',
     handle: 'samantha-lee',
     name: 'Samantha Lee',
     title: 'Marriage Therapist',
@@ -259,6 +282,8 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Anonymous',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
 ]
 
@@ -310,6 +335,7 @@ export function serviceLabel(service: {
 function toListing(profile: any): CoachListing {
   return {
     id: profile.id,
+    userId: profile.userId,
     handle: profile.handle,
     name: profile.displayName,
     title: profile.title,
@@ -343,6 +369,10 @@ function toListing(profile: any): CoachListing {
       author: testimonial.authorLabel,
       videoMediaId: testimonial.videoMediaId ?? null,
     })),
+    // Filled in by getCoachByHandle: a directory list does not need per-card
+    // presence, and toListing stays synchronous.
+    online: false,
+    responseMinutes: null,
   }
 }
 
@@ -401,7 +431,20 @@ export async function getCoachByHandle(handle: string): Promise<CoachListing | u
         testimonials: { where: { isPublished: true } },
       },
     })
-    if (profile) return toListing(profile)
+    if (profile) {
+      const listing = toListing(profile)
+      // A presence lookup that fails must not make a live storefront vanish.
+      try {
+        const [online, responseMinutes] = await Promise.all([
+          isUserOnline(listing.userId),
+          coachResponseMinutes(listing.userId),
+        ])
+        return { ...listing, online, responseMinutes }
+      } catch (err) {
+        console.error('[coach-directory] presence lookup failed', err)
+        return listing
+      }
+    }
   } catch (err) {
     console.error('[coach-directory] lookup failed', err)
   }

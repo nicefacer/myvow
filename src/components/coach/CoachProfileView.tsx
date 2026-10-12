@@ -13,6 +13,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { getCoachByHandle, type CoachListing } from '@/lib/coach-directory'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { listPublicCourses } from '@/lib/course-builder/learning'
 import { CourseCard } from '@/components/learn/CourseCard'
@@ -21,6 +23,7 @@ import { getPublishedProductsForProfileId } from '@/lib/coach-products/public'
 import { ProductStoreSection } from '@/components/coach/ProductStoreSection'
 import { getPublishedCredentials } from '@/lib/coach-credentials/public'
 import { CredentialsShowcase } from '@/components/coach/CredentialsShowcase'
+import { StorefrontChat } from '@/components/coach/storefront/StorefrontChat'
 import { BookSessionDialog } from '@/components/coach/BookSessionDialog'
 import { resolveLayout, type SectionRow } from '@/lib/coach-storefront/layout'
 import type { SectionSettings } from '@/lib/coach-storefront/sections'
@@ -382,9 +385,40 @@ function FaqSection({ settings }: { settings: SectionSettings }) {
   return <TextSection settings={settings} />
 }
 
-// Heading and body only for now; this becomes the chatbox in a later plan.
-function ContactCtaSection({ settings }: { settings: SectionSettings }) {
-  return <TextSection settings={settings} />
+/**
+ * The enquiry box. Chat sits ahead of booking on purpose: it is how a coach
+ * closes a client. Unlike the other text sections this one has content of its
+ * own, so it renders even when the coach wrote no heading or body.
+ */
+function ContactCtaSection({
+  settings,
+  coach,
+  signedIn,
+  returnPath,
+}: {
+  settings: SectionSettings
+  coach: Coach
+  signedIn: boolean
+  returnPath: string
+}) {
+  return (
+    <Frame>
+      <section className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
+        {settings.heading && (
+          <h2 className="font-serif text-xl font-semibold text-mv-plum mb-3">{settings.heading}</h2>
+        )}
+        <SectionBody settings={settings} />
+        <StorefrontChat
+          handle={coach.handle}
+          coachName={coach.name}
+          online={coach.online}
+          responseMinutes={coach.responseMinutes}
+          signedIn={signedIn}
+          returnPath={returnPath}
+        />
+      </section>
+    </Frame>
+  )
 }
 
 /**
@@ -404,6 +438,11 @@ export async function CoachProfileView({
   const coach = await getCoachByHandle(handle)
 
   if (!coach) notFound()
+
+  // The chatbox needs to know whether to show a composer or a sign-in CTA.
+  // Read here, on the server: the browser never sees the session lookup.
+  const session = await getServerSession(authOptions)
+  const signedIn = Boolean(session?.user)
 
   // Courses this coach has published (Slice 11). Links are absolute: this page
   // is served on the coach subdomain, and courses live on the main site.
@@ -464,7 +503,15 @@ export async function CoachProfileView({
           case 'FAQ':
             return <FaqSection key={kind} settings={settings} />
           case 'CONTACT_CTA':
-            return <ContactCtaSection key={kind} settings={settings} />
+            return (
+              <ContactCtaSection
+                key={kind}
+                settings={settings}
+                coach={coach}
+                signedIn={signedIn}
+                returnPath={`${basePath}/${coach.handle}`}
+              />
+            )
           default: {
             // A new kind must be a compile error, not an invisible section.
             const _never: never = kind
