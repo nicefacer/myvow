@@ -29,10 +29,17 @@ export default async function ClientLoginPage({
   const safeCallback = safeNextPath(raw)
   const callbackUrl = safeCallback ?? '/client/dashboard'
   // A first-time visitor sent here from a coach storefront has no account yet,
-  // and registration before contact is mandatory. Carry the SAME validated path
-  // through sign-up (and email verification) so they return to the storefront
-  // rather than a dashboard. Only a validated value is carried; the dashboard
-  // fallback is not worth a ?next=, and /register re-validates anyway.
+  // and registration before contact is mandatory, so carry the SAME validated
+  // path on to /register rather than dropping them on a dashboard.
+  //
+  // Scope, precisely: /register uses ?next= for its "sign in instead" link, so
+  // a visitor who already has an account returns to the storefront. It does NOT
+  // yet survive the register POST or the email-verification round trip, so a
+  // genuinely new account still lands on its role-based destination after
+  // confirming. Closing that is pre-existing flow work, not this page's.
+  //
+  // Only a validated value is carried; the dashboard fallback is not worth a
+  // ?next=, and /register re-validates with safeNextPath anyway.
   const registerHref = safeCallback
     ? `/register?next=${encodeURIComponent(safeCallback)}`
     : '/register'
