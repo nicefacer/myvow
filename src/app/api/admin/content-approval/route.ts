@@ -50,10 +50,13 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { entityId, entityType, action } = await request.json()
+  const { entityId, entityType, action, reason } = await request.json()
 
   if (!entityId || !entityType || !['APPROVE', 'REJECT'].includes(action)) {
     return NextResponse.json({ error: 'Invalid parameters' }, { status: 400 })
+  }
+  if (reason !== undefined && (typeof reason !== 'string' || reason.length > 1000)) {
+    return NextResponse.json({ error: 'Invalid reason' }, { status: 400 })
   }
 
   const isApproval = action === 'APPROVE'
@@ -88,8 +91,22 @@ export async function PATCH(request: NextRequest) {
       case 'PRODUCT':
         result = await prisma.product.update({
           where: { id: entityId },
-          data: { status: isApproval ? 'PUBLISHED' : 'DRAFT' },
+          data: {
+            status: isApproval ? 'PUBLISHED' : 'DRAFT',
+            // Slice 23: MyVow Shopping takes member listings, so an approval
+            // is now an auditable act -- who let this onto the shop, and when.
+            // Cleared on a rejection so a re-approval records the new decision
+            // rather than the old one.
+            sellerApprovedAt: isApproval ? new Date() : null,
+            // A rejection without a reason leaves the seller an alert saying
+            // "sent back" and nothing to act on. Cleared on approval so a
+            // stale reason does not sit on a live listing.
+            rejectionReason: isApproval ? null : (reason ?? null),
+          },
         })
+        // sellerUserId is null for the NGO's own stock, which has no
+        // submitter to tell.
+        authorId = result.sellerUserId
         title = result.name
         break
       default:
@@ -106,7 +123,9 @@ export async function PATCH(request: NextRequest) {
         userId: authorId,
         category: 'store',
         title: `Content ${isApproval ? 'approved' : 'rejected'}`,
-        message: `Your content "${title}" has been ${isApproval ? 'approved and published' : 'rejected and returned to drafts'}.`,
+        message: isApproval
+          ? `Your content "${title}" has been approved and published.`
+          : `Your content "${title}" was sent back to drafts.${reason ? ` ${reason}` : ''}`,
         link: CONTENT_LINK[entityType as keyof typeof CONTENT_LINK] ?? '/notifications',
       })
     }

@@ -49,6 +49,16 @@ ADD COLUMN     "sellerApprovedAt" TIMESTAMP(3),
 ADD COLUMN     "rejectionReason" TEXT;
 
 -- AlterTable
+-- The owner's rule for submitting a directory listing is free for a free
+-- program and paid for a paid one. Event already had `isFree`;
+-- program_listings had no price concept, so there was nothing for that rule to
+-- read. Every existing row defaults to free, which is accurate: none of them
+-- was submitted under a paid flow.
+ALTER TABLE "program_listings" ADD COLUMN     "isFree" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "priceCents" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "currency" TEXT NOT NULL DEFAULT 'USD';
+
+-- AlterTable
 ALTER TABLE "boost_pricing" ADD COLUMN     "label" TEXT NOT NULL DEFAULT '',
 ADD COLUMN     "description" TEXT,
 ADD COLUMN     "isActive" BOOLEAN NOT NULL DEFAULT true,

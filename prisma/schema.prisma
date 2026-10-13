@@ -5294,6 +5294,20 @@ model ProgramListing {
 
   status ProgramListingStatus @default(DRAFT)
 
+  // --- Slice 23: free or paid -----------------------------------------------
+  /// The owner's rule for submitting a listing: free for a free program, paid
+  /// for a paid one. Event already carries `isFree`; ProgramListing had no
+  /// price concept at all, so there was nothing for that rule to read.
+  ///
+  /// Defaults to free, which is what every existing row is -- none of them was
+  /// submitted under a paid flow.
+  isFree     Boolean @default(true)
+  /// Integer minor units, matching CoachService.priceCents. A Decimal here
+  /// would mean a decimal-to-float-to-cents round trip at every read, which
+  /// is the hazard integer minor units exist to avoid.
+  priceCents Int     @default(0)
+  currency   String  @default("USD")
+
   // Content boost — see api/boost/payment
   boostedUntil DateTime?
 
