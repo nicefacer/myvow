@@ -500,3 +500,50 @@ export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe
   await tell(order.buyerUserId, 'Your order was refunded', 'A refund for your service order is on its way.', BUYER_ORDERS)
   return { status: 'REFUNDED' as const }
 }
+
+// ---------------------------------------------------------------------------
+// 6. Reads for the buyer's orders page and the coach's My Bookings
+// ---------------------------------------------------------------------------
+
+/** The fields an order row renders. Never Stripe ids or the take arithmetic. */
+const orderRowSelect = {
+  id: true,
+  titleSnapshot: true,
+  packageSnapshot: true,
+  grossCents: true,
+  taxCents: true,
+  currency: true,
+  status: true,
+  dueAt: true,
+  paidAt: true,
+  deliveredAt: true,
+  sentBackAt: true,
+  acceptedAt: true,
+  refundedAt: true,
+  createdAt: true,
+} as const
+
+/** Every order a buyer has paid for, newest first. Abandoned checkouts are not orders. */
+export async function listBuyerOrders(buyerUserId: string) {
+  return prisma.coachProductOrder.findMany({
+    where: { buyerUserId, status: { notIn: ['PENDING', 'CANCELLED'] } },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: orderRowSelect,
+  })
+}
+
+/**
+ * A coach's paid orders, soonest due first (undated last), with what she is
+ * owed once each settles. For the My Bookings lanes.
+ */
+export async function listCoachOrders(coachUserId: string) {
+  const counselorId = await counselorIdForUser(coachUserId)
+  if (!counselorId) return []
+  return prisma.coachProductOrder.findMany({
+    where: { counselorId, status: { notIn: ['PENDING', 'CANCELLED'] } },
+    orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+    take: 200,
+    select: { ...orderRowSelect, platformTakeCents: true, coachPayoutCents: true, transferredAt: true },
+  })
+}

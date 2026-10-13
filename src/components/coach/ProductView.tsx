@@ -12,7 +12,7 @@ import {
   MessageSquare,
 } from 'lucide-react'
 import { authOptions } from '@/lib/auth'
-import { coachSiteHref } from '@/lib/site-urls'
+import { BuyPackageButton } from '@/components/coach/BuyPackageButton'
 import { getPublishedProductByHandleSlug } from '@/lib/coach-products/public'
 import { fromPriceCents, formatPriceCents, effectivePriceCents, discountActive, orderPackages } from '@/lib/coach-products/pricing'
 import { DELIVERY_METHOD_LABEL, type DeliveryMethod } from '@/lib/coach-products/enums'
@@ -41,7 +41,6 @@ export async function ProductView({
   basePath?: string
   embedded?: boolean
 }) {
-  const checkoutBase = embedded ? coachSiteHref('/checkout') : '/coach/checkout'
   const data = await getPublishedProductByHandleSlug(handle, productSlug)
   if (!data) notFound()
   const { profile, product } = data
@@ -69,7 +68,9 @@ export async function ProductView({
   }))
 
   const verified = profile.counselor?.isApproved ?? false
-  const checkoutHref = `${checkoutBase}?productId=${product.id}${packages[0] ? `&packageId=${packages[0].id}` : ''}`
+  // Slice 22c: buying goes through the product checkout, not the membership
+  // checkout the old /coach/checkout link reached (which ignored both ids).
+  const returnPath = `${basePath}/${handle}/${productSlug}`
 
   return (
     <div className={embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}>
@@ -185,12 +186,15 @@ export async function ProductView({
                             <li key={r}>{r}</li>
                           ))}
                         </ul>
-                        <Link
-                          href={`${checkoutBase}?productId=${product.id}&packageId=${pkg.id}`}
-                          className="mt-4 text-center rounded-xl bg-mv-plum text-white px-4 py-2.5 text-sm font-semibold hover:bg-mv-plum-soft transition"
+                        <BuyPackageButton
+                          productId={product.id}
+                          packageId={pkg.id}
+                          signedIn={viewerSignedIn}
+                          returnPath={returnPath}
+                          className="mt-4 w-full text-center rounded-xl bg-mv-plum text-white px-4 py-2.5 text-sm font-semibold hover:bg-mv-plum-soft transition"
                         >
                           Choose {pkg.tier.toLowerCase()}
-                        </Link>
+                        </BuyPackageButton>
                       </div>
                     )
                   })}
@@ -242,12 +246,15 @@ export async function ProductView({
               <p className="font-serif text-3xl font-semibold text-mv-plum">
                 {from !== null ? formatPriceCents(from, currency) : 'Enquire'}
               </p>
-              <Link
-                href={checkoutHref}
+              <BuyPackageButton
+                productId={product.id}
+                packageId={packages[0]?.id ?? null}
+                signedIn={viewerSignedIn}
+                returnPath={returnPath}
                 className="mt-5 flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-white px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]"
               >
                 <Calendar className="w-4 h-4" /> Book now
-              </Link>
+              </BuyPackageButton>
               <Link
                 href={`${basePath}/${handle}`}
                 className="mt-2 flex items-center justify-center gap-2 w-full rounded-xl border border-mv-plum/20 text-mv-plum px-5 py-3 text-sm font-semibold hover:bg-mv-mist transition min-h-[44px]"
