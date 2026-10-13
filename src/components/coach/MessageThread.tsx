@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Send } from 'lucide-react'
+import { OfferCard, type OfferView } from '@/components/coach/storefront/OfferCard'
 
 interface ThreadMessage {
   id: string
@@ -10,6 +11,8 @@ interface ThreadMessage {
   createdAt: string
   senderId: string
   senderName: string
+  /** Set on an OFFER message: the card it carries. */
+  offer?: OfferView | null
 }
 
 /** One conversation, with a composer. */
@@ -73,6 +76,18 @@ export function MessageThread({
         ) : (
           messages.map((message) => {
             const mine = message.senderId === currentUserId
+            if (message.offer) {
+              // The sender is the coach who made the offer; the other side is its buyer.
+              return (
+                <div key={message.id} className={mine ? 'flex justify-end' : 'flex justify-start'}>
+                  <OfferCard
+                    offer={message.offer}
+                    viewer={mine ? 'coach' : 'buyer'}
+                    onChanged={() => startTransition(() => router.refresh())}
+                  />
+                </div>
+              )
+            }
             return (
               <div key={message.id} className={mine ? 'flex justify-end' : 'flex justify-start'}>
                 <div
