@@ -2548,6 +2548,8 @@ model Conversation {
 
   participants ConversationParticipant[]
   messages     Message[]
+  /// In-chat offers sent into this thread (slice 22b-2).
+  quotes       ServiceQuote[]
 
   /// Time-to-first-reply, measured on the thread because that is what it is a
   /// property of. Both are WRITE-ONCE (set only while null): a long thread
@@ -2611,6 +2613,14 @@ model Message {
   attachmentMediaId String?
   readAt            DateTime?
 
+  /// Set on an OFFER message. A real relation, unlike attachmentMediaId which
+  /// this schema deliberately leaves un-FK'd: an offer is a commerce object,
+  /// and a message pointing at a deleted offer would be a priced promise with
+  /// nothing behind it. Restrict, not Cascade: an accepted offer is a financial
+  /// record and must not vanish with a message.
+  offerId String?       @db.Uuid
+  offer   ServiceQuote? @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
   createdAt DateTime @default(now())
 
   @@index([conversationId, createdAt])
@@ -2623,6 +2633,8 @@ enum MessageKind {
   VIDEO
   AUDIO
   VOICE
+  /// Slice 22b-2: an in-chat offer; the message's offerId points at it.
+  OFFER
 }
 
 /// Slice 15b: user-level block. Either direction hides feed content and
@@ -3695,6 +3707,18 @@ enum QuoteStatus {
   ACCEPTED
   EXPIRED
   WITHDRAWN
+  /// The client said no. Before slice 22b-2 a client could only let a quote
+  /// lapse, and "no thanks" is a different fact from "ran out of time".
+  DECLINED
+}
+
+enum QuoteKind {
+  CUSTOM_SESSION
+  BUNDLE
+  /// Accepted into the enum but refused by the API until Slice 22c builds the
+  /// product checkout its acceptance depends on. A coach must not be able to
+  /// send an offer a buyer cannot accept.
+  PRODUCT_LINK
 }
 
 /// A discount code, scoped to whoever owns it.
@@ -3798,11 +3822,35 @@ model ServiceQuote {
 
   acceptedEscrowId String? @db.Uuid
 
+  /// The chat thread this offer was sent into. NULL for a quote sent outside
+  /// a conversation, which is how every quote before slice 22b-2 was created --
+  /// so this stays optional rather than backfilled. SetNull because deleting a
+  /// conversation must not delete the financial record of an offer that may
+  /// already have been accepted and charged.
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  kind QuoteKind @default(CUSTOM_SESSION)
+
+  /// The coach's own words for the shape of the work: "90 minutes",
+  /// "3 sessions over a month". Free text because a bespoke offer is bespoke.
+  durationLabel String? @db.VarChar(60)
+  deliveryDays  Int?
+
+  /// Set by the moderation agent (moderatePromotionRequest) when an in-chat
+  /// offer's text looks off-policy, e.g. soliciting payment outside MyVow.
+  /// Advisory only: flagged for an admin, never used to refuse the send.
+  moderationFlag String? @db.Text
+
+  /// The OFFER message(s) that carry this quote into its thread.
+  messages Message[]
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([subjectId, status])
   @@index([counselorId, status])
+  @@index([conversationId])
   @@map("service_quotes")
 }
 
