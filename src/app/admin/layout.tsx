@@ -77,6 +77,9 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
   { href: '/admin/promotions', icon: ArrowUpRight, label: 'Promotion Requests' },
   { href: '/admin/community-moderation', icon: ShieldCheck, label: 'Community Moderation' },
+  // ADMIN and SUPER_ADMIN were always eligible for this table and the sidebar
+  // never offered it, so an admin had to know the URL.
+  { href: '/admin/group-oversight', icon: ShieldCheck, label: 'Group Oversight' },
   { href: '/admin/prayer-circles', icon: HeartHandshake, label: 'Prayer Circles' },
   { href: '/admin/contents-management', icon: FileText, label: 'Contents Management' },
   { href: '/admin/boosting', icon: Zap, label: 'Boosting' },

@@ -33,7 +33,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Groups', href: '/ambassador/dashboard/groups', icon: UsersRound },
       { name: 'Prayer Circles', href: '/ambassador/dashboard/prayer-circles', icon: HeartHandshake },
       { name: 'Friends', href: '/ambassador/dashboard/friends', icon: Users },
-      { name: 'Group Oversight', href: '/oversight/groups', icon: ShieldCheck },
+      { name: 'Group Oversight', href: '/ambassador/dashboard/group-oversight', icon: ShieldCheck },
     ],
   },
   {

@@ -25,6 +25,16 @@ export async function requireOversightUser(): Promise<{ id: string; role: string
   return user
 }
 
+// Slice 23: the in-dashboard destinations live in the pure ./oversight-routes
+// module, so they can be unit-tested without next-auth or Prisma. Re-exported
+// here for callers that already import this file.
+export {
+  OVERSIGHT_DASHBOARD_HREF,
+  oversightHrefFor,
+  OVERSIGHT_ROUTE_ROLES,
+  type OversightRouteRole,
+} from './oversight-routes'
+
 export interface OversightGroup {
   id: string
   name: string
