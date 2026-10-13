@@ -1,0 +1,502 @@
+/**
+ * Selling coach products (Slice 22c, spec 5.1-5.3). Model B: a gig.
+ *
+ * Mirrors Slice 11's course sales (src/lib/course-builder/sales.ts) rather
+ * than escrow, per owner decision A1 -- separate charges and transfers, so
+ * MyVow never holds funds outside Stripe:
+ *
+ *   1. checkout   the buyer pays the PLATFORM account. The take rate is
+ *                 resolved for the coach (activePlatformFeeBps) and FROZEN on
+ *                 the order; the title and package are snapshotted.
+ *   2. paid       webhook: PENDING -> PAID, dueAt from the package's delivery
+ *                 days. Idempotent: a redelivered event changes nothing.
+ *   3. delivery   coach PAID -> DELIVERING -> DELIVERED; the buyer ACCEPTS or
+ *                 sends it back once; an unanswered delivery is accepted for
+ *                 the buyer after COACH_PRODUCT_ACCEPTANCE_DAYS.
+ *   4. payout     cron: COACH_PRODUCT_PAYOUT_HOLD_DAYS after ACCEPTED, read
+ *                 Stripe's ACTUAL processor fee (never estimated) and transfer
+ *                 gross - take - fee, never below zero, idempotently.
+ *   5. refund     admin: before payout a plain refund; after it, the refund
+ *                 plus a reversal of the coach's transfer.
+ *
+ * Tax (spec 5.3, Reading A) is Stripe Tax added ON TOP of the price when
+ * STRIPE_TAX_ENABLED=true. It is recorded as taxCents and never enters the
+ * payout arithmetic: it was never the coach's money, and it must not become a
+ * third deduction from her share.
+ *
+ * Nothing a coach wrote reaches Stripe: the line item, receipt and statement
+ * say "MyVow service", and the return URLs carry ids only.
+ *
+ * Route-level concerns -- sign-in, contact details, the clinical gate, admin
+ * role -- live in the routes. Every status change here is an updateMany whose
+ * WHERE names the owner AND the legal source statuses from order-state.ts, so
+ * a raced second move changes nothing.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+import type Stripe from 'stripe'
+import type { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { specFor } from '@/lib/escrow/payment-kinds'
+import { splitFee, settleProcessorFee } from '@/lib/escrow/money'
+import { activePlatformFeeBps } from '@/lib/escrow/ledger'
+import type { SettledProcessorFee } from '@/lib/escrow/gateway'
+import type { CourseSalesStripe } from '@/lib/course-builder/sales'
+// The dependency-free error the route handle() maps -- not HttpError, whose
+// module pulls next-auth into the Stripe webhook's import graph.
+import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
+import { notify } from '@/lib/notifications/notify'
+import { acceptanceDays, payoutHoldDays, sourcesFor, type OrderStatus } from './order-state'
+
+/** The Stripe surface is the course one: same calls, same test double. */
+export type ProductSalesStripe = CourseSalesStripe
+export { liveStripe } from '@/lib/course-builder/sales'
+
+export const COACH_PRODUCT_KIND = 'coach_product' as const
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function appUrl(): string {
+  const url = (process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? '').trim()
+  if (!url) throw new Error('NEXT_PUBLIC_APP_URL is not set; checkout cannot build return links.')
+  return url.replace(/\/+$/, '')
+}
+
+export function stripeTaxEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.STRIPE_TAX_ENABLED === 'true'
+}
+
+/** Best-effort notice. Never throws: the state change is already written. */
+async function tell(userId: string | null | undefined, title: string, message: string, link: string) {
+  if (!userId) return
+  try {
+    await notify({ userId, category: 'billing', title, message, link })
+  } catch {
+    console.warn('[coach-product-orders] notification failed')
+  }
+}
+
+const COACH_BOOKINGS = '/coach/provider-dashboard/bookings'
+const BUYER_ORDERS = '/client/dashboard/service-orders'
+
+// ---------------------------------------------------------------------------
+// 1. Checkout
+// ---------------------------------------------------------------------------
+
+/**
+ * The product, package and paid account a checkout would charge, or an
+ * HttpError saying why not. Read-only, so the route can run its gates on the
+ * result before anything is written.
+ */
+export async function resolvePurchasable(productId: string, packageId: string, buyerUserId: string) {
+  const product = await prisma.coachProduct.findFirst({
+    where: { id: productId, visibility: 'PUBLISHED', profile: { isPublished: true } },
+    select: {
+      id: true,
+      title: true,
+      profile: { select: { userId: true, counselorId: true } },
+      packages: { where: { id: packageId } },
+    },
+  })
+  const pkg = product?.packages[0]
+  if (!product || !pkg) throw new HttpError(404, 'This service is not available.')
+  if (product.profile.userId === buyerUserId) throw new HttpError(400, 'You cannot buy your own service.')
+  if (pkg.priceCents <= 0) throw new HttpError(400, 'This package has no price to pay.')
+
+  // Taking money that cannot be paid out is worse than refusing the sale.
+  const counselor = product.profile.counselorId
+    ? await prisma.counselor.findFirst({
+        where: {
+          id: product.profile.counselorId,
+          isApproved: true,
+          payoutsEnabled: true,
+          stripeConnectAccountId: { not: null },
+        },
+        select: { id: true },
+      })
+    : null
+  if (!counselor) throw new HttpError(409, 'This service is not available for purchase right now.')
+
+  return { product, pkg, counselorId: counselor.id, coachUserId: product.profile.userId }
+}
+
+export type Purchasable = Awaited<ReturnType<typeof resolvePurchasable>>
+
+export async function startProductCheckout(
+  input: { purchasable: Purchasable; buyerUserId: string; buyerEmail: string },
+  stripeApi: ProductSalesStripe,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<{ checkoutUrl: string; orderId: string }> {
+  const { product, pkg, counselorId } = input.purchasable
+  const feeBps = await activePlatformFeeBps(counselorId)
+  const { platformTakeCents } = splitFee(pkg.priceCents, feeBps)
+
+  const packageSnapshot: Prisma.InputJsonValue = {
+    tier: pkg.tier,
+    name: pkg.name,
+    description: pkg.description,
+    priceCents: pkg.priceCents,
+    currency: pkg.currency,
+    sessionLengthMinutes: pkg.sessionLengthMinutes,
+    sessionCount: pkg.sessionCount,
+    deliveryDays: pkg.deliveryDays,
+    emailSupport: pkg.emailSupport,
+    resources: pkg.resources,
+  }
+  const order = await prisma.coachProductOrder.create({
+    data: {
+      productId: product.id,
+      packageId: pkg.id,
+      buyerUserId: input.buyerUserId,
+      counselorId,
+      titleSnapshot: product.title.slice(0, 200),
+      packageSnapshot,
+      grossCents: pkg.priceCents,
+      currency: pkg.currency.toUpperCase(),
+      platformFeeBps: feeBps,
+      platformTakeCents,
+    },
+    select: { id: true },
+  })
+
+  const spec = specFor(COACH_PRODUCT_KIND)
+  const base = appUrl()
+  try {
+    const session = await stripeApi.createCheckoutSession({
+      mode: 'payment',
+      customer_email: input.buyerEmail,
+      line_items: [
+        {
+          price_data: {
+            currency: pkg.currency.toLowerCase(),
+            product_data: { name: spec.label },
+            unit_amount: pkg.priceCents,
+            // Tax is added to the price, never taken out of it (Reading A).
+            ...(stripeTaxEnabled(env) ? { tax_behavior: 'exclusive' as const } : {}),
+          },
+          quantity: 1,
+        },
+      ],
+      ...(stripeTaxEnabled(env) ? { automatic_tax: { enabled: true } } : {}),
+      payment_intent_data: {
+        statement_descriptor_suffix: spec.statementSuffix,
+        description: spec.label,
+        transfer_group: order.id,
+        metadata: { type: spec.metadataType, orderId: order.id },
+      },
+      metadata: { type: spec.metadataType, orderId: order.id },
+      // Ids only: nothing a coach wrote goes to Stripe.
+      success_url: `${base}${BUYER_ORDERS}?order=${order.id}&purchase=complete`,
+      cancel_url: `${base}${BUYER_ORDERS}?purchase=cancelled`,
+    })
+    if (!session.url) throw new Error('Stripe returned a checkout session with no URL')
+    await prisma.coachProductOrder.update({ where: { id: order.id }, data: { stripeCheckoutSessionId: session.id } })
+    return { checkoutUrl: session.url, orderId: order.id }
+  } catch (err) {
+    // No session means nothing can ever pay this order: close it rather than
+    // leaving a PENDING row that looks like a checkout in progress.
+    await prisma.coachProductOrder.updateMany({
+      where: { id: order.id, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    })
+    throw err
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Webhook: paid / expired
+// ---------------------------------------------------------------------------
+
+type PaidSession = Pick<
+  Stripe.Checkout.Session,
+  'id' | 'metadata' | 'amount_total' | 'amount_subtotal' | 'currency' | 'payment_status' | 'payment_intent' | 'total_details'
+>
+
+/**
+ * Idempotent: a redelivered event finds the order already PAID and changes
+ * nothing. A session whose price, tax or currency does not match the order is
+ * refused loudly -- that is not a payment for this order.
+ */
+export async function markOrderPaid(session: PaidSession, now: Date = new Date()): Promise<{ updated: boolean }> {
+  const orderId = session.metadata?.orderId
+  if (!orderId) return { updated: false }
+  if (session.payment_status !== 'paid') return { updated: false }
+  const order = await prisma.coachProductOrder.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      grossCents: true,
+      currency: true,
+      packageSnapshot: true,
+      stripeCheckoutSessionId: true,
+      buyerUserId: true,
+      counselor: { select: { userId: true } },
+    },
+  })
+  if (!order) return { updated: false }
+  if (order.stripeCheckoutSessionId && order.stripeCheckoutSessionId !== session.id) {
+    console.error('[coach-product-orders] session does not belong to order', { orderId })
+    return { updated: false }
+  }
+  const taxCents = session.total_details?.amount_tax ?? 0
+  const subtotal = session.amount_subtotal ?? session.amount_total
+  if (
+    subtotal !== order.grossCents ||
+    session.amount_total !== order.grossCents + taxCents ||
+    (session.currency ?? '').toUpperCase() !== order.currency
+  ) {
+    console.error('[coach-product-orders] paid amount does not match order', { orderId })
+    return { updated: false }
+  }
+
+  const deliveryDays = (order.packageSnapshot as { deliveryDays?: unknown } | null)?.deliveryDays
+  const dueAt = typeof deliveryDays === 'number' && deliveryDays > 0 ? new Date(now.getTime() + deliveryDays * DAY_MS) : null
+  const paymentIntentId =
+    typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null
+
+  const res = await prisma.coachProductOrder.updateMany({
+    where: { id: order.id, status: { in: sourcesFor('PAID', 'SYSTEM') } },
+    data: {
+      status: 'PAID',
+      paidAt: now,
+      dueAt,
+      taxCents,
+      stripePaymentIntentId: paymentIntentId,
+      stripeCheckoutSessionId: session.id,
+    },
+  })
+  if (res.count === 0) return { updated: false }
+  await tell(order.counselor.userId, 'New order', 'A client bought one of your services.', COACH_BOOKINGS)
+  return { updated: true }
+}
+
+export async function markOrderExpired(session: Pick<Stripe.Checkout.Session, 'id' | 'metadata'>) {
+  const orderId = session.metadata?.orderId
+  if (!orderId) return
+  await prisma.coachProductOrder.updateMany({
+    where: { id: orderId, status: { in: sourcesFor('CANCELLED', 'SYSTEM') } },
+    data: { status: 'CANCELLED' },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// 3. Delivery
+// ---------------------------------------------------------------------------
+
+export type MoveResult = 'ok' | 'not_found' | 'conflict'
+
+export type CoachAction = 'start' | 'deliver'
+export type BuyerAction = 'accept' | 'send_back'
+
+/** The counselor row behind a coach's own profile, or null. */
+async function counselorIdForUser(userId: string): Promise<string | null> {
+  const profile = await prisma.coachProfile.findUnique({ where: { userId }, select: { counselorId: true } })
+  return profile?.counselorId ?? null
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The coach moves her own order. Another coach's order, or one that does not
+ * exist, is 'not_found'; hers in the wrong state is 'conflict'.
+ */
+export async function coachMove(orderId: string, coachUserId: string, action: CoachAction, now: Date = new Date()): Promise<MoveResult> {
+  if (!UUID.test(orderId)) return 'not_found'
+  const counselorId = await counselorIdForUser(coachUserId)
+  if (!counselorId) return 'not_found'
+  const owned = await prisma.coachProductOrder.findFirst({
+    where: { id: orderId, counselorId },
+    select: { id: true, buyerUserId: true },
+  })
+  if (!owned) return 'not_found'
+
+  const to: OrderStatus = action === 'start' ? 'DELIVERING' : 'DELIVERED'
+  const res = await prisma.coachProductOrder.updateMany({
+    where: { id: orderId, counselorId, status: { in: sourcesFor(to, 'COACH') } },
+    data: action === 'start' ? { status: to, startedAt: now } : { status: to, deliveredAt: now },
+  })
+  if (res.count === 0) return 'conflict'
+  if (action === 'deliver') {
+    await tell(owned.buyerUserId, 'Your service was delivered', 'Review it and accept, or send it back.', BUYER_ORDERS)
+  }
+  return 'ok'
+}
+
+/**
+ * The buyer accepts a delivery, or sends it back once. Not theirs is
+ * 'not_found'; theirs in the wrong state (or a second send-back) is 'conflict'.
+ */
+export async function buyerMove(orderId: string, buyerUserId: string, action: BuyerAction, now: Date = new Date()): Promise<MoveResult> {
+  if (!UUID.test(orderId)) return 'not_found'
+  const owned = await prisma.coachProductOrder.findFirst({
+    where: { id: orderId, buyerUserId },
+    select: { id: true, counselor: { select: { userId: true } } },
+  })
+  if (!owned) return 'not_found'
+
+  if (action === 'accept') {
+    const res = await prisma.coachProductOrder.updateMany({
+      where: { id: orderId, buyerUserId, status: { in: sourcesFor('ACCEPTED', 'BUYER') } },
+      data: { status: 'ACCEPTED', acceptedAt: now, transferAfter: new Date(now.getTime() + payoutHoldDays() * DAY_MS) },
+    })
+    if (res.count === 0) return 'conflict'
+    await tell(owned.counselor.userId, 'Delivery accepted', 'A client accepted your delivery.', COACH_BOOKINGS)
+    return 'ok'
+  }
+
+  // Once: sentBackAt is set by the first send-back and blocks the second.
+  const res = await prisma.coachProductOrder.updateMany({
+    where: { id: orderId, buyerUserId, sentBackAt: null, status: { in: sourcesFor('DELIVERING', 'BUYER') } },
+    data: { status: 'DELIVERING', sentBackAt: now, deliveredAt: null },
+  })
+  if (res.count === 0) return 'conflict'
+  await tell(owned.counselor.userId, 'Delivery sent back', 'A client asked for changes to a delivery.', COACH_BOOKINGS)
+  return 'ok'
+}
+
+// ---------------------------------------------------------------------------
+// 4. The sweep: acceptance lapse, then payouts
+// ---------------------------------------------------------------------------
+
+export type SweepResult = { autoAccepted: number; examined: number; transferred: number; deferred: number }
+
+export async function runProductOrderSweep(
+  stripeApi: ProductSalesStripe,
+  opts: { now?: Date; limit?: number } = {}
+): Promise<SweepResult> {
+  const now = opts.now ?? new Date()
+
+  // A buyer who never returns must not strand a coach's payout.
+  const lapsed = await prisma.coachProductOrder.updateMany({
+    where: {
+      status: { in: sourcesFor('ACCEPTED', 'SYSTEM') },
+      deliveredAt: { lte: new Date(now.getTime() - acceptanceDays() * DAY_MS) },
+    },
+    data: { status: 'ACCEPTED', acceptedAt: now, transferAfter: new Date(now.getTime() + payoutHoldDays() * DAY_MS) },
+  })
+
+  const due = await prisma.coachProductOrder.findMany({
+    where: { status: 'ACCEPTED', transferAfter: { lte: now }, transferredAt: null },
+    orderBy: { transferAfter: 'asc' },
+    take: opts.limit ?? 100,
+  })
+  let transferred = 0
+  let deferred = 0
+  for (const order of due) {
+    if ((await payOne(order, stripeApi, now)) === 'transferred') transferred += 1
+    else deferred += 1
+  }
+  return { autoAccepted: lapsed.count, examined: due.length, transferred, deferred }
+}
+
+async function defer(orderId: string, reason: string): Promise<'deferred'> {
+  await prisma.coachProductOrder.update({ where: { id: orderId }, data: { lastTransferError: reason.slice(0, 300) } })
+  return 'deferred'
+}
+
+/** Gross less the frozen take less the actual processor fee, never below zero. Pure. */
+export function productPayoutCents(order: { grossCents: number; platformTakeCents: number }, processorFeeCents: number): number {
+  return settleProcessorFee({
+    counselorRetainedCents: order.grossCents - order.platformTakeCents,
+    processorFeeCents,
+    refundBps: 0,
+  }).counselorPayoutCents
+}
+
+async function payOne(
+  order: {
+    id: string
+    counselorId: string
+    grossCents: number
+    taxCents: number
+    platformTakeCents: number
+    currency: string
+    stripeCheckoutSessionId: string | null
+  },
+  stripeApi: ProductSalesStripe,
+  now: Date
+): Promise<'transferred' | 'deferred'> {
+  if (!order.stripeCheckoutSessionId) return defer(order.id, 'no checkout session recorded')
+  const counselor = await prisma.counselor.findUnique({
+    where: { id: order.counselorId },
+    select: { stripeConnectAccountId: true, payoutsEnabled: true },
+  })
+  if (!counselor?.stripeConnectAccountId || !counselor.payoutsEnabled) return defer(order.id, 'coach payouts are not enabled')
+
+  let fee: SettledProcessorFee
+  try {
+    fee = await stripeApi.settledProcessorFee(order.stripeCheckoutSessionId)
+  } catch {
+    return defer(order.id, 'could not read the processor fee from Stripe')
+  }
+  // Refuses to pay while the fee is unknown: never estimated.
+  if (fee.status !== 'settled') return defer(order.id, `processor fee ${fee.status}: ${fee.reason}`)
+  if (fee.feeCurrency.toUpperCase() !== order.currency || fee.chargeCurrency.toUpperCase() !== order.currency) {
+    return defer(order.id, 'processor fee is in a different currency than the order; needs manual settlement')
+  }
+  // The charge is the price plus any tax Stripe added on top.
+  if (fee.chargeAmountCents !== order.grossCents + order.taxCents) return defer(order.id, 'charged amount does not match the order')
+
+  const coachPayoutCents = productPayoutCents(order, fee.feeCents)
+
+  // Claim before moving money, so two runs cannot both pay.
+  const claimed = await prisma.coachProductOrder.updateMany({
+    where: { id: order.id, status: 'ACCEPTED', transferredAt: null },
+    data: { processorFeeCents: fee.feeCents, coachPayoutCents, transferredAt: now, lastTransferError: null },
+  })
+  if (claimed.count !== 1) return 'deferred'
+  if (coachPayoutCents === 0) return 'transferred'
+
+  try {
+    const intent = await stripeApi.paymentIntentForSession(order.stripeCheckoutSessionId)
+    const transfer = await stripeApi.createTransfer(
+      {
+        amount: coachPayoutCents,
+        currency: order.currency.toLowerCase(),
+        destination: counselor.stripeConnectAccountId,
+        transfer_group: order.id,
+        ...(intent?.chargeId ? { source_transaction: intent.chargeId } : {}),
+        metadata: { type: specFor(COACH_PRODUCT_KIND).metadataType, orderId: order.id },
+      },
+      // Stripe deduplicates on this key, so a retried run cannot pay twice.
+      `coach-product-transfer-${order.id}`
+    )
+    await prisma.coachProductOrder.update({ where: { id: order.id }, data: { stripeTransferId: transfer.id } })
+    return 'transferred'
+  } catch {
+    // Release the claim so the next run retries with the same idempotency key.
+    await prisma.coachProductOrder.update({
+      where: { id: order.id },
+      data: { transferredAt: null, lastTransferError: 'transfer to the coach failed; will retry' },
+    })
+    return 'deferred'
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Refunds (administrators; the route checks the role)
+// ---------------------------------------------------------------------------
+
+export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe, now: Date = new Date()) {
+  if (!UUID.test(orderId)) throw new HttpError(404, 'Order not found.')
+  const order = await prisma.coachProductOrder.findUnique({ where: { id: orderId } })
+  if (!order) throw new HttpError(404, 'Order not found.')
+  if (order.status === 'REFUNDED') return { status: 'REFUNDED' as const }
+  const sources = sourcesFor('REFUNDED', 'ADMIN')
+  if (!sources.includes(order.status)) throw new HttpError(409, 'Only a paid order can be refunded.')
+  if (!order.stripePaymentIntentId) throw new HttpError(409, 'This order has no recorded payment to refund.')
+
+  // Money back from the coach's side first, so the platform is never out of
+  // pocket for a transfer it can no longer recover.
+  if (order.stripeTransferId && (order.coachPayoutCents ?? 0) > 0) {
+    await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
+  }
+  // The whole charge, tax included: the buyer gets back what they paid.
+  const refund = await stripeApi.createRefund({ payment_intent: order.stripePaymentIntentId }, `coach-product-refund-${order.id}`)
+  await prisma.coachProductOrder.updateMany({
+    where: { id: order.id, status: { in: sources } },
+    data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
+  })
+  await tell(order.buyerUserId, 'Your order was refunded', 'A refund for your service order is on its way.', BUYER_ORDERS)
+  return { status: 'REFUNDED' as const }
+}

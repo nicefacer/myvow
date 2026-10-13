@@ -77,16 +77,19 @@ describe('sourcesFor / isTerminal', () => {
   })
 })
 
+/** A partial environment, as the window readers take one. */
+const env = (vars: Record<string, string>) => vars as unknown as NodeJS.ProcessEnv
+
 describe('windows', () => {
   it('default to the course values and honour a sane override', () => {
-    expect(acceptanceDays({})).toBe(3)
-    expect(payoutHoldDays({})).toBe(7)
-    expect(acceptanceDays({ COACH_PRODUCT_ACCEPTANCE_DAYS: '5' })).toBe(5)
-    expect(payoutHoldDays({ COACH_PRODUCT_PAYOUT_HOLD_DAYS: '0' })).toBe(0)
+    expect(acceptanceDays(env({}))).toBe(3)
+    expect(payoutHoldDays(env({}))).toBe(7)
+    expect(acceptanceDays(env({ COACH_PRODUCT_ACCEPTANCE_DAYS: '5' }))).toBe(5)
+    expect(payoutHoldDays(env({ COACH_PRODUCT_PAYOUT_HOLD_DAYS: '0' }))).toBe(0)
   })
   it('ignore nonsense rather than strand or rush a payout', () => {
-    expect(acceptanceDays({ COACH_PRODUCT_ACCEPTANCE_DAYS: 'soon' })).toBe(3)
-    expect(payoutHoldDays({ COACH_PRODUCT_PAYOUT_HOLD_DAYS: '-1' })).toBe(7)
-    expect(payoutHoldDays({ COACH_PRODUCT_PAYOUT_HOLD_DAYS: '9999' })).toBe(7)
+    expect(acceptanceDays(env({ COACH_PRODUCT_ACCEPTANCE_DAYS: 'soon' }))).toBe(3)
+    expect(payoutHoldDays(env({ COACH_PRODUCT_PAYOUT_HOLD_DAYS: '-1' }))).toBe(7)
+    expect(payoutHoldDays(env({ COACH_PRODUCT_PAYOUT_HOLD_DAYS: '9999' }))).toBe(7)
   })
 })

@@ -15,6 +15,7 @@ import {
 import { feeTierFor, isPromotionFeeTier } from '@/lib/pricing/promotion-fees'
 import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
 import { markSalePaid } from '@/lib/course-builder/sales'
+import { markOrderPaid } from '@/lib/coach-products/orders'
 
 /**
  * Checkout dispatch, lifted out of the route module.
@@ -211,6 +212,13 @@ export async function handleCheckoutCompleted(
       // method completes unpaid and is settled by
       // checkout.session.async_payment_succeeded instead.
       await markSalePaid(session)
+      return
+    }
+
+    case 'coach_product': {
+      // Slice 22c. Idempotent and amount-checked inside markOrderPaid; a
+      // delayed payment method settles via async_payment_succeeded.
+      await markOrderPaid(session)
       return
     }
 

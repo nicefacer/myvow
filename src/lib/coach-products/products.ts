@@ -10,7 +10,9 @@
  */
 
 import { prisma } from '@/lib/prisma'
-import { HttpError } from '@/lib/course-builder/http'
+// The dependency-free error the route handle() maps -- not HttpError, whose
+// module pulls next-auth into the Stripe webhook's import graph.
+import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import type {
   CoachProduct,
   CoachProductVisibility,
