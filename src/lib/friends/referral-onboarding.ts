@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { notify } from '@/lib/notifications/notify'
 import { getIdentity } from '@/lib/identity'
 import { sendReferralJoinedEmail } from '@/lib/email'
 
@@ -60,13 +61,16 @@ export async function linkReferredFriend(
       skipDuplicates: true,
     })
 
-    await prisma.notification.create({
-      data: {
-        userId: inviterId,
-        type: 'system',
-        title: 'You have a new friend',
-        message: `${joinerName} joined MyVow through your invite -- you're now connected as friends.`,
-      },
+    // Category `friends`, whose email default is off -- the dedicated
+    // referral email below is the email for this event, and routing through
+    // notify() as well would send two. What notify() adds here is the push
+    // channel and the person's own preference overriding the default.
+    await notify({
+      userId: inviterId,
+      category: 'friends',
+      title: 'You have a new friend',
+      message: `${joinerName} joined MyVow through your invite -- you're now connected as friends.`,
+      link: '/client/dashboard/friends',
     })
 
     if (inviterIdentity?.email) {

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import { PresenceHeartbeat } from '@/components/presence/PresenceHeartbeat'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { 
   LayoutDashboard, 
@@ -83,10 +84,11 @@ export default function ProviderLayout({
       </Suspense>
       {/* Sidebar */}
       <aside className="w-64 bg-plum-950 text-slate-300 flex flex-col hidden md:flex">
-        <div className="h-16 flex items-center px-6 border-b border-plum-950/50 bg-plum-950">
-          <Link href="/coach/provider-dashboard" className="font-serif font-bold text-xl text-white tracking-tight flex items-center gap-2">
+        <div className="h-16 flex items-center gap-2 pl-6 pr-3 border-b border-plum-950/50 bg-plum-950">
+          <Link href="/coach/provider-dashboard" className="font-serif font-bold text-xl text-white tracking-tight flex flex-1 min-w-0 items-center gap-2">
             Coach <span className="text-plum-400 font-sans font-semibold text-sm bg-plum-950/50 px-2 py-1 rounded-lg">Portal</span>
           </Link>
+          <NotificationBell allHref="/notifications" tone="dark" />
         </div>
         
         <div className="flex-1 overflow-y-auto py-6 px-4 space-y-1 scrollbar-thin scrollbar-thumb-plum-900">
@@ -166,6 +168,7 @@ export default function ProviderLayout({
            <Link href="/coach/provider-dashboard" className="font-serif font-bold text-xl text-slate-900">
             Coach Portal
           </Link>
+          <NotificationBell allHref="/notifications" />
         </header>
 
         {/* Scrollable content area */}

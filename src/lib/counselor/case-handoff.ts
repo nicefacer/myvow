@@ -177,6 +177,21 @@ async function notifyClient(subjectId: string, title: string, message: string): 
   try {
     const user = await prisma.user.findFirst({ where: { subjectId }, select: { id: true } })
     if (!user) return
+    // DELIBERATELY in-app only, and NOT through notify().
+    //
+    // Slice 23 moved the other direct notification writes onto notify() so
+    // they honour the person's email and push preferences. This one stays
+    // where it is. notify() would put "Your counselor has proposed a
+    // handoff" in an email subject line and a push payload on a lock screen,
+    // and that discloses to anyone near the person's inbox or phone that
+    // they are in counselling. The notification body here is already
+    // scrubbed of case detail; the existence of the message is the
+    // disclosure, and an in-app row is the only channel where the person
+    // chooses when it is read.
+    //
+    // If this is ever revisited, it needs a counselling-specific category
+    // whose email and push defaults are off and which the preferences UI
+    // explains, not a straight swap to notify().
     await prisma.notification.create({
       data: { userId: user.id, type: 'system', title, message, link: '/client/dashboard' },
     })

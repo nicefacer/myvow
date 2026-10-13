@@ -84,10 +84,22 @@ async function slotTaken(tx: Tx, coachUserId: string, startAt: Date, endAt: Date
   return Boolean(timeOff || appointment || pending)
 }
 
-/** Best-effort notice to the coach's schedule inbox. Never throws. */
+/**
+ * Best-effort notice to the coach's bookings inbox. Never throws.
+ *
+ * Category `bookings`, not `group`: a coach who turns off group email to stop
+ * forum digests must not thereby stop hearing that a client wants to book her.
+ * The link lands on My Bookings, which reads this same request set.
+ */
 async function tellCoach(coachUserId: string, title: string, message: string) {
   try {
-    await notify({ userId: coachUserId, category: 'group', title, message, link: '/coach/provider-dashboard/schedule' })
+    await notify({
+      userId: coachUserId,
+      category: 'bookings',
+      title,
+      message,
+      link: '/coach/provider-dashboard/bookings',
+    })
   } catch {
     console.warn('[coach-booking] coach notification failed')
   }
@@ -102,7 +114,7 @@ async function tellClient(coachUserId: string, clientUserId: string, title: stri
     const base = '/client/dashboard/my-coaches'
     await notify({
       userId: clientUserId,
-      category: 'group',
+      category: 'bookings',
       title,
       message,
       link: profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base,

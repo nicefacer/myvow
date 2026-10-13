@@ -213,7 +213,10 @@ async function tellClient(
     const base = '/client/dashboard/my-coaches'
     await notify({
       userId: clientUserId,
-      category: 'group',
+      // `schedule`, not `group`: this is an appointment on the coach's
+      // calendar moving, which is a different thing to subscribe to than a
+      // client asking for a slot (`bookings`).
+      category: 'schedule',
       title,
       message,
       link: profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base,

@@ -5,15 +5,64 @@ import { useSession } from 'next-auth/react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Bell, Check, CheckCheck, Trash2, Info, Sparkles, Calendar, ShoppingBag, AlertCircle } from 'lucide-react'
+import {
+  Bell,
+  Check,
+  CheckCheck,
+  Info,
+  Sparkles,
+  Calendar,
+  CalendarClock,
+  ShoppingBag,
+  AlertCircle,
+  CreditCard,
+  GraduationCap,
+  LifeBuoy,
+  MessageSquare,
+  Quote,
+  ShieldCheck,
+  Users,
+  UsersRound,
+  Wallet,
+} from 'lucide-react'
 import Link from 'next/link'
+import { CATEGORY_LABELS, isValidCategory } from '@/lib/notifications/categories'
 
-const ICON_MAP: Record<string, any> = {
+/**
+ * An icon per routing category, plus the legacy free-form `type` labels that
+ * predate categories.
+ *
+ * Keyed off `category` first: notify() writes the category into both columns,
+ * but rows written before categories existed carry only a `type`, and a
+ * notification with no icon renders as a bare Bell for everything, which is
+ * what this page did for every new category until the map caught up.
+ */
+const CATEGORY_ICON: Record<string, typeof Bell> = {
+  bookings: Calendar,
+  schedule: CalendarClock,
+  store: ShoppingBag,
+  earnings: Wallet,
+  forum: Users,
+  testimonials: Quote,
+  moderation: ShieldCheck,
+  support: LifeBuoy,
+  chat: MessageSquare,
+  group: UsersRound,
+  community: UsersRound,
+  friends: Users,
+  courses: GraduationCap,
+  billing: CreditCard,
+  announcements: Sparkles,
+  // Legacy `type` values from before categories.
   subscription: Sparkles,
   event: Calendar,
   order: ShoppingBag,
   system: Info,
   alert: AlertCircle,
+}
+
+function iconFor(row: { category?: string | null; type?: string | null }): typeof Bell {
+  return CATEGORY_ICON[row.category ?? ''] ?? CATEGORY_ICON[row.type ?? ''] ?? Bell
 }
 
 export default function NotificationsPage() {
@@ -40,7 +89,9 @@ export default function NotificationsPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ markAllRead: true }),
     })
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    // The column is `isRead`; writing `read` left every row looking unread
+    // until the next full load, so "mark all read" appeared to do nothing.
+    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })))
     setUnreadCount(0)
   }
 
@@ -50,7 +101,7 @@ export default function NotificationsPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ notificationIds: ids }),
     })
-    setNotifications(prev => prev.map(n => ids.includes(n.id) ? { ...n, read: true } : n))
+    setNotifications(prev => prev.map(n => ids.includes(n.id) ? { ...n, isRead: true } : n))
     setUnreadCount(prev => Math.max(0, prev - ids.length))
   }
 
@@ -103,20 +154,45 @@ export default function NotificationsPage() {
         ) : (
           <div className="space-y-2">
             {notifications.map(n => {
-              const Icon = ICON_MAP[n.type] ?? Bell
+              const Icon = iconFor(n)
+              // `notifications` is any[], so narrow through a typed local --
+              // isValidCategory cannot narrow an `any` in place.
+              const category: unknown = n.category
+              const label = isValidCategory(category) ? CATEGORY_LABELS[category] : null
+              const text = (
+                <>
+                  <p className={`text-sm ${!n.isRead ? 'font-semibold' : ''}`}>{n.title}</p>
+                  {n.message && <p className="text-xs text-gray-500 mt-1">{n.message}</p>}
+                  <p className="text-xs text-gray-400 mt-1">
+                    {label ? `${label} / ` : ''}
+                    {new Date(n.createdAt).toLocaleString()}
+                  </p>
+                </>
+              )
               return (
-                <Card key={n.id} className={`transition-colors ${!n.read ? 'bg-rose-50 border-rose-200' : ''}`}>
+                <Card key={n.id} className={`transition-colors ${!n.isRead ? 'bg-rose-50 border-rose-200' : ''}`}>
                   <CardContent className="flex items-start gap-3 py-4">
-                    <div className={`p-2 rounded-full ${!n.read ? 'bg-rose-100' : 'bg-gray-100'}`}>
-                      <Icon className={`h-4 w-4 ${!n.read ? 'text-plum-800' : 'text-gray-400'}`} />
+                    <div className={`p-2 rounded-full ${!n.isRead ? 'bg-rose-100' : 'bg-gray-100'}`}>
+                      <Icon className={`h-4 w-4 ${!n.isRead ? 'text-plum-800' : 'text-gray-400'}`} />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-sm ${!n.read ? 'font-semibold' : ''}`}>{n.title}</p>
-                      {n.message && <p className="text-xs text-gray-500 mt-1">{n.message}</p>}
-                      <p className="text-xs text-gray-400 mt-1">{new Date(n.createdAt).toLocaleString()}</p>
-                    </div>
-                    {!n.read && (
-                      <Button variant="ghost" size="sm" onClick={() => markRead([n.id])}>
+                    {/*
+                      Every notify() call passes a link, and this page ignored
+                      it -- so an alert told you something had happened and
+                      gave you no way to go and see it.
+                    */}
+                    {n.link ? (
+                      <Link
+                        href={n.link}
+                        onClick={() => { if (!n.isRead) markRead([n.id]) }}
+                        className="flex-1 min-w-0 hover:opacity-80"
+                      >
+                        {text}
+                      </Link>
+                    ) : (
+                      <div className="flex-1 min-w-0">{text}</div>
+                    )}
+                    {!n.isRead && (
+                      <Button variant="ghost" size="sm" onClick={() => markRead([n.id])} aria-label="Mark as read">
                         <Check className="h-4 w-4" />
                       </Button>
                     )}

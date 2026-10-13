@@ -2,6 +2,20 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { notify } from '@/lib/notifications/notify'
+
+/**
+ * Where an author lands when told about a decision on their submission.
+ *
+ * Per entity type, because the useful destination is the dashboard page that
+ * lists their own submissions of that kind -- not the public page, which for
+ * a rejection does not have the item on it at all.
+ */
+const CONTENT_LINK = {
+  BLOG_POST: '/coach/provider-dashboard/blog',
+  EVENT: '/coach/provider-dashboard/events',
+  PRODUCT: '/coach/provider-dashboard/shop',
+} as const
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -62,6 +76,13 @@ export async function PATCH(request: NextRequest) {
           where: { id: entityId },
           data: { status: isApproval ? 'PUBLISHED' : 'DRAFT' },
         })
+        // `submittedByUserId` is set when a member promoted this event
+        // rather than staff creating it (Slice 2 commerce-content). It was
+        // not read here, so a member who submitted an event was never told
+        // the outcome -- the decision landed silently and they had to go
+        // looking. Null for NGO-created events, which have no submitter to
+        // tell.
+        authorId = result.submittedByUserId
         title = result.title
         break
       case 'PRODUCT':
@@ -75,15 +96,18 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'Unsupported entity type' }, { status: 400 })
     }
 
-    // Send Notification to author if known
+    // Tell the author, through notify() so the decision reaches whichever
+    // channels they asked for rather than only an in-app row they may not
+    // see for days. Category `store`: this is the outcome of something they
+    // submitted to be published, which is the bucket listing decisions
+    // travel under.
     if (authorId) {
-      await prisma.notification.create({
-        data: {
-          userId: authorId,
-          type: 'system',
-          title: `Content ${isApproval ? 'Approved' : 'Rejected'}`,
-          message: `Your content "${title}" has been ${isApproval ? 'approved and published' : 'rejected and returned to drafts'}.`,
-        }
+      await notify({
+        userId: authorId,
+        category: 'store',
+        title: `Content ${isApproval ? 'approved' : 'rejected'}`,
+        message: `Your content "${title}" has been ${isApproval ? 'approved and published' : 'rejected and returned to drafts'}.`,
+        link: CONTENT_LINK[entityType as keyof typeof CONTENT_LINK] ?? '/notifications',
       })
     }
 

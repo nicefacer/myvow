@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { notify } from '@/lib/notifications/notify'
 import { logAudit } from '@/lib/audit'
 import { ensureProfileForUser } from '@/lib/coach-storefront/profile'
 
@@ -73,15 +74,18 @@ export async function PATCH(request: NextRequest) {
         [account.firstName, account.lastName].filter(Boolean).join(' ') || application.email
       )
 
-      await prisma.notification.create({
-        data: {
-          userId: account.id,
-          type: 'system',
-          title: 'Your coach application was approved',
-          message:
-            'Welcome aboard. Your storefront has been created as a draft -- open My Services to fill it in and publish it.',
-          link: '/coach/provider-dashboard/pricing',
-        },
+      // Through notify() rather than a bare notification row, so this
+      // honours the new coach's channel preferences. It is the first thing
+      // she is told after being let in, and an in-app-only row is one she
+      // sees whenever she next happens to log in -- which may be long after
+      // the storefront draft was waiting for her.
+      await notify({
+        userId: account.id,
+        category: 'announcements',
+        title: 'Your coach application was approved',
+        message:
+          'Welcome aboard. Your storefront has been created as a draft -- open My Services to fill it in and publish it.',
+        link: '/coach/provider-dashboard/pricing',
       })
     }
   }

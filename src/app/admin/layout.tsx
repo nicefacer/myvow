@@ -13,6 +13,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import '../globals.css'
@@ -129,6 +130,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <LayoutDashboard className="h-5 w-5 text-rose-400" />Admin Panel
             </Link>
           )}
+          {/*
+            Hidden while collapsed, where the rail is 64px wide and already
+            holds the expand control. An admin who has collapsed the sidebar
+            is reading a wide table, not watching for alerts, and a badge with
+            nowhere to sit is worse than no badge.
+          */}
+          {!collapsed && <NotificationBell allHref="/notifications" tone="dark" />}
           <Button
             variant="ghost"
             size="icon"

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
 import { Settings, LogOut, Sparkles, Menu, X, Crown } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 
 export interface PortalNavItem {
   name: string
@@ -32,6 +33,13 @@ interface PortalShellProps {
   roleLabel: string
   /** Shown as a prominent call-to-action at the top of the sidebar and in the mobile header. */
   upgradeHref: string
+  /**
+   * Where the bell's "See all notifications" goes. Defaults to the public
+   * /notifications page; a portal that grows its own in-dashboard list passes
+   * that instead, so following the link does not drop the person out of the
+   * dashboard they were working in.
+   */
+  notificationsHref?: string
   children: React.ReactNode
 }
 
@@ -65,6 +73,7 @@ export function PortalShell({
   sections,
   roleLabel,
   upgradeHref,
+  notificationsHref = '/notifications',
   children,
 }: PortalShellProps) {
   const pathname = usePathname()
@@ -77,16 +86,17 @@ export function PortalShell({
     <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
       {/* Sidebar */}
       <aside className="w-64 bg-plum-950 text-slate-300 flex-col hidden md:flex">
-        <div className="h-16 flex items-center px-6 border-b border-plum-900/50 shrink-0">
+        <div className="h-16 flex items-center gap-2 pl-6 pr-3 border-b border-plum-900/50 shrink-0">
           <Link
             href={homeHref}
-            className="font-serif font-bold text-xl text-white tracking-tight flex items-center gap-2"
+            className="font-serif font-bold text-xl text-white tracking-tight flex flex-1 min-w-0 items-center gap-2"
           >
             {portalName}{' '}
             <span className="text-plum-400 font-sans font-semibold text-sm bg-plum-900/50 px-2 py-1 rounded-lg">
               Portal
             </span>
           </Link>
+          <NotificationBell allHref={notificationsHref} tone="dark" />
         </div>
 
         <div className="px-4 pt-5 shrink-0">
@@ -179,6 +189,7 @@ export function PortalShell({
           <Link href={homeHref} className="flex-1 font-serif font-bold text-lg text-slate-900 truncate">
             {portalName} Portal
           </Link>
+          <NotificationBell allHref={notificationsHref} />
           <Link
             href={upgradeHref}
             className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-amber-500 px-4 py-2 text-sm font-bold text-white shadow-md"

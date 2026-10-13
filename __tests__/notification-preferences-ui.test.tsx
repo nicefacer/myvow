@@ -21,7 +21,12 @@ describe('NotificationPreferences', () => {
 
     await waitFor(() => expect(screen.getByText('Chat messages')).toBeInTheDocument())
     expect(screen.getByText('Groups')).toBeInTheDocument()
-    expect(screen.getByText('Community / Forum')).toBeInTheDocument()
+    // Was "Community / Forum" until Slice 23 gave the coach's own forum its
+    // own category. Two rows called Forum-something, one of which is the
+    // general community, is worse than naming each for what it is.
+    expect(screen.getByText('Community')).toBeInTheDocument()
+    expect(screen.getByText('My Forum')).toBeInTheDocument()
+    expect(screen.getByText('Bookings')).toBeInTheDocument()
     expect(screen.getByText('Billing')).toBeInTheDocument()
     expect(screen.getByText('Announcements')).toBeInTheDocument()
     expect(screen.getByText('Enable push on this device')).toBeInTheDocument()

@@ -1,20 +1,23 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { CATEGORIES, DEFAULT_PREFS, type ChannelPrefs, type NotificationCategory } from '@/lib/notifications/categories'
+import {
+  CATEGORIES,
+  CATEGORY_LABELS,
+  DEFAULT_PREFS,
+  type ChannelPrefs,
+  type NotificationCategory,
+} from '@/lib/notifications/categories'
 import { EnablePushButton } from '@/components/notifications/EnablePushButton'
 
 const PREFS_URL = '/api/notifications/preferences'
 
-export const CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  group: 'Groups',
-  community: 'Community / Forum',
-  friends: 'Friends',
-  chat: 'Chat messages',
-  courses: 'Courses',
-  billing: 'Billing',
-  announcements: 'Announcements',
-}
+/**
+ * Re-exported for the callers that imported it from here before the labels
+ * moved next to the categories they name. One map, so a new category cannot
+ * ship with a label in one place and a raw enum string in the other.
+ */
+export { CATEGORY_LABELS }
 
 type Channel = 'email' | 'push'
 type PrefMap = Record<NotificationCategory, ChannelPrefs>
