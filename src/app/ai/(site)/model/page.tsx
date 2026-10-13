@@ -39,9 +39,10 @@ export default function AiModelPage() {
             What the model is, and how we know it works
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
-            ChatRestore is a fine-tune of Meta&apos;s Llama 3.1, served in two sizes. Because the
-            weights are open, we can tell you exactly what was changed, what it was trained on, and
-            what it scores — rather than asking you to trust a black box.
+            ChatRestore currently runs base Meta Llama 3.1 in two sizes. Custom LoRA fine-tuning
+            and DPO preference alignment are planned; no fine-tuned checkpoint has been evaluated
+            yet. We will publish what changes, what data is used, and measured results as that work
+            is completed rather than presenting a planned model as finished.
           </p>
         </div>
       </section>
@@ -80,9 +81,9 @@ export default function AiModelPage() {
                 <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
                 <dd className="mt-1.5 font-semibold text-white">
                   {spec.value}
-                  {spec.status === 'planned' && (
+                  {spec.status !== 'current' && (
                     <span className="ml-2 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 align-middle text-[10px] font-medium uppercase tracking-wide text-amber-200">
-                      Planned
+                      {spec.status === 'in_development' ? 'In development' : 'Planned'}
                     </span>
                   )}
                 </dd>
@@ -126,7 +127,9 @@ export default function AiModelPage() {
             <h2 className="font-serif text-3xl font-bold">How it is trained</h2>
           </div>
           <p className="mt-3 max-w-2xl text-white/55">
-            Four stages take the base model to ChatRestore. No user conversation is used at any stage.
+            Four stages take the base model toward ChatRestore. User conversation material is
+            excluded by default; a separately opted-in, anonymized snippet can only be considered
+            after human curator approval.
           </p>
 
           <ol className="mt-12 space-y-4">

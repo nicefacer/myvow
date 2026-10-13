@@ -7,36 +7,21 @@
  */
 import { ShieldCheck, Sparkles, TrendingUp } from 'lucide-react'
 
-export const MARKET_STATS = [
-  { value: '40%', label: 'of US marriages end in divorce' },
-  { value: '69%', label: 'of divorces initiated by women' },
-  { value: '$15K+', label: 'median cost of a US divorce' },
-  { value: '24M', label: 'women will face marital crisis' },
-]
-
-export const BOARD_SEATS = [
-  { seat: 1, role: 'Founder', focus: 'Product strategy & vision', aligned: true },
-  { seat: 2, role: 'Co-Founder', focus: 'Tech & engineering', aligned: true },
-  { seat: 3, role: 'MyVow Entity', focus: 'Promotion & growth', aligned: true },
-  { seat: 4, role: 'Supporter 1', focus: 'Capital safeguards', aligned: false },
-  { seat: 5, role: 'Supporter 2', focus: 'Growth compliance', aligned: false },
-]
-
 export const RISKS = [
   {
     icon: ShieldCheck,
-    title: 'App Store rejection',
-    body: 'Positioned as a Spiritual Mentorship Companion — no clinical or medical terminology in metadata, marketing, or copy.',
+    title: 'AI quality and safety',
+    body: 'Safety workflows exist in the product, but domain evaluation, independent review, and red-team testing remain important pre-scale work.',
   },
   {
     icon: Sparkles,
-    title: 'AI hallucination',
-    body: 'NVIDIA NeMo input/output rails intercept unsafe language. Abuse triggers immediately route to a static human lifeline screen.',
+    title: 'User adoption and retention',
+    body: 'Paid conversion and repeat use have not been established here. The round funds a focused launch and measurement of real cohorts.',
   },
   {
     icon: TrendingUp,
-    title: 'Server cost blowout',
-    body: 'Serverless deployment pays per message. One paid subscriber ($19.99) funds infrastructure for ~100 free-tier users.',
+    title: 'Cost to serve',
+    body: 'Inference expense varies with usage and model choice. Actual cost per active user and gross margin must be measured as use grows.',
   },
 ]
 

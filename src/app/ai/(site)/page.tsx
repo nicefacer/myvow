@@ -62,7 +62,7 @@ const AUDIENCES = [
     icon: Code2,
     tag: 'For developers',
     title: 'Build on the model directly',
-    body: 'Two fine-tunes of Llama 3.1, priced per million tokens, with the same safety pipeline in front.',
+    body: 'Two base Llama 3.1 variants today; custom fine-tuning is on the development roadmap.',
     href: '/pricing#api',
     cta: 'See API pricing',
   },
@@ -80,7 +80,7 @@ export default function AiLandingPage() {
         <div className="container relative mx-auto px-4 py-20 text-center md:py-28">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-medium text-white/70">
             <Gauge className="h-3.5 w-3.5 text-mv-rose" />
-            Fine-tuned on Llama 3.1 · 8B and 70B
+            Llama 3.1 &middot; 8B and 70B &middot; Fine-tuning planned
           </span>
 
           <h1 className="mx-auto mt-6 max-w-4xl font-serif text-4xl font-bold leading-[1.1] tracking-tight md:text-6xl">
@@ -150,9 +150,10 @@ export default function AiLandingPage() {
             <div>
               <h2 className="font-serif text-3xl font-bold md:text-4xl">Built in the open</h2>
               <p className="mt-4 leading-relaxed text-white/60">
-                ChatRestore is a fine-tune of Meta&apos;s Llama 3.1, not a wrapper around someone
-                else&apos;s API. That means we can state exactly what it is, train it on pastoral
-                preference data our own reviewers ranked, and run it where the data has to stay.
+                ChatRestore currently runs base Meta Llama 3.1 models through Together AI. Custom
+                LoRA fine-tuning and DPO preference alignment on rights-cleared pastoral material,
+                counselor-authored examples, and expert rankings are planned. The training and
+                evaluation work is a goal of this round, not a completed result.
               </p>
               <Link
                 href="/model"
@@ -171,9 +172,9 @@ export default function AiLandingPage() {
                   <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
                   <dd className="mt-1.5 font-semibold text-white">
                     {spec.value}
-                    {spec.status === 'planned' && (
+                    {spec.status !== 'current' && (
                       <span className="ml-2 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-0.5 align-middle text-[10px] font-medium uppercase tracking-wide text-amber-200">
-                        Planned
+                        {spec.status === 'in_development' ? 'In development' : 'Planned'}
                       </span>
                     )}
                   </dd>
