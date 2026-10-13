@@ -4,6 +4,9 @@ import { requireUser } from '@/lib/session'
 import { listCoachOrders } from '@/lib/coach-products/orders'
 import { formatPriceCents } from '@/lib/coach-products/pricing'
 import { OrderActions, type OrderAction } from '@/components/coach/orders/OrderActions'
+import { StorefrontAnalytics } from '@/components/coach/bookings/StorefrontAnalytics'
+import { isSearchPeriod } from '@/lib/coach-storefront/analytics'
+import { prisma } from '@/lib/prisma'
 
 export const metadata = { title: 'My Bookings | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -13,9 +16,10 @@ export const dynamic = 'force-dynamic'
  * product orders, soonest due first, with the moves that drive the state
  * machine. My Schedule stays calendar-only; gig delivery lives here.
  *
- * Every figure is read from real orders. With none, the lanes say so -- no
- * sample data. Sections 2-7 (search analytics, performance, checkout, errors,
- * suggestions, boost) arrive with event capture.
+ * Every figure is read from real orders and storefront events. With none,
+ * each section says so -- no sample data. Sections 2-5 (searches, gigs
+ * performance, checkout, errors) read CoachStorefrontEvent; 6 (suggestions)
+ * and 7 (boost) are later steps of the slice.
  */
 
 type CoachOrder = Awaited<ReturnType<typeof listCoachOrders>>[number]
@@ -60,9 +64,17 @@ function statusLine(order: CoachOrder): string {
   }
 }
 
-export default async function MyBookingsPage() {
+export default async function MyBookingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string }>
+}) {
+  const { period } = await searchParams
   const user = await requireUser('/auth/o/login')
-  const orders = await listCoachOrders(user.id)
+  const [orders, profile] = await Promise.all([
+    listCoachOrders(user.id),
+    prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),
+  ])
   const refunded = orders.filter((o) => o.status === 'REFUNDED').length
 
   return (
@@ -133,6 +145,8 @@ export default async function MyBookingsPage() {
           </p>
         )}
       </section>
+
+      {profile && <StorefrontAnalytics profileId={profile.id} period={isSearchPeriod(period) ? period : 'day'} />}
     </div>
   )
 }

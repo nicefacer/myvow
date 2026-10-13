@@ -187,7 +187,7 @@ export async function performanceAnalytics(profileId: string, now: Date = new Da
     overallRank: rankOf(mine, others),
     category,
     categoryRank,
-    clicked,
+    clicked: clicked.map((c) => ({ target: c.target ?? 'unknown', count: c.count })),
     // The storefront itself has no target; name it so the list reads.
     pages: pages.map((p) => ({ target: p.target ?? 'storefront', count: p.count })),
   }
