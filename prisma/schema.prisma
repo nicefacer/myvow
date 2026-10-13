@@ -183,6 +183,11 @@ model User {
   appointmentsCreated    CoachAppointment[]  @relation("CoachAppointmentCreatedBy")
   bookingRequestsAsCoach  BookingRequest[]    @relation("BookingRequestCoach")
   bookingRequestsAsClient BookingRequest[]    @relation("BookingRequestClient")
+  // Slice 23: MyVow Shopping is a community digital marketplace, so a
+  // Product can have a seller. Null for the NGO's own stock.
+  productsListed          Product[]           @relation("ProductSeller")
+  // Slice 23: boosts this person bought.
+  boostPurchases          BoostPurchase[]
 
   @@index([dataRegion])
 }
@@ -294,6 +299,22 @@ model Product {
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
 
+  // --- Slice 23: the community digital marketplace -------------------------
+  /// Who is selling this. Null for the NGO's own stock, which is what every
+  /// row was before MyVow Shopping accepted member listings.
+  ///
+  /// SetNull rather than Cascade on purpose: a seller deleting their account
+  /// must not take down a product that has order history and reviews hanging
+  /// off it. The deletion path unpublishes the listing; it does not remove it.
+  sellerUserId     String?
+  seller           User?     @relation("ProductSeller", fields: [sellerUserId], references: [id], onDelete: SetNull)
+  /// When an admin approved this listing. Null while DRAFT or
+  /// PENDING_APPROVAL, and the audit answer to "who let this onto the shop".
+  sellerApprovedAt DateTime?
+  /// Why a submission was sent back. Shown to the seller: the alert telling
+  /// them a listing was rejected is useless without it.
+  rejectionReason  String?   @db.Text
+
   // Content boost — see api/boost/payment
   boostedUntil DateTime?
 
@@ -304,6 +325,8 @@ model Product {
   updatedAt DateTime @updatedAt
 
   @@index([category, status])
+  /// The seller's own listings -- the coach Shop page's query.
+  @@index([sellerUserId, status])
   @@map("products")
 }
 
@@ -1764,13 +1787,87 @@ model SafetyEvent {
 // === CONTENT BOOST PRICING ===
 model BoostPricing {
   id           String   @id @default(cuid())
-  entityType   String   @unique // BLOG_POST, EVENT, PRODUCT, PROGRAM
+  /// One row per boostable thing. Validated against BOOST_ENTITY_TYPES in
+  /// src/lib/boost/catalogue.ts; still @unique, so there is exactly one price
+  /// per type and never a question of which row applies.
+  entityType   String   @unique
   price        Decimal  @db.Decimal(10, 2)
   durationDays Int
+  /// What the buyer sees this called. In the database rather than a constant
+  /// in feature code, because the admin owns the wording -- the same reason
+  /// the price is here and not in a module.
+  label        String   @default("")
+  /// One line of sell copy, shown next to the price.
+  description  String?
+  /// Off takes a type out of the buyer's list without deleting the row, so
+  /// the price and its purchase history survive being withdrawn.
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  purchases BoostPurchase[]
+
   @@map("boost_pricing")
+}
+
+enum BoostPurchaseStatus {
+  ACTIVE
+  EXPIRED
+  REFUNDED
+}
+
+/// Slice 23: one record per boost bought.
+///
+/// Before this, buying a boost wrote `boostedUntil` onto the entity and a
+/// ledger row somewhere else, and nothing joined the two. So nobody could
+/// answer what was boosted, by whom, for how long, or whether it had
+/// expired -- which is why the boost flow could not be administered at all.
+/// This row is both the admin's management view and the buyer's receipt.
+///
+/// `entityId` is deliberately NOT a foreign key: it points at one of several
+/// different tables depending on `entityType`, and Postgres cannot express a
+/// polymorphic reference. The same trade-off PromotionRequest already makes.
+model BoostPurchase {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  entityType String
+  entityId   String
+
+  /// The catalogue row this was bought from. SetNull, so withdrawing a boost
+  /// type never destroys the receipts for boosts already sold under it.
+  pricingId String?
+  pricing   BoostPricing? @relation(fields: [pricingId], references: [id], onDelete: SetNull)
+
+  /// What was actually charged, captured at purchase. Reading the price back
+  /// off BoostPricing would silently re-price every historical boost the next
+  /// time an admin edited the catalogue.
+  pricePaid     Decimal @db.Decimal(10, 2)
+  currency      String  @default("USD")
+  durationDays  Int
+  /// WALLET or CARD. CARD is still the simulation documented in
+  /// api/boost/payment; global rule 4 forbids using it for real fees.
+  paymentMethod String
+
+  startsAt DateTime @default(now())
+  endsAt   DateTime
+
+  status BoostPurchaseStatus @default(ACTIVE)
+
+  /// Denormalised so the admin list and the buyer's receipt can name what was
+  /// boosted without a conditional join per entity type -- and so the receipt
+  /// still reads correctly after the entity is renamed or deleted.
+  entityTitle String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@index([status, endsAt])
+  @@map("boost_purchases")
 }
 
 // === IN-APP WALLET ===
@@ -2003,6 +2100,10 @@ enum CoachStorefrontSectionKind {
   TESTIMONIALS
   FAQ
   CONTACT_CTA
+  /// Slice 23: current and completed work. The owner's Set-your-store brief
+  /// names it, and a freelancer-style storefront without it cannot show that
+  /// the coach is actually working -- the first signal a buyer looks for.
+  WORK
 }
 
 enum CoachStorefrontTheme {

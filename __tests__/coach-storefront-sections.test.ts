@@ -55,3 +55,21 @@ describe('parseSettings', () => {
     expect(result.heading).toHaveLength(120)
   })
 })
+
+describe('the WORK section (Slice 23)', () => {
+  it('is in the canonical order, after credentials', () => {
+    expect(SECTION_KINDS).toContain('WORK')
+    expect(SECTION_KINDS.indexOf('WORK')).toBeGreaterThan(SECTION_KINDS.indexOf('CREDENTIALS'))
+  })
+
+  it('is hideable -- a coach with no work yet must be able to turn it off', () => {
+    expect(ALWAYS_VISIBLE).not.toContain('WORK')
+  })
+
+  it('takes a coach-authored heading and body like the other text sections', () => {
+    expect(parseSettings('WORK', { heading: 'What I am working on', body: 'Six live engagements.' })).toEqual({
+      heading: 'What I am working on',
+      body: 'Six live engagements.',
+    })
+  })
+})

@@ -204,6 +204,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Platform configuration, identical everywhere.
   PlatformFeeSetting: 'GLOBAL',
   BoostPricing: 'GLOBAL',
+  // A boost somebody bought: names the buyer, what they paid and what they
+  // promoted. The purchase is the personal part, the catalogue row above is not.
+  BoostPurchase: 'REGIONAL',
   // Roadmap and milestones access. Arguable, so REGIONAL per the rule above: `label` is free
   // text an admin writes to identify the recipient and will in practice hold
   // people's names, `issuedByUserId` names the admin who granted it, and

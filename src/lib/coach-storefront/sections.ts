@@ -22,6 +22,7 @@ export type CoachStorefrontSectionKind =
   | 'SESSIONS'
   | 'COURSES'
   | 'CREDENTIALS'
+  | 'WORK'
   | 'TESTIMONIALS'
   | 'FAQ'
   | 'CONTACT_CTA'
@@ -39,6 +40,17 @@ export const SECTION_KINDS = [
   'SESSIONS',
   'COURSES',
   'CREDENTIALS',
+  // Slice 23. Placed after CREDENTIALS rather than at the end so a storefront
+  // reads in the order a buyer evaluates one: who she is, what she offers,
+  // what she is qualified to do, what she is actually doing, then what
+  // clients said about it.
+  //
+  // Inserting into this list also inserts into the no-rows FALLBACK, so every
+  // existing storefront gains a WORK slot. That is safe only because the
+  // section renders null when the coach has no work to show -- the same
+  // contract the other seven empty-able sections keep. A section that
+  // rendered an empty box here would change every published page.
+  'WORK',
   'TESTIMONIALS',
   'FAQ',
   'CONTACT_CTA',
