@@ -46,6 +46,7 @@ import type { CourseSalesStripe } from '@/lib/course-builder/sales'
 // module pulls next-auth into the Stripe webhook's import graph.
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
+import { recordEvent } from '@/lib/coach-storefront/events'
 import { acceptanceDays, payoutHoldDays, sourcesFor, type OrderStatus } from './order-state'
 
 /** The Stripe surface is the course one: same calls, same test double. */
@@ -93,8 +94,9 @@ export async function resolvePurchasable(productId: string, packageId: string, b
     where: { id: productId, visibility: 'PUBLISHED', profile: { isPublished: true } },
     select: {
       id: true,
+      slug: true,
       title: true,
-      profile: { select: { userId: true, counselorId: true } },
+      profile: { select: { id: true, userId: true, counselorId: true } },
       packages: { where: { id: packageId } },
     },
   })
@@ -191,8 +193,10 @@ export async function startProductCheckout(
     })
     if (!session.url) throw new Error('Stripe returned a checkout session with no URL')
     await prisma.coachProductOrder.update({ where: { id: order.id }, data: { stripeCheckoutSessionId: session.id } })
+    await recordEvent({ profileId: product.profile.id, kind: 'CHECKOUT_STARTED', targetKey: `product:${product.slug}` })
     return { checkoutUrl: session.url, orderId: order.id }
   } catch (err) {
+    await recordEvent({ profileId: product.profile.id, kind: 'CHECKOUT_FAILED', targetKey: 'stage:payment-provider' })
     // No session means nothing can ever pay this order: close it rather than
     // leaving a PENDING row that looks like a checkout in progress.
     await prisma.coachProductOrder.updateMany({
@@ -231,6 +235,7 @@ export async function markOrderPaid(session: PaidSession, now: Date = new Date()
       stripeCheckoutSessionId: true,
       buyerUserId: true,
       counselor: { select: { userId: true } },
+      product: { select: { profileId: true, slug: true } },
     },
   })
   if (!order) return { updated: false }
@@ -266,6 +271,7 @@ export async function markOrderPaid(session: PaidSession, now: Date = new Date()
     },
   })
   if (res.count === 0) return { updated: false }
+  await recordEvent({ profileId: order.product.profileId, kind: 'CHECKOUT_SUCCEEDED', targetKey: `product:${order.product.slug}` })
   await tell(order.counselor.userId, 'New order', 'A client bought one of your services.', COACH_BOOKINGS)
   return { updated: true }
 }
@@ -273,10 +279,19 @@ export async function markOrderPaid(session: PaidSession, now: Date = new Date()
 export async function markOrderExpired(session: Pick<Stripe.Checkout.Session, 'id' | 'metadata'>) {
   const orderId = session.metadata?.orderId
   if (!orderId) return
-  await prisma.coachProductOrder.updateMany({
+  const res = await prisma.coachProductOrder.updateMany({
     where: { id: orderId, status: { in: sourcesFor('CANCELLED', 'SYSTEM') } },
     data: { status: 'CANCELLED' },
   })
+  if (res.count === 0) return
+  // The buyer reached the payment page and left: spec 6.1 CHECKOUT_ABANDONED.
+  const order = await prisma.coachProductOrder.findUnique({
+    where: { id: orderId },
+    select: { product: { select: { profileId: true, slug: true } } },
+  })
+  if (order) {
+    await recordEvent({ profileId: order.product.profileId, kind: 'CHECKOUT_ABANDONED', targetKey: `product:${order.product.slug}` })
+  }
 }
 
 // ---------------------------------------------------------------------------

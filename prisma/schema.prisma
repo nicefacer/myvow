@@ -1955,6 +1955,8 @@ model CoachProfile {
   forum        CoachForum?
   credentials  CoachCredential[]
   sections     CoachStorefrontSection[]
+  /// Slice 22 (6.1): anonymous storefront counts for My Bookings.
+  storefrontEvents CoachStorefrontEvent[]
   theme        CoachStorefrontTheme     @default(PLUM)
 
   createdAt DateTime @default(now())
@@ -6322,4 +6324,44 @@ model CoachProductOrder {
   @@index([buyerUserId, status])
   @@index([productId])
   @@map("coach_product_orders")
+}
+
+// ===========================================================================
+// SLICE 22 (6.1): STOREFRONT EVENT CAPTURE
+//
+// One narrow append-only table, written from the server only, read by My
+// Bookings sections 2-5. Deliberately NO viewer identity -- no userId, no IP,
+// no session id, no user agent: a coach needs counts, not an audience list,
+// and a per-viewer trail of who browsed a marriage-counselling storefront is a
+// privacy liability with no product justification. Aggregation is therefore
+// safe by construction rather than by query discipline.
+// ===========================================================================
+
+enum CoachStorefrontEventKind {
+  SEARCH_IMPRESSION
+  SEARCH_CLICK
+  PROFILE_VIEW
+  PRODUCT_VIEW
+  SECTION_CLICK
+  CHECKOUT_STARTED
+  CHECKOUT_ABANDONED
+  CHECKOUT_SUCCEEDED
+  CHECKOUT_FAILED
+  NOT_FOUND
+}
+
+model CoachStorefrontEvent {
+  id        String                   @id @default(uuid()) @db.Uuid
+  profileId String
+  profile   CoachProfile             @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind      CoachStorefrontEventKind
+  /// Product, package, section or path the event concerns.
+  targetKey String?                  @db.VarChar(200)
+  /// Directory result position for SEARCH_IMPRESSION / SEARCH_CLICK, 1-based.
+  position  Int?
+  createdAt DateTime                 @default(now()) @db.Timestamptz(6)
+
+  @@index([profileId, kind, createdAt])
+  @@index([kind, createdAt])
+  @@map("coach_storefront_events")
 }

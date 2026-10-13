@@ -46,6 +46,9 @@ export async function getPublishedProductByHandleSlug(handle: string, slug: stri
     where: { handle, isPublished: true },
     select: {
       id: true,
+      // So the product page can tell the coach viewing her own product from a
+      // visitor; never rendered.
+      userId: true,
       handle: true,
       displayName: true,
       title: true,

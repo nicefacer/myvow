@@ -27,6 +27,8 @@ import { StorefrontChat } from '@/components/coach/storefront/StorefrontChat'
 import { BookSessionDialog } from '@/components/coach/BookSessionDialog'
 import { resolveLayout, type SectionRow } from '@/lib/coach-storefront/layout'
 import type { SectionSettings } from '@/lib/coach-storefront/sections'
+import { recordEvents } from '@/lib/coach-storefront/events'
+import { StorefrontClickTracker } from '@/components/coach/storefront/StorefrontClickTracker'
 
 const SERVICE_ICON = {
   video: Video,
@@ -432,10 +434,13 @@ export async function CoachProfileView({
   handle,
   basePath = '/coach/meet-your-coach',
   embedded = false,
+  searchPosition = null,
 }: {
   handle: string
   basePath?: string
   embedded?: boolean
+  /** The directory position this visit came from (`?pos=`), if any. */
+  searchPosition?: number | null
 }) {
   const coach = await getCoachByHandle(handle)
 
@@ -452,6 +457,16 @@ export async function CoachProfileView({
   const courses = owner ? await listPublicCourses({ coachUserId: owner.userId, limit: 6 }) : []
   const products = owner ? await getPublishedProductsForProfileId(owner.id) : []
   const credentials = owner ? await getPublishedCredentials(owner.id) : []
+
+  // Spec 6.1. Only a real published profile is recorded, and never the coach
+  // looking at her own page -- that would inflate the numbers she reads.
+  const viewerId = (session?.user as { id?: string } | undefined)?.id
+  if (owner && viewerId !== owner.userId) {
+    await recordEvents([
+      { profileId: owner.id, kind: 'PROFILE_VIEW' },
+      ...(searchPosition ? [{ profileId: owner.id, kind: 'SEARCH_CLICK' as const, position: searchPosition }] : []),
+    ])
+  }
 
 
   const sectionRows = owner
@@ -476,6 +491,7 @@ export async function CoachProfileView({
       className={`coach-storefront ${embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}`}
       data-storefront-theme={coach.theme}
     >
+      {owner && viewerId !== owner.userId && <StorefrontClickTracker handle={handle} />}
       {layout.map(({ kind, settings }) => {
         switch (kind) {
           case 'BANNER':

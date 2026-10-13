@@ -19,6 +19,7 @@ export function BuyPackageButton({
   signedIn,
   returnPath,
   className,
+  track,
   children,
 }: {
   productId: string
@@ -27,6 +28,8 @@ export function BuyPackageButton({
   /** Where sign-in should bring the visitor back to. */
   returnPath: string
   className: string
+  /** The SECTION_CLICK key this button is counted under (spec 6.1). */
+  track?: string
   children: React.ReactNode
 }) {
   const [busy, setBusy] = useState(false)
@@ -34,7 +37,7 @@ export function BuyPackageButton({
 
   if (!signedIn) {
     return (
-      <Link href={`/auth/c/login?callbackUrl=${encodeURIComponent(returnPath)}`} className={className}>
+      <Link href={`/auth/c/login?callbackUrl=${encodeURIComponent(returnPath)}`} className={className} data-track={track}>
         {children}
       </Link>
     )
@@ -68,7 +71,13 @@ export function BuyPackageButton({
 
   return (
     <>
-      <button type="button" onClick={buy} disabled={busy || !packageId} className={`${className} disabled:opacity-60`}>
+      <button
+        type="button"
+        onClick={buy}
+        disabled={busy || !packageId}
+        data-track={track}
+        className={`${className} disabled:opacity-60`}
+      >
         {busy ? 'Opening checkout' : children}
       </button>
       <div role="alert" className="mt-2 text-sm text-red-700 empty:hidden">

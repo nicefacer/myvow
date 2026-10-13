@@ -459,3 +459,26 @@ describe('the product repository after a sale', () => {
     expect(order.packageSnapshot).toMatchObject({ priceCents: PRICE })
   })
 })
+
+describe('storefront events from the money path (spec 6.1)', () => {
+  it('records started, succeeded, abandoned and a payment-provider failure for the coach', async () => {
+    const kinds = async () =>
+      (await prisma.coachStorefrontEvent.findMany({ where: { profileId: f.profileId }, orderBy: { createdAt: 'asc' } })).map(
+        (e) => `${e.kind}:${e.targetKey}`
+      )
+    await paidOrder(f)
+    const { orderId } = await checkout(f)
+    await markOrderExpired({ id: 'cs', metadata: { orderId } } as never)
+    const failing = fakeStripe({ createCheckoutSession: jest.fn(async () => { throw new Error('down') }) })
+    await expect(checkout(f, failing)).rejects.toThrow('down')
+    const got = await kinds()
+    expect(got.filter((k) => k.startsWith('CHECKOUT_STARTED'))).toHaveLength(2)
+    expect(got).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^CHECKOUT_SUCCEEDED:product:/),
+        expect.stringMatching(/^CHECKOUT_ABANDONED:product:/),
+        'CHECKOUT_FAILED:stage:payment-provider',
+      ])
+    )
+  })
+})

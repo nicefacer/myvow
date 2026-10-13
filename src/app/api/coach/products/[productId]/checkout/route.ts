@@ -26,6 +26,7 @@ import { requireContactDetails } from '@/lib/contact-details-guard'
 import { requireClinicalGates } from '@/lib/consent'
 import { clinicalGateRefusal } from '@/lib/clinical-gate-response'
 import { getIdentity } from '@/lib/identity'
+import { recordEvent } from '@/lib/coach-storefront/events'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,8 +43,16 @@ export async function POST(req: Request, ctx: Ctx) {
 
     const purchasable = await resolvePurchasable(productId, packageId, actor.userId)
 
+    // Where a buyer stopped before reaching payment is what My Bookings'
+    // checkout panel reports (spec 6.1); the stage, never who it was.
+    const stopped = (stage: string) =>
+      recordEvent({ profileId: purchasable.product.profile.id, kind: 'CHECKOUT_FAILED', targetKey: `stage:${stage}` })
+
     const contactGate = await requireContactDetails(actor.userId, { redirect: '/client/dashboard/settings' })
-    if (contactGate) return contactGate
+    if (contactGate) {
+      await stopped('contact-details')
+      return contactGate
+    }
 
     const buyer = await prisma.user.findUnique({ where: { id: actor.userId }, select: { subjectId: true } })
     if (!buyer?.subjectId) throw new HttpError(409, 'Your account cannot make purchases yet.')
@@ -51,7 +60,10 @@ export async function POST(req: Request, ctx: Ctx) {
       await requireClinicalGates({ counselorId: purchasable.counselorId, subjectId: buyer.subjectId })
     } catch (err) {
       const refusal = clinicalGateRefusal(err, { subjectId: buyer.subjectId, route: 'coach/products/checkout' })
-      if (refusal) return refusal
+      if (refusal) {
+        await stopped('clinical-gate')
+        return refusal
+      }
       throw err
     }
 

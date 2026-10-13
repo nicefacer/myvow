@@ -90,6 +90,7 @@ export function StorefrontChat({
       <div>
         <Link
           href={`/auth/c/login?callbackUrl=${encodeURIComponent(returnPath)}`}
+          data-track="cta:chat-sign-in"
           className="inline-flex items-center gap-2 rounded-full bg-mv-plum px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
         >
           <MessageCircle className="w-4 h-4" aria-hidden="true" />
@@ -282,6 +283,7 @@ function SignedInChat({
           </div>
           <button
             type="submit"
+            data-track="cta:chat-send"
             disabled={sending || draft.trim().length === 0}
             className="inline-flex items-center gap-2 rounded-full bg-mv-plum px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >

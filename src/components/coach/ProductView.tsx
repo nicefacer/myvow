@@ -13,6 +13,8 @@ import {
 } from 'lucide-react'
 import { authOptions } from '@/lib/auth'
 import { BuyPackageButton } from '@/components/coach/BuyPackageButton'
+import { StorefrontClickTracker } from '@/components/coach/storefront/StorefrontClickTracker'
+import { recordEvent, recordForHandle } from '@/lib/coach-storefront/events'
 import { getPublishedProductByHandleSlug } from '@/lib/coach-products/public'
 import { fromPriceCents, formatPriceCents, effectivePriceCents, discountActive, orderPackages } from '@/lib/coach-products/pricing'
 import { DELIVERY_METHOD_LABEL, type DeliveryMethod } from '@/lib/coach-products/enums'
@@ -42,11 +44,21 @@ export async function ProductView({
   embedded?: boolean
 }) {
   const data = await getPublishedProductByHandleSlug(handle, productSlug)
-  if (!data) notFound()
+  if (!data) {
+    // Spec 6.1: the handle resolves but the product does not -- a link a buyer
+    // followed and missed. recordForHandle records nothing when the handle
+    // itself is unknown: that miss belongs to no coach.
+    await recordForHandle(handle, { kind: 'NOT_FOUND', targetKey: `product:${productSlug}` })
+    notFound()
+  }
   const { profile, product } = data
 
   const session = await getServerSession(authOptions)
   const viewerSignedIn = Boolean(session?.user)
+  const viewerId = (session?.user as { id?: string } | undefined)?.id
+  if (viewerId !== data.profile.userId) {
+    await recordEvent({ profileId: profile.id, kind: 'PRODUCT_VIEW', targetKey: `product:${product.slug}` })
+  }
 
   const packages = orderPackages(product.packages)
   const from = fromPriceCents(product.packages.map((p) => ({ tier: p.tier, priceCents: p.priceCents })))
@@ -74,6 +86,7 @@ export async function ProductView({
 
   return (
     <div className={embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}>
+      {viewerId !== data.profile.userId && <StorefrontClickTracker handle={handle} />}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         <Link
           href={`${basePath}/${handle}`}
@@ -191,6 +204,7 @@ export async function ProductView({
                           packageId={pkg.id}
                           signedIn={viewerSignedIn}
                           returnPath={returnPath}
+                          track={`cta:choose-${pkg.tier.toLowerCase()}`}
                           className="mt-4 w-full text-center rounded-xl bg-mv-plum text-white px-4 py-2.5 text-sm font-semibold hover:bg-mv-plum-soft transition"
                         >
                           Choose {pkg.tier.toLowerCase()}
@@ -251,12 +265,14 @@ export async function ProductView({
                 packageId={packages[0]?.id ?? null}
                 signedIn={viewerSignedIn}
                 returnPath={returnPath}
+                track="cta:book-now"
                 className="mt-5 flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-white px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]"
               >
                 <Calendar className="w-4 h-4" /> Book now
               </BuyPackageButton>
               <Link
                 href={`${basePath}/${handle}`}
+                data-track="cta:message-coach"
                 className="mt-2 flex items-center justify-center gap-2 w-full rounded-xl border border-mv-plum/20 text-mv-plum px-5 py-3 text-sm font-semibold hover:bg-mv-mist transition min-h-[44px]"
               >
                 <MessageSquare className="w-4 h-4" /> Message coach

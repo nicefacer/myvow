@@ -50,6 +50,7 @@ export function ProductStoreSection({
             <Link
               key={product.id}
               href={`${basePath}/${handle}/${product.slug}`}
+              data-track={`product:${product.slug}`}
               className="group rounded-xl border border-mv-plum/10 overflow-hidden hover:border-mv-rose/50 transition-colors"
             >
               <div className="h-32 bg-mv-mist overflow-hidden">

@@ -81,6 +81,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A coach's own page arrangement: her layout choices and headings, which
   // describe her listing rather than any client.
   CoachStorefrontSection: 'REGIONAL',
+  // Anonymous counts with no viewer identity, but each row belongs to one
+  // coach's storefront, so it moves with her.
+  CoachStorefrontEvent: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   // Slice 20a coach schedule: availability, time off, appointments (client link).

@@ -149,10 +149,12 @@ export function CoachDirectory({
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {results.map((coach) => (
+            {results.map((coach, index) => (
               <Link
                 key={coach.id}
-                href={`${basePath}/${coach.handle}`}
+                // The 1-based position in what the visitor saw, so the storefront
+                // can record a SEARCH_CLICK at that position (spec 6.1).
+                href={`${basePath}/${coach.handle}?pos=${index + 1}`}
                 className="group relative rounded-2xl border border-mv-plum/10 bg-white overflow-hidden hover:border-mv-rose/50 hover:shadow-xl hover:shadow-mv-plum/5 transition-all"
               >
                 {coach.isBoosted && (
