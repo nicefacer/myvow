@@ -53,7 +53,7 @@ export function effectiveStatus(quote: { status: string; expiresAt: Date }, now:
 }
 
 /** The fields an offer card renders. Never contentHash, subjectId or counselorId. */
-const offerCardSelect = {
+export const offerCardSelect = {
   id: true,
   kind: true,
   title: true,

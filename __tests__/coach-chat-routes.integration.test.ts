@@ -29,6 +29,7 @@ const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const route = require('@/app/api/coach/chat/[handle]/route') as typeof import('@/app/api/coach/chat/[handle]/route')
 const { postMessage } = require('@/lib/coach-chat/threads') as typeof import('@/lib/coach-chat/threads')
 const { blockUser } = require('@/lib/social/block') as typeof import('@/lib/social/block')
+const { createOffer } = require('@/lib/coach-offers/offers') as typeof import('@/lib/coach-offers/offers')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -271,6 +272,68 @@ describe('GET /api/coach/chat/[handle]', () => {
     await route.POST(jsonReq({ body: 'before the block' }), ctx(coachHandle))
     await blockUser(buyerId, coachUserId)
     expect((await route.GET(getReq(), ctx(coachHandle))).status).toBe(404)
+  })
+
+  it('an OFFER message carries its card; a TEXT message carries none', async () => {
+    actAs(buyerId)
+    await route.POST(jsonReq({ body: 'Can you do a custom session?' }), ctx(coachHandle))
+    const convo = await prisma.conversation.findFirstOrThrow({
+      where: { participants: { some: { userId: buyerId } } },
+      select: { id: true },
+    })
+    const counselor = await prisma.counselor.create({
+      data: {
+        providerType: 'PASTORAL_COACH',
+        firstName: 'C',
+        lastName: 'C',
+        emailAddress: `cchat-offer-${run}-${n}@test.invalid`,
+        hourlyRateCents: 10_000,
+        isApproved: true,
+        payoutsEnabled: true,
+      },
+      select: { id: true },
+    })
+    const buyer = await prisma.user.findUniqueOrThrow({ where: { id: buyerId }, select: { subjectId: true } })
+    const offer = await createOffer({
+      counselorId: counselor.id,
+      subjectId: buyer.subjectId,
+      conversationId: convo.id,
+      senderUserId: coachUserId,
+      kind: 'CUSTOM_SESSION',
+      title: 'Ninety minutes, just for you',
+      description: null,
+      amountCents: 15_000,
+      currency: 'USD',
+      includedDeliverables: 'One ninety-minute session and notes.',
+      exclusions: 'No crisis support.',
+      durationLabel: '90 minutes',
+      deliveryDays: null,
+      expiresInDays: 7,
+      moderationFlag: null,
+    })
+
+    const body = await (await route.GET(getReq(), ctx(coachHandle))).json()
+    const [text, offerMessage] = body.messages
+    expect(text.offerId).toBeNull()
+    expect(text.offer).toBeNull()
+    expect(offerMessage.kind).toBe('OFFER')
+    expect(offerMessage.offerId).toBe(offer!.id)
+    expect(offerMessage.offer).toEqual(
+      expect.objectContaining({
+        title: 'Ninety minutes, just for you',
+        amountCents: 15_000,
+        currency: 'USD',
+        status: 'SENT',
+        durationLabel: '90 minutes',
+      })
+    )
+    expect(offerMessage.offer).not.toHaveProperty('contentHash')
+    expect(offerMessage.offer).not.toHaveProperty('subjectId')
+    expect(offerMessage.offer).not.toHaveProperty('counselorId')
+
+    // A non-participant still gets nothing.
+    actAs(otherBuyerId)
+    expect((await (await route.GET(getReq(), ctx(coachHandle))).json()).messages).toEqual([])
   })
 
   it('401 for a signed-out visitor', async () => {

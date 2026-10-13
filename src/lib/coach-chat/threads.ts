@@ -20,6 +20,7 @@ import { prisma } from '@/lib/prisma'
 import { DirectConversationError, getOrCreateDirectConversation } from '@/lib/chat/direct'
 import { HttpError } from '@/lib/course-builder/http'
 import { recordThreadTiming } from '@/lib/presence/response-time'
+import { offerCardSelect, toOfferView } from '@/lib/coach-offers/offers'
 
 /** A coach as a visitor can reach her: published, or she does not exist. */
 export type StorefrontCoach = { userId: string; handle: string }
@@ -172,7 +173,21 @@ export async function listThreadMessages(conversationId: string, viewerUserId: s
     // id breaks a createdAt tie so the page boundary is deterministic.
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take,
-    select: { id: true, body: true, kind: true, senderId: true, createdAt: true, readAt: true },
+    select: {
+      id: true,
+      body: true,
+      kind: true,
+      senderId: true,
+      createdAt: true,
+      readAt: true,
+      // An OFFER message carries its card. Only what the card renders --
+      // never contentHash, subjectId or counselorId.
+      offerId: true,
+      offer: { select: offerCardSelect },
+    },
   })
-  return newestFirst.reverse()
+  const now = new Date()
+  return newestFirst
+    .reverse()
+    .map((message) => ({ ...message, offer: message.offer ? toOfferView(message.offer, now) : null }))
 }
