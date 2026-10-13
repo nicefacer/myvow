@@ -2,9 +2,11 @@
 
 import '../../globals.css'
 import Link from 'next/link'
+import { signOut } from 'next-auth/react'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import { PresenceHeartbeat } from '@/components/presence/PresenceHeartbeat'
+import { PortalAccountCard } from '@/components/coach/PortalAccountCard'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { 
   LayoutDashboard, 
@@ -138,21 +140,12 @@ export default function ProviderLayout({
         </div>
 
         <div className="p-4 border-t border-plum-950/50 space-y-2 bg-plum-950">
-          <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-plum-950/30 rounded-xl border border-plum-900/50">
-            <div className="w-8 h-8 rounded-full bg-plum-600 overflow-hidden shrink-0">
-               {/* eslint-disable-next-line @next/next/no-img-element -- 32px remote avatar */}
-               <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&q=80" alt="Avatar" className="w-full h-full object-cover" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-white truncate">Dr. Sarah J.</p>
-              <p className="text-xs text-plum-400 truncate">Professional Coach</p>
-            </div>
-          </div>
+          <PortalAccountCard />
           <Link href="/coach/provider-dashboard/settings" className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-plum-200 hover:bg-plum-950/50 transition-colors">
             <Settings className="w-4 h-4 text-plum-400" />
             Settings
           </Link>
-          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-plum-200 hover:bg-rose-500/10 hover:text-rose-400 transition-colors">
+          <button type="button" onClick={() => signOut({ callbackUrl: '/' })} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-plum-200 hover:bg-rose-500/10 hover:text-rose-400 transition-colors">
             <LogOut className="w-4 h-4 text-plum-400" />
             Sign out
           </button>
