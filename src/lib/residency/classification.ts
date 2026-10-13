@@ -261,6 +261,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachCourseProgress: 'REGIONAL',
   CoachCourseResponse: 'REGIONAL',
   CoachCourseSale: 'REGIONAL',
+  // Slice 22c: a buyer's purchase of a coach product. Names the buyer.
+  CoachProductOrder: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
   // Mostly organisational, but Slice 2 (commerce-content) added

@@ -168,6 +168,7 @@ model User {
   // Slice 11: courses this person is enrolled in, and course purchases.
   coachCourseEnrollments CoachCourseEnrollment[]
   coachCourseSales       CoachCourseSale[]
+  coachProductOrders     CoachProductOrder[]
   // My Services: storefront product reviews this person has written.
   coachProductReviews    CoachProductReview[]
   // My Forum: coach-forum participation.
@@ -2171,6 +2172,9 @@ model CoachProduct {
   faqs     CoachProductFaq[]
   media    CoachProductMedia[]
   reviews  CoachProductReview[]
+  /// Slice 22c: purchases. Restrict on the order side -- a product that has
+  /// been sold is a financial record and cannot be hard-deleted.
+  orders   CoachProductOrder[]
 
   @@unique([profileId, slug])
   @@index([profileId, visibility])
@@ -2916,6 +2920,8 @@ model Counselor {
   sessions              CounselingSession[]
   consents              EngagementConsent[]
   escrows               EscrowTransaction[]
+  /// Slice 22c: coach products this counselor sold.
+  productOrders         CoachProductOrder[]
   goodwillPayments      PlatformGoodwillPayment[]
   discountCodes         DiscountCode[]
   quotes                ServiceQuote[]
@@ -6235,4 +6241,85 @@ model TestimonialSessionInvite {
   @@unique([sessionId, userId])
   @@index([userId])
   @@map("testimonial_session_invites")
+}
+
+// ===========================================================================
+// SLICE 22c: COACH PRODUCT ORDERS
+//
+// A buyer pays for one CoachProduct package. Mirrors CoachCourseSale (Slice
+// 11), not escrow: separate charge and transfer, the platform take frozen at
+// checkout, the processor fee read from Stripe at payout. Legal transitions
+// live in src/lib/coach-products/order-state.ts and nowhere else.
+// ===========================================================================
+
+enum CoachProductOrderStatus {
+  PENDING    // checkout started, not paid
+  PAID       // just landed
+  DELIVERING // coach has started
+  DELIVERED  // coach says done, awaiting buyer
+  ACCEPTED   // buyer accepted, or the acceptance window lapsed
+  REFUNDED
+  CANCELLED
+}
+
+model CoachProductOrder {
+  id String @id @default(uuid()) @db.Uuid
+
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// A soft reference, deliberately not a foreign key: packageSnapshot is the
+  /// record of what was bought, and a coach editing her packages later must
+  /// not be blocked by a past sale.
+  packageId   String
+  buyerUserId String
+  buyer       User      @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  /// The selling coach's registry row, whose connected account is paid.
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  /// Snapshotted at purchase so later edits to the product cannot move what
+  /// was bought or what it cost.
+  titleSnapshot   String @db.VarChar(200)
+  packageSnapshot Json
+
+  grossCents        Int
+  currency          String @db.VarChar(3)
+  platformFeeBps    Int
+  platformTakeCents Int
+  /// Sales tax / VAT Stripe Tax added ON TOP of grossCents (spec 5.3 Reading
+  /// A). Never part of the coach's share; 0 while Stripe Tax is off.
+  taxCents          Int    @default(0)
+  processorFeeCents Int?
+  coachPayoutCents  Int?
+
+  status CoachProductOrderStatus @default(PENDING)
+
+  /// deliveryDays from the package, resolved at payment.
+  dueAt DateTime? @db.Timestamptz(6)
+
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripePaymentIntentId   String? @unique @db.VarChar(255)
+  stripeTransferId        String? @unique @db.VarChar(255)
+  stripeRefundId          String? @unique @db.VarChar(255)
+
+  paidAt        DateTime? @db.Timestamptz(6)
+  startedAt     DateTime? @db.Timestamptz(6)
+  deliveredAt   DateTime? @db.Timestamptz(6)
+  /// Set when the buyer sent a delivery back. A buyer may do that once.
+  sentBackAt    DateTime? @db.Timestamptz(6)
+  acceptedAt    DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
+  /// Why the last transfer attempt did not happen, for the payouts cron log.
+  lastTransferError String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([counselorId, status])
+  @@index([status, transferAfter])
+  @@index([buyerUserId, status])
+  @@index([productId])
+  @@map("coach_product_orders")
 }
