@@ -84,9 +84,11 @@ export async function POST(req: Request, ctx: Ctx) {
     if (coach.userId === actor.userId) {
       throw new HttpError(400, 'You cannot message yourself. Reply from your inbox.')
     }
-    // Before ANY write, and in both directions.
+    // Before ANY write, and in both directions. The same 404 and message as
+    // GET and the unknown-handle path, so the write path is not an oracle for
+    // a block either.
     if (await isBlockedEither(actor.userId, coach.userId)) {
-      throw new HttpError(403, 'You cannot message this coach.')
+      throw new HttpError(404, 'Coach not found.')
     }
 
     const thread = await openThread(actor.userId, coach.handle)

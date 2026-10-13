@@ -127,8 +127,24 @@ describe('POST /api/coach/chat/[handle]', () => {
     await blockUser(coachUserId, buyerId)
     actAs(buyerId)
     const res = await route.POST(jsonReq({ body: 'hello' }), ctx(coachHandle))
-    expect(res.status).toBe(403)
+    // 404, the same as GET and an unknown coach: a block is not an oracle.
+    expect(res.status).toBe(404)
     // Refused before any write: no thread was created either.
+    expect(await threadCount(buyerId)).toBe(0)
+  })
+
+  it('REGRESSION: a blocked pair gets byte-identical bodies from POST and GET', async () => {
+    // If these ever differ, a blocked user can tell a block from a missing coach.
+    await blockUser(coachUserId, buyerId)
+    actAs(buyerId)
+    const posted = await route.POST(jsonReq({ body: 'hello' }), ctx(coachHandle))
+    const read = await route.GET(getReq(), ctx(coachHandle))
+    const unknown = await route.POST(jsonReq({ body: 'hello' }), ctx('no-such-coach'))
+    expect(posted.status).toBe(404)
+    expect(read.status).toBe(404)
+    const postedBody = await posted.text()
+    expect(postedBody).toBe(await read.text())
+    expect(postedBody).toBe(await unknown.text())
     expect(await threadCount(buyerId)).toBe(0)
   })
 
@@ -136,7 +152,7 @@ describe('POST /api/coach/chat/[handle]', () => {
     await blockUser(buyerId, coachUserId)
     actAs(buyerId)
     const res = await route.POST(jsonReq({ body: 'hello' }), ctx(coachHandle))
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(404)
     expect(await threadCount(buyerId)).toBe(0)
   })
 
@@ -144,7 +160,7 @@ describe('POST /api/coach/chat/[handle]', () => {
     actAs(buyerId)
     expect((await route.POST(jsonReq({ body: 'first' }), ctx(coachHandle))).status).toBe(201)
     await blockUser(coachUserId, buyerId)
-    expect((await route.POST(jsonReq({ body: 'second' }), ctx(coachHandle))).status).toBe(403)
+    expect((await route.POST(jsonReq({ body: 'second' }), ctx(coachHandle))).status).toBe(404)
     expect(
       await prisma.message.count({ where: { conversation: { participants: { some: { userId: buyerId } } } } })
     ).toBe(1)
