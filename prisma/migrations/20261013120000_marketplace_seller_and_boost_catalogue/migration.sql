@@ -12,7 +12,8 @@
 --    four numbers: a label, sell copy, an active flag and an order. The admin
 --    owns the wording for the same reason they own the price.
 --
--- 3. `boost_purchases` is new. A boost used to write `boostedUntil` onto the
+-- 3. `boost_purchases` is new, and coach_profiles / coach_services gain the
+--    boostedUntil column the boost catalogue needs to mean anything. A boost used to write `boostedUntil` onto the
 --    entity and a ledger row somewhere else, with nothing joining them, so
 --    nobody could say what was boosted, by whom, or whether it had expired.
 --
@@ -29,6 +30,16 @@ ALTER TYPE "CoachStorefrontSectionKind" ADD VALUE 'WORK';
 
 -- CreateEnum
 CREATE TYPE "BoostPurchaseStatus" AS ENUM ('ACTIVE', 'EXPIRED', 'REFUNDED');
+
+-- AlterTable
+-- The owner's brief names a profile and a service as boostable, and the admin
+-- catalogue prices both. Neither table had a boostedUntil column, so those two
+-- prices would have taken money and done nothing -- which the exhaustive
+-- switch in api/boost/payment refused to compile against.
+ALTER TABLE "coach_profiles" ADD COLUMN     "boostedUntil" TIMESTAMP(3);
+
+-- AlterTable
+ALTER TABLE "coach_services" ADD COLUMN     "boostedUntil" TIMESTAMP(3);
 
 -- AlterTable
 -- Every existing row is NGO stock, so sellerUserId is nullable and defaults to

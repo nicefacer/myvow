@@ -331,6 +331,33 @@ export function serviceLabel(service: {
   return service.durationMinutes ? `${service.durationMinutes} min` : ''
 }
 
+/**
+ * Is a boost running right now?
+ *
+ * A past `boostedUntil` is an EXPIRED boost, not a boost -- which is the whole
+ * reason this is a predicate rather than a sort key. See rankByBoost.
+ */
+function boostIsLive(boostedUntil: Date | string | null | undefined): boolean {
+  if (!boostedUntil) return false
+  const at = boostedUntil instanceof Date ? boostedUntil : new Date(boostedUntil)
+  return !Number.isNaN(at.getTime()) && at.getTime() > Date.now()
+}
+
+/**
+ * Live-boosted service cards first, everything else left in `sortOrder`.
+ *
+ * A stable partition, so the coach's own arrangement still decides the order
+ * among her unboosted cards -- the same reasoning as rankByBoost.
+ */
+function rankServicesByBoost<T extends { boostedUntil?: Date | null }>(services: T[]): T[] {
+  return [...services].sort((a, b) => {
+    const aLive = boostIsLive(a.boostedUntil)
+    const bLive = boostIsLive(b.boostedUntil)
+    if (aLive !== bLive) return aLive ? -1 : 1
+    return 0
+  })
+}
+
 /** Map a published CoachProfile row onto the listing shape the UI renders. */
 function toListing(profile: any): CoachListing {
   return {
@@ -350,10 +377,12 @@ function toListing(profile: any): CoachListing {
     languages: profile.languages ?? [],
     specialties: profile.specialties ?? [],
     about: profile.about,
-    isBoosted: profile.isFeatured,
+    // Admin placement OR a live paid boost. This read isFeatured alone, so a
+    // coach who paid for a boost got the placement and never the badge.
+    isBoosted: Boolean(profile.isFeatured) || boostIsLive(profile.boostedUntil),
     acceptingClients: profile.acceptingClients,
     theme: profile.theme ?? 'PLUM',
-    services: (profile.services ?? [])
+    services: rankServicesByBoost(profile.services ?? [])
       // A one-client price agreed in chat is not part of the public storefront.
       .filter((service: any) => service.isListed !== false)
       .map((service: any) => ({
@@ -398,6 +427,36 @@ function samplesAllowed(): boolean {
  * Published coaches, featured first. When none are published, development
  * falls back to samples; production returns an honest empty list.
  */
+/**
+ * Moves profiles with a LIVE boost to the front, keeping everything else in
+ * the order the database returned.
+ *
+ * Done here rather than in the `orderBy` for one reason: SQL would have to
+ * sort on `boostedUntil DESC NULLS LAST`, and that ranks an EXPIRED boost
+ * above a profile that never bought one -- a boost that ran last March would
+ * outrank an honest listing forever. The comparison that matters is
+ * `boostedUntil > now`, which is a predicate, not a sort key.
+ *
+ * A stable partition rather than a full re-sort, so `isFeatured` and
+ * `ratingAverage` still decide the order inside each group. Array.prototype
+ * .sort is specified as stable, so this preserves it.
+ */
+function rankByBoost<T extends { boostedUntil: Date | null; isFeatured: boolean }>(
+  profiles: T[]
+): T[] {
+  const now = Date.now()
+  const live = (profile: T): boolean =>
+    profile.boostedUntil !== null && profile.boostedUntil.getTime() > now
+  // isFeatured stays the outer key: an admin's own placement is not for sale.
+  return [...profiles].sort((a, b) => {
+    if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1
+    const aLive = live(a)
+    const bLive = live(b)
+    if (aLive !== bLive) return aLive ? -1 : 1
+    return 0
+  })
+}
+
 export async function getCoaches(): Promise<DirectoryResult> {
   try {
     const profiles = await prisma.coachProfile.findMany({
@@ -410,7 +469,7 @@ export async function getCoaches(): Promise<DirectoryResult> {
     })
 
     if (profiles.length > 0) {
-      return { coaches: profiles.map(toListing), usingSamples: false }
+      return { coaches: rankByBoost(profiles).map(toListing), usingSamples: false }
     }
   } catch (err) {
     console.error('[coach-directory] query failed', err)

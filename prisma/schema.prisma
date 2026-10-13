@@ -2057,6 +2057,12 @@ model CoachProfile {
   updatedAt DateTime @updatedAt
 
   @@index([isPublished, isFeatured])
+  /// Slice 23: paid placement at the top of Meet your coach. The owner's
+  /// brief names a profile as boostable, and the admin boost catalogue priced
+  /// it -- without this column that price would have taken money and done
+  /// nothing.
+  boostedUntil DateTime?
+
   @@map("coach_profiles")
 }
 
@@ -2162,6 +2168,10 @@ model CoachService {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  /// Slice 23: paid placement among the coach's own service cards. The
+  /// "boost services" the owner's brief asks for.
+  boostedUntil DateTime?
 
   @@index([profileId, sortOrder])
   @@map("coach_services")
