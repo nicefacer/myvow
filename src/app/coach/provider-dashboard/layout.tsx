@@ -14,6 +14,7 @@ import {
   Users, 
   DollarSign, 
   Calendar,
+  CalendarCheck,
   Settings,
   MessageSquare,
   LogOut,
@@ -32,6 +33,7 @@ import {
 
 const navigation = [
   { name: 'Overview', href: '/coach/provider-dashboard', icon: LayoutDashboard },
+  { name: 'My Bookings', href: '/coach/provider-dashboard/bookings', icon: CalendarCheck },
   { name: 'My Schedule', href: '/coach/provider-dashboard/schedule', icon: Calendar },
   { name: 'My Courses', href: '/coach/provider-dashboard/courses', icon: BookOpen },
   { name: 'My Trainings', href: '/coach/provider-dashboard/training', icon: GraduationCap },
