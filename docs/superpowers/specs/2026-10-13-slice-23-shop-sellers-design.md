@@ -51,3 +51,20 @@ Slice 22's spec (section 5.5) carved this out. This document records the owner's
 ## 5. Testing (each phase)
 
 Pure: the fee and gross-up arithmetic, display price, refund amount. Integration: a tampered client price changes nothing; an order is always created and the webhook refuses a mismatched amount; per-line earnings across a mixed cart; a seller sees only their own products and sales (404 for others'); non-admins cannot list physical goods; refund returns product price only and reverses the earning; withdrawal never exceeds the available balance and is idempotent; a non-buyer cannot download a file.
+
+## 6. Addendum 2026-10-14 -- tax, and the user wallet
+
+### 6.1 Tax (owner asked: verify, then integrate if digital goods are taxed)
+
+Verified: there is no federal rule, but many US states tax digital goods (downloaded books, audio, video and other digital products), each by its own category rules, and the list keeps growing (Louisiana from 2025; California and Colorado software/SaaS from 2027). So the shop uses Stripe Tax: every product carries a Stripe product tax code copied exactly from Stripe's published list (`src/lib/shop/tax-codes.ts`), defaulted from the uploaded file's type; shipping is sent as shipping; tax is added on top (exclusive). Turned on with `STRIPE_TAX_ENABLED=true` once Stripe Tax registrations are set up in the Stripe dashboard (MyVow must register in the states where it has nexus -- an accountant's call).
+
+Refunds keep the owner's rule -- the buyer gets the PRODUCT PRICE back, transaction fees are kept -- plus the sales tax charged on that product line: states generally require tax on a reversed sale to be returned to the buyer, and the seller recovers it from the state. Tax charged on the kept fees stays. Open for the accountant: whether the transaction-fees line is taxable (it carries no product code, so the account's preset applies).
+
+### 6.2 The user wallet (owner decision 2026-10-14)
+
+Every user has a wallet; it is where money owed to them lands and where money they owe MyVow is taken from.
+
+- **Fiat wallet (now).** It IS the append-only ledger built in 23b (`shop_seller_ledger`), widened beyond shop sales. It accepts payments (sales credited as soon as payment settles), pays for things inside MyVow (boost fees), and is withdrawn to the user's connected bank account from their dashboard whenever they choose. An ADMIN may debit it when the user owes MyVow -- the debit is recorded with a reason and the admin who made it; if it exceeds the available balance the wallet goes negative and the user's next earnings repay it automatically before anything is withdrawable. An admin may also credit it (a correction), with a reason.
+- **Crypto wallet (later).** Same rules, a different rail. Every ledger entry carries a wallet kind (FIAT now; CRYPTO reserved), so crypto slots in without changing the fiat wallet. Not built and not shown until it is integrated.
+- **The old `wallets` table** (a stored, spendable balance) is retired from use: nothing ever credited it, and a balance that can be edited cannot be explained. Boost fees paid "from wallet" now draw on the fiat wallet. The table and its RLS stay in place, untouched.
+- Earnings from coaching (gigs, sessions, courses) still pay out directly to the coach's bank through their existing Stripe transfers; routing those through the wallet is a separate decision.
