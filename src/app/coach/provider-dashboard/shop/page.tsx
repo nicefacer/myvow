@@ -1,26 +1,13 @@
-'use client'
+import type { Metadata } from 'next'
+import { requireUser } from '@/lib/session'
+import { MyShopPanel } from '@/components/shop/MyShopPanel'
+import { mainSiteHref } from '@/lib/site-urls'
 
-import { AICreator } from '@/components/AICreator'
-import { useToast } from '@/components/ui/use-toast'
+export const metadata: Metadata = { title: 'My Shop | MyVow' }
+export const dynamic = 'force-dynamic'
 
-export default function CoachShopPage() {
-  const { toast } = useToast()
-
-  const handleSubmit = (content: string, title: string) => {
-    toast({
-      title: 'Product Submitted',
-      description: `"${title}" has been sent to admin for approval.`,
-    })
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Create a Product</h1>
-        <p className="text-gray-500 text-sm mt-1">Draft compelling descriptions for your store products.</p>
-      </div>
-      
-      <AICreator contentType="shop" onSubmit={handleSubmit} />
-    </div>
-  )
+/** Slice 23: this seller's own listings, sales and balance. */
+export default async function MyShopPage() {
+  await requireUser('/auth/o/login')
+  return <MyShopPanel shopPath={mainSiteHref('/shop')} />
 }

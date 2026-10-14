@@ -34,6 +34,21 @@ export function isShopAdmin(role: Role): boolean {
 
 const money = z.coerce.number().min(0.5).max(100_000)
 
+/**
+ * A product picture: an https address, or one of MyVow's own uploads
+ * (/api/media/objects/<id>), which is what the site's image policy allows
+ * everywhere it renders.
+ */
+const imageRef = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine((v) => /^https:\/\/\S+$/.test(v) || /^\/api\/media\/objects\/[0-9a-f-]{36}$/i.test(v), {
+    message: 'An image must be an https address or an uploaded picture.',
+  })
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const baseFields = {
   name: z.string().trim().min(3).max(150),
   description: z.string().trim().min(10).max(500),
@@ -42,7 +57,9 @@ const baseFields = {
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   price: money,
   salePrice: money.nullish(),
-  images: z.array(z.string().trim().url().max(2000)).max(10).default([]),
+  images: z.array(imageRef).max(10).default([]),
+  /** The download for a digital product: an uploaded shop-product-file. */
+  digitalMediaId: z.string().trim().regex(UUID, 'Upload the file again.').nullish(),
 }
 
 /** What a non-admin seller may send. Physical goods, shipping and placement are not theirs to set. */
@@ -72,6 +89,20 @@ async function uniqueProductSlug(name: string): Promise<string> {
     if (!(await prisma.product.findUnique({ where: { slug: candidate }, select: { id: true } }))) return candidate
   }
   throw new HttpError(409, 'Could not create a unique address for this product. Please try again.')
+}
+
+/**
+ * A download may be attached only if it is a finished shop-product-file upload
+ * made FOR this product -- so nobody can point a listing at someone else's file.
+ */
+async function assertOwnDownload(productId: string, mediaId: string) {
+  const media = await prisma.mediaObject.findUnique({
+    where: { id: mediaId },
+    select: { purpose: true, scopeId: true, status: true },
+  })
+  if (!media || media.purpose !== 'shop-product-file' || media.scopeId !== productId || media.status !== 'READY') {
+    throw new HttpError(400, 'Upload the file for this product, then save again.')
+  }
 }
 
 /** Shared data from either schema, as Prisma columns. */
@@ -126,10 +157,26 @@ export async function createShopProduct(actor: ShopActor, body: unknown) {
       // Owner decision: only MyVow sells physical goods.
       isPhysical: false,
       inventory: 0,
-      // Every seller listing is reviewed before it is live.
-      status: 'PENDING_APPROVAL',
+      // A draft until the seller attaches the file and submits it for review:
+      // the download can only be uploaded once the product exists.
+      status: 'DRAFT',
     },
   })
+}
+
+/**
+ * A seller sends a draft (or a listing sent back for changes) for admin
+ * review. A digital product needs its download attached first: approving a
+ * product nobody could deliver would sell nothing.
+ */
+export async function submitShopProduct(actor: ShopActor, slug: string) {
+  requireSeller(actor)
+  const product = await managedProduct(actor, slug)
+  if (product.status !== 'DRAFT') throw new HttpError(409, 'Only a draft can be submitted for review.')
+  if (!product.isPhysical && !product.digitalMediaId) {
+    throw new HttpError(409, 'Attach the file buyers will download before submitting.')
+  }
+  return prisma.product.update({ where: { id: product.id }, data: { status: 'PENDING_APPROVAL' } })
 }
 
 /**
@@ -160,6 +207,10 @@ export async function updateShopProduct(actor: ShopActor, slug: string, body: un
     if (d.images !== undefined) data.images = JSON.stringify(d.images)
     if (d.price !== undefined) data.price = d.price
     if (d.salePrice !== undefined) data.salePrice = d.salePrice ?? null
+    if (d.digitalMediaId !== undefined) {
+      if (d.digitalMediaId) await assertOwnDownload(product.id, d.digitalMediaId)
+      data.digitalMediaId = d.digitalMediaId ?? null
+    }
     if (d.featured !== undefined) data.featured = d.featured
     if (d.proceedsTo !== undefined) data.proceedsTo = d.proceedsTo ?? null
     if (d.status !== undefined) data.status = d.status
@@ -192,6 +243,10 @@ export async function updateShopProduct(actor: ShopActor, slug: string, body: un
   if (d.images !== undefined) data.images = JSON.stringify(d.images)
   if (d.price !== undefined) data.price = d.price
   if (d.salePrice !== undefined) data.salePrice = d.salePrice ?? null
+  if (d.digitalMediaId !== undefined) {
+    if (d.digitalMediaId) await assertOwnDownload(product.id, d.digitalMediaId)
+    data.digitalMediaId = d.digitalMediaId ?? null
+  }
   // An edit to a live listing goes back to review: what buyers see is always
   // what an admin approved.
   if (product.status === 'PUBLISHED' && Object.keys(data).length > 0) data.status = 'PENDING_APPROVAL'

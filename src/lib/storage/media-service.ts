@@ -91,6 +91,14 @@ async function assertCanUploadTo(actor: CourseActor, purpose: MediaPurpose, scop
       select: { profile: { select: { userId: true } } },
     })
     if (!forum || forum.profile.userId !== actor.userId) throw new MediaError(404, 'Forum not found.')
+  } else if (scope === 'shop-product') {
+    // Slice 23: scopeId is a shop Product id. Its seller may upload to it; an
+    // admin may upload to MyVow's own listings (sellerUserId NULL) only, so an
+    // admin cannot silently change what another seller sells.
+    const product = await prisma.product.findUnique({ where: { id: scopeId }, select: { sellerUserId: true } })
+    const isAdmin = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN'
+    const allowed = product && (product.sellerUserId === actor.userId || (product.sellerUserId === null && isAdmin))
+    if (!allowed) throw new MediaError(404, 'Product not found.')
   }
 }
 
@@ -240,6 +248,25 @@ export async function canReadMedia(
       select: { visibility: true },
     })
     return product?.visibility === 'PUBLISHED'
+  }
+  if (media.purpose === 'shop-product-image' && media.scopeId) {
+    // Slice 23: a product picture is public once the product is on sale.
+    const product = await prisma.product.findUnique({ where: { id: media.scopeId }, select: { status: true } })
+    return product?.status === 'PUBLISHED'
+  }
+  if (media.purpose === 'shop-product-file' && media.scopeId) {
+    // Slice 23: the download is private. Readable by an admin (reviewing a
+    // listing), its seller, or a buyer with a PAID, unrefunded order line for
+    // this product -- the order is theirs, or was bought for them.
+    if (!viewer) return false
+    if (viewer.role === 'ADMIN' || viewer.role === 'SUPER_ADMIN') return true
+    const product = await prisma.product.findUnique({ where: { id: media.scopeId }, select: { sellerUserId: true, digitalMediaId: true } })
+    if (!product || product.digitalMediaId !== media.id) return false
+    if (product.sellerUserId === viewer.userId) return true
+    const bought = await prisma.orderItem.count({
+      where: { productId: media.scopeId, refundedAt: null, order: { userId: viewer.userId, paymentStatus: 'PAID' } },
+    })
+    return bought > 0
   }
   if (media.purpose.startsWith('coach-credential-') && media.scopeId) {
     // Credential proof (scopeId = profileId) is public once the profile is

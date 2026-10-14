@@ -64,13 +64,26 @@ export async function PATCH(request: NextRequest) {
         })
         title = result.title
         break
-      case 'PRODUCT':
+      case 'PRODUCT': {
+        // Slice 23: a digital product cannot go on sale without the file a
+        // buyer downloads -- approving it would sell nothing.
+        const current = await prisma.product.findUnique({
+          where: { id: entityId },
+          select: { isPhysical: true, digitalMediaId: true },
+        })
+        if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+        if (isApproval && !current.isPhysical && !current.digitalMediaId) {
+          return NextResponse.json({ error: 'This digital product has no file attached yet.' }, { status: 409 })
+        }
         result = await prisma.product.update({
           where: { id: entityId },
           data: { status: isApproval ? 'PUBLISHED' : 'DRAFT' },
         })
+        // The seller (null for MyVow's own goods) hears the decision.
+        authorId = result.sellerUserId
         title = result.name
         break
+      }
       default:
         return NextResponse.json({ error: 'Unsupported entity type' }, { status: 400 })
     }

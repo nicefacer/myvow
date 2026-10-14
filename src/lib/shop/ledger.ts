@@ -1,0 +1,137 @@
+/**
+ * The seller balance (Slice 23). Owner decisions 2026-10-13: MyVow collects
+ * every payment; the product price of each sold line is credited to its
+ * seller's balance as soon as payment settles, becomes withdrawable after a
+ * refund hold, and the seller withdraws whenever they choose.
+ *
+ * The balance is a SUM over shop_seller_ledger, an append-only table (a
+ * database trigger rejects UPDATE and DELETE). Nothing here edits an amount:
+ * a refund or a failed withdrawal is a new, opposite entry.
+ *
+ * A seller sees only their own entries, sales and products. Buyers are never
+ * named to a seller: a digital sale needs no buyer identity on the seller's
+ * side, and the shop has no business handing one out.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+import { prisma } from '@/lib/prisma'
+
+const DAY_MS = 86_400_000
+
+/** Days after payment before a sale can be withdrawn, so a refund is still possible. */
+export function shopEarningHoldDays(env: NodeJS.ProcessEnv = process.env): number {
+  const v = Number.parseInt(env.SHOP_EARNING_HOLD_DAYS ?? '', 10)
+  return Number.isInteger(v) && v >= 0 && v <= 90 ? v : 7
+}
+
+/**
+ * Credits each seller line of a PAID order: the product price, nothing
+ * deducted. Idempotent -- one SALE per order line is enforced by a unique
+ * index, so a redelivered webhook credits nothing twice. MyVow's own lines
+ * (no seller) are not credited to anyone.
+ */
+export async function creditSales(orderId: string, paidAt: Date = new Date()): Promise<number> {
+  const items = await prisma.orderItem.findMany({
+    where: { orderId, sellerUserId: { not: null }, unitPriceCents: { not: null }, order: { paymentStatus: 'PAID' } },
+    select: { id: true, sellerUserId: true, unitPriceCents: true, quantity: true },
+  })
+  if (items.length === 0) return 0
+  const availableAt = new Date(paidAt.getTime() + shopEarningHoldDays() * DAY_MS)
+  const res = await prisma.shopSellerLedgerEntry.createMany({
+    data: items.map((i) => ({
+      sellerUserId: i.sellerUserId as string,
+      kind: 'SALE' as const,
+      amountCents: (i.unitPriceCents as number) * i.quantity,
+      orderItemId: i.id,
+      availableAt,
+    })),
+    skipDuplicates: true,
+  })
+  return res.count
+}
+
+export type SellerBalance = {
+  /** Withdrawable now (can be negative after a refund of withdrawn money). */
+  availableCents: number
+  /** Sales still inside the refund hold. */
+  pendingCents: number
+  /** Everything sold, before refunds. */
+  lifetimeSalesCents: number
+  refundedCents: number
+  withdrawnCents: number
+  /** When the next pending sale becomes available, if any. */
+  nextAvailableAt: Date | null
+}
+
+export async function sellerBalance(sellerUserId: string, now: Date = new Date()): Promise<SellerBalance> {
+  const entries = await prisma.shopSellerLedgerEntry.findMany({
+    where: { sellerUserId },
+    select: { kind: true, amountCents: true, availableAt: true },
+  })
+  let availableCents = 0
+  let pendingCents = 0
+  let lifetimeSalesCents = 0
+  let refundedCents = 0
+  let withdrawnCents = 0
+  let nextAvailableAt: Date | null = null
+  for (const e of entries) {
+    if (e.availableAt <= now) availableCents += e.amountCents
+    else {
+      pendingCents += e.amountCents
+      if (e.kind === 'SALE' && (!nextAvailableAt || e.availableAt < nextAvailableAt)) nextAvailableAt = e.availableAt
+    }
+    if (e.kind === 'SALE') lifetimeSalesCents += e.amountCents
+    if (e.kind === 'REFUND') refundedCents += -e.amountCents
+    if (e.kind === 'WITHDRAWAL') withdrawnCents += -e.amountCents
+    if (e.kind === 'WITHDRAWAL_RETURN') withdrawnCents -= e.amountCents
+  }
+  return { availableCents, pendingCents, lifetimeSalesCents, refundedCents, withdrawnCents, nextAvailableAt }
+}
+
+/** A seller's own sold lines, newest first. No buyer identity. */
+export async function listSellerSales(sellerUserId: string, take = 100) {
+  const items = await prisma.orderItem.findMany({
+    where: { sellerUserId, order: { paymentStatus: { in: ['PAID', 'REFUNDED'] } } },
+    orderBy: { order: { paidAt: 'desc' } },
+    take,
+    select: {
+      id: true,
+      quantity: true,
+      unitPriceCents: true,
+      refundedAt: true,
+      product: { select: { name: true, slug: true } },
+      order: { select: { orderNumber: true, paidAt: true, createdAt: true } },
+    },
+  })
+  return items.map((i) => ({
+    id: i.id,
+    productName: i.product.name,
+    productSlug: i.product.slug,
+    orderNumber: i.order.orderNumber,
+    soldAt: i.order.paidAt ?? i.order.createdAt,
+    quantity: i.quantity,
+    earningCents: (i.unitPriceCents ?? 0) * i.quantity,
+    refunded: i.refundedAt !== null,
+  }))
+}
+
+/** A seller's own listings, any status, newest first. */
+export async function listSellerProducts(sellerUserId: string) {
+  const products = await prisma.product.findMany({
+    where: { sellerUserId },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      status: true,
+      price: true,
+      salePrice: true,
+      category: true,
+      digitalMediaId: true,
+      createdAt: true,
+      _count: { select: { orderItems: { where: { order: { paymentStatus: 'PAID' } } } } },
+    },
+  })
+  return products.map(({ _count, ...p }) => ({ ...p, paidSales: _count.orderItems }))
+}

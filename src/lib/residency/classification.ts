@@ -87,6 +87,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Slice 23: the shop admin fee schedule. A rate, not a person: identical
   // in every deployment, like PlatformFeeSetting.
   ShopFeeSetting: 'GLOBAL',
+  // A seller's earnings and withdrawals. Names the seller.
+  ShopSellerLedgerEntry: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   // Slice 20a coach schedule: availability, time off, appointments (client link).

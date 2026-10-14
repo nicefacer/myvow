@@ -85,13 +85,14 @@ describe('listing a product', () => {
     expect((await create(await makeUser('MEMBER'))).status).toBe(403)
   })
 
-  it('coaches, staff and ambassadors list digital products of their own, pending approval', async () => {
+  it('coaches, staff and ambassadors list digital products of their own, as drafts', async () => {
     for (const role of ['COACH', 'STAFF', 'VOLUNTEER'] as const) {
       const seller = await makeUser(role)
       const { status, product } = await create(seller)
       expect(status).toBe(201)
       const row = await prisma.product.findUniqueOrThrow({ where: { id: product!.id } })
-      expect(row).toMatchObject({ sellerUserId: seller, isPhysical: false, status: 'PENDING_APPROVAL' })
+      // A draft until the file is attached and the seller submits it for review.
+      expect(row).toMatchObject({ sellerUserId: seller, isPhysical: false, status: 'DRAFT' })
     }
   })
 
@@ -127,7 +128,7 @@ describe('managing a product', () => {
     expect((await itemRoute.DELETE(req('DELETE'), ctx(product!.slug))).status).toBe(404)
     const row = await prisma.product.findUniqueOrThrow({ where: { id: product!.id } })
     expect(Number(row.price)).toBe(12)
-    expect(row.status).toBe('PENDING_APPROVAL')
+    expect(row.status).toBe('DRAFT')
   })
 
   it("a seller's edit to a live listing goes back to review", async () => {

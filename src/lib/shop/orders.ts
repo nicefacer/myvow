@@ -18,6 +18,7 @@ import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { specFor } from '@/lib/escrow/payment-kinds'
 import { quote, toCents, processingRate, type Quote, type QuoteLine, type ShopFee } from './pricing'
+import { creditSales } from './ledger'
 
 export const MAX_QUANTITY = 99
 export const MAX_LINES = 50
@@ -277,5 +278,8 @@ export async function markShopOrderPaid(session: PaidSession, now: Date = new Da
       data: { inventory: { decrement: item.quantity } },
     })
   }
+  // Owner decision: each seller sees the sale on their dashboard as soon as
+  // payment settles -- the product price, nothing deducted.
+  await creditSales(order.id, now)
   return { paidOrderId: order.id }
 }

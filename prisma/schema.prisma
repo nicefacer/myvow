@@ -162,6 +162,7 @@ model User {
   ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
   /// Slice 23: shop products this user sells.
   shopProducts         Product[]             @relation("ShopProductSeller")
+  shopLedger           ShopSellerLedgerEntry[]
   // Slice 9 course builder: courses this coach authors, and uploaded media.
   coachCoursesOwned    CoachCourse[]
   mediaObjects         MediaObject[]
@@ -302,6 +303,10 @@ model Product {
   seller       User?   @relation("ShopProductSeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
   /// Admin-set shipping charge per unit for a physical product, in cents.
   shippingCents Int?
+  /// The downloadable file of a digital product: a MediaObject of purpose
+  /// shop-product-file, readable only by its seller, admins, and buyers with
+  /// a paid, unrefunded order for this product. Never a public URL.
+  digitalMediaId String? @db.Uuid
 
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
@@ -6487,4 +6492,45 @@ model ShopFeeSetting {
 
   @@index([retiredAt, effectiveFrom])
   @@map("shop_fee_settings")
+}
+
+// ===========================================================================
+// SLICE 23: THE SELLER BALANCE
+//
+// An append-only ledger of signed entries per seller. A balance is never a
+// stored number that can be edited, only a sum that can be explained:
+//   SALE              +product price, available once the refund hold passes
+//   REFUND            -product price (owner decision: fees are kept)
+//   WITHDRAWAL        -amount sent to the seller's payout account
+//   WITHDRAWAL_RETURN +amount of a withdrawal that failed
+// available = sum(amount where availableAt <= now); pending = SALEs not yet
+// available. A refund after a withdrawal can leave the balance negative;
+// later sales repay it before anything new is withdrawable.
+// ===========================================================================
+
+enum ShopLedgerKind {
+  SALE
+  REFUND
+  WITHDRAWAL
+  WITHDRAWAL_RETURN
+}
+
+model ShopSellerLedgerEntry {
+  id           String         @id @default(uuid()) @db.Uuid
+  sellerUserId String
+  seller       User           @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  kind         ShopLedgerKind
+  /// Signed cents: positive credits the seller, negative debits.
+  amountCents  Int
+  /// The order line a SALE or REFUND is for. One of each per line, so a
+  /// redelivered webhook or a repeated refund cannot credit or debit twice.
+  orderItemId  String?
+  /// The withdrawal a WITHDRAWAL or WITHDRAWAL_RETURN belongs to.
+  payoutId     String?        @db.Uuid
+  availableAt  DateTime       @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@unique([orderItemId, kind])
+  @@index([sellerUserId, availableAt])
+  @@map("shop_seller_ledger")
 }

@@ -52,7 +52,7 @@ const contentNavigation = [
   { name: 'Blog Posts', href: '/coach/provider-dashboard/blog', icon: FileText },
   { name: 'Programs', href: '/coach/provider-dashboard/programs', icon: Target },
   { name: 'Events', href: '/coach/provider-dashboard/events', icon: Ticket },
-  { name: 'Shop Products', href: '/coach/provider-dashboard/shop', icon: ShoppingCart },
+  { name: 'My Shop', href: '/coach/provider-dashboard/shop', icon: ShoppingCart },
 ]
 
 import { Suspense } from 'react'
