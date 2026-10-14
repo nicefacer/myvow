@@ -25,14 +25,38 @@ import { NotificationPreferences } from '@/components/notifications/Notification
  * subscription, transactions, events, security and the delete control stay identical
  * wherever they are shown. This is the dashboard-native home for everything the
  * standalone /account page used to carry.
+ *
+ * Two optional props let one dashboard differ without forking the component:
+ * `leadCard` renders something above the rest, and `hideEvents` drops the
+ * Events card. Only the coach dashboard passes either. Everything else is
+ * identical for every role, which is the whole point of this file.
  */
 export async function AccountSettings({
   userId,
   transactionsHref,
+  hideEvents = false,
+  leadCard,
 }: {
   userId: string
   /** Full transaction log page for this dashboard, when it has one. */
   transactionsHref?: string
+  /**
+   * Drops the Events card.
+   *
+   * Only the coach dashboard passes this. Her settings page replaces that card
+   * with "Set your store", because a coach's relationship to events is that
+   * she RUNS them -- which lives on her Events page -- not that she is
+   * registered for them. Every other role keeps the card, which is why this is
+   * a prop here rather than a deletion: this component is shared by four role
+   * dashboards and cutting the card would cut it from all of them.
+   */
+  hideEvents?: boolean
+  /**
+   * A card to render above the rest, for whatever this role's settings page
+   * most needs first. Deliberately a slot rather than a coach-shaped prop, so
+   * the next role with a lead card does not need this component changed again.
+   */
+  leadCard?: React.ReactNode
 }) {
   // The person's own name/email come from the sealed identity record, not off
   // User, so this survives the plaintext drop. A self-read, not a reveal.
@@ -62,16 +86,20 @@ export async function AccountSettings({
       10
     ),
     withRls(userId, user.role, (tx) => tx.covenantSubscription.findUnique({ where: { userId } })),
-    prisma.eventRegistration.findMany({
-      where: { email: identity.email },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-      select: {
-        id: true,
-        status: true,
-        event: { select: { title: true, slug: true, startDate: true } },
-      },
-    }),
+    // Skipped when the card is hidden: an email-keyed lookup for a card
+    // nobody is going to see.
+    hideEvents
+      ? Promise.resolve([])
+      : prisma.eventRegistration.findMany({
+          where: { email: identity.email },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            status: true,
+            event: { select: { title: true, slug: true, startDate: true } },
+          },
+        }),
     // Slice 23e: shop purchases, with downloads for digital items.
     listBuyerShopOrders(userId, 20),
   ])
@@ -92,6 +120,8 @@ export async function AccountSettings({
           Your profile, subscription, transactions, events, security and account controls.
         </p>
       </div>
+
+      {leadCard}
 
       {/* Profile ------------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
@@ -177,6 +207,7 @@ export async function AccountSettings({
       <ShopPurchases orders={shopOrders} />
 
       {/* Events -------------------------------------------------------- */}
+      {!hideEvents && (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
@@ -217,6 +248,7 @@ export async function AccountSettings({
           </ul>
         )}
       </section>
+      )}
 
       {/* Notifications ------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">

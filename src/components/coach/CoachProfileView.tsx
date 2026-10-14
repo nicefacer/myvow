@@ -27,6 +27,12 @@ import { CredentialsShowcase } from '@/components/coach/CredentialsShowcase'
 import { StorefrontChat } from '@/components/coach/storefront/StorefrontChat'
 import { BookSessionDialog } from '@/components/coach/BookSessionDialog'
 import { resolveLayout, type SectionRow } from '@/lib/coach-storefront/layout'
+import {
+  readWorkRecord,
+  workRecordIsEmpty,
+  EMPTY_WORK,
+  type CoachWorkRecord,
+} from '@/lib/coach-storefront/work'
 import type { SectionSettings } from '@/lib/coach-storefront/sections'
 import { recordEvents } from '@/lib/coach-storefront/events'
 import { withDisplayPrices } from '@/lib/shop/display'
@@ -355,6 +361,42 @@ function CredentialsSection({
   )
 }
 
+/**
+ * Current and completed work.
+ *
+ * COUNTS ONLY -- see lib/coach-storefront/work.ts. A public page naming who
+ * she is working with, or when, discloses the client rather than the coach,
+ * and the client never agreed to be on a shop window.
+ *
+ * Returns null when there is no work yet, which is the contract that let WORK
+ * join the canonical fallback order without changing every published page.
+ */
+function WorkSection({ work, settings }: { work: CoachWorkRecord; settings: SectionSettings }) {
+  if (workRecordIsEmpty(work)) return null
+  const stats = [
+    { value: work.inProgress, label: work.inProgress === 1 ? 'session in progress' : 'sessions in progress' },
+    { value: work.completed, label: work.completed === 1 ? 'session completed' : 'sessions completed' },
+    { value: work.clientsServed, label: work.clientsServed === 1 ? 'client served' : 'clients served' },
+  ].filter((stat) => stat.value > 0)
+
+  return (
+    <Frame>
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <h2 className="font-semibold text-lg text-mv-plum">{settings.heading ?? 'My work'}</h2>
+        <SectionBody settings={settings} />
+        <dl className="mt-5 grid gap-4 sm:grid-cols-3">
+          {stats.map((stat) => (
+            <div key={stat.label} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
+              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{stat.label}</dt>
+              <dd className="mt-1 text-2xl font-bold text-plum-950">{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </Frame>
+  )
+}
+
 function TestimonialsSection({ coach, settings }: { coach: Coach; settings: SectionSettings }) {
   if (coach.testimonials.length === 0) return null
   return (
@@ -520,6 +562,14 @@ export async function CoachProfileView({
     : []
   const layout = resolveLayout(sectionRows as SectionRow[])
 
+  // Read AFTER the layout, and only when a WORK section survived it: two
+  // counts and a distinct scan are not worth paying for on every storefront
+  // view when the coach has hidden the panel.
+  const work =
+    owner && layout.some((section) => section.kind === 'WORK')
+      ? await readWorkRecord(owner.userId)
+      : EMPTY_WORK
+
   // The identity card overlaps the cover only when it is the second section
   // and the banner the first. This is a deliberate single rule: asking whether
   // the banner is the nearest RENDERED section would mean hoisting the
@@ -559,6 +609,8 @@ export async function CoachProfileView({
             return <SessionsSection key={kind} coach={coach} handle={handle} basePath={basePath} settings={settings} />
           case 'COURSES':
             return <CoursesSection key={kind} courses={courses} coach={coach} settings={settings} />
+          case 'WORK':
+            return <WorkSection key={kind} work={work} settings={settings} />
           case 'CREDENTIALS':
             return <CredentialsSection key={kind} credentials={credentials} settings={settings} />
           case 'TESTIMONIALS':
