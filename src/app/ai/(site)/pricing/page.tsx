@@ -131,7 +131,7 @@ export default function AiPricingPage() {
             courses and community are spiritual and educational support, not healthcare, so HIPAA
             does not reach them. That is not the same as unprotected: those lanes are covered by our
             privacy notice, by AES-256-GCM envelope encryption of sensitive records, and by a
-            pseudonym that keeps a member's identity apart from their counselling content. Clergy
+            pseudonym that keeps a member&rsquo;s identity apart from their counselling content. Clergy
             and pastoral coaches are mandated reporters for abuse in many states, so confidentiality
             has the same limits there that it does in a church office.
           </p>

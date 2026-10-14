@@ -1,0 +1,120 @@
+/**
+ * The user's fiat wallet (owner decision 2026-10-14).
+ *
+ * Every user's wallet is the append-only ledger shop_seller_ledger (FIAT
+ * entries): money lands in it (sales), leaves it (withdrawals to the user's
+ * connected bank, payments inside MyVow), and an admin may take money the
+ * user owes MyVow or correct an error in their favour. The balance is never a
+ * stored number -- it is the sum of entries, each of which says why it exists.
+ *
+ * An admin DEBIT is applied in full even when it exceeds what is available:
+ * the wallet goes negative, and the user's next earnings repay it before
+ * anything is withdrawable again. That is the "debit automatically if they owe
+ * us" rule -- no separate collection step.
+ *
+ * Every movement takes the same per-user lock as withdrawals, so a read of the
+ * balance and the entry that spends it are atomic against each other.
+ *
+ * A crypto wallet is reserved (WalletKind.CRYPTO) and not built yet.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+import { prisma } from '@/lib/prisma'
+import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
+import { notify } from '@/lib/notifications/notify'
+import { sellerBalance, type SellerBalance } from '@/lib/shop/ledger'
+import { walletLockKey } from './lock'
+
+export type WalletBalance = SellerBalance
+
+/** The user's fiat wallet balance and its breakdown. */
+export function walletBalance(userId: string, now: Date = new Date()): Promise<WalletBalance> {
+  return sellerBalance(userId, now)
+}
+
+export const MAX_ADJUSTMENT_CENTS = 10_000_000
+
+/**
+ * An admin takes money the user owes MyVow (DEBIT) or corrects an error in
+ * the user's favour (CREDIT). A reason is required and recorded with the admin
+ * who made it; the user is told.
+ */
+export async function adjustWallet(input: {
+  adminUserId: string
+  userId: string
+  direction: 'DEBIT' | 'CREDIT'
+  amountCents: number
+  note: string
+  now?: Date
+}): Promise<{ entryId: string; balance: WalletBalance }> {
+  const note = input.note.trim()
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > MAX_ADJUSTMENT_CENTS) {
+    throw new HttpError(400, 'Enter an amount above zero.')
+  }
+  if (note.length < 5) throw new HttpError(400, 'Give a reason the user will understand.')
+  if (input.adminUserId === input.userId) throw new HttpError(409, 'An admin cannot adjust their own wallet.')
+  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true } })
+  if (!user) throw new HttpError(404, 'User not found.')
+
+  const now = input.now ?? new Date()
+  const entry = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(input.userId)}))`
+    return tx.shopSellerLedgerEntry.create({
+      data: {
+        sellerUserId: input.userId,
+        kind: input.direction === 'DEBIT' ? 'ADMIN_DEBIT' : 'ADMIN_CREDIT',
+        amountCents: input.direction === 'DEBIT' ? -input.amountCents : input.amountCents,
+        walletKind: 'FIAT',
+        note: note.slice(0, 300),
+        createdByUserId: input.adminUserId,
+        availableAt: now,
+      },
+      select: { id: true },
+    })
+  })
+
+  try {
+    const dollars = `$${(input.amountCents / 100).toFixed(2)}`
+    await notify({
+      userId: input.userId,
+      category: 'billing',
+      title: input.direction === 'DEBIT' ? 'Your wallet was debited' : 'Your wallet was credited',
+      message: `${dollars} ${input.direction === 'DEBIT' ? 'was taken from' : 'was added to'} your wallet: ${note.slice(0, 200)}`,
+    })
+  } catch {
+    console.warn('[wallet] adjustment notification failed')
+  }
+  return { entryId: entry.id, balance: await walletBalance(input.userId, now) }
+}
+
+/**
+ * Pays for something inside MyVow from the wallet. Refused (false) when the
+ * available balance does not cover it -- spending, unlike an admin debit,
+ * never takes a wallet below zero.
+ */
+export async function payFromWallet(userId: string, amountCents: number, note: string, now: Date = new Date()): Promise<boolean> {
+  if (!Number.isInteger(amountCents) || amountCents <= 0) throw new HttpError(400, 'Invalid amount.')
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
+    const entries = await tx.shopSellerLedgerEntry.findMany({
+      where: { sellerUserId: userId, walletKind: 'FIAT', availableAt: { lte: now } },
+      select: { amountCents: true },
+    })
+    const available = entries.reduce((sum, e) => sum + e.amountCents, 0)
+    if (available < amountCents) return false
+    await tx.shopSellerLedgerEntry.create({
+      data: { sellerUserId: userId, kind: 'PAYMENT', amountCents: -amountCents, walletKind: 'FIAT', note: note.slice(0, 300), availableAt: now },
+    })
+    return true
+  })
+}
+
+/** A user's own wallet history, newest first. */
+export async function walletHistory(userId: string, take = 50) {
+  return prisma.shopSellerLedgerEntry.findMany({
+    where: { sellerUserId: userId, walletKind: 'FIAT' },
+    orderBy: { createdAt: 'desc' },
+    take,
+    select: { id: true, kind: true, amountCents: true, note: true, availableAt: true, createdAt: true },
+  })
+}

@@ -6,9 +6,12 @@ import {
   BookMarked,
   Flame,
   FileText,
+  Crown,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
+import { CoachingDashboardCard } from '@/components/coach/CoachingDashboardCard'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,16 +35,23 @@ function relativeTime(date: Date): string {
 export default async function ClientDashboardOverview() {
   const user = await requireUser('/auth/c/login')
 
-  const [submissions, streak, journalCount, subscription, volunteer] = await Promise.all([
+  // streaks, journal_entries and covenant_subscriptions are Phase-1 RLS
+  // tables (Slice 7); read them through the restricted app role, scoped to
+  // this user's own dashboard.
+  const [submissions, [streak, journalCount, subscription], volunteer] = await Promise.all([
     prisma.blogPost.findMany({
       where: { authorId: user.id },
       orderBy: { createdAt: 'desc' },
       take: 10,
       select: { id: true, title: true, status: true, createdAt: true },
     }),
-    prisma.streak.findUnique({ where: { userId: user.id } }),
-    prisma.journalEntry.count({ where: { userId: user.id } }),
-    prisma.covenantSubscription.findUnique({ where: { userId: user.id } }),
+    withRls(user.id, user.role, (tx) =>
+      Promise.all([
+        tx.streak.findUnique({ where: { userId: user.id } }),
+        tx.journalEntry.count({ where: { userId: user.id } }),
+        tx.covenantSubscription.findUnique({ where: { userId: user.id } }),
+      ])
+    ),
     prisma.volunteer.findUnique({ where: { userId: user.id } }),
   ])
 
@@ -72,7 +82,7 @@ export default async function ClientDashboardOverview() {
     { label: 'Talk to ChatRestore', href: '/client/dashboard/chatrestore' },
     { label: 'Write in your journal', href: '/client/dashboard/journal' },
     { label: 'Visit the community', href: '/client/dashboard/community' },
-    { label: 'View your 7-day plan', href: '/chatrestore/plan' },
+    { label: 'Share your testimony', href: '/client/dashboard/testimonials' },
   ]
 
   return (
@@ -86,11 +96,42 @@ export default async function ClientDashboardOverview() {
             Your plan, your writing, and where you left off.
           </p>
         </div>
-        <div className="flex items-center gap-2 bg-mv-mist border border-mv-rose/30 px-4 py-2 rounded-xl shadow-sm">
-          <Sparkles className="w-5 h-5 text-mv-rose" />
-          <span className="font-bold text-plum-950 tracking-wide text-sm">{plan} PLAN</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 bg-mv-mist border border-mv-rose/30 px-4 py-2 rounded-xl shadow-sm">
+            <Sparkles className="w-5 h-5 text-mv-rose" />
+            <span className="font-bold text-plum-950 tracking-wide text-sm">{plan} PLAN</span>
+          </div>
+          {plan !== 'MIRACLE' && (
+            <Link
+              href="/client/dashboard/upgrade"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:brightness-110"
+            >
+              <Crown className="w-4 h-4" />
+              {plan === 'FREE' ? 'Upgrade now' : 'Upgrade to Miracle'}
+            </Link>
+          )}
         </div>
       </div>
+
+      <CoachingDashboardCard userId={user.id} />
+
+      {plan === 'FREE' && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-plum-950 to-plum-800 p-6 text-white shadow-lg">
+          <div>
+            <p className="text-lg font-bold">Get more from your restoration journey</p>
+            <p className="mt-1 text-sm text-white/80">
+              Upgrade for more ChatRestore time, guided learning paths, groups and AI tools.
+            </p>
+          </div>
+          <Link
+            href="/client/dashboard/upgrade"
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-rose-600 shadow hover:bg-rose-50"
+          >
+            <Crown className="w-4 h-4" />
+            See plans
+          </Link>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

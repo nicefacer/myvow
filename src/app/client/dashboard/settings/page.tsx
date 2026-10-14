@@ -10,5 +10,5 @@ export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
   const user = await requireUser('/auth/c/login')
-  return <AccountSettings userId={user.id} />
+  return <AccountSettings userId={user.id} transactionsHref="/client/dashboard/settings/transactions" />
 }

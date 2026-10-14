@@ -1,4 +1,13 @@
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
+
+// ai_conversations is a Phase-1 RLS table (Slice 7). Every writer in this
+// file is a safety control (panic, a crisis-triggered lock, the reentry
+// unlock) that promises "never throws" and must land regardless of the
+// caller's request context -- several of these are also called from deep
+// inside the chat pipeline, mid-stream, where threading a fresh
+// withRls transaction through is a larger, riskier change than this pass
+// takes on. All three stay on the elevated client deliberately.
 
 /**
  * Marks the caller's conversations suspended.
@@ -19,7 +28,7 @@ export async function suspendConversations(
     ? { userId, id: conversationId, status: 'ACTIVE' as const }
     : { userId, status: 'ACTIVE' as const }
 
-  const result = await prisma.aiConversation.updateMany({
+  const result = await prismaElevated.aiConversation.updateMany({
     where,
     data: { status: 'SUSPENDED_BY_USER', suspendedAt: new Date() },
   })
@@ -89,7 +98,7 @@ export async function lockConversationForSafety(
 ): Promise<void> {
   if (!conversationId) return
   try {
-    await prisma.aiConversation.updateMany({
+    await prismaElevated.aiConversation.updateMany({
       where: { userId, id: conversationId, status: 'ACTIVE' },
       data: { status: 'LOCKED_BY_SAFETY', suspendedAt: new Date() },
     })
@@ -105,7 +114,7 @@ export async function lockConversationForSafety(
  * resurrect something closed for another reason.
  */
 export async function unlockConversations(userId: string): Promise<number> {
-  const result = await prisma.aiConversation.updateMany({
+  const result = await prismaElevated.aiConversation.updateMany({
     where: { userId, status: { in: ['SUSPENDED_BY_USER', 'LOCKED_BY_SAFETY'] } },
     data: { status: 'ACTIVE', suspendedAt: null },
   })

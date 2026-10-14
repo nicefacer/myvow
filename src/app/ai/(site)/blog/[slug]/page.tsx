@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic'
 /** A published post by slug, or the matching sample when none exists. */
 async function loadPost(slug: string): Promise<AiPost | null> {
   const row = await prisma.blogPost.findFirst({
-    where: { slug, status: 'PUBLISHED' },
+    where: { slug, status: 'PUBLISHED', groupOnly: false },
     include: { author: { select: { displayName: true } } },
   })
 

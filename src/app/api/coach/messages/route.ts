@@ -5,6 +5,9 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { getIdentities } from '@/lib/identity'
+import { isBlockedEither } from '@/lib/social/block'
+import { ownsCoachProfile } from '@/lib/coach-chat/threads'
+import { recordThreadTiming } from '@/lib/presence/response-time'
 
 const sendSchema = z.object({
   conversationId: z.string().min(1),
@@ -88,19 +91,42 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
   }
 
-  const [message] = await prisma.$transaction([
-    prisma.message.create({
-      data: { conversationId: parsed.data.conversationId, senderId: userId, body: parsed.data.body },
-    }),
-    prisma.conversation.update({
-      where: { id: parsed.data.conversationId },
-      data: { lastMessageAt: new Date() },
-    }),
-    prisma.conversationParticipant.update({
-      where: { conversationId_userId: { conversationId: parsed.data.conversationId, userId } },
-      data: { lastReadAt: new Date() },
-    }),
-  ])
+  // Slice 15b: a 1:1 (non-group, exactly two participants) conversation is
+  // closed to a blocked pair, in either direction. Same 404 as the membership
+  // check so a block is not an oracle. Group / 3+ party conversations are exempt.
+  const convo = await prisma.conversation.findUnique({
+    where: { id: parsed.data.conversationId },
+    select: { groupId: true, participants: { select: { userId: true } } },
+  })
+  if (!convo) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+  if (convo.groupId === null && convo.participants.length === 2) {
+    const other = convo.participants.find((p) => p.userId !== userId)
+    if (!other || (await isBlockedEither(userId, other.userId))) {
+      return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+    }
+  }
+
+  // One `at` for every write, so the timestamps agree rather than drifting.
+  const at = new Date()
+  const { conversationId } = parsed.data
+  const message = await prisma.$transaction(async (tx) => {
+    const created = await tx.message.create({
+      data: { conversationId, senderId: userId, body: parsed.data.body },
+    })
+    await tx.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageAt: at },
+    })
+    await tx.conversationParticipant.update({
+      where: { conversationId_userId: { conversationId, userId } },
+      data: { lastReadAt: at },
+    })
+    // Response time: the sender is "the coach" when she owns a CoachProfile --
+    // the same rule postMessage uses for the storefront chat. Recorded in THIS
+    // transaction, so a reply can never be saved without its timing.
+    await recordThreadTiming(tx, conversationId, await ownsCoachProfile(tx, userId), at)
+    return created
+  })
 
   return NextResponse.json({ message }, { status: 201 })
 }
@@ -123,6 +149,12 @@ export async function PUT(request: NextRequest) {
 
   const recipient = await prisma.user.findUnique({ where: { id: recipientId }, select: { id: true } })
   if (!recipient) {
+    return NextResponse.json({ error: 'Recipient not found.' }, { status: 404 })
+  }
+
+  // Slice 15b: a blocked pair (either direction) cannot start a conversation.
+  // Same uniform 404 as a missing recipient so a block is not an oracle.
+  if (await isBlockedEither(userId, recipientId)) {
     return NextResponse.json({ error: 'Recipient not found.' }, { status: 404 })
   }
 

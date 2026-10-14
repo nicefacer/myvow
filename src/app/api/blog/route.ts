@@ -3,6 +3,12 @@ import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { slugify } from '@/lib/utils'
+import {
+  GroupSocialError,
+  groupOnlyVisibility,
+  notifyGroupOfPost,
+  resolveGroupTag,
+} from '@/lib/groups/social'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -10,8 +16,40 @@ export async function GET(request: NextRequest) {
   const limit = parseInt(searchParams.get('limit') ?? '10')
   const category = searchParams.get('category')
   const tag = searchParams.get('tag')
+  const mine = searchParams.get('mine') === '1'
+  // The public site never sees COMMUNITY posts -- this route defaults to
+  // PUBLIC. A dashboard reader passes audience=COMMUNITY explicitly to read
+  // the community-only feed (see B3/B1 in the Slice 2 spec); ?mine=1 ignores
+  // audience/status entirely and returns the caller's own posts, any status.
+  const audience = searchParams.get('audience')
 
-  const where: any = { status: 'PUBLISHED' }
+  if (mine) {
+    const session = await getServerSession(authOptions)
+    if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const authorId = (session.user as any).id
+    const posts = await prisma.blogPost.findMany({
+      where: { authorId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, title: true, slug: true, excerpt: true, status: true,
+        audience: true, createdAt: true, publishedAt: true,
+        groupId: true, groupOnly: true,
+      },
+    })
+    return NextResponse.json({ posts })
+  }
+
+  const where: any = { status: 'PUBLISHED', audience: audience === 'COMMUNITY' ? 'COMMUNITY' : 'PUBLIC' }
+  // COMMUNITY posts are members-only content; require a session for that feed
+  // so it is never scraped from the public GET this route otherwise serves.
+  const viewerSession = await getServerSession(authOptions)
+  if (where.audience === 'COMMUNITY' && !viewerSession?.user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  // Group-only articles are visible only to members of the tagged group;
+  // signed-out viewers never see one.
+  const viewerId: string | null = (viewerSession?.user as any)?.id ?? null
+  where.AND = [await groupOnlyVisibility(viewerId)]
   // The columns are `categories` and `tags`, both plain strings on the model —
   // filtering on `category`, or using the array operator `has` on `tags`,
   // threw at the database.
@@ -40,10 +78,20 @@ export async function POST(request: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await request.json()
-  const { title, content, excerpt, categories, tags, featuredImage, status } = body
+  const { title, content, excerpt, categories, tags, featuredImage, status, audience, groupId, groupOnly } = body
 
   if (!title || !content) {
     return NextResponse.json({ error: 'Title and content are required' }, { status: 400 })
+  }
+
+  // Fail closed: a non-member tag is a 404 and nothing is stored; groupOnly
+  // without a group is a 400.
+  let groupTag: { groupId: string | null; groupOnly: boolean }
+  try {
+    groupTag = await resolveGroupTag((session.user as any).id, { groupId, groupOnly })
+  } catch (err) {
+    if (err instanceof GroupSocialError) return NextResponse.json({ error: err.message }, { status: err.status })
+    throw err
   }
 
   const slug = slugify(title)
@@ -52,17 +100,43 @@ export async function POST(request: NextRequest) {
 
   const userRole = (session.user as any).role
   const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
-  const finalStatus = isAdmin ? (status ?? 'DRAFT') : (status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL')
+  const finalAudience = audience === 'COMMUNITY' ? 'COMMUNITY' : 'PUBLIC'
+  // A COMMUNITY post never leaves the community, so it skips the public-site
+  // approval gate and publishes immediately. A PUBLIC post keeps the existing
+  // rule: an admin may publish directly, anyone else lands PENDING_APPROVAL.
+  const finalStatus =
+    finalAudience === 'COMMUNITY'
+      ? 'PUBLISHED'
+      : isAdmin
+        ? (status ?? 'DRAFT')
+        : status === 'DRAFT'
+          ? 'DRAFT'
+          : 'PENDING_APPROVAL'
+
+  // `categories`/`tags` are plain String columns (comma-separated), not
+  // arrays -- GET's `{ contains }` filter above only works against a string.
+  // A caller may still send an array (the dashboard composer sends plain
+  // strings; this keeps any array-sending caller working too).
+  const toStringColumn = (value: unknown): string =>
+    Array.isArray(value) ? value.join(',') : typeof value === 'string' ? value : ''
 
   const post = await prisma.blogPost.create({
     data: {
       title, slug: finalSlug, content, excerpt: excerpt ?? '',
-      categories: categories ?? [], tags: tags ?? [], featuredImage,
+      categories: toStringColumn(categories), tags: toStringColumn(tags), featuredImage,
       status: finalStatus,
+      audience: finalAudience,
+      groupId: groupTag.groupId,
+      groupOnly: groupTag.groupOnly,
       authorId: (session.user as any).id,
       publishedAt: finalStatus === 'PUBLISHED' ? new Date() : null,
     },
   })
+
+  // Only a live (published) group-tagged article notifies the group.
+  if (groupTag.groupId && post.status === 'PUBLISHED') {
+    await notifyGroupOfPost({ groupId: groupTag.groupId, authorId: (session.user as any).id, kind: 'article' })
+  }
 
   return NextResponse.json({ post }, { status: 201 })
 }

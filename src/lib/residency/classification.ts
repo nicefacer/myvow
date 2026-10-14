@@ -60,8 +60,45 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachService: 'REGIONAL',
   // Testimonials name real couples.
   CoachTestimonial: 'REGIONAL',
+  // My Services storefront products belong to one coach and move with them.
+  CoachProduct: 'REGIONAL',
+  CoachProductPackage: 'REGIONAL',
+  CoachProductBenefit: 'REGIONAL',
+  CoachProductExtra: 'REGIONAL',
+  CoachProductFaq: 'REGIONAL',
+  CoachProductMedia: 'REGIONAL',
+  // A review names its author.
+  CoachProductReview: 'REGIONAL',
+  // My Forum: a coach's community and its members/posts are people's data.
+  CoachForum: 'REGIONAL',
+  CoachForumCategory: 'REGIONAL',
+  CoachForumMember: 'REGIONAL',
+  CoachForumPost: 'REGIONAL',
+  CoachForumComment: 'REGIONAL',
+  CoachForumPostLike: 'REGIONAL',
+  // My Trainings: a coach's self-reported certifications and awards.
+  CoachCredential: 'REGIONAL',
+  // A coach's own page arrangement: her layout choices and headings, which
+  // describe her listing rather than any client.
+  CoachStorefrontSection: 'REGIONAL',
+  // Anonymous counts with no viewer identity, but each row belongs to one
+  // coach's storefront, so it moves with her.
+  CoachStorefrontEvent: 'REGIONAL',
+  // Slice 23: the shop admin fee schedule. A rate, not a person: identical
+  // in every deployment, like PlatformFeeSetting.
+  ShopFeeSetting: 'GLOBAL',
+  // A seller's earnings and withdrawals. Names the seller.
+  ShopSellerLedgerEntry: 'REGIONAL',
+  // A seller's payout account link and withdrawals. Name the seller.
+  ShopPayoutAccount: 'REGIONAL',
+  ShopPayout: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
+  // Slice 20a coach schedule: availability, time off, appointments (client link).
+  CoachAvailability: 'REGIONAL',
+  CoachTimeOff: 'REGIONAL',
+  CoachAppointment: 'REGIONAL',
+  BookingRequest: 'REGIONAL',
   ReferralLink: 'REGIONAL',
 
   // --- AI and self-guided work ------------------------------------------
@@ -70,6 +107,7 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   AiMilestone: 'REGIONAL',
   ChatFeedback: 'REGIONAL',
   JournalEntry: 'REGIONAL',
+  WeeklyCheckIn: 'REGIONAL',
   MoodLog: 'REGIONAL',
   PrayerLog: 'REGIONAL',
   MarriageEvent: 'REGIONAL',
@@ -190,6 +228,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // --- Messaging and community -------------------------------------------
   Conversation: 'REGIONAL',
   ConversationParticipant: 'REGIONAL',
+  // When an identifiable person was last active. Behavioural data about a
+  // named user, so it follows Conversation rather than the config tables.
+  UserPresence: 'REGIONAL',
   Message: 'REGIONAL',
   Notification: 'REGIONAL',
   // A room is a container; its posts are what people wrote.
@@ -198,6 +239,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CovenantCommunityRoom: 'GLOBAL',
   CovenantCommunityPost: 'REGIONAL',
   CovenantCommunityComment: 'REGIONAL',
+  // Slice 13 community forum v2: media attachments and bans both name/target
+  // an identifiable person (uploader, banned member), same as the posts they
+  // extend.
+  CovenantCommunityPostMedia: 'REGIONAL',
+  CovenantCommunityRoomBan: 'REGIONAL',
 
   // --- Published content --------------------------------------------------
   // Published marketing copy, deliberately the same in every deployment. The
@@ -207,10 +253,34 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Comment: 'REGIONAL',
   // Uploads can contain anything, including a photograph of somebody.
   Media: 'REGIONAL',
+  // Slice 9: same reasoning as Media -- an uploaded file can show anybody.
+  MediaObject: 'REGIONAL',
+  // Slice 9 coach-authored courses. Published curriculum like BlogPost, but a
+  // draft is a coach's unpublished work tied to their account, and lesson
+  // bodies can quote a coach's own client stories. Arguable, so REGIONAL.
+  CoachCourse: 'REGIONAL',
+  CoachCourseSection: 'REGIONAL',
+  CoachCourseLesson: 'REGIONAL',
+  CoachCourseActivity: 'REGIONAL',
+  // Slice 10: which coach asked the AI for what, and when. A person's activity.
+  CoachCourseAiJob: 'REGIONAL',
+  // Slice 11. A release is published curriculum, but it embeds the author's
+  // course; kept with the course, like the course itself.
+  CoachCourseRelease: 'REGIONAL',
+  // Who studies what, their progress, what they wrote, what they paid.
+  CoachCourseEnrollment: 'REGIONAL',
+  CoachCourseProgress: 'REGIONAL',
+  CoachCourseResponse: 'REGIONAL',
+  CoachCourseSale: 'REGIONAL',
+  // Slice 22c: a buyer's purchase of a coach product. Names the buyer.
+  CoachProductOrder: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
-  // A scheduled event is organisational.
-  Event: 'GLOBAL',
+  // Mostly organisational, but Slice 2 (commerce-content) added
+  // submittedByUserId for member-submitted "promote my event" listings --
+  // arguable, so REGIONAL per the rule above, the same call already made for
+  // ChurchBriefingRequest and ContactMessage.
+  Event: 'REGIONAL',
   EventRegistration: 'REGIONAL',
   EventVolunteer: 'REGIONAL',
   // A programme and its activities describe work, not people.
@@ -222,6 +292,48 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Beneficiary: 'REGIONAL',
   BeneficiaryService: 'REGIONAL',
   Volunteer: 'REGIONAL',
+  // A member's own "promote my event/program" inquiry.
+  PromotionRequest: 'REGIONAL',
+  // A member-submitted public listing; submittedByUserId names them.
+  ProgramListing: 'REGIONAL',
+  // A timestamp of one member's chat turn -- describes their usage pattern.
+  ChatUsageEvent: 'REGIONAL',
+
+  // --- Slice 4: community engagement, Groups, Prayer Circles ------------
+  // Each names the member who liked/followed a post.
+  CommunityPostLike: 'REGIONAL',
+  CommunityPostFollow: 'REGIONAL',
+  // createdByUserId names the founder; member-run and member-populated.
+  Group: 'REGIONAL',
+  GroupMembership: 'REGIONAL',
+  GroupPost: 'REGIONAL',
+  GroupComment: 'REGIONAL',
+  // Slice 15a: applicantUserId/reviewedByUserId name the applicant/admin.
+  GroupApplication: 'REGIONAL',
+  // leaderUserId names the leader; staff-curated but still about a person.
+  PrayerCircle: 'REGIONAL',
+  PrayerCircleMembership: 'REGIONAL',
+  PrayerCirclePost: 'REGIONAL',
+  PrayerCircleSession: 'REGIONAL',
+  TestimonialLiveSession: 'REGIONAL',
+  TestimonialSessionInvite: 'REGIONAL',
+
+  // --- Slice 5: friends, referral attribution, social graph --------------
+  // Names both the referrer and the referred member.
+  ReferralAttribution: 'REGIONAL',
+  // Names the referrer the milestone reward was granted to.
+  AffiliateReward: 'REGIONAL',
+  // A follow relationship between two named people.
+  Follow: 'REGIONAL',
+  // Per-person notification channel preferences and registered push endpoints.
+  NotificationPreference: 'REGIONAL',
+  PushSubscription: 'REGIONAL',
+  // Slice 15b: a block relationship between two named people.
+  Block: 'REGIONAL',
+  FriendPost: 'REGIONAL',
+  FriendPostLike: 'REGIONAL',
+  FriendPostComment: 'REGIONAL',
+  FriendPostTag: 'REGIONAL',
 
   // --- Employment ----------------------------------------------------------
   // Employees are data subjects, and these are among the most sensitive rows
@@ -272,6 +384,14 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   ReviewClaimEvent: 'REGIONAL',
   // A couple's milestones, keyed on their pseudonymous subject token.
   MarriageMilestone: 'REGIONAL',
+
+  // --- Slice 1 foundation: support + testimonials -------------------------
+  // A member's own support request and its thread; the reply author is a
+  // named staff member or the member themself.
+  SupportTicket: 'REGIONAL',
+  SupportMessage: 'REGIONAL',
+  // A member's personal testimony, plus their chosen byline.
+  Testimonial: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {

@@ -28,8 +28,10 @@ export function PasskeyGate() {
   const [mode, setMode] = useState<Mode>('checking')
   const [error, setError] = useState<string | null>(null)
 
-  const callbackUrl = searchParams.get('callbackUrl') || ''
-  const welcomeUrl = `/auth/welcome${callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : ''}`
+  // Opaque deep-link marker, forwarded verbatim. It is already an encoded
+  // token; /auth/welcome decodes and re-validates it. Never the readable path.
+  const nextToken = searchParams.get('next') || ''
+  const welcomeUrl = `/auth/welcome${nextToken ? `?next=${nextToken}` : ''}`
 
   // Decide enrol vs. verify from the account's actual passkey count.
   useEffect(() => {

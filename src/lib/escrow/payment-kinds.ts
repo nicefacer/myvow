@@ -88,6 +88,38 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'AI',
     settlement: 'PLATFORM',
   },
+  // Slice 2 commerce-content: paid event tickets and promote-to-directory fees.
+  event_ticket: {
+    metadataType: 'event_ticket',
+    label: 'MyVow event',
+    statementSuffix: 'EVENT',
+    settlement: 'PLATFORM',
+  },
+  promotion_fee: {
+    metadataType: 'promotion_fee',
+    label: 'MyVow listing',
+    statementSuffix: 'LISTING',
+    settlement: 'PLATFORM',
+  },
+  // Slice 11: a coach-authored course. The coach's money, less the platform's
+  // take and the processor fee, transferred after a refund hold -- see
+  // src/lib/course-builder/sales.ts. The label never names the course.
+  coach_course: {
+    metadataType: 'coach_course',
+    label: 'MyVow learning',
+    statementSuffix: 'LEARNING',
+    settlement: 'COUNSELOR',
+  },
+  // Slice 22c: a coach's own product package (a gig), mirroring coach_course:
+  // gross less the platform take and the processor fee, transferred after the
+  // buyer accepts and a refund hold -- see src/lib/coach-products/orders.ts.
+  // The label never names the product: a title on a statement is a disclosure.
+  coach_product: {
+    metadataType: 'coach_product',
+    label: 'MyVow service',
+    statementSuffix: 'SERVICE',
+    settlement: 'COUNSELOR',
+  },
 } as const satisfies Record<string, PaymentKindSpec>
 
 export type PaymentKind = keyof typeof PAYMENT_KINDS

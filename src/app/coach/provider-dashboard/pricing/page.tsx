@@ -1,52 +1,49 @@
+import Link from 'next/link'
 import { getServerSession } from 'next-auth'
+import { Plus } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DiscountCodeList } from '@/components/coach/DiscountCodeList'
+import { ProductList, type ProductRow } from '@/components/coach/ProductList'
+import { listProducts, resolveOwnerProfile } from '@/lib/coach-products/products'
+import { readStorefront } from '@/lib/coach-storefront/store'
+import { listServices } from '@/lib/coach-storefront/services'
+import { StorefrontEditor } from '@/components/coach/storefront/StorefrontEditor'
 
-export const metadata = { title: 'Pricing | MyVow Coach' }
+export const metadata = { title: 'My Services | MyVow Coach' }
 export const dynamic = 'force-dynamic'
 
-const MODEL_LABEL: Record<string, string> = {
-  FIXED: 'Fixed price',
-  SLIDING_SCALE: 'Sliding scale',
-  INTRO: 'Introductory consultation',
-}
-
-export default async function PricingPage() {
+export default async function MyServicesPage() {
   const session = await getServerSession(authOptions)
   const user = session?.user?.email
-    ? await prisma.user.findUnique({
-        where: { email: session.user.email },
-        select: { id: true },
-      })
+    ? await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } })
     : null
+
+  const profile = user ? await resolveOwnerProfile(user.id) : null
+  const handleRow = profile
+    ? await prisma.coachProfile.findUnique({ where: { id: profile.id }, select: { handle: true } })
+    : null
+
+  const products = profile ? await listProducts(profile.id) : []
+  const storefront = profile ? await readStorefront(profile.id) : null
+  const services = profile ? await listServices(profile.id) : []
+  const rows: ProductRow[] = products.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    productType: p.productType,
+    visibility: p.visibility,
+    ratingAverage: p.ratingAverage,
+    ratingCount: p.ratingCount,
+    reviewCount: p._count.reviews,
+    currency: p.packages[0]?.currency ?? 'USD',
+    packages: p.packages.map((pk) => ({ tier: pk.tier, priceCents: pk.priceCents })),
+  }))
 
   const counselor = user
     ? await prisma.counselor.findUnique({ where: { userId: user.id }, select: { id: true } })
     : null
-
-  const services = user
-    ? await prisma.coachService.findMany({
-        where: { profile: { userId: user.id } },
-        orderBy: { sortOrder: 'asc' },
-        select: {
-          id: true,
-          title: true,
-          priceCents: true,
-          currency: true,
-          pricingModel: true,
-          minPriceCents: true,
-          maxPriceCents: true,
-          scopeAgreements: {
-            where: { retiredAt: null },
-            select: { id: true },
-            take: 1,
-          },
-        },
-      })
-    : []
-
   const codes = counselor
     ? await prisma.discountCode.findMany({
         where: { ownerCounselorId: counselor.id },
@@ -56,59 +53,52 @@ export default async function PricingPage() {
 
   return (
     <div className="p-6">
-      <h1 className="font-serif text-2xl">Pricing</h1>
-      <p className="mt-2 max-w-2xl text-sm text-slate-600">
-        Set what you charge and how. Discounts you offer come out of your share, not the
-        platform&rsquo;s &mdash; so a code is yours to use as you see fit.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-2xl">My Services</h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">
+            Build your storefront: arrange the sections, write your details, set your session
+            cards and your products. Discounts you set come out of your share, not the
+            platform&rsquo;s.
+          </p>
+        </div>
+        {profile && (
+          <Link
+            href="/coach/provider-dashboard/pricing/new"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-plum-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-plum-700"
+          >
+            <Plus className="w-4 h-4" /> New product
+          </Link>
+        )}
+      </div>
 
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="text-base">Your services</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {services.length === 0 ? (
+      {!profile ? (
+        <Card className="mt-6">
+          <CardContent className="py-6">
             <p className="text-sm text-slate-500">
-              You have no services listed yet. Add one from your profile to set a price.
+              Storefronts belong to coaches. This page is empty because this account is staff or
+              admin rather than an approved coach.
             </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs uppercase text-slate-500">
-                    <th className="py-2">Service</th>
-                    <th>Model</th>
-                    <th>Price</th>
-                    <th>Scope agreed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {services.map((s) => (
-                    <tr key={s.id} className="border-b">
-                      <td className="py-2">{s.title}</td>
-                      <td className="text-slate-600">{MODEL_LABEL[s.pricingModel]}</td>
-                      <td>
-                        {s.pricingModel === 'SLIDING_SCALE' && s.minPriceCents !== null
-                          ? `${s.currency} ${(s.minPriceCents / 100).toFixed(2)}–${((s.maxPriceCents ?? 0) / 100).toFixed(2)}`
-                          : `${s.currency} ${(s.priceCents / 100).toFixed(2)}`}
-                      </td>
-                      <td>
-                        {s.scopeAgreements.length > 0 ? (
-                          <span className="text-green-700">Yes</span>
-                        ) : (
-                          <span className="text-amber-700">
-                            Not written &mdash; disputes have nothing to judge against
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+        <StorefrontEditor
+          initialProfile={storefront!.profile!}
+          initialSections={storefront!.sections}
+          initialServices={services}
+          handle={handleRow?.handle ?? null}
+        />
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="text-base">Your products</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ProductList initial={rows} coachHandle={handleRow?.handle ?? null} />
+          </CardContent>
+        </Card>
+        </>
+      )}
 
       <Card className="mt-6">
         <CardHeader>

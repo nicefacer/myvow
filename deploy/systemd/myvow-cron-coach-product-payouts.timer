@@ -1,0 +1,16 @@
+[Unit]
+Description=MyVow cron: coach product payouts, hourly
+
+[Timer]
+# Accepts deliveries the buyer never answered (COACH_PRODUCT_ACCEPTANCE_DAYS)
+# and pays coaches their share of accepted orders once the refund hold
+# (COACH_PRODUCT_PAYOUT_HOLD_DAYS) has passed. Hourly at :40 so it never
+# coincides with the escrow release (:00) or course payouts (:20). Transfers
+# carry idempotency keys, so a repeat run pays nothing twice.
+OnCalendar=*-*-* *:40:00
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-coach-product-payouts.service
+
+[Install]
+WantedBy=timers.target

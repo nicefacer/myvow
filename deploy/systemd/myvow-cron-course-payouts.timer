@@ -1,0 +1,15 @@
+[Unit]
+Description=MyVow cron: coach course payouts, hourly
+
+[Timer]
+# Pays coaches their share of course sales once the refund hold has passed
+# (COURSE_PAYOUT_HOLD_DAYS). Hourly at :20 so it never coincides with the
+# escrow release run on the hour. Transfers carry idempotency keys, so a
+# repeat run pays nothing twice.
+OnCalendar=*-*-* *:20:00
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-course-payouts.service
+
+[Install]
+WantedBy=timers.target

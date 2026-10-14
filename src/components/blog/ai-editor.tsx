@@ -1,152 +1,229 @@
 'use client'
 
 import { useState } from 'react'
-import { DataTable } from '@/components/ui/data-table'
+import { Loader2, Sparkles, ImagePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { useStaff } from '@/hooks/use-staff'
-import { formatCurrency, formatDate } from '@/lib/utils'
-import { UserPlus, FileText, Calendar, DollarSign } from 'lucide-react'
-import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { FeatureLock } from '@/components/plans/FeatureLock'
+import type { Plan } from '@/lib/plans'
 
-const columns = [
-  {
-    accessorKey: "user",
-    header: "Staff Member",
-    // Name and email are revealed on demand and recorded, never listed -- so
-    // the initials avatar (which was built from the name) goes too.
-    cell: ({ row }: any) => (
-      <RevealMemberIdentity userId={row.original.userId} surface="staff" />
-    ),
-  },
-  {
-    accessorKey: "position",
-    header: "Position",
-    cell: ({ row }: any) => (
-      <div>
-        <div>{row.original.position}</div>
-        <div className="text-xs text-gray-500">{row.original.department}</div>
-      </div>
-    ),
-  },
-  {
-    accessorKey: "salary",
-    header: "Monthly Salary",
-    cell: ({ row }: any) => formatCurrency(row.original.salary),
-  },
-  {
-    accessorKey: "status",
-    header: "Status",
-    cell: ({ row }: any) => (
-      <Badge variant={
-        row.original.status === 'ACTIVE' ? 'default' :
-        row.original.status === 'ON_LEAVE' ? 'secondary' : 'destructive'
-      }>
-        {row.original.status.replace('_', ' ')}
-      </Badge>
-    ),
-  },
-  {
-    accessorKey: "lastPayroll",
-    header: "Last Paid",
-    cell: ({ row }: any) => {
-      const lastPay = row.original.payrollRecords?.[0]
-      return lastPay ? (
-        <div className="text-sm">
-          <div>{formatDate(lastPay.periodEnd)}</div>
-          <div className="text-green-600 font-medium">{formatCurrency(lastPay.netSalary)}</div>
-        </div>
-      ) : <span className="text-gray-400">Not yet paid</span>
-    },
-  },
-  {
-    id: "actions",
-    header: "",
-    cell: ({ row }: any) => (
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" className="gap-1">
-          <FileText className="w-3 h-3" /> Profile
-        </Button>
-        <Button variant="outline" size="sm" className="gap-1">
-          <DollarSign className="w-3 h-3" /> Payroll
-        </Button>
-      </div>
-    ),
-  },
-]
+export const AI_ARTICLE_TYPES = ['Devotional', 'HowTo', 'Testimony', 'Encouragement', 'Announcement'] as const
+export type AiArticleType = (typeof AI_ARTICLE_TYPES)[number]
 
-export default function StaffManagementPage() {
-  const { staff, loading } = useStaff()
-  const [activeTab, setActiveTab] = useState('all')
+const ARTICLE_TYPE_LABEL: Record<AiArticleType, string> = {
+  Devotional: 'Devotional',
+  HowTo: 'How-to',
+  Testimony: 'Testimony',
+  Encouragement: 'Encouragement',
+  Announcement: 'Announcement',
+}
 
-  const filteredStaff = staff?.filter(s => 
-    activeTab === 'all' ? true : s.status === activeTab.toUpperCase()
-  ) || []
+const WORDS_MIN = 150
+const WORDS_MAX = 2000
 
-  const stats = {
-    total: staff?.length || 0,
-    active: staff?.filter(s => s.status === 'ACTIVE').length || 0,
-    onLeave: staff?.filter(s => s.status === 'ON_LEAVE').length || 0,
-    pendingPayroll: staff?.filter(s => 
-      s.status === 'ACTIVE' && 
-      (!s.payrollRecords?.[0] || 
-       new Date(s.payrollRecords[0].periodEnd) < new Date(Date.now() - 30*24*60*60*1000))
-    ).length || 0
+/**
+ * HTML <img> tag for an AI image stored in our object store (read via the media route).
+ * Built client-side from the server-issued mediaId only (no user text), so it renders on
+ * the public post, which uses raw HTML. NOTE: the dashboard PostReader is plain text and
+ * still shows the tag literally; a sanitizing reader is a separate follow-up.
+ */
+export function aiImageTag(mediaId: string): string {
+  return `<img src="/api/media/objects/${mediaId}" alt="" />`
+}
+
+/** Map a failed AI route response to a message the author can act on. */
+function errorMessage(status: number, serverMessage?: string): string {
+  if (status === 503) return 'AI is not available right now. You can still write your post by hand.'
+  if (status === 429) return "You have reached today's daily limit for AI blog tools. Try again tomorrow."
+  if (status === 402 || status === 403) return 'AI writing tools are part of a paid plan. Upgrade to use them.'
+  if (status === 401) return 'Please sign in again to use the AI tools.'
+  return serverMessage || 'Something went wrong. Please try again.'
+}
+
+async function postJson(url: string, body: unknown): Promise<{ ok: boolean; status: number; data: any }> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const data = await res.json().catch(() => ({}))
+  return { ok: res.ok, status: res.status, data }
+}
+
+interface AiAssistPanelProps {
+  currentPlan: Plan
+  upgradeHref?: string
+  /** Called with a generated draft; the host replaces its title + content. */
+  onDraft: (draft: { title: string; content: string }) => void
+  /** Called with markdown for a generated image; the host appends it to its content. */
+  onInsertImage: (markdown: string) => void
+}
+
+/**
+ * AI assist for the blog editor: draft an article from a topic, and generate
+ * an image to drop into the post. Paid (ai_content) -- a Free member sees the
+ * upgrade prompt via FeatureLock instead of the controls.
+ */
+export function AiAssistPanel({ currentPlan, upgradeHref, onDraft, onInsertImage }: AiAssistPanelProps) {
+  return (
+    <FeatureLock
+      plan={currentPlan}
+      feature="ai_content"
+      upgradeHref={upgradeHref}
+      reason="AI writing and image tools are a Covenant Stander feature."
+    >
+      <AiAssistControls onDraft={onDraft} onInsertImage={onInsertImage} />
+    </FeatureLock>
+  )
+}
+
+function AiAssistControls({
+  onDraft,
+  onInsertImage,
+}: Pick<AiAssistPanelProps, 'onDraft' | 'onInsertImage'>) {
+  const [topic, setTopic] = useState('')
+  const [articleType, setArticleType] = useState<AiArticleType>('Devotional')
+  const [wordCountTarget, setWordCountTarget] = useState(500)
+  const [writing, setWriting] = useState(false)
+  const [writeError, setWriteError] = useState('')
+
+  const [imagePrompt, setImagePrompt] = useState('')
+  const [imaging, setImaging] = useState(false)
+  const [imageError, setImageError] = useState('')
+  const [imageAdded, setImageAdded] = useState(false)
+
+  async function generate() {
+    setWriteError('')
+    setWriting(true)
+    try {
+      const { ok, status, data } = await postJson('/api/blog/ai/write', {
+        topic: topic.trim(),
+        articleType,
+        wordCountTarget,
+      })
+      if (!ok) {
+        setWriteError(errorMessage(status, data?.error))
+        return
+      }
+      onDraft({ title: String(data.title ?? ''), content: String(data.content ?? '') })
+    } catch {
+      setWriteError('Something went wrong. Please try again.')
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  async function generateImage() {
+    setImageError('')
+    setImageAdded(false)
+    setImaging(true)
+    try {
+      const { ok, status, data } = await postJson('/api/blog/ai/image', { prompt: imagePrompt.trim() })
+      if (!ok || !data?.mediaId) {
+        setImageError(ok ? errorMessage(503) : errorMessage(status, data?.error))
+        return
+      }
+      onInsertImage(aiImageTag(String(data.mediaId)))
+      setImageAdded(true)
+    } catch {
+      setImageError('Something went wrong. Please try again.')
+    } finally {
+      setImaging(false)
+    }
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Staff Management</h1>
-          <p className="text-gray-500">Manage team members, roles, and payroll</p>
-        </div>
-        <Button>
-          <UserPlus className="w-4 h-4 mr-2" />
-          Add Staff Member
-        </Button>
+    <div className="space-y-4 rounded-2xl border border-plum-100 bg-plum-50/40 p-4">
+      <p className="text-sm font-medium text-slate-800 flex items-center gap-2">
+        <Sparkles className="w-4 h-4 text-plum-600" />
+        AI writing assistant
+      </p>
+      <p className="text-xs text-slate-500">
+        Drafts a starting point you can edit. Generating replaces the title and content below.
+      </p>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="ai-topic">Topic</Label>
+        <Input
+          id="ai-topic"
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+          maxLength={500}
+          placeholder="e.g. Finding peace after a hard season"
+        />
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: 'Total Staff', value: stats.total, icon: UserPlus, color: 'blue' },
-          { label: 'Active', value: stats.active, icon: Calendar, color: 'green' },
-          { label: 'On Leave', value: stats.onLeave, icon: Calendar, color: 'amber' },
-          { label: 'Pending Payroll', value: stats.pendingPayroll, icon: DollarSign, color: 'red' },
-        ].map((stat, i) => (
-          <div key={i} className={`p-4 rounded-lg border bg-white`}>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">{stat.label}</p>
-                <p className="text-2xl font-bold">{stat.value}</p>
-              </div>
-              <stat.icon className={`w-6 h-6 text-${stat.color}-500`} />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Tabs */}
-      <div className="flex gap-2 border-b">
-        {['all', 'ACTIVE', 'ON_LEAVE', 'TERMINATED'].map((status) => (
-          <Button
-            key={status}
-            variant={activeTab === status ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setActiveTab(status)}
-            className="rounded-t-lg border-b-2 border-transparent data-[state=active]:border-plum-800"
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="ai-article-type">Article type</Label>
+          <select
+            id="ai-article-type"
+            value={articleType}
+            onChange={(e) => setArticleType(e.target.value as AiArticleType)}
+            className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
           >
-            {status === 'all' ? 'All Staff' : status.replace('_', ' ')}
-          </Button>
-        ))}
+            {AI_ARTICLE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {ARTICLE_TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ai-word-count">Target length (words)</Label>
+          <Input
+            id="ai-word-count"
+            type="number"
+            min={WORDS_MIN}
+            max={WORDS_MAX}
+            step={50}
+            value={wordCountTarget}
+            onChange={(e) => {
+              const n = Number.parseInt(e.target.value, 10)
+              setWordCountTarget(Number.isNaN(n) ? WORDS_MIN : Math.min(WORDS_MAX, Math.max(WORDS_MIN, n)))
+            }}
+          />
+        </div>
       </div>
 
-      <DataTable 
-        columns={columns} 
-        data={filteredStaff} 
-        loading={loading}
-      />
+      {writeError && (
+        <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+          {writeError}
+        </p>
+      )}
+      <Button type="button" onClick={generate} disabled={writing || topic.trim().length < 3}>
+        {writing ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Generate'}
+      </Button>
+
+      <div className="border-t border-plum-100 pt-4 space-y-1.5">
+        <Label htmlFor="ai-image-prompt">Image prompt</Label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            id="ai-image-prompt"
+            value={imagePrompt}
+            onChange={(e) => setImagePrompt(e.target.value)}
+            maxLength={500}
+            placeholder="e.g. Sunrise over a quiet field, soft watercolor"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={generateImage}
+            disabled={imaging || imagePrompt.trim().length < 3}
+            className="shrink-0"
+          >
+            {imaging ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4 mr-1" />}
+            Generate image
+          </Button>
+        </div>
+        {imageError && (
+          <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+            {imageError}
+          </p>
+        )}
+        {imageAdded && <p className="text-xs text-slate-500">Image added to the end of your content.</p>}
+      </div>
     </div>
   )
 }

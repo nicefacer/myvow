@@ -92,6 +92,7 @@ model User {
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
   journalEntries       JournalEntry[]
+  weeklyCheckIns       WeeklyCheckIn[]
   marriageEvents       MarriageEvent[]
   covenantPayments     CovenantPayment[]
   chatFeedback         ChatFeedback[]
@@ -103,6 +104,7 @@ model User {
   coachProfile         CoachProfile?
   coachApplications    CoachApplication[]
   conversations        ConversationParticipant[]
+  presence             UserPresence?
   sentMessages         Message[]
   aiConversations      AiConversation[]
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
@@ -112,6 +114,81 @@ model User {
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
   counselorRecord      Counselor?
+  // Slice 1 foundation: support tickets and the testimonials wall.
+  supportTickets       SupportTicket[]
+  supportMessagesSent  SupportMessage[]
+  testimonials         Testimonial[]
+  // Slice 6: tickets this staff member has claimed from the queue.
+  supportTicketsClaimed SupportTicket[] @relation("SupportTicketClaimedBy")
+  // Slice 2 commerce-content: user-submitted events/programs + promotions.
+  eventsSubmitted      Event[]           @relation("EventSubmittedBy")
+  promotionRequests    PromotionRequest[]
+  programListings      ProgramListing[]
+  // Slice 3 ChatRestore volume: rolling 3h window usage events.
+  chatUsageEvents      ChatUsageEvent[]
+  // Slice 4 community: Village engagement, Groups, Prayer Circles.
+  communityPostLikes   CommunityPostLike[]
+  communityPostFollows CommunityPostFollow[]
+  // Slice 13 community forum v2: room managers and room-level bans.
+  communityRoomsManaged CovenantCommunityRoom[]    @relation("CommunityRoomManager")
+  communityRoomBans     CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
+  communityRoomBansIssued CovenantCommunityRoomBan[] @relation("CommunityRoomBanBy")
+  groupsCreated        Group[]
+  groupMemberships     GroupMembership[]
+  groupPosts           GroupPost[]
+  groupComments        GroupComment[]
+  // Slice 15a: paid leader applications this member submitted / reviewed.
+  groupApplications GroupApplication[] @relation("GroupApplicationApplicant")
+  groupApplicationsReviewed GroupApplication[] @relation("GroupApplicationReviewedBy")
+  prayerCirclesLed     PrayerCircle[]
+  prayerCircleMemberships PrayerCircleMembership[]
+  testimonialSessionsHosted TestimonialLiveSession[] @relation("TestimonialSessionHost")
+  testimonialSessionInvites TestimonialSessionInvite[] @relation("TestimonialSessionInvitee")
+  prayerCirclePosts    PrayerCirclePost[]
+  // Slice 5 friends: affiliate attribution, social graph, private feed.
+  referralAttributionsAsReferrer ReferralAttribution[] @relation("ReferralAttributionReferrer")
+  referralAttributionAsReferred  ReferralAttribution?  @relation("ReferralAttributionReferred")
+  affiliateRewards               AffiliateReward[]
+  following            Follow[]              @relation("FollowFollower")
+  followers            Follow[]              @relation("FollowFollowing")
+  notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
+  blocksInitiated      Block[]               @relation("BlocksInitiated")
+  blocksReceived       Block[]               @relation("BlocksReceived")
+  friendPosts          FriendPost[]
+  friendPostLikes      FriendPostLike[]
+  friendPostComments   FriendPostComment[]
+  friendPostTags       FriendPostTag[]
+  ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
+  /// Slice 23: shop products this user sells.
+  shopProducts         Product[]             @relation("ShopProductSeller")
+  shopLedger           ShopSellerLedgerEntry[]
+  shopPayoutAccount    ShopPayoutAccount?
+  shopPayouts          ShopPayout[]
+  // Slice 9 course builder: courses this coach authors, and uploaded media.
+  coachCoursesOwned    CoachCourse[]
+  mediaObjects         MediaObject[]
+  // Slice 10: AI course actions this person requested (usage and audit).
+  coachCourseAiJobs    CoachCourseAiJob[]
+  // Slice 11: courses this person is enrolled in, and course purchases.
+  coachCourseEnrollments CoachCourseEnrollment[]
+  coachCourseSales       CoachCourseSale[]
+  coachProductOrders     CoachProductOrder[]
+  // My Services: storefront product reviews this person has written.
+  coachProductReviews    CoachProductReview[]
+  // My Forum: coach-forum participation.
+  coachForumMemberships  CoachForumMember[]
+  coachForumPosts        CoachForumPost[]
+  coachForumComments     CoachForumComment[]
+  coachForumPostLikes    CoachForumPostLike[]
+  // Slice 20a coach schedule: availability, time off, and appointments.
+  coachAvailability      CoachAvailability[]
+  coachTimeOff           CoachTimeOff[]
+  coachAppointments      CoachAppointment[]  @relation("CoachAppointmentCoach")
+  clientAppointments     CoachAppointment[]  @relation("CoachAppointmentClient")
+  appointmentsCreated    CoachAppointment[]  @relation("CoachAppointmentCreatedBy")
+  bookingRequestsAsCoach  BookingRequest[]    @relation("BookingRequestCoach")
+  bookingRequestsAsClient BookingRequest[]    @relation("BookingRequestClient")
 
   @@index([dataRegion])
 }
@@ -220,6 +297,23 @@ model Product {
   // NGO-specific
   proceedsTo String? // "general", "building", "programs"
 
+  /// Slice 23: who is paid the product price. NULL is MyVow itself (the
+  /// ministry's own goods, settled to the platform, as every product was
+  /// before sellers existed). A seller lists digital products only; only
+  /// MyVow sells physical goods.
+  sellerUserId String?
+  seller       User?   @relation("ShopProductSeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
+  /// Admin-set shipping charge per unit for a physical product, in cents.
+  shippingCents Int?
+  /// The downloadable file of a digital product: a MediaObject of purpose
+  /// shop-product-file, readable only by its seller, admins, and buyers with
+  /// a paid, unrefunded order for this product. Never a public URL.
+  digitalMediaId String? @db.Uuid
+  /// Stripe Tax product tax code (a verified txcd_ id from SHOP_TAX_CODES).
+  /// Many US states tax digital goods, by category; NULL falls back to the
+  /// default for the product's kind.
+  taxCode String? @db.VarChar(20)
+
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
 
@@ -233,6 +327,7 @@ model Product {
   updatedAt DateTime @updatedAt
 
   @@index([category, status])
+  @@index([sellerUserId, status])
   @@map("products")
 }
 
@@ -247,9 +342,16 @@ enum ProductStatus {
 model Order {
   id          String  @id @default(cuid())
   orderNumber String  @unique
+  /// The recipient -- whose order this is. For a pay-for-a-friend checkout
+  /// (Slice 5), this is the FRIEND, not the payer; see paidByUserId.
   userId      String?
   user        User?   @relation(fields: [userId], references: [id])
   guestEmail  String?
+
+  /// Slice 5 pay-for-a-friend: set when someone other than `user` paid.
+  /// Null for an ordinary self-purchase.
+  paidByUserId String?
+  paidBy       User?   @relation("OrderPaidBy", fields: [paidByUserId], references: [id])
 
   items    OrderItem[]
   subtotal Decimal
@@ -265,11 +367,28 @@ model Order {
   transactionId   String?
 
   fulfillmentStatus FulfillmentStatus @default(PENDING)
+  /// Slice 23d: who is carrying a physical order (admin-entered logistics).
+  carrier           String?           @db.VarChar(80)
   trackingNumber    String?
   shippedDate       DateTime?
   deliveredDate     DateTime?
 
   notes String?
+
+  /// Slice 23 Model A, in integer cents, priced on the server at checkout.
+  /// The Decimal columns above are kept, in dollars, for older readers.
+  /// buyer pays = products + shipping + adminFee + processingFee + tax.
+  productsCents      Int?
+  shippingCents      Int?
+  adminFeeCents      Int?
+  processingFeeCents Int?
+  taxCents           Int?
+  totalCents         Int?
+  /// The actual Stripe fee once settled, for reporting. The buyer paid the
+  /// published-rate estimate; any difference is MyVow's, never a seller's.
+  actualProcessorFeeCents Int?
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  paidAt                  DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -321,6 +440,12 @@ model BlogPost {
   publishedAt  DateTime?
   scheduledFor DateTime?
 
+  /// COMMUNITY posts render only inside the dashboard community/blog views and
+  /// are excluded from GET /api/blog (the public site); they skip admin
+  /// approval since they never leave the community. PUBLIC posts keep the
+  /// existing non-admin -> PENDING_APPROVAL behavior. Slice 2 (commerce-content).
+  audience PostAudience @default(PUBLIC)
+
   categories String
   tags       String
 
@@ -333,11 +458,18 @@ model BlogPost {
 
   comments Comment[]
 
+  /// Slice 15c-2: optional group tag. groupOnly hides the post from everyone
+  /// but members of that group. SetNull so deleting a group keeps the post.
+  groupId   String?
+  group     Group?  @relation("BlogPostGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  groupOnly Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, publishedAt])
   @@index([categories])
+  @@index([groupId])
   @@map("blog_posts")
 }
 
@@ -347,6 +479,11 @@ enum PostStatus {
   PUBLISHED
   SCHEDULED
   ARCHIVED
+}
+
+enum PostAudience {
+  COMMUNITY
+  PUBLIC
 }
 
 // === PROGRAMS & BENEFICIARIES ===
@@ -457,6 +594,13 @@ model Event {
 
   status EventStatus @default(DRAFT)
 
+  /// Set when a member submitted this event through "Promote my event"
+  /// (Slice 2 commerce-content) rather than staff creating it directly. The
+  /// PromotionRequest with entityType EVENT and this event's id as entityId
+  /// is the approval/fee spine; null for NGO-created events.
+  submittedByUserId String?
+  submittedBy       User?   @relation("EventSubmittedBy", fields: [submittedByUserId], references: [id])
+
   registrations EventRegistration[]
   volunteers    EventVolunteer[]
 
@@ -538,6 +682,24 @@ model OrderItem {
   unitPrice  Decimal
   totalPrice Decimal
 
+  /// Slice 23: per-line settlement, because one cart can mix MyVow's goods and
+  /// several sellers' products. NULL seller is MyVow.
+  sellerUserId       String?
+  /// The product price per unit, frozen at checkout. The seller earns
+  /// unitPriceCents * quantity -- nothing is deducted from it.
+  unitPriceCents     Int?
+  /// MyVow's admin fee for this line (all units), frozen at checkout.
+  adminFeeCents      Int     @default(0)
+  shippingCents      Int     @default(0)
+  /// Sales tax Stripe Tax charged on THIS line, recorded at payment, so a
+  /// refund can return the tax on the product as well as its price.
+  taxCents           Int     @default(0)
+  /// Refunds return the product price only (owner decision); the transaction
+  /// fees are kept.
+  refundedCents      Int     @default(0)
+  refundedAt         DateTime?
+
+  @@index([sellerUserId])
   @@map("order_items")
 }
 
@@ -702,11 +864,45 @@ model Notification {
   message String
   link    String?
   isRead  Boolean @default(false)
+  /// Routing category (see src/lib/notifications/categories.ts); drives the
+  /// per-user email/push preferences. `type` is the legacy free-form label.
+  category String @default("system")
 
   createdAt DateTime @default(now())
 
   @@index([userId, isRead])
   @@map("notifications")
+}
+
+/// Per-user, per-category channel preferences. In-app is always on; a missing
+/// row means "use DEFAULT_PREFS".
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String
+  email     Boolean  @default(true)
+  push      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, category])
+  @@map("notification_preferences")
+}
+
+/// A browser Web Push endpoint registered by a user's device.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 // === AUDIT LOG ===
@@ -892,6 +1088,17 @@ model CovenantSubscription {
   status        String   @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
   messageCount  Int      @default(0)
   lastResetDate DateTime @default(now())
+  /// Slice 5 friends affiliate reward (owner-confirmed 2026-09-25): while in
+  /// the future, floors the resolved plan at STANDER independently of `tier`/
+  /// `status` -- see resolveCompPlan in src/lib/plans.ts. Set by
+  /// src/lib/referral-rewards.ts when a referrer earns a "10 paid referrals"
+  /// milestone; deliberately a separate field so the Stripe webhook downgrade
+  /// path (downgradeAiSubscriptionToFree in src/lib/ai-subscription.ts), which
+  /// only ever writes tier/status, can never observe or clobber it, and a
+  /// referrer who already has an equal/higher paid tier from real billing
+  /// simply keeps it (resolvePlan takes the higher of the two -- "stack as
+  /// credit, never downgrade"). Lapses on its own once passed; no expiry job.
+  compUntil     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -1184,8 +1391,18 @@ model CovenantCommunityRoom {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // Slice 13 community forum v2: stable slug, ordering, icon, and an
+  // optional manager (staff/coach) who moderates this room.
+  slug      String  @unique @default(cuid())
+  position  Int     @default(0)
+  iconKey   String?
+  managerId String?
+  manager   User?   @relation("CommunityRoomManager", fields: [managerId], references: [id], onDelete: SetNull)
+  bans      CovenantCommunityRoomBan[]
+
   posts CovenantCommunityPost[]
 
+  @@index([activeStatus, position])
   @@map("covenant_community_rooms")
 }
 
@@ -1198,12 +1415,35 @@ model CovenantCommunityPost {
   content          String
   isAnonymous      Boolean               @default(false)
   moderationStatus String                @default("PENDING") // PENDING, APPROVED, REJECTED
+  /// Advisory note from moderateCommunityContent() (src/lib/ai/agents.ts) when
+  /// the agent flagged this post for a human to look at (PENDING) rather than
+  /// auto-removing it outright (REJECTED, moderationStatus alone says that).
+  moderationFlag  String? @db.Text
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
+  // Slice 13 community forum v2: optional title, edit tracking, soft-delete.
+  title     String?
+  editedAt  DateTime?
+  deletedAt DateTime?
+
+  // Slice 4 community: like/repost/follow, and the engagement score that
+  // orders the feed ("more-liked content is shown more").
+  likeCount       Int     @default(0)
+  repostCount     Int     @default(0)
+  engagementScore Int     @default(0)
+  /// Set when this row is itself a repost of another post.
+  repostOfId String?
+  repostOf   CovenantCommunityPost?  @relation("CommunityPostReposts", fields: [repostOfId], references: [id])
+  reposts    CovenantCommunityPost[] @relation("CommunityPostReposts")
+
   comments CovenantCommunityComment[]
+  likes    CommunityPostLike[]
+  follows  CommunityPostFollow[]
+  media    CovenantCommunityPostMedia[]
 
   @@index([roomId, moderationStatus, createdAt])
+  @@index([roomId, moderationStatus, engagementScore])
   @@map("covenant_community_posts")
 }
 
@@ -1216,11 +1456,87 @@ model CovenantCommunityComment {
   content          String
   isAnonymous      Boolean               @default(false)
   moderationStatus String                @default("PENDING")
+  moderationFlag   String?               @db.Text
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
+  // Slice 13 community forum v2: edit tracking, soft-delete.
+  editedAt  DateTime?
+  deletedAt DateTime?
+
   @@index([postId, moderationStatus, createdAt])
   @@map("covenant_community_comments")
+}
+
+enum CommunityMediaKind {
+  IMAGE
+  VIDEO
+}
+
+/// Slice 13 community forum v2: image/video attachments on a post, ordered
+/// by `position`. `mediaId` references the shared media/blob store (uuid),
+/// not a local table -- this row is just the post<->media join + ordering.
+model CovenantCommunityPostMedia {
+  id        String                @id @default(cuid())
+  postId    String
+  post      CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaId   String                @db.Uuid
+  kind      CommunityMediaKind
+  position  Int                   @default(0)
+  createdAt DateTime              @default(now())
+
+  @@unique([postId, position])
+  @@index([postId])
+  @@map("covenant_community_post_media")
+}
+
+/// Slice 13 community forum v2: a room-level ban -- the banned user can no
+/// longer post/comment in this room. `bannedById` is the acting staff/coach
+/// User id, FK'd with onDelete SetNull so removing that moderator's account
+/// nulls the audit reference but preserves the ban itself.
+model CovenantCommunityRoomBan {
+  id         String                @id @default(cuid())
+  roomId     String
+  room       CovenantCommunityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User                  @relation("CommunityRoomBanUser", fields: [userId], references: [id], onDelete: Cascade)
+  bannedById String?
+  bannedBy   User?                 @relation("CommunityRoomBanBy", fields: [bannedById], references: [id], onDelete: SetNull)
+  reason     String?
+  createdAt  DateTime              @default(now())
+
+  @@unique([roomId, userId])
+  @@map("covenant_community_room_bans")
+}
+
+/// Slice 4 community: one like per member per post. The post's likeCount is
+/// a denormalised counter kept in sync at write time, so ranking never needs
+/// an aggregate join.
+model CommunityPostLike {
+  id        String                @id @default(cuid())
+  postId    String
+  post      CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+
+  @@unique([postId, userId])
+  @@map("community_post_likes")
+}
+
+/// Slice 4 community: "follow a thread" -- a member subscribing to a post,
+/// distinct from a room-level subscription (rooms have none; follow is
+/// per-thread only for this slice).
+model CommunityPostFollow {
+  id        String                @id @default(cuid())
+  postId    String
+  post      CovenantCommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+
+  @@unique([postId, userId])
+  @@map("community_post_follows")
 }
 
 // === PRIVATE JOURNAL + MARRIAGE TIMELINE — covenathelp.md §journal ===
@@ -1505,14 +1821,37 @@ model SafetyEvent {
 }
 
 // === CONTENT BOOST PRICING ===
-model BoostPricing {
-  id           String   @id @default(cuid())
-  entityType   String   @unique // BLOG_POST, EVENT, PRODUCT, PROGRAM
-  price        Decimal  @db.Decimal(10, 2)
-  durationDays Int
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+/// Where on MyVow's pages a boosted listing appears (spec 6.4). An enum, not
+/// free text, so a placement cannot be invented at a call site and the
+/// directory can only sort by positions that exist. Adding one is an enum
+/// migration plus a BoostPricing row.
+enum BoostPlacement {
+  DIRECTORY_TOP      // top of /meet-your-coach (or the entity's own directory)
+  CATEGORY_TOP       // top of one specialty's / category's results
+  SEARCH_RESULTS_TOP // top of keyword search results
+  HOMEPAGE_FEATURED  // a slot on the MyVow homepage
+}
 
+/// The ONE boost price table, for both rails: the Stripe promotion_fee checkout
+/// and the wallet route. An admin sets a price per (content type, placement)
+/// at /admin/boost-pricing. The amount charged is frozen onto the
+/// PromotionRequest at checkout, so a later price change never rewrites what a
+/// past boost cost.
+model BoostPricing {
+  id           String         @id @default(cuid())
+  /// A PromotionEntityType value (EVENT, PROGRAM, GROUP, COACH_PROFILE, ...)
+  /// or a wallet-boostable type (BLOG_POST, PRODUCT).
+  entityType   String
+  placement    BoostPlacement
+  /// Minor units, as every other money column here. Was Decimal `price`.
+  priceCents   Int
+  durationDays Int
+  /// Off means not offered; nothing can be bought at an inactive price.
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([entityType, placement])
   @@map("boost_pricing")
 }
 
@@ -1591,8 +1930,66 @@ model ReferralLink {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  attributions ReferralAttribution[]
+
   @@index([userId])
   @@map("referral_links")
+}
+
+/// Slice 5 friends: which specific member came from which referral link, so
+/// an affiliate reward can be paid when THAT member later buys a ChatRestore
+/// tier. ReferralLink.conversions (above) is only an aggregate counter and
+/// cannot answer "did this particular referred friend convert" -- this row
+/// can. @@unique on referredUserId: a member is attributed to the first link
+/// they arrived through, once, ever.
+model ReferralAttribution {
+  id             String       @id @default(cuid())
+  referralLinkId String
+  referralLink   ReferralLink @relation(fields: [referralLinkId], references: [id], onDelete: Cascade)
+  referrerUserId String
+  referrer       User         @relation("ReferralAttributionReferrer", fields: [referrerUserId], references: [id])
+  referredUserId String       @unique
+  referred       User         @relation("ReferralAttributionReferred", fields: [referredUserId], references: [id])
+
+  /// Set the first time this referred member's CovenantSubscription reaches a
+  /// paid tier (STANDER or MIRACLE) -- permanent once set, so a later
+  /// downgrade/re-upgrade never un-counts or double-counts them. This is the
+  /// durable "became a paid referral" flag src/lib/referral-rewards.ts counts
+  /// against the owner-confirmed 2026-09-25 milestone rule (10 paid referrals
+  /// = 1 month free Covenant Stander), replacing the earlier per-referral $10
+  /// cash placeholder this column used to gate (formerly `rewardedAt`).
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([referrerUserId])
+  @@map("referral_attributions")
+}
+
+/// Slice 5 friends: audit + idempotency record for the "10 paid referrals ->
+/// 1 month free Covenant Stander" reward (owner-confirmed 2026-09-25,
+/// replacing the earlier $10-per-referral cash placeholder). One row per
+/// milestone reached -- @@unique on [referrerUserId, milestone] is what makes
+/// granting idempotent: milestone 1 (paid referrals 1-10), milestone 2
+/// (11-20), etc. can each only be inserted once, so re-evaluating after 20
+/// paid referrals grants exactly the two rewards due, never more, and a
+/// redelivered webhook or a race between two qualifying purchases cannot
+/// double-grant the same milestone. See src/lib/referral-rewards.ts.
+model AffiliateReward {
+  id                String   @id @default(cuid())
+  referrerUserId    String
+  referrer          User     @relation(fields: [referrerUserId], references: [id], onDelete: Cascade)
+  /// 1st reward = 1, 2nd = 2, ... -- floor(paidReferralCount / 10) at grant time.
+  milestone         Int
+  /// The referrer's paid-referral count at the moment this was granted (audit trail only).
+  paidReferralCount Int
+  tier              String   @default("STANDER")
+  /// The CovenantSubscription.compUntil value this grant set/extended to.
+  compUntil         DateTime
+  createdAt         DateTime @default(now())
+
+  @@unique([referrerUserId, milestone])
+  @@index([referrerUserId])
+  @@map("affiliate_rewards")
 }
 
 // === COACH MARKETPLACE ===
@@ -1603,6 +2000,7 @@ model CoachProfile {
   id     String @id @default(cuid())
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  testimonialLiveSessions TestimonialLiveSession[]
 
   /// The registry row this listing represents. Nullable during the backfill;
   /// once every listing is linked this becomes required, and the directory
@@ -1626,7 +2024,17 @@ model CoachProfile {
 
   acceptingClients Boolean @default(true)
   isPublished      Boolean @default(false)
+  /// Admin-set. Still a vetting signal for coach recommendations, but no longer
+  /// orders the directory: that is boostedUntil (spec 6.4), which expires on
+  /// its own.
   isFeatured       Boolean @default(false)
+
+  /// Slice 22 (6.4): a paid boost, live while in the future. No job clears it.
+  boostedUntil   DateTime?
+  boostPlacement BoostPlacement?
+  /// The coach's own opt-in from Settings. Off: My Bookings explains boosting
+  /// and offers nothing.
+  boostOptIn     Boolean         @default(false)
 
   // Denormalised review aggregates, recalculated when a review is written.
   ratingAverage Float @default(0)
@@ -1634,12 +2042,68 @@ model CoachProfile {
 
   services     CoachService[]
   testimonials CoachTestimonial[]
+  products     CoachProduct[]
+  forum        CoachForum?
+  credentials  CoachCredential[]
+  sections     CoachStorefrontSection[]
+  /// Slice 22 (6.1): anonymous storefront counts for My Bookings.
+  storefrontEvents CoachStorefrontEvent[]
+  theme        CoachStorefrontTheme     @default(PLUM)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([isPublished, isFeatured])
   @@map("coach_profiles")
+}
+
+/// One arranged section of a coach's storefront.
+///
+/// A coach arranges a fixed palette of sections rather than composing
+/// arbitrary blocks: @@unique([profileId, kind]) keeps each section's
+/// `settings` shape knowable and the public page's structure predictable for
+/// the directory and for SEO. If repeatable blocks are wanted later, drop the
+/// constraint and add a label -- no migration of existing rows is needed.
+model CoachStorefrontSection {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  kind      CoachStorefrontSectionKind
+  isVisible Boolean                    @default(true)
+  sortOrder Int                        @default(0)
+
+  /// Coach-authored overrides: heading, body, and kind-specific settings.
+  /// Validated per kind at the API boundary and parsed through parseSettings
+  /// on every read, never trusted as-is.
+  settings Json @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([profileId, kind])
+  @@index([profileId, sortOrder])
+  @@map("coach_storefront_sections")
+}
+
+enum CoachStorefrontSectionKind {
+  BANNER
+  IDENTITY
+  ABOUT
+  SERVICES
+  SESSIONS
+  COURSES
+  CREDENTIALS
+  TESTIMONIALS
+  FAQ
+  CONTACT_CTA
+}
+
+enum CoachStorefrontTheme {
+  PLUM
+  LEAF
+  ROSE
+  SLATE
 }
 
 model CoachService {
@@ -1671,6 +2135,15 @@ model CoachService {
   packageSessionCount Int?
 
   durationMinutes Int?
+  /// The coach's own words for how long or how often: "3 hours", "Weekly",
+  /// "6 sessions". A derived "<n> min" cannot express a cadence, and a
+  /// RETAINER has no durationMinutes at all, so the label is the only thing
+  /// that can describe every pricingModel. Falls back to the derived minutes
+  /// when unset.
+  durationLabel   String?
+  /// False for a service created by accepting a custom offer in chat: a price
+  /// agreed with one client must never appear on the public storefront.
+  isListed        Boolean @default(true)
   deliveryMode    String @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
   sortOrder       Int    @default(0)
 
@@ -1678,6 +2151,7 @@ model CoachService {
   escrows          EscrowTransaction[]
   packagePurchases PackagePurchase[]
   retainers        RetainerSubscription[]
+  bookingRequests  BookingRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1695,10 +2169,405 @@ model CoachTestimonial {
   authorLabel String // "David & Emma", or "Anonymous"
   isPublished Boolean @default(true)
 
+  /// Optional testimonial video (MediaObject id, purpose testimonial-video).
+  videoMediaId String?
+
   createdAt DateTime @default(now())
 
   @@index([profileId, isPublished])
+  @@index([videoMediaId])
   @@map("coach_testimonials")
+}
+
+// === MY SERVICES: coach storefront products ================================
+// A CoachProduct is the marketing/authoring entity a coach builds in the
+// 8-step "My Services" wizard, with its own public page. It is deliberately
+// separate from CoachService: services carry the escrow / PackagePurchase /
+// scope-agreement plumbing, and are left untouched. A product's bookable unit
+// is a CoachProductPackage, whose id is handed to checkout.
+
+enum CoachProductType {
+  ONE_ON_ONE
+  GROUP
+  COURSE
+  WEBINAR
+  WORKBOOK
+  SUBSCRIPTION
+  PACKAGE
+  CUSTOM
+}
+
+enum CoachProductVisibility {
+  DRAFT
+  PUBLISHED
+  PRIVATE
+}
+
+enum CoachPackageTier {
+  BASIC
+  STANDARD
+  PREMIUM
+}
+
+enum CoachProductMediaKind {
+  IMAGE
+  VIDEO
+  PDF
+  AUDIO
+}
+
+model CoachProduct {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  slug        String
+  productType CoachProductType
+  title       String
+  tagline     String?
+  category    String?
+  subcategory String?
+  language    String?
+  /// Delivery channels, validated against the enum in
+  /// src/lib/coach-products/enums.ts (ZOOM, GOOGLE_MEET, PHONE, WHATSAPP,
+  /// TELEGRAM, IN_PERSON, RECORDED, DOWNLOAD).
+  deliveryMethods String[] @default([])
+
+  description String @db.Text
+
+  /// Which product image is the hero on the public page. References
+  /// CoachProductMedia.id (not a MediaObject directly).
+  heroMediaId String?
+
+  visibility CoachProductVisibility @default(DRAFT)
+
+  metaTitle       String?
+  metaDescription String?
+
+  // Availability (stored + displayed; not wired to a live calendar this slice).
+  bookingRequired Boolean  @default(false)
+  timezone        String?
+  workingDays     String[] @default([])
+  hoursStart      String?
+  hoursEnd        String?
+
+  // Denormalised review aggregates, recomputed when a review is written.
+  ratingAverage Float @default(0)
+  ratingCount   Int   @default(0)
+
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  packages CoachProductPackage[]
+  benefits CoachProductBenefit[]
+  extras   CoachProductExtra[]
+  faqs     CoachProductFaq[]
+  media    CoachProductMedia[]
+  reviews  CoachProductReview[]
+  /// Slice 22c: purchases. Restrict on the order side -- a product that has
+  /// been sold is a financial record and cannot be hard-deleted.
+  orders   CoachProductOrder[]
+
+  @@unique([profileId, slug])
+  @@index([profileId, visibility])
+  @@map("coach_products")
+}
+
+model CoachProductPackage {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  tier        CoachPackageTier
+  name        String
+  description String?
+
+  /// Integer minor units, matching CoachService.priceCents.
+  priceCents Int
+  currency   String @default("USD")
+
+  sessionLengthMinutes Int?
+  sessionCount         Int?
+  deliveryDays         Int?
+  emailSupport         Boolean  @default(false)
+  resources            String[] @default([])
+
+  // Optional discount. originalPriceCents is the struck-through price shown
+  // beside the sale price; discountPercent drives the "% OFF" badge.
+  originalPriceCents Int?
+  discountPercent    Int?
+  discountEndsAt     DateTime?
+  couponCode         String?
+
+  sortOrder Int @default(0)
+
+  @@unique([productId, tier])
+  @@map("coach_product_packages")
+}
+
+model CoachProductBenefit {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  text      String
+  sortOrder Int    @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_benefits")
+}
+
+model CoachProductExtra {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  title      String
+  priceCents Int
+  currency   String @default("USD")
+  sortOrder  Int    @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_extras")
+}
+
+model CoachProductFaq {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  question  String
+  answer    String @db.Text
+  sortOrder Int    @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_faqs")
+}
+
+model CoachProductMedia {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  /// The completed upload in the object store. kind is derived from
+  /// MediaObject.contentType at read time.
+  mediaObjectId String      @db.Uuid
+  mediaObject   MediaObject @relation(fields: [mediaObjectId], references: [id], onDelete: Cascade)
+
+  kind      CoachProductMediaKind
+  caption   String?
+  sortOrder Int                   @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("coach_product_media")
+}
+
+model CoachProductReview {
+  id        String       @id @default(cuid())
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Dimension ratings, 1-5.
+  overall       Int
+  communication Int
+  knowledge     Int
+  helpfulness   Int
+  wouldRecommend Boolean
+
+  comment String @db.Text
+
+  moderationStatus String @default("APPROVED") // APPROVED, PENDING, REJECTED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, moderationStatus, createdAt])
+  @@map("coach_product_reviews")
+}
+
+// === MY FORUM: coach-scoped community =======================================
+// One forum per coach profile. Distinct from the global CovenantCommunity: this
+// one has an owner, explicit membership, categories and coach moderation. The
+// global community is untouched.
+
+enum CoachForumMemberStatus {
+  ACTIVE
+  BANNED
+}
+
+model CoachForum {
+  id        String       @id @default(cuid())
+  profileId String       @unique
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  guidelines  String? @db.Text
+
+  /// When true, a member's new post starts PENDING and needs coach approval.
+  postApprovalRequired Boolean @default(false)
+
+  isActive        Boolean @default(true)
+  slogan          String?
+  logoMediaId     String?
+  brandColor      String?
+  contactEmail    String?
+  contactUrl      String?
+  membersCanPost  Boolean @default(true)
+  allowComments   Boolean @default(true)
+  showMemberCount Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  categories CoachForumCategory[]
+  members    CoachForumMember[]
+  posts      CoachForumPost[]
+
+  @@map("coach_forums")
+}
+
+model CoachForumCategory {
+  id      String     @id @default(cuid())
+  forumId String
+  forum   CoachForum @relation(fields: [forumId], references: [id], onDelete: Cascade)
+
+  name        String
+  slug        String
+  description String?
+  sortOrder   Int    @default(0)
+
+  posts CoachForumPost[]
+
+  @@unique([forumId, slug])
+  @@index([forumId, sortOrder])
+  @@map("coach_forum_categories")
+}
+
+model CoachForumMember {
+  id      String     @id @default(cuid())
+  forumId String
+  forum   CoachForum @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status CoachForumMemberStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+
+  @@unique([forumId, userId])
+  @@index([userId])
+  @@map("coach_forum_members")
+}
+
+model CoachForumPost {
+  id         String              @id @default(cuid())
+  forumId    String
+  forum      CoachForum          @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  categoryId String?
+  category   CoachForumCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  authorUserId String
+  author       User   @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  title   String
+  content String @db.Text
+
+  moderationStatus String @default("APPROVED") // APPROVED, PENDING, REJECTED
+  moderationFlag   String? @db.Text
+
+  likeCount       Int     @default(0)
+  repostCount     Int     @default(0)
+  commentCount    Int     @default(0)
+  engagementScore Int     @default(0)
+  isPinned        Boolean @default(false)
+
+  repostOfId String?
+  repostOf   CoachForumPost?  @relation("CoachForumReposts", fields: [repostOfId], references: [id])
+  reposts    CoachForumPost[] @relation("CoachForumReposts")
+
+  comments CoachForumComment[]
+  likes    CoachForumPostLike[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([forumId, moderationStatus, createdAt])
+  @@index([forumId, moderationStatus, engagementScore])
+  @@map("coach_forum_posts")
+}
+
+model CoachForumComment {
+  id     String         @id @default(cuid())
+  postId String
+  post   CoachForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  authorUserId String
+  author       User   @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  content String @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+  @@map("coach_forum_comments")
+}
+
+model CoachForumPostLike {
+  id     String         @id @default(cuid())
+  postId String
+  post   CoachForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId String
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@map("coach_forum_post_likes")
+}
+
+// === MY TRAININGS: coach-uploaded certifications and awards ==================
+// Self-reported by the coach. `verified` is admin-set and never presented as
+// platform verification until true; the public page labels the rest
+// "Self-reported". Distinct from CounselorTrainingRecord (platform vetting).
+
+enum CoachCredentialKind {
+  CERTIFICATION
+  AWARD
+}
+
+model CoachCredential {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  kind        CoachCredentialKind
+  title       String
+  issuer      String?
+  issuedOn    DateTime?
+  expiresOn   DateTime?
+  referenceId String?
+  description String?             @db.Text
+
+  /// Optional proof file (image or PDF) in the object store.
+  mediaObjectId String?      @db.Uuid
+  mediaObject   MediaObject? @relation(fields: [mediaObjectId], references: [id], onDelete: SetNull)
+
+  /// Admin-set. Never written by the coach. The public page shows
+  /// "Self-reported" until this is true.
+  verified    Boolean @default(false)
+  isPublished Boolean @default(true)
+
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([profileId, sortOrder])
+  @@map("coach_credentials")
 }
 
 // Intake for people applying to coach on MyVow. Kept separate from
@@ -1769,14 +2638,45 @@ model Conversation {
   subject       String?
   lastMessageAt DateTime @default(now())
 
+  /// Slice 15b: set for a group's chat conversation (one per group); null for
+  /// 1:1 and coach conversations. The conversation goes when the group goes.
+  groupId String? @unique
+  group   Group?  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
   participants ConversationParticipant[]
   messages     Message[]
+  /// In-chat offers sent into this thread (slice 22b-2).
+  quotes       ServiceQuote[]
+
+  /// Time-to-first-reply, measured on the thread because that is what it is a
+  /// property of. Both are WRITE-ONCE (set only while null): a long thread
+  /// must measure the first reply, not the most recent one.
+  firstInboundAt DateTime?
+  firstReplyAt   DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([lastMessageAt])
   @@map("conversations")
+}
+
+/// One row per user, upserted by a heartbeat from an open dashboard tab.
+///
+/// Deliberately a separate table rather than columns on User: User carries
+/// sealed PII under row-level security, and a row rewritten on every heartbeat
+/// has no business sharing that table's contention or its policies.
+///
+/// There is no `isOnline` boolean on purpose. Online is derived as "lastSeenAt
+/// within PRESENCE_WINDOW_SECONDS", so a browser that closes without saying
+/// goodbye goes offline on its own and no cleanup job is needed.
+model UserPresence {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeenAt DateTime @default(now())
+
+  @@index([lastSeenAt])
+  @@map("user_presence")
 }
 
 model ConversationParticipant {
@@ -1801,13 +2701,52 @@ model Message {
   senderId       String
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
 
-  body   String
-  readAt DateTime?
+  /// Empty string for a pure media/voice message (kept NOT NULL so existing
+  /// readers that treat body as a string keep working).
+  body   String      @default("")
+  /// Slice 15b: TEXT for plain messages; media kinds carry attachmentMediaId
+  /// (a MediaObject id; validated by assertChatMedia, not an FK).
+  kind              MessageKind @default(TEXT)
+  attachmentMediaId String?
+  readAt            DateTime?
+
+  /// Set on an OFFER message. A real relation, unlike attachmentMediaId which
+  /// this schema deliberately leaves un-FK'd: an offer is a commerce object,
+  /// and a message pointing at a deleted offer would be a priced promise with
+  /// nothing behind it. Restrict, not Cascade: an accepted offer is a financial
+  /// record and must not vanish with a message.
+  offerId String?       @db.Uuid
+  offer   ServiceQuote? @relation(fields: [offerId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
 
   @@index([conversationId, createdAt])
   @@map("messages")
+}
+
+enum MessageKind {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  VOICE
+  /// Slice 22b-2: an in-chat offer; the message's offerId points at it.
+  OFFER
+}
+
+/// Slice 15b: user-level block. Either direction hides feed content and
+/// refuses 1:1 messaging between the pair (enforced in src/lib/social/block.ts).
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("BlocksInitiated", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
 }
 
 // ---------------------------------------------------------------------------
@@ -2074,6 +3013,8 @@ model Counselor {
   sessions              CounselingSession[]
   consents              EngagementConsent[]
   escrows               EscrowTransaction[]
+  /// Slice 22c: coach products this counselor sold.
+  productOrders         CoachProductOrder[]
   goodwillPayments      PlatformGoodwillPayment[]
   discountCodes         DiscountCode[]
   quotes                ServiceQuote[]
@@ -2865,6 +3806,18 @@ enum QuoteStatus {
   ACCEPTED
   EXPIRED
   WITHDRAWN
+  /// The client said no. Before slice 22b-2 a client could only let a quote
+  /// lapse, and "no thanks" is a different fact from "ran out of time".
+  DECLINED
+}
+
+enum QuoteKind {
+  CUSTOM_SESSION
+  BUNDLE
+  /// Accepted into the enum but refused by the API until Slice 22c builds the
+  /// product checkout its acceptance depends on. A coach must not be able to
+  /// send an offer a buyer cannot accept.
+  PRODUCT_LINK
 }
 
 /// A discount code, scoped to whoever owns it.
@@ -2968,11 +3921,35 @@ model ServiceQuote {
 
   acceptedEscrowId String? @db.Uuid
 
+  /// The chat thread this offer was sent into. NULL for a quote sent outside
+  /// a conversation, which is how every quote before slice 22b-2 was created --
+  /// so this stays optional rather than backfilled. SetNull because deleting a
+  /// conversation must not delete the financial record of an offer that may
+  /// already have been accepted and charged.
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  kind QuoteKind @default(CUSTOM_SESSION)
+
+  /// The coach's own words for the shape of the work: "90 minutes",
+  /// "3 sessions over a month". Free text because a bespoke offer is bespoke.
+  durationLabel String? @db.VarChar(60)
+  deliveryDays  Int?
+
+  /// Set by the moderation agent (moderatePromotionRequest) when an in-chat
+  /// offer's text looks off-policy, e.g. soliciting payment outside MyVow.
+  /// Advisory only: flagged for an admin, never used to refuse the send.
+  moderationFlag String? @db.Text
+
+  /// The OFFER message(s) that carry this quote into its thread.
+  messages Message[]
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([subjectId, status])
   @@index([counselorId, status])
+  @@index([conversationId])
   @@map("service_quotes")
 }
 
@@ -4167,4 +5144,1469 @@ model ContactMessage {
   @@index([email, createdAt])
   @@index([handledAt, createdAt])
   @@map("contact_messages")
+}
+
+// === SLICE 1 FOUNDATION: SUPPORT TICKETS ===
+// Basic support tickets, available to every plan. Priority defaults from the
+// member's plan (STANDER/MIRACLE -> PRIORITY) via src/lib/plans.ts; live chat
+// and the instant AI agent are Slice 6 and are advertised here as "coming
+// soon", gated by the 'support.livechat' feature for paid plans.
+enum SupportTicketStatus {
+  OPEN
+  PENDING
+  ANSWERED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  NORMAL
+  PRIORITY
+}
+
+model SupportTicket {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+  subject  String @db.VarChar(200)
+  body     String @db.Text
+  /// Free-text category chosen by the member, e.g. "Billing", "Account".
+  category String? @db.VarChar(60)
+
+  status   SupportTicketStatus   @default(OPEN)
+  priority SupportTicketPriority @default(NORMAL)
+
+  /// Slice 6: which staff member has this ticket in the queue. Null means
+  /// unclaimed. Staff claim before replying so two staff do not collide on
+  /// the same ticket in the queue.
+  claimedByUserId String?
+  claimedBy       User?   @relation("SupportTicketClaimedBy", fields: [claimedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages SupportMessage[]
+
+  @@index([userId, createdAt])
+  @@index([status, priority, createdAt])
+  @@index([claimedByUserId])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id           String        @id @default(cuid())
+  ticketId     String
+  ticket       SupportTicket @relation(fields: [ticketId], references: [id])
+  authorUserId String
+  author       User          @relation(fields: [authorUserId], references: [id])
+  body         String        @db.Text
+  /// True when the author replied as staff, so the thread can render the two
+  /// sides distinctly without a second lookup.
+  isStaff      Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+// === SLICE 1 FOUNDATION: TESTIMONIALS WALL ===
+// Available to every plan, both posting and reading. The byline is the
+// non-PHI User.displayName (or "A MyVow member" when posted anonymously) --
+// never the sealed name from identity.ts, because this wall is public within
+// the app and must not read PHI.
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Testimonial {
+  id                String @id @default(cuid())
+  userId            String
+  user              User   @relation(fields: [userId], references: [id])
+  authorDisplayName String @db.VarChar(120)
+  title             String? @db.VarChar(160)
+  body              String @db.Text
+  imageUrl          String?
+  /// Optional testimonial video (MediaObject id, purpose testimonial-video).
+  videoMediaId      String?
+
+  status TestimonialStatus @default(PENDING)
+
+  /// Advisory note from the moderation agent (src/lib/ai/agents.ts
+  /// moderateTestimonial()) when content looks off-policy or unsafe. Shown to
+  /// admins only; never blocks submission and never auto-rejects.
+  moderationFlag String? @db.Text
+
+  createdAt  DateTime  @default(now())
+  approvedAt DateTime?
+
+  @@index([status, approvedAt])
+  @@index([userId, createdAt])
+  @@index([videoMediaId])
+  @@map("testimonials")
+}
+
+// === SLICE 2 COMMERCE-CONTENT: PROMOTE-TO-DIRECTORY FLOW ===
+// The inquiry/approval spine for "promote my event" and "promote my program":
+// click Promote -> fill inquiry -> admin approve/request-edit/reject -> user
+// pays a fee tier -> the underlying Event/ProgramListing is published and
+// boosted. One model serves both entity types so admins review both from one
+// queue.
+enum PromotionEntityType {
+  EVENT
+  PROGRAM
+  PRODUCT
+  BLOG_POST
+  /// A member's own Community Group (Slice 4), promoted online+offline via
+  /// the same pay-per-listing PromotionRequest spine as events/programs.
+  /// Unlike EVENT/PROGRAM, the entity already exists before the inquiry --
+  /// the group is promoted, not created by promoting.
+  GROUP
+  /// Slice 22 (6.4): a coach's own storefront, boosted in the directory.
+  /// Exists before the inquiry, like GROUP; entityId is the CoachProfile.id.
+  COACH_PROFILE
+}
+
+enum PromotionStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+  REJECTED
+  PAID
+  LIVE
+}
+
+model PromotionRequest {
+  id         String              @id @default(cuid())
+  userId     String
+  user       User                @relation(fields: [userId], references: [id])
+  entityType PromotionEntityType
+  /// The Event.id or ProgramListing.id this inquiry is about.
+  entityId   String
+
+  /// The inquiry form's answers -- whatever the entity type asked for.
+  details Json
+
+  status   PromotionStatus @default(PENDING)
+  /// Set by the moderation agent (src/lib/ai/agents.ts
+  /// moderatePromotionRequest()) when the submission looks off-policy.
+  /// Advisory only; an admin still makes the call.
+  moderationFlag String?         @db.Text
+  adminNote      String?
+  /// LEGACY: the hardcoded STANDARD/FEATURED tier, before BoostPricing priced
+  /// placements. Kept for rows and in-flight checkouts made before that.
+  feeTier        String?
+
+  /// Frozen at checkout from BoostPricing, so an admin's later price change
+  /// never rewrites what this boost cost or how long it lasts.
+  placement   BoostPlacement?
+  amountCents Int?
+  boostDays   Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("promotion_requests")
+}
+
+// === SLICE 2 COMMERCE-CONTENT: USER-FACING PROGRAM LISTINGS ===
+// `Program` (schema above) is the NGO's own internal record -- budget,
+// beneficiaries, staffing -- and stays that way. A member "promoting a
+// program" is a different, public-facing thing (a ministry or outreach they
+// run, listed in MyVow's directory), so it gets its own model rather than
+// overloading Program with user submissions. Mirrors Event's promote flow:
+// PromotionRequest with entityType PROGRAM points at a ProgramListing here.
+enum ProgramListingStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+model ProgramListing {
+  id          String @id @default(cuid())
+  submittedByUserId String
+  submittedBy User   @relation(fields: [submittedByUserId], references: [id])
+
+  title       String
+  slug        String  @unique
+  description String
+  category    String?
+  contactInfo String?
+  website     String?
+
+  status ProgramListingStatus @default(DRAFT)
+
+  // Content boost — see api/boost/payment
+  boostedUntil DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@map("program_listings")
+}
+
+// === SLICE 3: CHATRESTORE ROLLING-WINDOW VOLUME ===
+// One row per counted (non-safety) chat turn. The rolling 3h cap
+// (src/lib/chatrestore/volume.ts) counts rows in the trailing window rather
+// than relying on CovenantSubscription.messageCount/lastResetDate, which is a
+// FIXED window and cannot express "resets 3 hours after each message ages
+// out". messageCount may still be read as a cheap hint elsewhere; this table
+// is the authoritative count for enforcement.
+model ChatUsageEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("chat_usage_events")
+}
+
+// === SLICE 4: COMMUNITY GROUPS (WhatsApp-style, member-run) ===
+// Deliberately NOT the coach subsystem's CommunityGroup/CommunityPost above
+// (those key off CoachUser, an intentionally separate identity space -- see
+// the comment on the coach subsystem section). This is the member-facing
+// feature: joining/posting/leaving a group is available on every plan.
+// Slice 15a: becoming a group *leader* now goes through a paid
+// (STANDER+) GroupApplication reviewed by an admin instead of instant
+// create -- see GroupApplication below. The directory fields here
+// (state/zip/contactInfo/meetingSchedule/mode/programActivities) are
+// copied from the approved application when the Group is created.
+model Group {
+  id              String  @id @default(cuid())
+  name            String
+  description     String?
+  createdByUserId String
+  createdBy       User    @relation(fields: [createdByUserId], references: [id])
+
+  /// Private by default -- the norm for this feature. A group only becomes
+  /// discoverable outside its own invite code once promoted (below).
+  isPrivate Boolean @default(true)
+  /// A short, shareable code -- the WhatsApp-style "join via link" flow.
+  /// Regenerable by the owner; never guessable-short.
+  inviteCode String @unique
+
+  /// Set true once a paid PromotionRequest (entityType GROUP) completes --
+  /// the group then appears in the public groups directory. Distinct from
+  /// isPrivate: an unlisted group's content is still member-only either way.
+  isListed     Boolean   @default(false)
+  boostedUntil DateTime?
+
+  /// Slice 15a directory fields -- nullable until the group is created via
+  /// an approved GroupApplication (older/instant-created groups have none).
+  /// `state` is a 2-letter US code or the literal 'ONLINE' (see
+  /// src/lib/groups/us-states.ts); no member PII, discovery-only.
+  state             String?
+  zip               String?
+  contactInfo       String?
+  meetingSchedule   String?
+  mode              GroupMode?
+  programActivities String[] @default([])
+
+  memberships      GroupMembership[]
+  posts            GroupPost[]
+  chatConversation Conversation?
+
+  /// Slice 15c-2: posts tagged to this group.
+  taggedFriendPosts FriendPost[] @relation("FriendPostGroup")
+  taggedBlogPosts   BlogPost[]   @relation("BlogPostGroup")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isListed, boostedUntil])
+  @@map("groups")
+}
+
+/// Slice 15a: venue/meeting mode for a group, set on the leader application
+/// and copied to the Group's directory fields on admin approval.
+enum GroupMode {
+  ONLINE
+  OFFLINE
+  BOTH
+}
+
+/// Slice 15a: a paid (STANDER+) member's request to lead a new group.
+/// Replaces v1 instant `POST /api/groups` create. Reviewed by an admin;
+/// APPROVE creates the Group (owner membership + directory fields copied)
+/// and sets createdGroupId; REJECT sets a note. ZIP-5 + attested count are
+/// trust-based -- no per-member PII is collected here.
+model GroupApplication {
+  id              String @id @default(cuid())
+  applicantUserId String
+  applicant       User   @relation("GroupApplicationApplicant", fields: [applicantUserId], references: [id])
+
+  groupName   String
+  description String
+
+  /// Venue -- nullable for ONLINE-mode applications.
+  addressLine String?
+  zip         String
+  state       String
+  mode        GroupMode
+
+  meetingSchedule String
+  meetingTimezone String?
+
+  /// How members reach the leader -- copied to Group.contactInfo on
+  /// approval (Task 4). Optional: the directory can still list a group
+  /// without it, same as v1 Groups did.
+  contactInfo String?
+
+  /// Attestation, not a member roster: the applicant asserts a headcount
+  /// (CHECK >= 5 in the migration) and accepts the attestation; no names
+  /// or other member PII are collected at application time.
+  attestedMemberCount Int
+  attestationAccepted Boolean
+
+  /// Fixed set validated in src/lib/groups/applications.ts: BIBLE_STUDY,
+  /// PRAISE, PRAYER, COUNSELLING, SHOW_OF_LOVE.
+  programActivities String[]
+
+  status GroupApplicationStatus @default(PENDING)
+
+  reviewedByUserId String?
+  reviewedBy       User?   @relation("GroupApplicationReviewedBy", fields: [reviewedByUserId], references: [id])
+  reviewNote       String?
+
+  /// Set on approval to the Group created from this application.
+  createdGroupId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([applicantUserId])
+  @@map("group_applications")
+}
+
+enum GroupApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum GroupMemberRole {
+  OWNER
+  MEMBER
+}
+
+model GroupMembership {
+  id       String          @id @default(cuid())
+  groupId  String
+  group    Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     GroupMemberRole @default(MEMBER)
+  joinedAt DateTime        @default(now())
+
+  @@unique([groupId, userId])
+  @@map("group_memberships")
+}
+
+model GroupPost {
+  id               String   @id @default(cuid())
+  groupId          String
+  group            Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  authorId         String
+  author           User     @relation(fields: [authorId], references: [id])
+  content          String
+  isAnonymous      Boolean  @default(false)
+  moderationStatus String   @default("PENDING")
+  moderationFlag   String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  comments GroupComment[]
+
+  @@index([groupId, moderationStatus, createdAt])
+  @@map("group_posts")
+}
+
+model GroupComment {
+  id        String    @id @default(cuid())
+  postId    String
+  post      GroupPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime  @default(now())
+
+  @@index([postId, createdAt])
+  @@map("group_comments")
+}
+
+// === SLICE 4: PRAYER CIRCLES (MIRACLE ONLY, gated via src/lib/plans.ts) ===
+// Vetted, staff-curated communities led by an approved leader -- the
+// opposite of Group above (member-run): a circle is created by staff, who by
+// creating it are the vetting. Content is private to joined members; the
+// directory lists every published circle for a Miracle member to browse and
+// join. canAccess(plan, 'prayer_circles') gates the whole surface.
+model PrayerCircle {
+  id            String  @id @default(cuid())
+  name          String
+  description   String
+  leaderUserId  String?
+  leader        User?   @relation(fields: [leaderUserId], references: [id])
+  /// Unpublished circles are being set up and are not yet in the directory.
+  isPublished   Boolean @default(true)
+
+  memberships PrayerCircleMembership[]
+  posts       PrayerCirclePost[]
+  sessions    PrayerCircleSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isPublished, createdAt])
+  @@map("prayer_circles")
+}
+
+enum PrayerSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+/// A scheduled live (audio/video + chat) prayer session for a circle, run over
+/// LiveKit. The room name is derived from the id; no media is stored here.
+model PrayerCircleSession {
+  id          String              @id @default(cuid())
+  circleId    String
+  circle      PrayerCircle        @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  scheduledAt DateTime
+  status      PrayerSessionStatus @default(SCHEDULED)
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  // Slice 16b recording: leader opt-in, LiveKit egress id, recorded MediaObject id.
+  recordRequested  Boolean   @default(false)
+  egressId         String?
+  recordingMediaId String?
+  recordedAt       DateTime?
+
+  @@index([circleId, scheduledAt])
+  @@map("prayer_circle_sessions")
+}
+
+model PrayerCircleMembership {
+  id       String       @id @default(cuid())
+  circleId String
+  circle   PrayerCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime     @default(now())
+
+  @@unique([circleId, userId])
+  @@map("prayer_circle_memberships")
+}
+
+model PrayerCirclePost {
+  id        String       @id @default(cuid())
+  circleId  String
+  circle    PrayerCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User         @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime     @default(now())
+
+  @@index([circleId, createdAt])
+  @@map("prayer_circle_posts")
+}
+
+// === SLICE 5: FRIENDS SOCIAL GRAPH ===
+// Follow/feed/like/repost/tag, distinct from The Village (room-based,
+// Slice 4): this is a personal follow graph and each member's own feed,
+// same content policy and moderation agent (moderateCommunityContent) as
+// the rest of community. Friend chat and private friend groups reuse the
+// existing generic Conversation/Message and Group models respectively --
+// both already key off User with no Friends-specific schema needed.
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  follower    User     @relation("FollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User     @relation("FollowFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model FriendPost {
+  id          String  @id @default(cuid())
+  authorId    String
+  author      User    @relation(fields: [authorId], references: [id])
+  content     String
+  /// A single image/video URL. No upload pipeline in this slice -- a link
+  /// (e.g. to Media, or an external host) is pasted in; educative short
+  /// video is the same field, distinguished by mediaType.
+  mediaUrl    String?
+  mediaType   String? // IMAGE, VIDEO
+  isAnonymous Boolean @default(false)
+
+  moderationStatus String  @default("PENDING")
+  moderationFlag   String? @db.Text
+
+  likeCount       Int @default(0)
+  repostCount     Int @default(0)
+  engagementScore Int @default(0)
+
+  repostOfId String?
+  repostOf   FriendPost?  @relation("FriendPostReposts", fields: [repostOfId], references: [id])
+  reposts    FriendPost[] @relation("FriendPostReposts")
+
+  likes    FriendPostLike[]
+  comments FriendPostComment[]
+  tags     FriendPostTag[]
+
+  /// Slice 15c-2: optional group tag. groupOnly hides the post from everyone
+  /// but members of that group. SetNull so deleting a group keeps the post.
+  groupId   String?
+  group     Group?  @relation("FriendPostGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  groupOnly Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId, moderationStatus, createdAt])
+  @@index([moderationStatus, engagementScore])
+  @@index([groupId])
+  @@map("friend_posts")
+}
+
+model FriendPostLike {
+  id        String     @id @default(cuid())
+  postId    String
+  post      FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([postId, userId])
+  @@map("friend_post_likes")
+}
+
+model FriendPostComment {
+  id        String     @id @default(cuid())
+  postId    String
+  post      FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User       @relation(fields: [authorId], references: [id])
+  content   String
+  createdAt DateTime   @default(now())
+
+  @@index([postId, createdAt])
+  @@map("friend_post_comments")
+}
+
+/// Tag/recommend a friend on a post -- e.g. "this reminded me of you" or
+/// recommending a product/testimony to them.
+model FriendPostTag {
+  id            String     @id @default(cuid())
+  postId        String
+  post          FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  taggedUserId  String
+  taggedUser    User       @relation(fields: [taggedUserId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+
+  @@unique([postId, taggedUserId])
+  @@map("friend_post_tags")
+}
+
+// === SLICE 9: COACH COURSE BUILDER ===
+// Counsellor-authored courses, built on the coach dashboard's My Courses page.
+// Deliberately separate from Course/CourseModule above: those are platform
+// curriculum (pre-marital preparation with human-approved certificates),
+// seeded by admins and sold by the platform. These are marketplace products a
+// coach authors, owns and sells, with a richer Course -> Section -> Lesson ->
+// Activity structure. Our own tables are the source of truth; H5P is only an
+// export format (src/lib/course-builder/h5p-export.ts), never storage.
+
+enum CoachCourseStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CoachCourseVisibility {
+  /// Only the owner (and admins) can see it.
+  PRIVATE
+  /// Reachable by direct link once published; not listed in the marketplace.
+  UNLISTED
+  /// Listed in the marketplace once published.
+  PUBLIC
+}
+
+enum CoachLessonType {
+  STANDARD
+  VIDEO
+  INTERACTIVE
+  ASSESSMENT
+}
+
+enum CoachActivityType {
+  LESSON
+  VIDEO
+  QUIZ
+  REFLECTION
+  WORKSHEET
+  JOURNAL
+  ASSIGNMENT
+  FLASHCARDS
+}
+
+model CoachCourse {
+  id          String @id @default(uuid()) @db.Uuid
+  ownerUserId String
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+
+  slug        String  @unique @db.VarChar(100)
+  title       String  @db.VarChar(150)
+  subtitle    String? @db.VarChar(200)
+  description String  @default("")
+  category    String? @db.VarChar(60)
+  /// Who the course is written for, e.g. "Couples", "Wives", "Parents".
+  audience    String? @db.VarChar(60)
+
+  /// A MediaObject id, never a URL: media is only ever served through the
+  /// access-checked /api/media/objects/[id] route.
+  thumbnailMediaId String? @db.Uuid
+
+  learningOutcomes String[] @default([])
+
+  /// Integer minor units, following the money convention. 0 is a free course.
+  priceCents Int    @default(0)
+  currency   String @default("USD") @db.VarChar(3)
+
+  status     CoachCourseStatus     @default(DRAFT)
+  /// Who can find the course once a release is live. Defaults to listed
+  /// (Slice 11); a PRIVATE course cannot be enrolled in, and readiness says so.
+  visibility CoachCourseVisibility @default(PUBLIC)
+
+  /// Optimistic concurrency for the builder: every structural write bumps it,
+  /// and a write carrying a stale value is refused rather than silently
+  /// overwriting a change made in another tab.
+  version Int @default(1)
+
+  submittedAt DateTime? @db.Timestamptz(6)
+  publishedAt DateTime? @db.Timestamptz(6)
+  archivedAt  DateTime? @db.Timestamptz(6)
+
+  /// Slice 11. The release students see. Independent of `status`, which is the
+  /// state of the coach's working draft: a published course can be back in
+  /// DRAFT (being edited) while its last approved release stays live.
+  liveReleaseId String?   @unique @db.Uuid
+  liveRelease   CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
+  /// Shown to the coach when a reviewer asks for changes.
+  reviewNote       String?
+  reviewedByUserId String?
+  reviewedAt       DateTime? @db.Timestamptz(6)
+
+  sections    CoachCourseSection[]
+  aiJobs      CoachCourseAiJob[]
+  releases    CoachCourseRelease[] @relation("CoachCourseReleases")
+  enrollments CoachCourseEnrollment[]
+  sales       CoachCourseSale[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([ownerUserId, status])
+  @@index([status, visibility, publishedAt])
+  @@map("coach_courses")
+}
+
+model CoachCourseSection {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  title       String  @db.VarChar(150)
+  description String?
+  /// Dense 0-based order within the course. Not @@unique: reorders rewrite
+  /// every position in one transaction, and a unique index would make the
+  /// intermediate states collide.
+  position    Int
+
+  lessons CoachCourseLesson[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([courseId, position])
+  @@map("coach_course_sections")
+}
+
+model CoachCourseLesson {
+  id        String             @id @default(uuid()) @db.Uuid
+  sectionId String             @db.Uuid
+  section   CoachCourseSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  title            String          @db.VarChar(150)
+  summary          String?
+  lessonType       CoachLessonType @default(STANDARD)
+  /// Minutes, as the coach estimates them.
+  estimatedMinutes Int             @default(0)
+  position         Int
+
+  activities CoachCourseActivity[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([sectionId, position])
+  @@map("coach_course_lessons")
+}
+
+model CoachCourseActivity {
+  id       String            @id @default(uuid()) @db.Uuid
+  lessonId String            @db.Uuid
+  lesson   CoachCourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  type     CoachActivityType
+  title    String            @db.VarChar(150)
+  position Int
+
+  /// The activity body, validated per type by src/lib/course-builder/schemas.ts
+  /// on every write. Rich text inside it is TipTap JSON restricted to the
+  /// allow-listed nodes in src/lib/course-builder/rich-text.ts.
+  content Json
+
+  /// True while the body is an unreviewed AI draft; cleared the first time the
+  /// coach saves it.
+  aiDraft Boolean @default(false)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([lessonId, position])
+  @@map("coach_course_activities")
+}
+
+enum MediaObjectStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+/// A file in the S3-compatible object store (src/lib/storage/object-store.ts).
+/// Browsers upload straight to storage with a short-lived presigned PUT and
+/// read through /api/media/objects/[id], which checks access and redirects to
+/// a short-lived presigned GET. Nothing stores or renders a raw storage URL.
+model MediaObject {
+  id          String @id @default(uuid()) @db.Uuid
+  ownerUserId String
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  /// What the file is for; decides the key prefix, the allowed types and size,
+  /// and who may read it. See src/lib/storage/media-policy.ts.
+  purpose      String            @db.VarChar(40)
+  /// The owning record for scoped purposes (a CoachCourse id for course media).
+  scopeId      String?           @db.VarChar(64)
+  key          String            @unique @db.VarChar(300)
+  contentType  String            @db.VarChar(100)
+  sizeBytes    Int
+  originalName String            @db.VarChar(200)
+  status       MediaObjectStatus @default(PENDING)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  productMedia CoachProductMedia[]
+  credentials  CoachCredential[]
+
+  @@index([ownerUserId, purpose])
+  @@index([purpose, scopeId])
+  @@map("media_objects")
+}
+
+// === SLICE 10: COURSE AI ===
+
+enum CoachAiJobKind {
+  /// Planner: prompt -> editable outline. Synchronous; recorded for usage.
+  OUTLINE
+  /// Outline -> lessons and activities, in the background.
+  BUILD_COURSE
+  /// One activity drafted from a lesson. Synchronous; recorded for usage.
+  ACTIVITY
+  /// Rewrite a passage in a chosen voice. Synchronous; recorded for usage.
+  REWRITE
+  /// Slice 22 (6.2): improvement suggestions for a coach's storefront, from
+  /// her own aggregates only. Synchronous; recorded for quota and so My
+  /// Bookings can show the latest. courseId is null.
+  STOREFRONT_SUGGESTIONS
+  /// Reviewer over a whole course, in the background.
+  REVIEW
+}
+
+enum CoachAiJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+/// Every AI action on a coach course, and the durable queue for the long ones.
+///
+/// Long jobs (BUILD_COURSE, REVIEW) are processed step by step by
+/// src/lib/course-builder/ai-jobs.ts: `state` is the checkpoint, so a job
+/// interrupted by a deploy or a crash resumes where it stopped. `lockedUntil`
+/// is the lease that stops two workers taking the same job. Short actions are
+/// recorded here too, as the per-coach usage ledger the daily quotas count.
+/// Stores no lesson text beyond what the course itself holds: input is the
+/// request, result is a summary or the review findings.
+model CoachCourseAiJob {
+  id                String       @id @default(uuid()) @db.Uuid
+  courseId          String?      @db.Uuid
+  course            CoachCourse? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  requestedByUserId String
+  requestedBy       User         @relation(fields: [requestedByUserId], references: [id], onDelete: Cascade)
+
+  kind   CoachAiJobKind
+  status CoachAiJobStatus @default(QUEUED)
+
+  input  Json
+  state  Json?
+  result Json?
+  error  String? @db.VarChar(500)
+
+  progress Int @default(0)
+  total    Int @default(0)
+  attempts Int @default(0)
+
+  lockedUntil DateTime? @db.Timestamptz(6)
+  startedAt   DateTime? @db.Timestamptz(6)
+  finishedAt  DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([requestedByUserId, kind, createdAt])
+  @@index([courseId, kind, status])
+  @@map("coach_course_ai_jobs")
+}
+
+// === SLICE 11: PUBLISHING, ENROLMENT, SALES ===
+
+/// An approved, immutable copy of a course. Students always study a release,
+/// never the live editing tables, so a coach can keep improving a published
+/// course without students seeing half-finished changes. Activity ids inside
+/// the snapshot are the builder's ids, so progress carries across releases
+/// for every activity that still exists.
+model CoachCourseRelease {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
+  liveFor  CoachCourse? @relation("CoachCourseLiveRelease")
+
+  /// 1, 2, 3... per course.
+  number   Int
+  /// src/lib/course-builder/releases.ts ReleaseSnapshot, validated on write.
+  snapshot Json
+  activityCount Int
+
+  approvedByUserId String
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  enrollments CoachCourseEnrollment[]
+
+  @@unique([courseId, number])
+  @@map("coach_course_releases")
+}
+
+enum CoachEnrollmentStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  REFUNDED
+  REVOKED
+}
+
+model CoachCourseEnrollment {
+  id       String      @id @default(uuid()) @db.Uuid
+  courseId String      @db.Uuid
+  course   CoachCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  userId   String
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The release this student studies; moved forward when a new one is approved.
+  releaseId String?             @db.Uuid
+  release   CoachCourseRelease? @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+
+  status CoachEnrollmentStatus @default(PENDING_PAYMENT)
+
+  enrolledAt     DateTime? @db.Timestamptz(6)
+  completedAt    DateTime? @db.Timestamptz(6)
+  lastActivityAt DateTime? @db.Timestamptz(6)
+
+  progress  CoachCourseProgress[]
+  responses CoachCourseResponse[]
+  sales     CoachCourseSale[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([courseId, userId])
+  @@index([userId, status])
+  @@index([courseId, status])
+  @@map("coach_course_enrollments")
+}
+
+/// One row per student per completed activity. `activityId` is the builder id
+/// carried in the release snapshot.
+model CoachCourseProgress {
+  id           String                @id @default(uuid()) @db.Uuid
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String                @db.Uuid
+
+  /// Quizzes only: whole percent, and whether it met the pass mark.
+  scorePct Int?
+  passed   Boolean?
+
+  completedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([enrollmentId, activityId])
+  @@map("coach_course_progress")
+}
+
+/// What a student wrote: reflection and journal answers, worksheet fields,
+/// assignment submissions, quiz answers. Sealed with the PHI data key -- a
+/// marriage-course journal is as sensitive as anything on the platform.
+/// Journals are never shown to the coach; assignments are (sharedWithCoach).
+model CoachCourseResponse {
+  id           String                @id @default(uuid()) @db.Uuid
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String                @db.Uuid
+
+  encryptedAnswers Bytes
+  keyVersion       Int     @default(2)
+  sharedWithCoach  Boolean @default(false)
+
+  submittedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([enrollmentId, activityId])
+  @@map("coach_course_responses")
+}
+
+enum CoachCourseSaleStatus {
+  /// Checkout created; not paid.
+  PENDING
+  /// Paid to the platform; the coach's share is held until transferAfter.
+  PAID
+  /// The coach's share has been transferred to their connected account.
+  TRANSFERRED
+  REFUNDED
+  /// Checkout expired or was abandoned.
+  EXPIRED
+}
+
+/// A coach course purchase. Money is charged to the platform account and the
+/// coach's share (gross - platform take - the processor's actual fee) is
+/// transferred to their Stripe connected account after a hold period, which
+/// leaves room for a refund before any money has moved to the coach.
+/// Amounts are integer minor units; the take rate is fixed at purchase.
+model CoachCourseSale {
+  id           String                 @id @default(uuid()) @db.Uuid
+  courseId     String                 @db.Uuid
+  course       CoachCourse            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollmentId String                 @db.Uuid
+  enrollment   CoachCourseEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  buyerUserId  String
+  buyer        User                   @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  /// The selling coach's registry row, whose connected account is paid.
+  counselorId  String                 @db.Uuid
+
+  grossCents        Int
+  currency          String @db.VarChar(3)
+  platformFeeBps    Int
+  platformTakeCents Int
+  processorFeeCents Int?
+  coachPayoutCents  Int?
+
+  status CoachCourseSaleStatus @default(PENDING)
+
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripePaymentIntentId   String? @unique @db.VarChar(255)
+  stripeTransferId        String? @unique @db.VarChar(255)
+  stripeRefundId          String? @unique @db.VarChar(255)
+
+  paidAt        DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
+  /// Why the last transfer attempt did not happen, for the payouts cron log.
+  lastTransferError String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, transferAfter])
+  @@index([courseId, status])
+  @@index([counselorId, status])
+  @@map("coach_course_sales")
+}
+
+/// A member's weekly self-assessment from the private journal. One row per
+/// member per week (weekStart is the Monday, UTC). Owner-only under Postgres
+/// row-level security, exactly like journal_entries; the free-text note is
+/// sealed with the PHI key.
+model WeeklyCheckIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart DateTime @db.Date
+
+  /// Each score is 1 (struggling) to 5 (strong).
+  emotionalStability  Int @db.SmallInt
+  boundaryConsistency Int @db.SmallInt
+  communication       Int @db.SmallInt
+  spiritualPractice   Int @db.SmallInt
+  hope                Int @db.SmallInt
+
+  encryptedNote Bytes?
+  keyVersion    Int    @default(2)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([userId, weekStart])
+  @@map("weekly_check_ins")
+}
+
+
+// ---------------------------------------------------------------------------
+// Slice 20a: coach schedule. A coach's recurring weekly availability, one-off
+// time off, and appointments (with an engaged client, or coach-only).
+// ---------------------------------------------------------------------------
+
+enum AppointmentStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+/// One weekly window a coach is available. dayOfWeek 0=Sunday..6=Saturday;
+/// start/end are minutes from local midnight in `timezone`. CHECK constraints
+/// (in the migration) keep 0 <= start < end <= 1440.
+model CoachAvailability {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation(fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  dayOfWeek    Int
+  startMinutes Int
+  endMinutes   Int
+  timezone     String
+
+  createdAt DateTime @default(now())
+
+  @@index([coachUserId])
+  @@map("coach_availability")
+}
+
+/// A one-off block when the coach is unavailable (UTC instants).
+model CoachTimeOff {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation(fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  startAt DateTime
+  endAt   DateTime
+  reason  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([coachUserId, startAt])
+  @@map("coach_time_off")
+}
+
+/// A coach appointment. Either with an engaged client (clientUserId, validated
+/// against coachClients) or coach-only with a free-text clientLabel.
+model CoachAppointment {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation("CoachAppointmentCoach", fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  clientUserId String?
+  client       User?   @relation("CoachAppointmentClient", fields: [clientUserId], references: [id], onDelete: SetNull)
+  clientLabel  String?
+
+  title       String
+  startAt     DateTime
+  endAt       DateTime
+  notes       String?
+  meetingLink String?
+  location    String?
+
+  status AppointmentStatus @default(SCHEDULED)
+
+  createdByUserId String
+  createdBy       User   @relation("CoachAppointmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  booking BookingRequest? @relation("CoachAppointmentBooking")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([coachUserId, startAt])
+  @@index([clientUserId, startAt])
+  @@map("coach_appointments")
+}
+
+enum BookingRequestStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  WITHDRAWN
+}
+
+/// Slice 20b: a client's self-booking of a coach service slot. Separate from
+/// CoachAppointment; a CONFIRMED request converts into one (appointmentId).
+/// The booker need not be an existing client -- confirmation establishes it.
+model BookingRequest {
+  id          String @id @default(cuid())
+  coachUserId String
+  coach       User   @relation("BookingRequestCoach", fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  clientUserId String
+  client       User   @relation("BookingRequestClient", fields: [clientUserId], references: [id], onDelete: Cascade)
+
+  serviceId String
+  service   CoachService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  startAt        DateTime
+  endAt          DateTime
+  note           String?
+  clientTimezone String
+
+  status BookingRequestStatus @default(PENDING)
+
+  appointmentId String?           @unique
+  appointment   CoachAppointment? @relation("CoachAppointmentBooking", fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([coachUserId, status, startAt])
+  @@index([clientUserId, startAt])
+  @@map("booking_requests")
+}
+
+enum TestimonialSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+/// A live (audio/video) testimonial session hosted by a member, run over
+/// LiveKit. The room name is derived from the id; no media is stored here.
+model TestimonialLiveSession {
+  id             String                   @id @default(cuid())
+  hostUserId     String
+  host           User                     @relation("TestimonialSessionHost", fields: [hostUserId], references: [id], onDelete: Cascade)
+  coachProfileId String?
+  coachProfile   CoachProfile?            @relation(fields: [coachProfileId], references: [id], onDelete: SetNull)
+  title          String?
+  status         TestimonialSessionStatus @default(SCHEDULED)
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  recordRequested  Boolean                @default(false)
+  egressId         String?
+  recordingMediaId String?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  invites        TestimonialSessionInvite[]
+
+  @@index([hostUserId, status])
+  @@map("testimonial_live_sessions")
+}
+
+model TestimonialSessionInvite {
+  id        String                 @id @default(cuid())
+  sessionId String
+  session   TestimonialLiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                   @relation("TestimonialSessionInvitee", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime               @default(now())
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+  @@map("testimonial_session_invites")
+}
+
+// ===========================================================================
+// SLICE 22c: COACH PRODUCT ORDERS
+//
+// A buyer pays for one CoachProduct package. Mirrors CoachCourseSale (Slice
+// 11), not escrow: separate charge and transfer, the platform take frozen at
+// checkout, the processor fee read from Stripe at payout. Legal transitions
+// live in src/lib/coach-products/order-state.ts and nowhere else.
+// ===========================================================================
+
+enum CoachProductOrderStatus {
+  PENDING    // checkout started, not paid
+  PAID       // just landed
+  DELIVERING // coach has started
+  DELIVERED  // coach says done, awaiting buyer
+  ACCEPTED   // buyer accepted, or the acceptance window lapsed
+  REFUNDED
+  CANCELLED
+}
+
+model CoachProductOrder {
+  id String @id @default(uuid()) @db.Uuid
+
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// A soft reference, deliberately not a foreign key: packageSnapshot is the
+  /// record of what was bought, and a coach editing her packages later must
+  /// not be blocked by a past sale.
+  packageId   String
+  buyerUserId String
+  buyer       User      @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  /// The selling coach's registry row, whose connected account is paid.
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  /// Snapshotted at purchase so later edits to the product cannot move what
+  /// was bought or what it cost.
+  titleSnapshot   String @db.VarChar(200)
+  packageSnapshot Json
+
+  grossCents        Int
+  currency          String @db.VarChar(3)
+  platformFeeBps    Int
+  platformTakeCents Int
+  /// Sales tax / VAT Stripe Tax added ON TOP of grossCents (spec 5.3 Reading
+  /// A). Never part of the coach's share; 0 while Stripe Tax is off.
+  taxCents          Int    @default(0)
+  processorFeeCents Int?
+  coachPayoutCents  Int?
+
+  status CoachProductOrderStatus @default(PENDING)
+
+  /// deliveryDays from the package, resolved at payment.
+  dueAt DateTime? @db.Timestamptz(6)
+
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripePaymentIntentId   String? @unique @db.VarChar(255)
+  stripeTransferId        String? @unique @db.VarChar(255)
+  stripeRefundId          String? @unique @db.VarChar(255)
+
+  paidAt        DateTime? @db.Timestamptz(6)
+  startedAt     DateTime? @db.Timestamptz(6)
+  deliveredAt   DateTime? @db.Timestamptz(6)
+  /// Set when the buyer sent a delivery back. A buyer may do that once.
+  sentBackAt    DateTime? @db.Timestamptz(6)
+  acceptedAt    DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
+  /// Why the last transfer attempt did not happen, for the payouts cron log.
+  lastTransferError String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([counselorId, status])
+  @@index([status, transferAfter])
+  @@index([buyerUserId, status])
+  @@index([productId])
+  @@map("coach_product_orders")
+}
+
+// ===========================================================================
+// SLICE 22 (6.1): STOREFRONT EVENT CAPTURE
+//
+// One narrow append-only table, written from the server only, read by My
+// Bookings sections 2-5. Deliberately NO viewer identity -- no userId, no IP,
+// no session id, no user agent: a coach needs counts, not an audience list,
+// and a per-viewer trail of who browsed a marriage-counselling storefront is a
+// privacy liability with no product justification. Aggregation is therefore
+// safe by construction rather than by query discipline.
+// ===========================================================================
+
+enum CoachStorefrontEventKind {
+  SEARCH_IMPRESSION
+  SEARCH_CLICK
+  PROFILE_VIEW
+  PRODUCT_VIEW
+  SECTION_CLICK
+  CHECKOUT_STARTED
+  CHECKOUT_ABANDONED
+  CHECKOUT_SUCCEEDED
+  CHECKOUT_FAILED
+  NOT_FOUND
+}
+
+model CoachStorefrontEvent {
+  id        String                   @id @default(uuid()) @db.Uuid
+  profileId String
+  profile   CoachProfile             @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind      CoachStorefrontEventKind
+  /// Product, package, section or path the event concerns.
+  targetKey String?                  @db.VarChar(200)
+  /// Directory result position for SEARCH_IMPRESSION / SEARCH_CLICK, 1-based.
+  position  Int?
+  createdAt DateTime                 @default(now()) @db.Timestamptz(6)
+
+  @@index([profileId, kind, createdAt])
+  @@index([kind, createdAt])
+  @@map("coach_storefront_events")
+}
+
+// ===========================================================================
+// SLICE 23: THE SHOP ADMIN FEE (Model A)
+//
+// The buyer-side admin fee on /shop sales: a percentage OR a flat amount per
+// unit, set by an admin. Versioned exactly like PlatformFeeSetting -- a
+// change retires the current row and inserts a new one -- so "what was the
+// fee in March, and who changed it" has an answer, and fees already frozen
+// onto past order lines are untouched. This is NOT the coaching commission
+// (PlatformFeeSetting) and NOT the boost fee (BoostPricing).
+// ===========================================================================
+
+enum ShopFeeKind {
+  PERCENT // amount is basis points of the product price
+  FLAT    // amount is cents per unit
+}
+
+model ShopFeeSetting {
+  id     String      @id @default(uuid()) @db.Uuid
+  kind   ShopFeeKind
+  amount Int
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  changedByUserId String?
+  note            String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([retiredAt, effectiveFrom])
+  @@map("shop_fee_settings")
+}
+
+// ===========================================================================
+// SLICE 23: THE SELLER BALANCE
+//
+// An append-only ledger of signed entries per seller. A balance is never a
+// stored number that can be edited, only a sum that can be explained:
+//   SALE              +product price, available once the refund hold passes
+//   REFUND            -product price (owner decision: fees are kept)
+//   WITHDRAWAL        -amount sent to the seller's payout account
+//   WITHDRAWAL_RETURN +amount of a withdrawal that failed
+// available = sum(amount where availableAt <= now); pending = SALEs not yet
+// available. A refund after a withdrawal can leave the balance negative;
+// later sales repay it before anything new is withdrawable.
+// ===========================================================================
+
+enum ShopLedgerKind {
+  SALE
+  REFUND
+  WITHDRAWAL
+  WITHDRAWAL_RETURN
+  /// Owner decision 2026-10-14: the ledger is the user's FIAT WALLET.
+  /// An admin takes money the user owes MyVow (reason and admin recorded).
+  ADMIN_DEBIT
+  /// An admin correction in the user's favour (reason and admin recorded).
+  ADMIN_CREDIT
+  /// The user paid for something inside MyVow from the wallet (e.g. a boost).
+  PAYMENT
+}
+
+/// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
+/// reserved so a crypto wallet can be added later on the same rules without
+/// touching the fiat one.
+enum WalletKind {
+  FIAT
+  CRYPTO
+}
+
+model ShopSellerLedgerEntry {
+  id           String         @id @default(uuid()) @db.Uuid
+  sellerUserId String
+  seller       User           @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  kind         ShopLedgerKind
+  /// Signed cents: positive credits the seller, negative debits.
+  amountCents  Int
+  /// The order line a SALE or REFUND is for. One of each per line, so a
+  /// redelivered webhook or a repeated refund cannot credit or debit twice.
+  orderItemId  String?
+  /// The withdrawal a WITHDRAWAL or WITHDRAWAL_RETURN belongs to.
+  payoutId     String?        @db.Uuid
+  walletKind   WalletKind     @default(FIAT)
+  /// Why an admin debited or credited the wallet, or what a PAYMENT bought.
+  note         String?        @db.VarChar(300)
+  /// The admin who made an ADMIN_DEBIT or ADMIN_CREDIT.
+  createdByUserId String?
+  availableAt  DateTime       @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@unique([orderItemId, kind])
+  @@index([sellerUserId, availableAt])
+  @@map("shop_seller_ledger")
+}
+
+// ===========================================================================
+// SLICE 23c: WITHDRAWALS
+//
+// Selling needs no payout account (owner decision); WITHDRAWING does. A
+// seller's account is a Stripe Connect Express account, like a counselor's --
+// Stripe holds their identity and bank details, MyVow never sees them. A coach
+// who already onboarded as a counselor withdraws to that account instead, so
+// nobody onboards twice.
+// ===========================================================================
+
+model ShopPayoutAccount {
+  userId                 String    @id
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  stripeConnectAccountId String    @unique @db.VarChar(255)
+  /// Written only by syncConnectAccountState, as Counselor.payoutsEnabled is.
+  payoutsEnabled         Boolean   @default(false)
+  onboardedAt            DateTime? @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("shop_payout_accounts")
+}
+
+enum ShopPayoutStatus {
+  REQUESTED // ledger debited, transfer not yet confirmed
+  PAID      // transfer created
+  FAILED    // transfer refused; the amount was returned to the balance
+}
+
+model ShopPayout {
+  id                   String           @id @default(uuid()) @db.Uuid
+  sellerUserId         String
+  seller               User             @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  amountCents          Int
+  status               ShopPayoutStatus @default(REQUESTED)
+  destinationAccountId String           @db.VarChar(255)
+  stripeTransferId     String?          @unique @db.VarChar(255)
+  failureReason        String?          @db.VarChar(300)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(6)
+  paidAt               DateTime?        @db.Timestamptz(6)
+
+  @@index([sellerUserId, createdAt])
+  @@map("shop_payouts")
 }

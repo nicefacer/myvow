@@ -8,5 +8,11 @@ export const dynamic = 'force-dynamic'
 
 export default async function StaffCommunityPage() {
   await requireUser('/auth/s/login')
-  return <CommunityPanel chrome="embedded" />
+  return (
+    <CommunityPanel
+      chrome="embedded"
+      basePath="/staff/dashboard"
+      communityBasePath="/staff/dashboard/community"
+    />
+  )
 }

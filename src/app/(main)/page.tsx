@@ -37,7 +37,7 @@ export default function Home() {
             </h1>
             
             <p className="text-xl md:text-2xl text-gray-600 mb-12 max-w-3xl mx-auto leading-relaxed">
-              We restore broken homes through the transformative power of <span className="font-semibold text-plum-800">God's Word</span>, 
+              We restore broken homes through the transformative power of <span className="font-semibold text-plum-800">God&rsquo;s Word</span>, 
               faith-based principles, and Christ-centered marriage counseling.
             </p>
             

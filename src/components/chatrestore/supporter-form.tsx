@@ -87,7 +87,7 @@ export function SupporterForm() {
           <option>$5,000 – $25,000</option>
           <option>$25,000 – $75,000</option>
           <option>$75,000 – $150,000</option>
-          <option>$150,000 – $300,000 (full seed)</option>
+          <option>$150,000 &ndash; $350,000 (lead / full round)</option>
         </select>
       </div>
       <div>
@@ -113,7 +113,7 @@ export function SupporterForm() {
             Sending…
           </>
         ) : (
-          <>Become a supporter</>
+          <>Request investor follow-up</>
         )}
       </button>
       <p className="text-xs text-mv-plum/60 text-center">

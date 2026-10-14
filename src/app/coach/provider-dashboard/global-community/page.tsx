@@ -10,5 +10,10 @@ export const dynamic = 'force-dynamic'
 
 export default async function DashboardCommunityPage() {
   await requireUser('/auth/o/login')
-  return <CommunityPanel chrome="embedded" />
+  return (
+    <CommunityPanel
+      chrome="embedded"
+      communityBasePath="/coach/provider-dashboard/global-community"
+    />
+  )
 }

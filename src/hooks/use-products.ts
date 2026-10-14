@@ -9,8 +9,17 @@ interface Product {
   description: string
   category: string
   price: number
+  /** Slice 23: the price to show -- product price plus transaction fees. */
+  displayPrice?: number
+  /** The product price alone (what the seller receives). */
+  basePrice?: number
+  transactionFees?: number
+  /** Physical goods only: shipping per unit, shown separately. */
+  shippingPerUnit?: number | null
   compareAtPrice?: number
   inventory: number
+  /** Digital products have no stock; only physical goods sell out. */
+  isPhysical?: boolean
   images: string[]
   tags: string[]
   featured: boolean

@@ -4,6 +4,7 @@ import type { Role } from '@prisma/client'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { rateLimit } from '@/lib/rate-limit'
 import { canUseContextClass, defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { CLOSED_STATUSES, refuseIfCounselingClosed } from '@/lib/closed-conversation'
@@ -47,22 +48,27 @@ export async function GET() {
   const refusal = await refuseIfCounselingClosed(user, 'GET /api/chatrestore/conversations')
   if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
 
-  const conversations = await prisma.aiConversation.findMany({
-    // The status filter as well: a thread closed after the gate above ran must
-    // still not be listed.
-    where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
-    orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
-    take: 100,
-    select: {
-      id: true,
-      title: true,
-      model: true,
-      mode: true,
-      pinned: true,
-      contextClass: true,
-      updatedAt: true,
-    },
-  })
+  // Postgres RLS (defense-in-depth, Slice 7): runs on the restricted app role
+  // with app.user_id/app.role set for this transaction, so the `userId`
+  // filter below is backstopped at the DB layer too.
+  const conversations = await withRls(user.id, user.role, (tx) =>
+    tx.aiConversation.findMany({
+      // The status filter as well: a thread closed after the gate above ran
+      // must still not be listed.
+      where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
+      orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
+      take: 100,
+      select: {
+        id: true,
+        title: true,
+        model: true,
+        mode: true,
+        pinned: true,
+        contextClass: true,
+        updatedAt: true,
+      },
+    })
+  )
 
   return NextResponse.json({ conversations })
 }
@@ -103,25 +109,27 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const conversation = await prisma.aiConversation.create({
-    data: {
-      userId: user.id,
-      title: parsed.data.title || 'New chat',
-      contextClass,
-      principalRoleAtCreation: user.role,
-      ...(parsed.data.model ? { model: parsed.data.model } : {}),
-      ...(parsed.data.mode ? { mode: parsed.data.mode } : {}),
-    },
-    select: {
-      id: true,
-      title: true,
-      model: true,
-      mode: true,
-      pinned: true,
-      contextClass: true,
-      updatedAt: true,
-    },
-  })
+  const conversation = await withRls(user.id, user.role, (tx) =>
+    tx.aiConversation.create({
+      data: {
+        userId: user.id,
+        title: parsed.data.title || 'New chat',
+        contextClass,
+        principalRoleAtCreation: user.role,
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.mode ? { mode: parsed.data.mode } : {}),
+      },
+      select: {
+        id: true,
+        title: true,
+        model: true,
+        mode: true,
+        pinned: true,
+        contextClass: true,
+        updatedAt: true,
+      },
+    })
+  )
 
   return NextResponse.json({ conversation }, { status: 201 })
 }

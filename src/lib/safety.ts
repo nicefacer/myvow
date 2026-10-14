@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { classifyTier, classifyConcern } from '@/lib/safety/matcher'
 import { assessCrisis, llamaCrisisClassifier, type CrisisClassifier } from '@/lib/safety/classifier'
@@ -184,7 +185,13 @@ export async function recordModelDetectedCrisis(input: {
   // own try so a failure here cannot swallow the SafetyEvent above, and vice
   // versa; a crisis response must not hinge on either write landing.
   try {
-    await prisma.covenantCaseProfile.updateMany({
+    // covenant_case_profiles is a Phase-1 RLS table (Slice 7). This is a
+    // system-triggered safety write (the model/pre-flight classifier, not a
+    // per-request user action), and per the spec's own safety framing a
+    // crisis escalation must never silently fail to land -- so it goes
+    // through the elevated client deliberately rather than a per-request
+    // withRls transaction.
+    await prismaElevated.covenantCaseProfile.updateMany({
       where: { userId: input.userId },
       data: {
         escalationStatus: 'PENDING',

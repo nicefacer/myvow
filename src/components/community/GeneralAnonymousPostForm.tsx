@@ -4,23 +4,37 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Lock, CheckCircle2 } from 'lucide-react'
 import { createCovenantCommunityPost } from '@/app/actions/covenant-community'
+import { PostMediaAttach, type AttachedMedia } from '@/components/community/PostMediaAttach'
 
 export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
+  const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [media, setMedia] = useState<AttachedMedia[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
   const [isAnonymous, setIsAnonymous] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   async function handleSubmit() {
     if (!content.trim()) return
     setIsSubmitting(true)
+    setError(null)
     try {
-      await createCovenantCommunityPost(content, roomId, isAnonymous)
+      await createCovenantCommunityPost({
+        roomId,
+        content,
+        title: title.trim() || undefined,
+        isAnonymous,
+        mediaIds: media.map((m) => m.id),
+      })
       setIsSuccess(true)
+      setTitle('')
       setContent('')
+      setMedia([])
       setTimeout(() => setIsSuccess(false), 3000)
-    } catch (error) {
-      console.error(error)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not post. Please try again.')
+      console.error(err)
     } finally {
       setIsSubmitting(false)
     }
@@ -35,7 +49,14 @@ export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
         </div>
       ) : (
         <>
-          <textarea 
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={isSubmitting}
+            placeholder="Title (optional)"
+            className="w-full bg-transparent border-none focus:ring-0 p-0 text-mv-ink font-semibold placeholder:text-mv-ink/40 disabled:opacity-50 mb-2"
+          />
+          <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}
@@ -43,10 +64,14 @@ export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
             className="w-full bg-transparent border-none focus:ring-0 p-0 text-mv-ink resize-none placeholder:text-mv-ink/40 disabled:opacity-50"
             rows={3}
           />
+          <div className="mt-3">
+            <PostMediaAttach roomId={roomId} media={media} onChange={setMedia} />
+          </div>
+          {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
           <div className="flex justify-between items-center mt-4 pt-4 border-t border-mv-plum/5">
             <label className="flex items-center gap-2 cursor-pointer text-xs text-mv-ink/70">
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 checked={isAnonymous}
                 onChange={(e) => setIsAnonymous(e.target.checked)}
                 className="rounded border-mv-ink/20 text-mv-plum focus:ring-mv-plum"
@@ -55,9 +80,9 @@ export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
                 <Lock className="w-3 h-3" /> Post Anonymously
               </span>
             </label>
-            <Button 
-              onClick={handleSubmit} 
-              disabled={isSubmitting || !content.trim()} 
+            <Button
+              onClick={handleSubmit}
+              disabled={isSubmitting || !content.trim()}
               className="bg-mv-plum hover:bg-mv-plum-soft text-mv-mist"
             >
               {isSubmitting ? 'Posting...' : 'Post to Room'}

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { landingDestination, resolveLabel } from '@/lib/portal-home'
+import { decodeNext } from '@/lib/callback-url'
 
 /**
  * Confirmation screen shown once both factors are satisfied, so the user sees
@@ -21,7 +22,10 @@ export function SignInWelcome() {
   const [roleLoaded, setRoleLoaded] = useState(false)
   const [countdown, setCountdown] = useState(4)
 
-  const callbackUrl = searchParams.get('callbackUrl')
+  // Decode the opaque deep-link token (absent for the normal flow). The real
+  // destination is still landingDestination(host, role, ...) below; the token
+  // only supplies a specific page the user had requested before signing in.
+  const callbackUrl = decodeNext(searchParams.get('next'), '') || null
 
   // The host decides where a user may land: each product subdomain serves one
   // dashboard, and anything else would be rewritten into its tree and 404.

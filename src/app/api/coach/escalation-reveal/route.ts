@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { rateLimit } from '@/lib/rate-limit'
 import { clientIpFrom, userAgentFrom } from '@/lib/client-headers'
 import { sessionCoachUser } from '@/lib/coach-profile'
@@ -63,14 +63,20 @@ export async function POST(req: NextRequest | Request) {
   // no such escalation on their case -- or one that came from support, which is
   // staff's to work -- is not revealable here. Checked by keys only, so this
   // read names nobody; the reveal itself is what is logged.
-  const escalated = await prisma.covenantCaseProfile.findFirst({
-    where: {
-      userId: parsed.data.userId,
-      escalationStatus: 'PENDING',
-      escalationSource: 'CHAT_ASSISTANT',
-    },
-    select: { id: true },
-  })
+  // Matches the covenant_case_profiles_coach_chat_escalation RLS policy
+  // exactly (Slice 7): a COACH may see a case only while it carries a live
+  // chat-assistant escalation. Read through the restricted app role rather
+  // than the elevated one, so a bug here fails closed at the DB layer too.
+  const escalated = await withRls(coachUserId, 'COACH', (tx) =>
+    tx.covenantCaseProfile.findFirst({
+      where: {
+        userId: parsed.data.userId,
+        escalationStatus: 'PENDING',
+        escalationSource: 'CHAT_ASSISTANT',
+      },
+      select: { id: true },
+    })
+  )
   if (!escalated) {
     return NextResponse.json(
       { error: 'No active chat escalation for that member to reveal.' },

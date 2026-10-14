@@ -6,6 +6,7 @@ import { GamificationWidget } from '@/components/coach/GamificationWidget'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { requireCoachProfile } from '@/lib/coach-profile'
 
 export const dynamic = 'force-dynamic'
@@ -16,9 +17,12 @@ export default async function CoachDashboard() {
   const session = await getServerSession(authOptions)
   const userId = (session?.user as any)?.id as string | undefined
 
-  // Real case profile written by the ChatRestore chat pipeline.
+  // Real case profile written by the ChatRestore chat pipeline. This is the
+  // coach's OWN case (a coach can also seek personal help, framed
+  // PERSONAL_SUPPORT -- see AiConversation.contextClass), never a client's,
+  // so it reads through the restricted app role as the owner (Slice 7 RLS).
   const profile = userId
-    ? await prisma.covenantCaseProfile.findUnique({ where: { userId } })
+    ? await withRls(userId, 'COACH', (tx) => tx.covenantCaseProfile.findUnique({ where: { userId } }))
     : null
 
   // The active restoration plan supplies the pathway timeline.

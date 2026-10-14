@@ -26,9 +26,13 @@ describe('PAYMENT_KINDS', () => {
     }
   })
 
-  it('routes exactly the three counseling kinds to the counselor', () => {
+  it('routes exactly the counseling kinds and coach-course and coach-product sales to the counselor', () => {
+    // coach_course (Slice 11) is a coach's own product: their money less the
+    // platform take and processor fee, paid out by the course payouts cron.
     const counselorKinds = ALL.filter((k) => specFor(k).settlement === 'COUNSELOR').sort()
     expect(counselorKinds).toEqual([
+      'coach_course',
+      'coach_product',
       'counseling_package',
       'counseling_retainer',
       'counseling_session',

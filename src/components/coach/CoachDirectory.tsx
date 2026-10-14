@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, Star, Zap, ChevronRight, MapPin, Check, Users } from 'lucide-react'
 import type { CoachListing } from '@/lib/coach-directory'
+import { sortForContext } from '@/lib/coach-boost-order'
 
 /**
  * Coach marketplace UI.
@@ -16,6 +17,8 @@ export function CoachDirectory({
   specialties,
   usingSamples,
   sideCard,
+  basePath = '/coach/meet-your-coach',
+  embedded = false,
 }: {
   coaches: CoachListing[]
   specialties: string[]
@@ -25,6 +28,10 @@ export function CoachDirectory({
    * in as a node so it can stay a server component and add no client JS.
    */
   sideCard?: React.ReactNode
+  /** Where coach profile links point. Defaults to the public storefront. */
+  basePath?: string
+  /** Rendered inside a dashboard shell: drop the full-page min-height. */
+  embedded?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [specialty, setSpecialty] = useState<string | null>(null)
@@ -32,7 +39,7 @@ export function CoachDirectory({
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
 
-    return coaches
+    const matched = coaches
       .filter((coach) => {
         const matchesQuery =
           q.length === 0 ||
@@ -43,8 +50,11 @@ export function CoachDirectory({
         const matchesSpecialty = !specialty || coach.specialties.includes(specialty)
         return matchesQuery && matchesSpecialty
       })
-      // Featured listings surface first, then by rating.
-      .sort((a, b) => Number(b.isBoosted) - Number(a.isBoosted) || b.rating - a.rating)
+      // Rating order, then the boosts paid for THIS view lead it (spec 6.4):
+      // a search shows SEARCH_RESULTS_TOP boosts first, a specialty filter
+      // CATEGORY_TOP, the unfiltered directory DIRECTORY_TOP.
+      .sort((a, b) => b.rating - a.rating)
+    return sortForContext(matched, q ? 'search' : specialty ? 'category' : 'directory')
   }, [coaches, query, specialty])
 
   const chipClass = (active: boolean) =>
@@ -53,7 +63,7 @@ export function CoachDirectory({
       : 'text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-mv-plum/15 text-mv-plum hover:border-mv-rose transition'
 
   return (
-    <div className="min-h-screen bg-mv-mist-soft">
+    <div className={embedded ? 'bg-mv-mist-soft' : 'min-h-screen bg-mv-mist-soft'}>
       <section className="mv-gradient-mist border-b border-mv-plum/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
           {/*
@@ -119,12 +129,23 @@ export function CoachDirectory({
           </p>
         )}
 
-        <p className="text-sm text-mv-ink/55 mb-6">
-          {results.length} coach{results.length === 1 ? '' : 'es'}
-          {specialty ? ` in ${specialty}` : ''}
-        </p>
+        {coaches.length > 0 && (
+          <p className="text-sm text-mv-ink/55 mb-6">
+            {results.length} coach{results.length === 1 ? '' : 'es'}
+            {specialty ? ` in ${specialty}` : ''}
+          </p>
+        )}
 
-        {results.length === 0 ? (
+        {coaches.length === 0 ? (
+          // Nothing published yet (production never shows sample coaches). A
+          // calm note, not an error, and no invented date or number.
+          <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
+            <p className="text-sm text-mv-ink/60">
+              We are onboarding our first coaches. No listings are available yet &mdash; please check
+              back soon.
+            </p>
+          </div>
+        ) : results.length === 0 ? (
           <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
             <p className="text-sm text-mv-ink/60">
               No coaches match that search. Try a different word, or clear the filters.
@@ -132,10 +153,12 @@ export function CoachDirectory({
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {results.map((coach) => (
+            {results.map((coach, index) => (
               <Link
                 key={coach.id}
-                href={`/coach/meet-your-coach/${coach.handle}`}
+                // The 1-based position in what the visitor saw, so the storefront
+                // can record a SEARCH_CLICK at that position (spec 6.1).
+                href={`${basePath}/${coach.handle}?pos=${index + 1}`}
                 className="group relative rounded-2xl border border-mv-plum/10 bg-white overflow-hidden hover:border-mv-rose/50 hover:shadow-xl hover:shadow-mv-plum/5 transition-all"
               >
                 {coach.isBoosted && (

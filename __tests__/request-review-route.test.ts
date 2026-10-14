@@ -22,6 +22,15 @@ jest.mock('@/lib/prisma', () => ({
     humanReview: { create: jest.fn(), findFirst: jest.fn() },
   },
 }))
+// covenant_case_profiles is a Phase-1 RLS table (Slice 7); the route reads
+// the member's own case through withRls() rather than the plain `prisma`
+// mocked above. Route withRls's callback at that same mock so
+// `covenantCaseProfile.findUnique` above still controls what comes back,
+// instead of withRls opening a real (unmockable) database connection.
+jest.mock('@/lib/rls', () => ({
+  withRls: (_userId: unknown, _role: unknown, fn: (tx: unknown) => unknown) =>
+    fn(jest.requireMock('@/lib/prisma').prisma),
+}))
 jest.mock('@/lib/rate-limit', () => ({ rateLimit: jest.fn(() => ({ success: true })) }))
 
 import { getServerSession } from 'next-auth'

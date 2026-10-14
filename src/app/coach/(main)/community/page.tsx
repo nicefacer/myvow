@@ -56,7 +56,7 @@ export default async function CommunityPage() {
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">You are not alone.</h1>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">
-                A safe, professionally moderated space to bear one another's burdens, seek anonymous wisdom, and find your accountability pod.
+                A safe, professionally moderated space to bear one another&rsquo;s burdens, seek anonymous wisdom, and find your accountability pod.
               </p>
             </div>
             <div className="shrink-0 bg-mv-plum-soft/50 p-4 rounded-2xl border border-mv-mist/10 text-center animate-in fade-in zoom-in duration-700 delay-300">

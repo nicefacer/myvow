@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
+import { ensureProfileForUser } from '@/lib/coach-storefront/profile'
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN']
 const ALLOWED_STATUS = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'] as const
@@ -39,6 +40,21 @@ export async function PATCH(request: NextRequest) {
     },
   })
 
+  // Before the storefront work, not after it. These four steps are not in one
+  // transaction, so a throw in ensureProfileForUser used to leave the
+  // application APPROVED and the account COACH with no audit row at all -- a
+  // real status change with no trail. The storefront handle is therefore no
+  // longer part of the payload: keeping it would mean creating the storefront
+  // first, which is the ordering that loses the trail.
+  await logAudit({
+    userId: reviewerId,
+    userEmail: session!.user?.email ?? undefined,
+    action: 'UPDATE',
+    entity: 'CoachApplication',
+    entityId: id,
+    changes: { status: { old: application.status, new: status } },
+  })
+
   // Approving promotes the linked account so they can reach the coach portal.
   if (status === 'APPROVED') {
     const account = application.userId
@@ -48,27 +64,27 @@ export async function PATCH(request: NextRequest) {
     if (account) {
       await prisma.user.update({ where: { id: account.id }, data: { role: 'COACH' } })
 
+      // Promotion alone left the coach with no storefront, so My Services
+      // showed "Set up your public coach profile first" with nothing to
+      // click. The profile is created unpublished; she fills it in and
+      // publishes it herself.
+      await ensureProfileForUser(
+        account.id,
+        [account.firstName, account.lastName].filter(Boolean).join(' ') || application.email
+      )
+
       await prisma.notification.create({
         data: {
           userId: account.id,
           type: 'system',
           title: 'Your coach application was approved',
           message:
-            'Welcome aboard. Sign in to the coach portal to set up your profile and start taking clients.',
-          link: '/coach/provider-dashboard',
+            'Welcome aboard. Your storefront has been created as a draft -- open My Services to fill it in and publish it.',
+          link: '/coach/provider-dashboard/pricing',
         },
       })
     }
   }
-
-  await logAudit({
-    userId: reviewerId,
-    userEmail: session!.user?.email ?? undefined,
-    action: 'UPDATE',
-    entity: 'CoachApplication',
-    entityId: id,
-    changes: { status: { old: application.status, new: status } },
-  })
 
   return NextResponse.json({ success: true, application: updated })
 }

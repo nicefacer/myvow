@@ -1,7 +1,10 @@
-import { Lock, CalendarClock, Target } from 'lucide-react'
+import { Lock, CalendarClock } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { withRls } from '@/lib/rls'
 import { JournalEntryForm } from '@/components/journal/JournalEntryForm'
 import { TimelineTracker } from '@/components/journal/TimelineTracker'
+import { WeeklyCheckIn } from '@/components/journal/WeeklyCheckIn'
+import { isoDate, listWeeklyCheckIns, weekStartFor } from '@/lib/weekly-check-in'
 
 /**
  * The private journal, rendered identically wherever it is mounted — the
@@ -10,25 +13,40 @@ import { TimelineTracker } from '@/components/journal/TimelineTracker'
  *
  * `chrome` controls the outer padding: standalone pages supply their own
  * full-page background, dashboards are already inside a padded shell.
+ *
+ * `userId` is always the *viewing* user's own id (every caller passes
+ * `requireUser()`'s own `user.id` -- see the six dashboard `journal/page.tsx`
+ * callers), never someone else's, so `role` only matters for satisfying
+ * withRls's signature; journal_entries has no staff/coach policy branch.
  */
 export async function JournalPanel({
   userId,
+  role = 'MEMBER',
   chrome = 'page',
 }: {
   userId: string
+  role?: string
   chrome?: 'page' | 'embedded'
 }) {
-  const [entries, events] = await Promise.all([
-    prisma.journalEntry.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    }),
+  // journal_entries has FORCE ROW LEVEL SECURITY (Slice 7); read it through
+  // the restricted app role rather than the elevated one, since this is
+  // squarely the "one user's own private data" case withRls exists for.
+  const [entries, events, checkIns] = await Promise.all([
+    withRls(userId, role, (tx) =>
+      tx.journalEntry.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      })
+    ),
+    // marriage_events is not a Phase-1 RLS table; stays on the plain client.
     prisma.marriageEvent.findMany({
       where: { userId },
       orderBy: { eventDate: 'desc' },
       take: 15,
     }),
+    // weekly_check_ins is owner-only under RLS; read through withRls inside.
+    listWeeklyCheckIns(userId, role, 8),
   ])
 
   const outer =
@@ -104,18 +122,8 @@ export async function JournalPanel({
             {/* Timeline Tracker */}
             <TimelineTracker events={events} />
 
-            {/* Progress / Assignments Prompt */}
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-mv-plum/10">
-              <h3 className="text-lg font-serif font-bold text-mv-plum mb-4 flex items-center gap-2">
-                <Target className="w-5 h-5 text-mv-rose" /> Weekly Check-In
-              </h3>
-              <p className="text-sm text-mv-ink/70 mb-4">
-                Regularly assessing your emotional stability and boundary consistency helps AI tailor your restoration pathway.
-              </p>
-              <button className="w-full py-2.5 bg-mv-mist-soft text-mv-plum text-sm font-bold rounded-xl border border-mv-plum/10 hover:bg-mv-mist transition-colors">
-                Start Progress Check-In
-              </button>
-            </div>
+            {/* Weekly Check-In */}
+            <WeeklyCheckIn initial={checkIns} currentWeekStart={isoDate(weekStartFor(new Date()))} />
 
           </div>
         </div>

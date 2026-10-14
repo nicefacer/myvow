@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
-  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck, Megaphone
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -66,19 +66,29 @@ const ADMIN_NAV: AdminNavItem[] = [
   // them anywhere, so this is the only place they surface. Some are marked as
   // counseling or prayer requests, so the queue is not purely administrative.
   { href: '/admin/contact-messages', icon: Mail, label: 'Contact Messages' },
+  { href: '/admin/broadcast', icon: Megaphone, label: 'Broadcast' },
   { href: '/admin/access-grants', icon: ShieldCheck, label: 'Access Grants' },
   { href: '/admin/journal', icon: BookMarked, label: 'Journal' },
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
+  { href: '/admin/community-rooms', icon: DoorOpen, label: 'Community Rooms' },
+  { href: '/admin/group-applications', icon: ClipboardCheck, label: 'Group Applications' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
+  { href: '/admin/promotions', icon: ArrowUpRight, label: 'Promotion Requests' },
+  { href: '/admin/community-moderation', icon: ShieldCheck, label: 'Community Moderation' },
+  { href: '/admin/prayer-circles', icon: HeartHandshake, label: 'Prayer Circles' },
   { href: '/admin/contents-management', icon: FileText, label: 'Contents Management' },
   { href: '/admin/boost-pricing', icon: Zap, label: 'Boost Pricing' },
   { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
   { href: '/admin/products', icon: ShoppingBag, label: 'Products' },
+  { href: '/admin/shop-fee', icon: Wallet, label: 'Shop Fee' },
+  { href: '/admin/wallets', icon: Wallet, label: 'Wallets' },
   { href: '/admin/events', icon: Calendar, label: 'Events' },
   { href: '/admin/blog', icon: BookOpen, label: 'Blog' },
   { href: '/admin/volunteers', icon: HeartHandshake, label: 'Volunteers' },
   { href: '/admin/beneficiaries', icon: UserCheck, label: 'Beneficiaries' },
   { href: '/admin/coaches', icon: GraduationCap, label: 'Coaches' },
+  { href: '/admin/course-reviews', icon: ShieldCheck, label: 'Course Reviews' },
+  { href: '/admin/course-sales', icon: Wallet, label: 'Course Sales' },
   { href: '/admin/staff', icon: Users, label: 'Staff' },
   { href: '/admin/payroll', icon: Wallet, label: 'Payroll' },
   { href: '/admin/users', icon: Users, label: 'Users' },

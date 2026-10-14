@@ -1,19 +1,21 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useCart } from '@/hooks/use-cart'
+import { ShopOrderSummary } from '@/components/shop/ShopOrderSummary'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatCurrency } from '@/lib/utils'
 import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react'
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, clearCart, total, itemCount } = useCart()
-
-  const tax = total * 0.08
-  const shipping = total > 50 ? 0 : 7.99
-  const grandTotal = total + tax + shipping
+  const { items, updateQuantity, removeItem, clearCart, itemCount } = useCart()
+  // Checkout waits for a server price: the summary is what will be charged.
+  const [priced, setPriced] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [checkingOut, setCheckingOut] = useState(false)
 
   if (items.length === 0) {
     return (
@@ -27,17 +29,31 @@ export default function CartPage() {
   }
 
   async function handleCheckout() {
-    const res = await fetch('/api/checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'shop',
-        items: items.map(i => ({ productId: i.productId, name: i.name, price: i.price, quantity: i.quantity })),
-      }),
-    })
-    const data = await res.json()
-    if (data.url) {
-      window.location.href = data.url
+    setError(null)
+    setCheckingOut(true)
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'shop',
+          // Ids and quantities only: the server prices the order.
+          items: items.map(i => ({ productId: i.productId, quantity: i.quantity })),
+          successPath: '/shop/confirmation',
+          cancelPath: '/shop/cart',
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (data.url) {
+        window.location.href = data.url
+        return
+      }
+      // A refusal (sign in for digital goods, an item no longer available) is shown.
+      setError(data.error ?? 'Checkout could not start. Please try again.')
+    } catch {
+      setError('Checkout could not start. Please check your connection.')
+    } finally {
+      setCheckingOut(false)
     }
   }
 
@@ -92,28 +108,15 @@ export default function CartPage() {
               <CardTitle>Order Summary</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex justify-between text-sm">
-                <span>Subtotal</span>
-                <span>{formatCurrency(total)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span>Tax (8%)</span>
-                <span>{formatCurrency(tax)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span>Shipping</span>
-                <span>{shipping === 0 ? 'Free' : formatCurrency(shipping)}</span>
-              </div>
-              <div className="border-t pt-3 flex justify-between font-bold text-lg">
-                <span>Total</span>
-                <span>{formatCurrency(grandTotal)}</span>
-              </div>
-              <Button className="w-full mt-4" size="lg" onClick={handleCheckout}>
-                Proceed to Checkout
+              <ShopOrderSummary items={items} onQuote={(q) => setPriced(q.ok)} />
+              {error && (
+                <p role="alert" className="text-sm text-red-700">
+                  {error}
+                </p>
+              )}
+              <Button className="w-full mt-4" size="lg" onClick={handleCheckout} disabled={!priced || checkingOut}>
+                {checkingOut ? 'Opening checkout' : 'Proceed to Checkout'}
               </Button>
-              <p className="text-xs text-gray-500 text-center mt-2">
-                Proceeds support MyVow ministry programs
-              </p>
             </CardContent>
           </Card>
         </div>

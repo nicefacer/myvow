@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
 import { formatCurrency } from '@/lib/utils'
 import { RevenueChart, type RevenuePoint } from '@/components/admin/RevenueChart'
 import { calculateMissionCriticalMetrics } from '@/lib/analytics/mission-critical-metrics'
@@ -62,7 +63,10 @@ export default async function AdminDashboard() {
     }),
     prisma.beneficiary.count(),
     prisma.event.count({ where: { startDate: { gte: monthStart } } }),
-    prisma.covenantCaseProfile.count({ where: { status: 'RESTORED' } }),
+    // Cross-user, admin-wide aggregate -- deliberately on the elevated
+    // client (Slice 7 RLS; covenant_case_profiles has no policy for "every
+    // restored case platform-wide").
+    prismaElevated.covenantCaseProfile.count({ where: { status: 'RESTORED' } }),
     prisma.$queryRaw<{ month: Date; total: number }[]>`
       SELECT DATE_TRUNC('month', "createdAt") AS month, SUM(amount)::float AS total
       FROM "covenant_payments"

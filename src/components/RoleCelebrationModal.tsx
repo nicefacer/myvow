@@ -46,7 +46,7 @@ export function RoleCelebrationModal({ role, onClose }: RoleCelebrationModalProp
             
             <h2 className="text-3xl font-extrabold text-slate-900 mb-2">Congratulations!</h2>
             <p className="text-lg text-slate-600 mb-8 leading-relaxed">
-              You've officially leveled up and earned the <strong>{role}</strong> status on MyVow! As a token of our appreciation, we want to send you a special physical award.
+              You&rsquo;ve officially leveled up and earned the <strong>{role}</strong> status on MyVow! As a token of our appreciation, we want to send you a special physical award.
             </p>
 
             <form onSubmit={handleSubmit} className="text-left space-y-4">
@@ -77,7 +77,7 @@ export function RoleCelebrationModal({ role, onClose }: RoleCelebrationModalProp
             </div>
             <h2 className="text-2xl font-bold text-slate-900 mb-2">Award Claimed!</h2>
             <p className="text-slate-600 mb-8">
-              We've saved your address. Your exclusive {role} award is being prepared and will ship soon.
+              We&rsquo;ve saved your address. Your exclusive {role} award is being prepared and will ship soon.
             </p>
             <button onClick={onClose} className="w-full flex items-center justify-center gap-2 py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-colors">
               Go to Dashboard <ArrowRight className="w-4 h-4" />

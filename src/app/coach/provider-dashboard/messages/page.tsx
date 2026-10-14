@@ -4,6 +4,9 @@ import { requireUser } from '@/lib/session'
 import { getIdentities } from '@/lib/identity'
 import { formatDistanceToNow } from 'date-fns'
 import { MessageThread } from '@/components/coach/MessageThread'
+import { OfferComposer } from '@/components/coach/offers/OfferComposer'
+import { offerCardSelect, toOfferView } from '@/lib/coach-offers/offers'
+import { offerEligibility, NOT_PAYABLE_MESSAGE } from '@/lib/coach-offers/eligibility'
 
 export const metadata = { title: 'Messages | MyVow' }
 
@@ -37,7 +40,11 @@ export default async function CoachMessagesPage({
     ? await prisma.conversation.findFirst({
         where: { id: activeId, participants: { some: { userId: user.id } } },
         include: {
-          messages: { orderBy: { createdAt: 'asc' } },
+          messages: {
+            orderBy: { createdAt: 'asc' },
+            // An OFFER message carries its card; only the fields it renders.
+            include: { offer: { select: offerCardSelect } },
+          },
           participants: {
             include: { user: { select: { id: true } } },
           },
@@ -58,6 +65,17 @@ export default async function CoachMessagesPage({
     const identity = identities.get(userId)
     return identity ? `${identity.firstName} ${identity.lastName}`.trim() : null
   }
+
+  // Offers go into a 1:1 thread only, and only from a coach who can be paid.
+  const canOfferHere = !!active && active.groupId === null && active.participants.length === 2
+  const eligibility = canOfferHere ? await offerEligibility(user.id) : null
+  const offerBlockedReason =
+    eligibility && !eligibility.ok
+      ? eligibility.reason === 'NO_PROFILE'
+        ? 'Offers are sent from your coach storefront. Set it up in My Services first.'
+        : NOT_PAYABLE_MESSAGE
+      : null
+  const now = new Date()
 
   const otherName = (participants: { userId: string }[]) => {
     const otherId = participants.find((p) => p.userId !== user.id)?.userId
@@ -125,8 +143,9 @@ export default async function CoachMessagesPage({
           </aside>
 
           {/* Active thread */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-4">
             {active ? (
+              <>
               <MessageThread
                 conversationId={active.id}
                 currentUserId={user.id}
@@ -138,8 +157,15 @@ export default async function CoachMessagesPage({
                   createdAt: m.createdAt.toISOString(),
                   senderId: m.senderId,
                   senderName: nameFor(m.senderId) ?? 'Member',
+                  offer: m.offer
+                    ? { ...toOfferView(m.offer, now), expiresAt: m.offer.expiresAt.toISOString() }
+                    : null,
                 }))}
               />
+              {canOfferHere && (
+                <OfferComposer conversationId={active.id} blockedReason={offerBlockedReason} />
+              )}
+              </>
             ) : (
               <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
                 <p className="text-sm text-slate-500">Select a conversation to read it.</p>

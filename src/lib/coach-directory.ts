@@ -1,11 +1,15 @@
 import { prisma } from '@/lib/prisma'
+import type { CoachStorefrontTheme } from '@/lib/coach-storefront/sections'
+import { isUserOnline } from '@/lib/presence/presence'
+import { coachResponseMinutes } from '@/lib/presence/response-time'
+import { livePlacement, sortForContext, type DirectoryBoost } from '@/lib/coach-boost-order'
 
 /**
  * Coach marketplace directory.
  *
- * Backed by the real `CoachProfile` model. The sample listings below are used
- * only while no profile has been published, so the marketplace is never blank
- * on a fresh install — exactly the same contract as events and blog posts.
+ * Backed by the real `CoachProfile` model. The sample listings below are a
+ * development-only stand-in while no profile has been published; production
+ * never serves them.
  */
 
 export interface CoachService {
@@ -20,10 +24,13 @@ export interface CoachTestimonial {
   id: string
   text: string
   author: string
+  videoMediaId?: string | null
 }
 
 export interface CoachListing {
   id: string
+  /** The coach's own user id, so the storefront can ask about her presence. */
+  userId: string
   handle: string
   name: string
   title: string
@@ -36,10 +43,18 @@ export interface CoachListing {
   languages: string[]
   specialties: string[]
   about: string
+  /** True while a paid boost is live (any placement); drives the Featured badge. */
   isBoosted: boolean
+  /** The paid boost, if any, as an ISO date so it crosses to the client. */
+  boost: DirectoryBoost
   acceptingClients: boolean
+  /** The accent the storefront renders in; the coach picks it in her editor. */
+  theme: CoachStorefrontTheme
   services: CoachService[]
   testimonials: CoachTestimonial[]
+  online: boolean
+  /** Median minutes to first reply, or null when below the floor. */
+  responseMinutes: number | null
 }
 
 const DELIVERY_MODE: Record<string, CoachService['type']> = {
@@ -66,6 +81,7 @@ function formatMoney(amount: unknown, currency: string): string {
 export const SAMPLE_COACHES: CoachListing[] = [
   {
     id: 'sample-1',
+    userId: 'sample-user-1',
     handle: 'dr-sarah-jenkins',
     name: 'Dr. Sarah Jenkins',
     title: 'Licensed Marriage & Family Therapist',
@@ -81,7 +97,9 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'I help couples rebuild trust and change how they speak to each other. Fifteen years of clinical practice, and a conviction that most marriages do not fail from lack of love but from unrepaired ruptures.',
     isBoosted: true,
+    boost: null,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Initial consultation', price: '$120', type: 'video', duration: '60 min' },
       { id: 's2', title: 'Couples intensive', price: '$300', type: 'video', duration: '3 hours' },
@@ -99,9 +117,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Anonymous',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-2',
+    userId: 'sample-user-2',
     handle: 'pastor-michael-owens',
     name: 'Pastor Michael Owens',
     title: 'Certified Christian Counselor',
@@ -117,7 +138,9 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'Twenty-two years of pastoral counselling. I work with couples who want scripture at the centre of the room, not as a footnote — and who are ready to do the unglamorous work of repair.',
     isBoosted: true,
+    boost: null,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Pre-marital course', price: '$400', type: 'video', duration: '6 sessions' },
       { id: 's2', title: 'Restoration session', price: '$95', type: 'video', duration: '60 min' },
@@ -129,9 +152,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'The Adeyemi family',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-3',
+    userId: 'sample-user-3',
     handle: 'emma-david-coaching',
     name: 'Emma & David Hart',
     title: 'Relationship Coaches',
@@ -147,7 +173,9 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'We coach as a couple, because hearing it from both sides changes what lands. We came through our own separation in 2014 and have walked with couples ever since.',
     isBoosted: false,
+    boost: null,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Couple-to-couple session', price: '$140', type: 'video', duration: '75 min' },
       { id: 's2', title: 'Weekend reset', price: '$650', type: 'in-person', duration: '2 days' },
@@ -159,9 +187,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Rachel & Tom',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-4',
+    userId: 'sample-user-4',
     handle: 'grace-abiodun',
     name: 'Grace Abiodun',
     title: 'Trauma-Informed Marriage Counsellor',
@@ -177,7 +208,9 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'I work with women who have been told to be patient for too long. Restoration is the goal, and safety is the floor — never the other way round.',
     isBoosted: false,
+    boost: null,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Safety-first assessment', price: '$110', type: 'video', duration: '60 min' },
       { id: 's2', title: 'Ongoing support', price: '$95', type: 'video', duration: '50 min' },
@@ -189,9 +222,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Anonymous',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-5',
+    userId: 'sample-user-5',
     handle: 'james-wilson',
     name: 'James Wilson',
     title: 'Life & Relationship Coach',
@@ -207,7 +243,9 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'Most of the couples I see are not falling apart — they are simply exhausted and out of sync. I help them get their week, their money and their words back in order.',
     isBoosted: false,
+    boost: null,
     acceptingClients: false,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Discovery call', price: 'Free', type: 'video', duration: '20 min' },
       { id: 's2', title: 'Coaching block', price: '$320', type: 'video', duration: '4 sessions' },
@@ -219,9 +257,12 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Priya & Sam',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
   {
     id: 'sample-6',
+    userId: 'sample-user-6',
     handle: 'samantha-lee',
     name: 'Samantha Lee',
     title: 'Marriage Therapist',
@@ -237,7 +278,9 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'I specialise in the season after a separation, when both people want to try again but neither knows how to start. Slow, structured, and honest about what it costs.',
     isBoosted: false,
+    boost: null,
     acceptingClients: true,
+    theme: 'PLUM',
     services: [
       { id: 's1', title: 'Reconnection session', price: '$130', type: 'video', duration: '60 min' },
       { id: 's2', title: 'Six-week programme', price: '$700', type: 'video', duration: '6 sessions' },
@@ -249,6 +292,8 @@ export const SAMPLE_COACHES: CoachListing[] = [
         author: 'Anonymous',
       },
     ],
+    online: false,
+    responseMinutes: null,
   },
 ]
 
@@ -256,10 +301,55 @@ export const SAMPLE_COACHES: CoachListing[] = [
    Data access
    --------------------------------------------------------------------------- */
 
+/**
+ * A session card's price.
+ *
+ * Reads priceCents, NOT the `price` Decimal: that column's own schema comment
+ * says "@deprecated read priceCents instead" and it is nullable, while
+ * priceCents is non-null with @default(0). toListing used to read `price`, so
+ * a CoachService created with only priceCents set rendered broken money on the
+ * public storefront -- which is every service a coach creates.
+ */
+export function servicePrice(service: { priceCents: number; currency: string }): string {
+  const amount = service.priceCents / 100
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: service.currency || 'USD',
+    }).format(amount)
+  } catch {
+    // Intl.NumberFormat throws RangeError on a currency code it does not
+    // recognise, and this runs inside getCoaches's try block -- so the throw
+    // was swallowed and the WHOLE marketplace returned an empty list. Same
+    // guard as formatMoney above.
+    return `$${amount.toFixed(2)}`
+  }
+}
+
+/**
+ * How long or how often, in the coach's words where she gave them.
+ *
+ * The derived "<n> min" cannot say "3 hours" and says nothing at all for a
+ * RETAINER, which has no durationMinutes.
+ */
+export function serviceLabel(service: {
+  durationLabel: string | null
+  durationMinutes: number | null
+}): string {
+  const label = service.durationLabel?.trim()
+  if (label) return label
+  return service.durationMinutes ? `${service.durationMinutes} min` : ''
+}
+
 /** Map a published CoachProfile row onto the listing shape the UI renders. */
 function toListing(profile: any): CoachListing {
+  const boost: DirectoryBoost =
+    profile.boostedUntil && profile.boostPlacement
+      ? { placement: profile.boostPlacement, until: new Date(profile.boostedUntil).toISOString() }
+      : null
   return {
     id: profile.id,
+    userId: profile.userId,
     handle: profile.handle,
     name: profile.displayName,
     title: profile.title,
@@ -274,20 +364,32 @@ function toListing(profile: any): CoachListing {
     languages: profile.languages ?? [],
     specialties: profile.specialties ?? [],
     about: profile.about,
-    isBoosted: profile.isFeatured,
+    // Spec 6.4: a paid boost that expires on its own, not the permanent
+    // isFeatured flag.
+    isBoosted: livePlacement(boost) !== null,
+    boost,
     acceptingClients: profile.acceptingClients,
-    services: (profile.services ?? []).map((service: any) => ({
-      id: service.id,
-      title: service.title,
-      price: formatMoney(service.price, service.currency),
-      type: DELIVERY_MODE[service.deliveryMode] ?? 'video',
-      duration: service.durationMinutes ? `${service.durationMinutes} min` : '',
-    })),
+    theme: profile.theme ?? 'PLUM',
+    services: (profile.services ?? [])
+      // A one-client price agreed in chat is not part of the public storefront.
+      .filter((service: any) => service.isListed !== false)
+      .map((service: any) => ({
+        id: service.id,
+        title: service.title,
+        price: servicePrice(service),
+        type: DELIVERY_MODE[service.deliveryMode] ?? 'video',
+        duration: serviceLabel(service),
+      })),
     testimonials: (profile.testimonials ?? []).map((testimonial: any) => ({
       id: testimonial.id,
       text: testimonial.body,
       author: testimonial.authorLabel,
+      videoMediaId: testimonial.videoMediaId ?? null,
     })),
+    // Filled in by getCoachByHandle: a directory list does not need per-card
+    // presence, and toListing stays synchronous.
+    online: false,
+    responseMinutes: null,
   }
 }
 
@@ -296,12 +398,29 @@ export interface DirectoryResult {
   usingSamples: boolean
 }
 
-/** Published coaches, featured first, falling back to samples when empty. */
+/**
+ * Whether invented listings may stand in for real ones.
+ *
+ * The samples exist so a local or preview environment has something to render
+ * before any coach has published. In production they are a liability: a
+ * visitor could open a storefront, read a rating and try to book a person who
+ * does not exist. Now that a coach can actually create and publish a
+ * storefront, the fallback is development-only.
+ */
+function samplesAllowed(): boolean {
+  return process.env.NODE_ENV !== 'production'
+}
+
+/**
+ * Published coaches, featured first. When none are published, development
+ * falls back to samples; production returns an honest empty list.
+ */
 export async function getCoaches(): Promise<DirectoryResult> {
   try {
     const profiles = await prisma.coachProfile.findMany({
       where: { isPublished: true },
-      orderBy: [{ isFeatured: 'desc' }, { ratingAverage: 'desc' }],
+      // Rating first; live DIRECTORY_TOP boosts are lifted above it below.
+      orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }],
       include: {
         services: { orderBy: { sortOrder: 'asc' } },
         testimonials: { where: { isPublished: true } },
@@ -309,16 +428,18 @@ export async function getCoaches(): Promise<DirectoryResult> {
     })
 
     if (profiles.length > 0) {
-      return { coaches: profiles.map(toListing), usingSamples: false }
+      return { coaches: sortForContext(profiles.map(toListing), 'directory'), usingSamples: false }
     }
   } catch (err) {
     console.error('[coach-directory] query failed', err)
   }
 
-  return { coaches: SAMPLE_COACHES, usingSamples: true }
+  return samplesAllowed()
+    ? { coaches: SAMPLE_COACHES, usingSamples: true }
+    : { coaches: [], usingSamples: false }
 }
 
-/** One coach by handle, falling back to the samples. */
+/** One coach by handle; development also resolves the sample handles. */
 export async function getCoachByHandle(handle: string): Promise<CoachListing | undefined> {
   try {
     const profile = await prisma.coachProfile.findFirst({
@@ -328,15 +449,33 @@ export async function getCoachByHandle(handle: string): Promise<CoachListing | u
         testimonials: { where: { isPublished: true } },
       },
     })
-    if (profile) return toListing(profile)
+    if (profile) {
+      const listing = toListing(profile)
+      // A presence lookup that fails must not make a live storefront vanish.
+      try {
+        const [online, responseMinutes] = await Promise.all([
+          isUserOnline(listing.userId),
+          coachResponseMinutes(listing.userId),
+        ])
+        return { ...listing, online, responseMinutes }
+      } catch (err) {
+        console.error('[coach-directory] presence lookup failed', err)
+        return listing
+      }
+    }
   } catch (err) {
     console.error('[coach-directory] lookup failed', err)
   }
 
-  return SAMPLE_COACHES.find((coach) => coach.handle === handle)
+  return samplesAllowed()
+    ? SAMPLE_COACHES.find((coach) => coach.handle === handle)
+    : undefined
 }
 
-/** Handles to pre-render. Published profiles when they exist, else samples. */
+/**
+ * Handles to pre-render. Published profiles when they exist; otherwise the
+ * sample handles in development and nothing in production.
+ */
 export async function getCoachHandles(): Promise<string[]> {
   try {
     const profiles = await prisma.coachProfile.findMany({
@@ -347,7 +486,7 @@ export async function getCoachHandles(): Promise<string[]> {
   } catch {
     /* fall through to samples */
   }
-  return SAMPLE_COACHES.map((coach) => coach.handle)
+  return samplesAllowed() ? SAMPLE_COACHES.map((coach) => coach.handle) : []
 }
 
 /** Every specialty in the directory, for the filter chips. */

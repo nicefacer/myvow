@@ -1,8 +1,21 @@
+/**
+ * GET  /api/products -- the public shop listing. Published products only,
+ *      each with its display price (product price + transaction fees).
+ * POST /api/products -- list a product. A signed-in seller only (Slice 23):
+ *      an admin lists for MyVow (physical or digital); a coach, staff member
+ *      or ambassador lists a DIGITAL product of their own, which waits for
+ *      admin approval. Before this, POST took no sign-in at all.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
+import { handle, requireActor, limitWrites } from '@/lib/coach-storefront/http'
+import { createShopProduct } from '@/lib/shop/products'
+import { withDisplayPrices } from '@/lib/shop/display'
+
+export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
@@ -10,20 +23,20 @@ export async function GET(request: NextRequest) {
   if (!success) return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
 
   const { searchParams } = new URL(request.url)
-  const page = parseInt(searchParams.get('page') ?? '1')
-  const limit = parseInt(searchParams.get('limit') ?? '20')
+  const page = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1)
+  const limit = Math.min(60, Math.max(1, Number.parseInt(searchParams.get('limit') ?? '20', 10) || 20))
   const category = searchParams.get('category')
   const search = searchParams.get('search')
   const featured = searchParams.get('featured')
 
-  const where: any = { status: 'PUBLISHED' }
+  const where: Record<string, unknown> = { status: 'PUBLISHED' }
   if (category) where.category = category
   if (featured === 'true') where.featured = true
   if (search) {
     where.OR = [
       { name: { contains: search, mode: 'insensitive' } },
       { description: { contains: search, mode: 'insensitive' } },
-      { tags: { has: search } },
+      { tags: { contains: search, mode: 'insensitive' } },
     ]
   }
 
@@ -37,29 +50,15 @@ export async function GET(request: NextRequest) {
     prisma.product.count({ where }),
   ])
 
-  return NextResponse.json({ products, total, page, totalPages: Math.ceil(total / limit) })
+  return NextResponse.json({ products: await withDisplayPrices(products), total, page, totalPages: Math.ceil(total / limit) })
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json()
-  const { name, slug, description, category, price, inventory, images, tags, status, featured, proceedsTo } = body
-
-  if (!name || !slug || !description || !category || price === undefined) {
-    return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
-  }
-
-  const session = await getServerSession(authOptions)
-  const userRole = session ? (session.user as any).role : 'GUEST'
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
-  const finalStatus = isAdmin ? (status ?? 'DRAFT') : (status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL')
-
-  const product = await prisma.product.create({
-    data: {
-      name, slug, description, category, price, inventory: inventory ?? 0,
-      images: images ?? [], tags: tags ?? [], status: finalStatus,
-      featured: featured ?? false, proceedsTo,
-    },
+  return handle(async () => {
+    const actor = await requireActor()
+    limitWrites(actor, 'shop-products', 30)
+    const body = await request.json().catch(() => null)
+    const product = await createShopProduct({ userId: actor.userId, role: actor.role }, body)
+    return NextResponse.json({ product }, { status: 201 })
   })
-
-  return NextResponse.json({ product }, { status: 201 })
 }

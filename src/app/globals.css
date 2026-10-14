@@ -302,3 +302,77 @@
     radial-gradient(560px 300px at 0% 100%, rgba(230, 115, 172, 0.07), transparent 60%),
     linear-gradient(180deg, #fffcfd 0%, #fdf4f8 100%);
 }
+
+/* ------------------------------------------------------------------------
+   Course builder: counselling blocks, tables and media inside the TipTap
+   editor (.course-prose) and the student renderer (RichTextView), so both
+   show the same thing.
+   ------------------------------------------------------------------------ */
+.course-block {
+  @apply relative my-4 rounded-xl border px-4 pb-3 pt-7;
+}
+.course-block::before {
+  content: attr(data-label);
+  @apply absolute left-4 top-2 text-[11px] font-bold uppercase tracking-wider;
+}
+.course-block--reflectionBlock { @apply border-mv-rose/30 bg-mv-rose/5; }
+.course-block--reflectionBlock::before { @apply text-mv-rose; }
+.course-block--journalPrompt { @apply border-mv-plum/20 bg-mv-mist-soft; }
+.course-block--journalPrompt::before { @apply text-mv-plum; }
+.course-block--counsellingNote { @apply border-dashed border-amber-300 bg-amber-50; }
+.course-block--counsellingNote::before { @apply text-amber-700; }
+.course-block--worksheetBlock { @apply border-sky-200 bg-sky-50; }
+.course-block--worksheetBlock::before { @apply text-sky-700; }
+.course-block--homework { @apply border-emerald-200 bg-emerald-50; }
+.course-block--homework::before { @apply text-emerald-700; }
+.course-block--assignmentBlock { @apply border-indigo-200 bg-indigo-50; }
+.course-block--assignmentBlock::before { @apply text-indigo-700; }
+.course-block--learningObjective { @apply border-mv-leaf/30 bg-mv-leaf/5; }
+.course-block--learningObjective::before { @apply text-mv-forest; }
+.course-block--callout { @apply border-slate-200 bg-slate-50; }
+.course-block--callout::before { @apply text-slate-600; }
+.course-block--callout[data-tone='warning'] { @apply border-amber-300 bg-amber-50; }
+.course-block--callout[data-tone='tip'] { @apply border-emerald-200 bg-emerald-50; }
+.course-block--callout[data-tone='scripture'] { @apply border-mv-plum/20 bg-mv-mist-soft italic; }
+
+.course-prose table { @apply w-full border-collapse my-4; }
+.course-prose th,
+.course-prose td { @apply border border-slate-200 px-3 py-2 align-top; }
+.course-prose th { @apply bg-slate-50 font-semibold; }
+.course-prose .course-media { @apply my-4 max-w-full rounded-xl; }
+.course-prose ul[data-type='taskList'] { @apply list-none pl-0; }
+.course-prose ul[data-type='taskList'] li { @apply flex items-start gap-2; }
+.course-prose .selectedCell { @apply bg-mv-mist; }
+
+/* A coach's storefront theme.
+   The theme she picks in her editor round-tripped through the enum, the store,
+   the route and the picker without any renderer reading it. CoachProfileView
+   sets data-storefront-theme on the page root; each theme names an accent the
+   page rules and the section borders take, so a visitor sees the difference. */
+.coach-storefront {
+  --storefront-accent: hsl(var(--mv-plum));
+  border-top: 4px solid var(--storefront-accent);
+}
+.coach-storefront[data-storefront-theme='LEAF'] {
+  --storefront-accent: hsl(var(--mv-leaf));
+}
+.coach-storefront[data-storefront-theme='ROSE'] {
+  --storefront-accent: hsl(var(--mv-rose));
+}
+.coach-storefront[data-storefront-theme='SLATE'] {
+  --storefront-accent: hsl(215 20% 45%);
+}
+.coach-storefront blockquote {
+  border-left-color: var(--storefront-accent);
+}
+
+/* Printable worksheets: CoursePlayer mounts #worksheet-print-root while
+   printing; only it is printed. */
+#worksheet-print-root { display: none; }
+@media print {
+  body > *:not(#worksheet-print-root) { display: none !important; }
+  #worksheet-print-root { display: block; padding: 24px; }
+  #worksheet-print-root textarea,
+  #worksheet-print-root input[type='text'],
+  #worksheet-print-root input:not([type]) { border: 1px solid #94a3b8; min-height: 2.5rem; }
+}

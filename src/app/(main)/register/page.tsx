@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
+import { safeNextPath } from '@/lib/safe-next'
 import { Loader2, MailCheck } from 'lucide-react'
 
 const BENEFITS = [
@@ -34,6 +35,15 @@ function RegisterForm() {
   const searchParams = useSearchParams()
   // Set by /r/<code> so the ambassador gets credit for the signup.
   const referralCode = searchParams.get('ref') ?? undefined
+  // Where to land after sign-up + sign-in (e.g. a coach booking the visitor
+  // started while signed out). Path-only and validated; anything else is null
+  // and the normal role-based destination applies.
+  const nextPath = safeNextPath(searchParams.get('next'))
+  // The sign-in page honours this as a deep link; the role-based landing still
+  // has the final say (see landingDestination).
+  const signInHref = nextPath
+    ? `/auth/c/login?callbackUrl=${encodeURIComponent(nextPath)}`
+    : '/auth/c/login'
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -126,7 +136,7 @@ function RegisterForm() {
           I have a confirmation link
         </Button>
         <p className="text-sm text-mv-ink/60 mt-5">
-          <Link href="/auth/c/login" className="font-semibold text-mv-plum hover:text-mv-rose transition">
+          <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose transition">
             Back to sign in
           </Link>
         </p>
@@ -248,7 +258,7 @@ function RegisterForm() {
 
       <p className="text-sm text-mv-ink/60 text-center">
         Already have an account?{' '}
-        <Link href="/auth/c/login" className="font-semibold text-mv-plum hover:text-mv-rose transition">
+        <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose transition">
           Sign in
         </Link>
       </p>

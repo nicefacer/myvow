@@ -25,7 +25,8 @@ export interface DisplayPost {
   publishedAt: string
   views: number
   readMinutes: number
-  author: { firstName: string; lastName: string; avatar: string | null }
+  /** Public pen name only -- a byline never reads the sealed first/last name. */
+  author: { displayName: string | null; avatar: string | null }
   _count: { comments: number }
 }
 
@@ -61,7 +62,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(2),
     views: 1842,
     readMinutes: 7,
-    author: { firstName: 'Sarah', lastName: 'Jenkins', avatar: null },
+    author: { displayName: 'Sarah Jenkins', avatar: null },
     _count: { comments: 34 },
   },
   {
@@ -77,7 +78,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(6),
     views: 3120,
     readMinutes: 5,
-    author: { firstName: 'Michael', lastName: 'Owens', avatar: null },
+    author: { displayName: 'Michael Owens', avatar: null },
     _count: { comments: 58 },
   },
   {
@@ -93,7 +94,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(9),
     views: 5406,
     readMinutes: 3,
-    author: { firstName: 'Grace', lastName: 'Abiodun', avatar: null },
+    author: { displayName: 'Grace Abiodun', avatar: null },
     _count: { comments: 112 },
   },
   {
@@ -109,7 +110,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(14),
     views: 2287,
     readMinutes: 8,
-    author: { firstName: 'Grace', lastName: 'Abiodun', avatar: null },
+    author: { displayName: 'Grace Abiodun', avatar: null },
     _count: { comments: 41 },
   },
   {
@@ -125,7 +126,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(19),
     views: 7930,
     readMinutes: 11,
-    author: { firstName: 'Emma', lastName: 'Hart', avatar: null },
+    author: { displayName: 'Emma Hart', avatar: null },
     _count: { comments: 203 },
   },
   {
@@ -141,7 +142,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(23),
     views: 1654,
     readMinutes: 4,
-    author: { firstName: 'Michael', lastName: 'Owens', avatar: null },
+    author: { displayName: 'Michael Owens', avatar: null },
     _count: { comments: 27 },
   },
   {
@@ -157,7 +158,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(28),
     views: 6218,
     readMinutes: 9,
-    author: { firstName: 'Sarah', lastName: 'Jenkins', avatar: null },
+    author: { displayName: 'Sarah Jenkins', avatar: null },
     _count: { comments: 89 },
   },
   {
@@ -173,7 +174,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(34),
     views: 4471,
     readMinutes: 6,
-    author: { firstName: 'Grace', lastName: 'Abiodun', avatar: null },
+    author: { displayName: 'Grace Abiodun', avatar: null },
     _count: { comments: 76 },
   },
   {
@@ -189,7 +190,7 @@ export const SAMPLE_POSTS: DisplayPost[] = [
     publishedAt: daysAgo(41),
     views: 2905,
     readMinutes: 7,
-    author: { firstName: 'Samantha', lastName: 'Lee', avatar: null },
+    author: { displayName: 'Samantha Lee', avatar: null },
     _count: { comments: 52 },
   },
 ]

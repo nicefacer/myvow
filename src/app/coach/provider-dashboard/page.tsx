@@ -1,9 +1,13 @@
 import Link from 'next/link'
 import { Users, Calendar, DollarSign, TrendingUp, Clock, Star } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { prismaElevated } from '@/lib/db-elevated'
+import { withRls } from '@/lib/rls'
+import { walletBalance } from '@/lib/wallet/wallet'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { GoLiveTestimonial } from '@/components/testimonials/GoLiveTestimonial'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +38,13 @@ function riskPillClass(riskLevel: string | null): string {
 export default async function ProviderDashboardPage() {
   const user = await requireUser('/auth/o/login')
 
+  // The coach's own storefront profile, used to host a storefront testimonial
+  // session (its recording becomes an unpublished CoachTestimonial for review).
+  const coachProfile = await prisma.coachProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true },
+  })
+
   const now = new Date()
   const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
 
@@ -45,8 +56,14 @@ export default async function ProviderDashboardPage() {
     escalations,
     topPrograms,
   ] = await Promise.all([
-    prisma.wallet.findUnique({ where: { userId: user.id } }),
-    prisma.covenantCaseProfile.count({ where: { status: 'ACTIVE' } }),
+    // The coach's fiat wallet (owner decision 2026-10-14): the append-only
+    // ledger their earnings land in, the same balance they withdraw from.
+    walletBalance(user.id, now),
+    // Cross-user aggregate (every active case, not just this coach's), so
+    // this deliberately stays on the elevated client rather than withRls --
+    // covenant_case_profiles has no "all active cases" policy branch, only
+    // owner and the two escalation-scoped ones below.
+    prismaElevated.covenantCaseProfile.count({ where: { status: 'ACTIVE' } }),
     prisma.event.findMany({
       where: { startDate: { gte: now, lte: weekAhead } },
       orderBy: { startDate: 'asc' },
@@ -64,25 +81,31 @@ export default async function ProviderDashboardPage() {
     // Chat-assistant crisis escalations, which route to coaches. Member-
     // requested reviews (source SUPPORT) are HumanReviews and go to staff, so
     // they are excluded here.
-    prisma.covenantCaseProfile.findMany({
-      where: {
-        escalationStatus: 'PENDING',
-        escalationSource: 'CHAT_ASSISTANT',
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 5,
-      select: {
-        id: true,
-        crisisClassification: true,
-        riskLevel: true,
-        escalationReason: true,
-        updatedAt: true,
-        // Pseudonymous in the list -- naming the member for a crisis response is
-        // an accountable, recorded reveal (POST /api/coach/escalation-reveal),
-        // not a column that arrives with the queue. userId keys that reveal.
-        userId: true,
-      },
-    }),
+    // covenant_case_profiles: matches the covenant_case_profiles_coach_chat_escalation
+    // RLS policy exactly (role=COACH, escalationStatus=PENDING,
+    // escalationSource=CHAT_ASSISTANT), so this reads through the restricted
+    // app role rather than the elevated one.
+    withRls(user.id, 'COACH', (tx) =>
+      tx.covenantCaseProfile.findMany({
+        where: {
+          escalationStatus: 'PENDING',
+          escalationSource: 'CHAT_ASSISTANT',
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          crisisClassification: true,
+          riskLevel: true,
+          escalationReason: true,
+          updatedAt: true,
+          // Pseudonymous in the list -- naming the member for a crisis response is
+          // an accountable, recorded reveal (POST /api/coach/escalation-reveal),
+          // not a column that arrives with the queue. userId keys that reveal.
+          userId: true,
+        },
+      })
+    ),
     prisma.program.findMany({
       orderBy: { createdAt: 'desc' },
       take: 3,
@@ -97,7 +120,7 @@ export default async function ProviderDashboardPage() {
   const stats = [
     {
       name: 'Wallet Balance',
-      value: formatCurrency(Number(wallet?.balance ?? 0)),
+      value: formatCurrency(wallet.availableCents / 100),
       icon: DollarSign,
     },
     { name: 'Active Cases', value: String(activeClients), icon: Users },
@@ -205,6 +228,19 @@ export default async function ProviderDashboardPage() {
               Open ChatRestore &rarr;
             </Link>
           </div>
+
+          {coachProfile && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+              <h3 className="font-bold text-slate-900 mb-1 flex items-center gap-2">
+                <Star className="w-4 h-4 text-mv-rose" /> Live testimonial
+              </h3>
+              <p className="text-sm text-slate-500 mb-4">
+                Go live to capture a client testimony for your storefront. Opt in to record and it
+                becomes a testimonial on your profile after you review it.
+              </p>
+              <GoLiveTestimonial coachProfileId={coachProfile.id} />
+            </div>
+          )}
 
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
             <h3 className="font-bold text-slate-900 mb-4">Programs by reach</h3>

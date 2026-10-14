@@ -234,3 +234,87 @@ export async function sendPasswordResetEmail({
     `,
   })
 }
+
+/* ---------------------------------------------------------------------------
+   Slice 14: referral onboarding -- tells the inviter their invite converted.
+   Sent from src/lib/friends/referral-onboarding.ts (best-effort; a failure
+   here never blocks registration).
+   --------------------------------------------------------------------------- */
+
+export async function sendReferralJoinedEmail({
+  to,
+  inviterName,
+  joinerName,
+}: {
+  to: string
+  inviterName: string
+  joinerName: string
+}) {
+  await sendEmail({
+    to,
+    subject: `${joinerName} joined MyVow through your invite`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        ${BRAND_HEADER}
+        <div style="padding: 30px; background: #fffafd;">
+          <h2 style="color:#660033;">Hi ${inviterName},</h2>
+          <p><strong>${joinerName}</strong> just joined MyVow using your invite link. You two are now connected as friends.</p>
+          <p style="margin: 28px 0;">
+            <a href="${siteUrl()}" style="display:inline-block; background:#660033; color:#ffffff; padding:14px 32px; text-decoration:none; border-radius:8px; font-weight:bold;">Open MyVow</a>
+          </p>
+          <p style="font-size:13px; color:#666;">Thanks for helping grow the MyVow community.</p>
+        </div>
+      </div>
+    `,
+  })
+}
+
+/* ---------------------------------------------------------------------------
+   Generic notification email -- the email channel of notify()
+   (src/lib/notifications/notify.ts). Title/message are escaped; the link is
+   resolved against the site URL when relative.
+   --------------------------------------------------------------------------- */
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+export async function sendNotificationEmail({
+  to,
+  title,
+  message,
+  link,
+}: {
+  to: string
+  title: string
+  message: string
+  link?: string | null
+}) {
+  const href = link ? (/^https?:\/\//i.test(link) ? link : `${siteUrl()}${link.startsWith('/') ? '' : '/'}${link}`) : null
+
+  await sendEmail({
+    to,
+    subject: `${title} - MyVow`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        ${BRAND_HEADER}
+        <div style="padding: 30px; background: #fffafd;">
+          <h2 style="color:#660033;">${escapeHtml(title)}</h2>
+          <p>${escapeHtml(message)}</p>
+          ${
+            href
+              ? `<p style="margin: 28px 0;">
+            <a href="${escapeHtml(href)}" style="display:inline-block; background:#660033; color:#ffffff; padding:14px 32px; text-decoration:none; border-radius:8px; font-weight:bold;">Open in MyVow</a>
+          </p>`
+              : ''
+          }
+          <p style="font-size:13px; color:#666;">You can change which emails you receive in your MyVow settings.</p>
+        </div>
+      </div>
+    `,
+  })
+}

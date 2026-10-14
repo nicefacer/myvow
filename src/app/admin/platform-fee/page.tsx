@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { format } from 'date-fns'
+import { PlatformFeeForm } from '@/components/admin/PlatformFeeForm'
+import { DEFAULT_PLATFORM_FEE_BPS } from '@/lib/escrow/money'
 
 export const metadata = { title: 'Platform Fee | MyVow Admin' }
 export const dynamic = 'force-dynamic'
@@ -16,9 +18,12 @@ export default async function PlatformFeePage() {
     <div className="p-6">
       <h1 className="font-serif text-2xl">Platform fee</h1>
       <p className="mt-2 max-w-2xl text-sm text-slate-600">
-        The platform&rsquo;s share of each booking. Changing it inserts a new version rather
-        than editing the current one, and the rate in force at booking is frozen onto every
-        escrow row &mdash; so a change here never rewrites what a past booking charged.
+        The platform&rsquo;s selling commission: its share of each coaching booking, coach
+        product order and coach course sale. Changing it inserts a new version rather than
+        editing the current one, and the rate in force at the time is frozen onto every
+        booking, order and sale &mdash; so a change here never rewrites what a past sale
+        charged. A coach with her own override keeps it. This is not the boost fee, which
+        is priced per placement.
       </p>
 
       <Card className="mt-6 max-w-md">
@@ -29,11 +34,25 @@ export default async function PlatformFeePage() {
           <p className="text-3xl font-semibold">
             {current ? (current.feeBps / 100).toFixed(2) : '—'}%
           </p>
-          {current && (
+          {current ? (
             <p className="mt-1 text-xs text-slate-500">
               In force since {format(current.effectiveFrom, 'd MMM yyyy')}
             </p>
+          ) : (
+            <p className="mt-1 text-xs text-slate-500">
+              No rate has been set, so the built-in default of{' '}
+              {(DEFAULT_PLATFORM_FEE_BPS / 100).toFixed(2)}% applies.
+            </p>
           )}
+        </CardContent>
+      </Card>
+
+      <Card className="mt-6 max-w-2xl">
+        <CardHeader>
+          <CardTitle>Change the rate</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PlatformFeeForm currentBps={current?.feeBps ?? null} />
         </CardContent>
       </Card>
 

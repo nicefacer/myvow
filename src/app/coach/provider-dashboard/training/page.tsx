@@ -5,8 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { format } from 'date-fns'
 import { hasCurrentBadge } from '@/lib/training/records'
 import { credentialLabel, credentialWording } from '@/lib/training/credential'
+import { resolveProfile, listCredentials } from '@/lib/coach-credentials/credentials'
+import { CoachCredentials, type CredentialRow } from '@/components/coach/CoachCredentials'
 
-export const metadata = { title: 'Training | MyVow Coach' }
+export const metadata = { title: 'My Trainings | MyVow Coach' }
 export const dynamic = 'force-dynamic'
 
 export default async function TrainingPage() {
@@ -51,16 +53,48 @@ export default async function TrainingPage() {
     },
   })
 
+  const profile = user ? await resolveProfile(user.id) : null
+  const credentials = profile ? await listCredentials(profile.id) : []
+  const credentialRows: CredentialRow[] = credentials.map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    title: c.title,
+    issuer: c.issuer,
+    issuedOn: c.issuedOn ? c.issuedOn.toISOString() : null,
+    expiresOn: c.expiresOn ? c.expiresOn.toISOString() : null,
+    referenceId: c.referenceId,
+    description: c.description,
+    verified: c.verified,
+    isPublished: c.isPublished,
+    mediaObjectId: c.mediaObjectId,
+  }))
+
   const badgeCurrent = hasCurrentBadge(records, new Date())
   const now = new Date()
 
   return (
     <div className="p-6">
-      <h1 className="font-serif text-2xl">Training</h1>
+      <h1 className="font-serif text-2xl">My Trainings</h1>
       <p className="mt-2 max-w-2xl text-sm text-slate-600">
         Keep your practice current. Completed training shows as a badge on your public profile
         while it remains in date &mdash; your listing is never affected either way.
       </p>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="text-base">My certifications &amp; awards</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {profile ? (
+            <CoachCredentials initial={credentialRows} profileId={profile.id} />
+          ) : (
+            <p className="text-sm text-slate-500">
+              Certifications and awards belong to coaches. This page is empty because this
+              account is staff or admin rather than an approved coach.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="mt-6 max-w-md">
         <CardHeader>
