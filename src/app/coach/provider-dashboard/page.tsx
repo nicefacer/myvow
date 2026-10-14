@@ -3,6 +3,7 @@ import { Users, Calendar, DollarSign, TrendingUp, Clock, Star } from 'lucide-rea
 import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
 import { withRls } from '@/lib/rls'
+import { walletBalance } from '@/lib/wallet/wallet'
 import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
@@ -55,9 +56,9 @@ export default async function ProviderDashboardPage() {
     escalations,
     topPrograms,
   ] = await Promise.all([
-    // wallets is a Phase-1 RLS table (Slice 7); this is the coach's own
-    // wallet, so it reads through the restricted app role as the owner.
-    withRls(user.id, 'COACH', (tx) => tx.wallet.findUnique({ where: { userId: user.id } })),
+    // The coach's fiat wallet (owner decision 2026-10-14): the append-only
+    // ledger their earnings land in, the same balance they withdraw from.
+    walletBalance(user.id, now),
     // Cross-user aggregate (every active case, not just this coach's), so
     // this deliberately stays on the elevated client rather than withRls --
     // covenant_case_profiles has no "all active cases" policy branch, only
@@ -119,7 +120,7 @@ export default async function ProviderDashboardPage() {
   const stats = [
     {
       name: 'Wallet Balance',
-      value: formatCurrency(Number(wallet?.balance ?? 0)),
+      value: formatCurrency(wallet.availableCents / 100),
       icon: DollarSign,
     },
     { name: 'Active Cases', value: String(activeClients), icon: Users },

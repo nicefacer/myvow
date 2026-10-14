@@ -28,6 +28,8 @@ type Balance = {
   lifetimeSalesCents: number
   refundedCents: number
   withdrawnCents: number
+  adjustedCents: number
+  spentCents: number
   nextAvailableAt: string | null
 }
 type Listing = {
@@ -110,11 +112,12 @@ export function MyShopPanel({ shopPath }: { shopPath: string }) {
             MyVow shop
           </Link>
           . You receive the full product price; buyers pay the transaction fees on top. A sale appears here as soon as it is
-          paid and can be withdrawn once the refund period has passed.
+          paid and can be withdrawn once the refund period has passed. Your earnings are held in your MyVow wallet; you
+          can pay for boosts from it or withdraw it to your connected bank.
         </p>
       </div>
 
-      <section aria-label="Your balance" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Your wallet" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Available to withdraw" value={cents(balance.availableCents)} />
         <Stat
           label="Pending"
@@ -122,7 +125,19 @@ export function MyShopPanel({ shopPath }: { shopPath: string }) {
           hint={balance.nextAvailableAt ? `Next available ${day(balance.nextAvailableAt)}` : undefined}
         />
         <Stat label="Total sales" value={cents(balance.lifetimeSalesCents)} hint={balance.refundedCents ? `${cents(balance.refundedCents)} refunded` : undefined} />
-        <Stat label="Withdrawn" value={cents(balance.withdrawnCents)} />
+        <Stat
+          label="Withdrawn"
+          value={cents(balance.withdrawnCents)}
+          hint={
+            [
+              balance.spentCents ? `${cents(balance.spentCents)} spent in MyVow` : '',
+              balance.adjustedCents > 0 ? `${cents(balance.adjustedCents)} debited by MyVow` : '',
+              balance.adjustedCents < 0 ? `${cents(-balance.adjustedCents)} credited by MyVow` : '',
+            ]
+              .filter(Boolean)
+              .join(', ') || undefined
+          }
+        />
       </section>
 
       <PayoutBox payouts={payouts} availableCents={balance.availableCents} onChanged={load} />
@@ -262,7 +277,7 @@ function PayoutBox({ payouts, availableCents, onChanged }: { payouts: Payouts; a
           {!canWithdraw && (
             <p className="text-sm text-slate-500">
               {availableCents < 0
-                ? 'A refund took back more than your available balance; new sales repay it first.'
+                ? 'Your wallet is below zero (a refund or an amount owed to MyVow); new sales repay it first.'
                 : `Withdrawals start at ${cents(payouts.minWithdrawalCents)}.`}
             </p>
           )}

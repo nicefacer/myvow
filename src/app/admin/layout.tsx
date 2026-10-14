@@ -81,6 +81,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
   { href: '/admin/products', icon: ShoppingBag, label: 'Products' },
   { href: '/admin/shop-fee', icon: Wallet, label: 'Shop Fee' },
+  { href: '/admin/wallets', icon: Wallet, label: 'Wallets' },
   { href: '/admin/events', icon: Calendar, label: 'Events' },
   { href: '/admin/blog', icon: BookOpen, label: 'Blog' },
   { href: '/admin/volunteers', icon: HeartHandshake, label: 'Volunteers' },
