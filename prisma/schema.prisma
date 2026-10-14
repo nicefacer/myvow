@@ -309,6 +309,10 @@ model Product {
   /// shop-product-file, readable only by its seller, admins, and buyers with
   /// a paid, unrefunded order for this product. Never a public URL.
   digitalMediaId String? @db.Uuid
+  /// Stripe Tax product tax code (a verified txcd_ id from SHOP_TAX_CODES).
+  /// Many US states tax digital goods, by category; NULL falls back to the
+  /// default for the product's kind.
+  taxCode String? @db.VarChar(20)
 
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
@@ -687,6 +691,9 @@ model OrderItem {
   /// MyVow's admin fee for this line (all units), frozen at checkout.
   adminFeeCents      Int     @default(0)
   shippingCents      Int     @default(0)
+  /// Sales tax Stripe Tax charged on THIS line, recorded at payment, so a
+  /// refund can return the tax on the product as well as its price.
+  taxCents           Int     @default(0)
   /// Refunds return the product price only (owner decision); the transaction
   /// fees are kept.
   refundedCents      Int     @default(0)
