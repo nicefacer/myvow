@@ -215,27 +215,32 @@ describe('publishing, learning and selling', () => {
     await expect(sales.runCoursePayouts(stripe, { now: later })).resolves.toMatchObject({ transferred: 1 })
     const paid = await prisma.coachCourseSale.findUniqueOrThrow({ where: { id: sale.id } })
     expect(paid).toMatchObject({ status: 'TRANSFERRED', processorFeeCents: 320, coachPayoutCents: 3747 })
-    expect(stripe.createTransfer.mock.calls[0][0]).toMatchObject({ amount: 3747, destination: `acct_${coach.userId}` })
-    // A second run pays nothing.
+    // Released into the coach's wallet, never straight to a bank (owner
+    // decision 2026-10-14).
+    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    const walletEntries = () => prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `course-sale:${sale.id}` }, orderBy: { createdAt: 'asc' } })
+    expect((await walletEntries()).map((e) => [e.sellerUserId, e.kind, e.amountCents])).toEqual([[coach.userId, 'COURSE_EARNING', 3747]])
+    // A second run credits nothing more.
     await sales.runCoursePayouts(stripe, { now: later })
-    expect(stripe.createTransfer).toHaveBeenCalledTimes(1)
+    expect(await walletEntries()).toHaveLength(1)
 
     // Revenue shows on the coach's students page.
     const view = await learning.courseStudents(coach, course.courseId)
     expect(view.revenue).toEqual([expect.objectContaining({ status: 'TRANSFERRED', grossCents: 4900, coachPayoutCents: 3747 })])
 
     await sales.refundSale(admin, sale.id, stripe)
-    expect(stripe.reverseTransfer).toHaveBeenCalledWith(paid.stripeTransferId, { amount: 3747 }, `coach-course-reversal-${sale.id}`)
+    expect(stripe.reverseTransfer).not.toHaveBeenCalled()
+    expect((await walletEntries()).map((e) => [e.kind, e.amountCents])).toEqual([['COURSE_EARNING', 3747], ['EARNING_REVERSAL', -3747]])
     await expect(learning.studentCourse(buyer.userId, course.courseId)).rejects.toMatchObject({ status: 404 })
     expect((await prisma.coachCourseSale.findUniqueOrThrow({ where: { id: sale.id } })).status).toBe('REFUNDED')
   })
 
-  it('will not submit an incomplete course, or a paid one from a coach who cannot be paid', async () => {
+  it('will not submit an incomplete course, or a paid one from a coach who is not approved', async () => {
     const coach = await makeUser('COACH', 'unpaid-coach')
     const empty = await repo.createCourse(coach, { title: 'Empty course' })
     await expect(publishing.submitForReview(coach, empty.id)).rejects.toMatchObject({ status: 400 })
     const paid = await buildReadyCourse(coach, 1000)
-    await expect(publishing.submitForReview(coach, paid.courseId)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/payouts/) })
+    await expect(publishing.submitForReview(coach, paid.courseId)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/approved/) })
   })
 
   it('enforces the sale ledger invariants in the database', async () => {

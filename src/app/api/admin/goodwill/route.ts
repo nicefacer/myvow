@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
-import { stripeGateway } from '@/lib/escrow/stripe-gateway'
+import { adjustWallet } from '@/lib/wallet/wallet'
 
 const bodySchema = z.object({
   counselorId: z.string().uuid(),
@@ -41,24 +41,27 @@ export async function POST(req: Request) {
 
   const counselor = await prisma.counselor.findUnique({
     where: { id: parsed.data.counselorId },
-    select: { id: true, hourlyRateCents: true, stripeConnectAccountId: true },
+    select: { id: true, hourlyRateCents: true, userId: true },
   })
   if (!counselor) return NextResponse.json({ error: 'Unknown counselor' }, { status: 404 })
-  if (!counselor.stripeConnectAccountId) {
-    return NextResponse.json({ error: 'Counselor has no connected account' }, { status: 409 })
+  if (!counselor.userId) {
+    return NextResponse.json({ error: 'Counselor has no MyVow account to credit' }, { status: 409 })
   }
 
   const amountCents = Math.round(counselor.hourlyRateCents * parsed.data.hours)
 
   try {
-    const { transferRef } = await stripeGateway.transferToCounselor({
-      connectAccountId: counselor.stripeConnectAccountId,
+    // Into the counselor's wallet, never straight to a bank (owner decision
+    // 2026-10-14). Still platform funds, not any client's held money: an
+    // admin credit with the reason, attributed to the approving admin.
+    const { entryId } = await adjustWallet({
+      adminUserId: user.id,
+      userId: counselor.userId,
+      direction: 'CREDIT',
       amountCents,
-      currency: 'USD',
-      // Namespaced away from escrow ids: this transfer draws on platform
-      // funds, not on any client's held money.
-      escrowId: `goodwill-${parsed.data.disputeClaimId ?? counselor.id}-${Date.now()}`,
+      note: `Goodwill payment: ${parsed.data.reason}`,
     })
+    const transferRef = `wallet:${entryId}`
 
     const payment = await prisma.platformGoodwillPayment.create({
       data: {

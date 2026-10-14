@@ -35,7 +35,8 @@ export async function liveShopStripe(): Promise<ShopStripe> {
 }
 
 export function stripeTaxEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.STRIPE_TAX_ENABLED === 'true'
+  // On by default (owner decision 2026-10-14); STRIPE_TAX_ENABLED=false turns it off.
+  return env.STRIPE_TAX_ENABLED !== 'false'
 }
 
 /** The admin fee in force now, or null when an admin has not set one. */

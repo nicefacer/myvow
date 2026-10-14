@@ -198,9 +198,17 @@ describe('resolvePurchasable', () => {
     await expect(resolvePurchasable(f.productId, f.packageId, f.coachUserId)).rejects.toMatchObject({ status: 400 })
   })
 
-  it('REGRESSION: refuses when the coach cannot be paid out', async () => {
+  it('needs no bank account to sell: a coach before payout onboarding can be bought from', async () => {
+    // Owner decision 2026-10-14: the order is released into the coach's
+    // wallet; only a withdrawal from the wallet needs a payout account.
     const unpaid = await makeFixture({ payoutsEnabled: false })
-    await expect(resolvePurchasable(unpaid.productId, unpaid.packageId, unpaid.buyerId)).rejects.toMatchObject({ status: 409 })
+    await expect(resolvePurchasable(unpaid.productId, unpaid.packageId, unpaid.buyerId)).resolves.toMatchObject({ counselorId: unpaid.counselorId })
+  })
+
+  it('REGRESSION: refuses when the coach has no MyVow account to credit', async () => {
+    const orphan = await makeFixture()
+    await prisma.counselor.update({ where: { id: orphan.counselorId }, data: { userId: null } })
+    await expect(resolvePurchasable(orphan.productId, orphan.packageId, orphan.buyerId)).rejects.toMatchObject({ status: 409 })
   })
 })
 
@@ -226,7 +234,8 @@ describe('startProductCheckout', () => {
     expect(params.line_items[0].price_data.product_data.name).toBe('MyVow service')
     expect(params.payment_intent_data.statement_descriptor_suffix).toBe('SERVICE')
     expect(params.metadata).toEqual({ type: 'coach_product', orderId })
-    expect(params.automatic_tax).toBeUndefined()
+    // Stripe Tax is on by default (owner decision 2026-10-14).
+    expect(params.automatic_tax).toEqual({ enabled: true })
   })
 
   it('asks Stripe Tax to add tax ON TOP of the price when enabled', async () => {
@@ -236,6 +245,12 @@ describe('startProductCheckout', () => {
     expect(params.automatic_tax).toEqual({ enabled: true })
     expect(params.line_items[0].price_data.tax_behavior).toBe('exclusive')
     expect(params.line_items[0].price_data.unit_amount).toBe(PRICE)
+  })
+
+  it('STRIPE_TAX_ENABLED=false turns Stripe Tax off', async () => {
+    const stripe = fakeStripe()
+    await checkout(f, stripe, { ...process.env, STRIPE_TAX_ENABLED: 'false' })
+    expect(stripe.createCheckoutSession.mock.calls[0][0].automatic_tax).toBeUndefined()
   })
 
   it('a failed Stripe call leaves no PENDING order behind', async () => {
@@ -346,7 +361,7 @@ describe('runProductOrderSweep', () => {
     expect(row.transferredAt).toBeNull()
   })
 
-  it('pays gross - take - actual fee after the hold, once', async () => {
+  it('releases gross - take - actual fee into the coach wallet after the hold, once', async () => {
     const id = await deliveredOrder(f)
     await buyerMove(id, f.buyerId, 'accept')
     const stripe = fakeStripe()
@@ -355,15 +370,18 @@ describe('runProductOrderSweep', () => {
     const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id } })
     expect(row.processorFeeCents).toBe(900)
     expect(row.coachPayoutCents).toBe(PRICE - row.platformTakeCents - 900)
-    expect(row.stripeTransferId).toBeTruthy()
-    const mine = stripe.createTransfer.mock.calls.filter((c) => c[0].metadata.orderId === id)
-    expect(mine).toHaveLength(1)
-    expect(mine[0][0]).toMatchObject({ amount: row.coachPayoutCents, transfer_group: id })
-    expect(mine[0][1]).toBe(`coach-product-transfer-${id}`)
+    expect(row.transferredAt).not.toBeNull()
+    // Never straight to a bank (owner decision 2026-10-14).
+    expect(row.stripeTransferId).toBeNull()
+    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    const credits = () => prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `coach-order:${id}` } })
+    expect(await credits()).toEqual([
+      expect.objectContaining({ sellerUserId: f.coachUserId, kind: 'SERVICE_EARNING', amountCents: row.coachPayoutCents, walletKind: 'FIAT' }),
+    ])
 
-    // A second run finds nothing left to pay for this order.
+    // A second run finds nothing left to release for this order.
     await runProductOrderSweep(stripe, { now: later })
-    expect(stripe.createTransfer.mock.calls.filter((c) => c[0].metadata.orderId === id)).toHaveLength(1)
+    expect(await credits()).toHaveLength(1)
   })
 
   it('REGRESSION: refuses to pay while the processor fee is unknown', async () => {
@@ -375,7 +393,7 @@ describe('runProductOrderSweep', () => {
     expect(row.transferredAt).toBeNull()
     expect(row.coachPayoutCents).toBeNull()
     expect(row.lastTransferError).toMatch(/pending/)
-    expect(stripe.createTransfer.mock.calls.filter((c) => c[0].metadata.orderId === id)).toHaveLength(0)
+    expect(await prisma.shopSellerLedgerEntry.count({ where: { sourceRef: `coach-order:${id}` } })).toBe(0)
   })
 
   it('REGRESSION: tax added on top does not change the coach payout', async () => {
@@ -417,14 +435,19 @@ describe('refundOrder', () => {
     expect(stripe.createRefund).toHaveBeenCalledTimes(1)
   })
 
-  it('after payout: reverses the transfer first', async () => {
+  it('after release: takes the earning back from the wallet, once', async () => {
     const id = await deliveredOrder(f)
     await buyerMove(id, f.buyerId, 'accept')
     const stripe = fakeStripe()
     await runProductOrderSweep(stripe, { now: new Date(Date.now() + 8 * DAY) })
     const paid = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id } })
     await refundOrder(id, stripe)
-    expect(stripe.reverseTransfer).toHaveBeenCalledWith(paid.stripeTransferId, { amount: paid.coachPayoutCents }, `coach-product-reversal-${id}`)
+    expect(stripe.reverseTransfer).not.toHaveBeenCalled()
+    const entries = await prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `coach-order:${id}` }, orderBy: { createdAt: 'asc' } })
+    expect(entries.map((e) => [e.kind, e.amountCents])).toEqual([
+      ['SERVICE_EARNING', paid.coachPayoutCents],
+      ['EARNING_REVERSAL', -(paid.coachPayoutCents as number)],
+    ])
     expect(await status(id)).toBe('REFUNDED')
   })
 

@@ -11,6 +11,7 @@ import type { PaymentGatewayAdapter } from '@/lib/escrow/gateway'
 import { recordProcessorFee } from '@/lib/escrow/processor-fee'
 import { activeScopeFor } from '@/lib/escrow/scope'
 import { prisma } from '@/lib/prisma'
+import { creditEarning } from '@/lib/wallet/wallet'
 
 /** How long a client has to confirm or dispute after the counselor delivers. */
 export const CLIENT_WINDOW_HOURS = 72
@@ -55,6 +56,12 @@ export async function transitionEscrow(input: {
   action: string
   actorClass: EscrowActorClass
   data?: Record<string, unknown>
+  /**
+   * Runs in the same transaction, only when THIS call made the change -- so
+   * money credited alongside a transition (the coach's wallet on release) is
+   * credited exactly once, and never without the status change.
+   */
+  inTx?: (tx: Prisma.TransactionClient) => Promise<void>
 }): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const escrow = await tx.escrowTransaction.findUnique({
@@ -99,6 +106,7 @@ export async function transitionEscrow(input: {
         actorClass: input.actorClass,
       },
     })
+    if (input.inTx) await input.inTx(tx)
     return true
   })
 }
@@ -190,8 +198,11 @@ async function settleCounselorPayout(input: {
 /**
  * Creates a PENDING_PAYMENT escrow and a hosted checkout session.
  *
- * Refuses if the counselor cannot be paid out. Taking money that cannot reach
- * its destination is worse than refusing the sale.
+ * Refuses if the counselor has no MyVow account to release the money into.
+ * Taking money that cannot reach its destination is worse than refusing the
+ * sale. A payout (bank) account is NOT needed to be booked (owner decision
+ * 2026-10-14): released money lands in the coach's wallet, and only a
+ * withdrawal from the wallet needs one.
  */
 export async function createBooking(input: {
   subjectId: string
@@ -211,12 +222,12 @@ export async function createBooking(input: {
 }): Promise<{ escrowId: string; checkoutUrl: string }> {
   const counselor = await prisma.counselor.findUnique({
     where: { id: input.counselorId },
-    select: { id: true, isApproved: true, payoutsEnabled: true },
+    select: { id: true, isApproved: true, userId: true },
   })
   if (!counselor) throw new Error(`Unknown counselor ${input.counselorId}`)
   if (!counselor.isApproved) throw new Error('Counselor is not approved')
-  if (!counselor.payoutsEnabled) {
-    throw new Error('Counselor has not completed payout onboarding')
+  if (!counselor.userId) {
+    throw new Error('Counselor has no MyVow account to receive released money')
   }
 
   const feeBps = await activePlatformFeeBps(input.counselorId)
@@ -318,7 +329,11 @@ export async function markClientComplete(escrowId: string): Promise<void> {
 }
 
 /**
- * Settles the counselor's payout, marks the escrow released, and transfers.
+ * Settles the counselor's payout, marks the escrow released, and credits the
+ * payout to the counselor's MyVow wallet (owner decision 2026-10-14: nobody is
+ * paid straight to a bank; the counselor withdraws from the wallet). The
+ * status change, the settled figures and the wallet credit are ONE
+ * transaction, so a release can no longer be stranded with nothing paid.
  *
  * The payout is computed HERE, from what is recorded on the row:
  *   counselor = gross - platform take - processor fee
@@ -347,7 +362,7 @@ export async function releaseEscrow(input: {
       targetCurrency: true,
       processorFeeCents: true,
       processorFeeCurrency: true,
-      counselor: { select: { stripeConnectAccountId: true } },
+      counselor: { select: { userId: true } },
     },
   })
   if (!escrow) throw new Error(`Unknown escrow ${input.escrowId}`)
@@ -365,8 +380,10 @@ export async function releaseEscrow(input: {
     )
   }
 
-  const connectAccountId = escrow.counselor.stripeConnectAccountId
-  if (!connectAccountId) throw new Error('Counselor has no connected account')
+  const counselorUserId = escrow.counselor.userId
+  if (!counselorUserId) {
+    throw new Error(`Counselor has no MyVow account to credit; escrow ${escrow.id} stays held.`)
+  }
 
   const settled = await settleCounselorPayout({
     escrow,
@@ -376,25 +393,11 @@ export async function releaseEscrow(input: {
   })
   const payout = settled.counselorPayoutCents
 
-  // Checked before the claim, deliberately. After the claim the row is
-  // already RELEASED; refusing to transfer then would strand it with a null
-  // transfer ref. Costs one Stripe call per release; releases run hourly in
-  // batches of at most 200, and the alternative is a stranded row.
-  if (payout > 0) {
-    const ready = await input.gateway.isPayoutReady(connectAccountId)
-    if (!ready) {
-      throw new Error(
-        `Counselor cannot currently receive payouts; escrow ${escrow.id} stays held.`
-      )
-    }
-  }
-
-  // Claim the release atomically, BEFORE any money moves. The cron job, the
-  // complete route and the dispute resolver can all decide to release the
-  // same escrow within milliseconds; transitionEscrow's compare-and-swap lets
-  // exactly one of them change the status (and write the one audit row), and
-  // only that one transfers. The settled figures are written in the same
-  // statement, so a stranded payout still states what it should have been.
+  // Claim the release atomically. The cron job, the complete route and the
+  // dispute resolver can all decide to release the same escrow within
+  // milliseconds; transitionEscrow's compare-and-swap lets exactly one of them
+  // change the status (and write the one audit row), and only that one runs
+  // the wallet credit, inside the same transaction.
   const claimed = await transitionEscrow({
     escrowId: escrow.id,
     to: 'RELEASED',
@@ -405,52 +408,34 @@ export async function releaseEscrow(input: {
       counselorProcessorFeeCents: settled.counselorProcessorFeeCents,
       counselorTransferCents: payout,
     },
+    inTx: (tx) =>
+      creditCounselorWallet(tx, { escrowId: escrow.id, counselorUserId, amountCents: payout, note: 'Session released from escrow' }),
   })
   if (!claimed) {
     throw new Error(`Escrow ${escrow.id} was already claimed for release by another caller.`)
   }
-
-  // Money moves only after the claim is won.
-  //
-  // The trade this makes: if the transfer fails here, the escrow is RELEASED
-  // with gatewayTransferRef still null -- stuck, but detectable and payable by
-  // hand, for exactly counselorTransferCents. The alternative ordering risks
-  // paying twice. For money, a payout that needs chasing beats one that
-  // happened twice.
-  //
-  // Find any such rows with:
-  //   SELECT id, "counselorTransferCents" FROM escrow_transactions
-  //   WHERE status IN ('RELEASED', 'PARTIALLY_REFUNDED')
-  //     AND "gatewayTransferRef" IS NULL AND "counselorTransferCents" > 0;
-  if (payout > 0) {
-    await transferAndRecord({
-      escrowId: escrow.id,
-      connectAccountId,
-      amountCents: payout,
-      currency: escrow.targetCurrency,
-      gateway: input.gateway,
-    })
-  }
   return { transferredCents: payout }
 }
 
-async function transferAndRecord(input: {
-  escrowId: string
-  connectAccountId: string
-  amountCents: number
-  currency: string
-  gateway: PaymentGatewayAdapter
-}): Promise<void> {
-  const { transferRef } = await input.gateway.transferToCounselor({
-    connectAccountId: input.connectAccountId,
+/**
+ * The counselor's share into their wallet, with the wallet entry recorded on
+ * the escrow as its transfer reference ("wallet:<entry id>"), so the old
+ * "released but never paid" check (gatewayTransferRef IS NULL with
+ * counselorTransferCents > 0) still finds nothing for a healthy release.
+ */
+async function creditCounselorWallet(
+  tx: Prisma.TransactionClient,
+  input: { escrowId: string; counselorUserId: string; amountCents: number; note: string }
+): Promise<void> {
+  if (input.amountCents <= 0) return
+  const entryId = await creditEarning(tx, {
+    userId: input.counselorUserId,
+    kind: 'SESSION_EARNING',
     amountCents: input.amountCents,
-    currency: input.currency,
-    escrowId: input.escrowId,
+    sourceRef: `escrow:${input.escrowId}`,
+    note: input.note,
   })
-  await prisma.escrowTransaction.update({
-    where: { id: input.escrowId },
-    data: { gatewayTransferRef: transferRef },
-  })
+  await tx.escrowTransaction.update({ where: { id: input.escrowId }, data: { gatewayTransferRef: `wallet:${entryId}` } })
 }
 
 /**
@@ -467,11 +452,11 @@ async function transferAndRecord(input: {
  * they keep, the platform bears it on the part refunded. On a full refund the
  * counselor keeps nothing and bears nothing.
  *
- * A partial refund pays the counselor what they keep (net of their part of
- * the fee), once, in the same claim as the status change -- a partially
- * refunded escrow has no later release. So a partial refund needs the fee
- * recorded and the counselor able to receive payouts, and is refused (with no
- * money moved) until both hold.
+ * A partial refund credits the counselor's wallet with what they keep (net of
+ * their part of the fee), once, in the same transaction as the status change
+ * -- a partially refunded escrow has no later release. So a partial refund
+ * needs the fee recorded and a counselor account to credit, and is refused
+ * (with no money moved) until both hold.
  */
 export async function refundEscrow(input: {
   escrowId: string
@@ -499,7 +484,7 @@ export async function refundEscrow(input: {
       processorFeeCurrency: true,
       gatewayPaymentRef: true,
       gatewaySourceRef: true,
-      counselor: { select: { stripeConnectAccountId: true } },
+      counselor: { select: { userId: true } },
     },
   })
   if (!escrow) throw new Error(`Unknown escrow ${input.escrowId}`)
@@ -529,17 +514,12 @@ export async function refundEscrow(input: {
   })
   const payout = settled.counselorPayoutCents
 
-  const connectAccountId = escrow.counselor.stripeConnectAccountId
-  if (payout > 0) {
-    if (!connectAccountId) {
-      throw new Error(`Counselor has no connected account; escrow ${escrow.id} was not refunded`)
-    }
-    if (!(await input.gateway.isPayoutReady(connectAccountId))) {
-      throw new Error(
-        `Counselor cannot currently receive payouts; escrow ${escrow.id} was not refunded, ` +
-          'because the part they keep could not then be paid.'
-      )
-    }
+  const counselorUserId = escrow.counselor.userId
+  if (payout > 0 && !counselorUserId) {
+    throw new Error(
+      `Counselor has no MyVow account to credit; escrow ${escrow.id} was not refunded, ` +
+        'because the part they keep could not then be paid.'
+    )
   }
 
   const { refundRef } = await input.gateway.refundToClient({
@@ -550,7 +530,7 @@ export async function refundEscrow(input: {
     escrowId: escrow.id,
   })
 
-  const claimed = await transitionEscrow({
+  await transitionEscrow({
     escrowId: escrow.id,
     to,
     action: input.action,
@@ -562,20 +542,20 @@ export async function refundEscrow(input: {
       counselorProcessorFeeCents: settled.counselorProcessorFeeCents,
       counselorTransferCents: payout,
     },
+    // Only the caller that made the change credits the counselor. A duplicate
+    // (double-submitted resolution) found the refund already issued -- the
+    // gateway's idempotency key returns the same refund -- and credits nothing.
+    inTx: async (tx) => {
+      if (counselorUserId) {
+        await creditCounselorWallet(tx, {
+          escrowId: escrow.id,
+          counselorUserId,
+          amountCents: payout,
+          note: 'Session partly refunded; your share released',
+        })
+      }
+    },
   })
-
-  // Only the caller that made the change pays the counselor. A duplicate
-  // (double-submitted resolution) found the refund already issued -- the
-  // gateway's idempotency key returns the same refund -- and pays nothing.
-  if (claimed && payout > 0 && connectAccountId) {
-    await transferAndRecord({
-      escrowId: escrow.id,
-      connectAccountId,
-      amountCents: payout,
-      currency: escrow.targetCurrency,
-      gateway: input.gateway,
-    })
-  }
 
   return { clientRefundCents: split.clientRefundCents, counselorTransferCents: payout }
 }

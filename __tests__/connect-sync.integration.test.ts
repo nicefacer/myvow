@@ -135,9 +135,10 @@ describe('syncConnectAccountState', () => {
     expect(result.matched).toBe(false)
   })
 
-  it('REGRESSION: a synced counselor can be booked', async () => {
-    // The blocker. Before syncConnectAccountState existed, payoutsEnabled was
-    // written nowhere, so this threw for every counselor on the platform.
+  it('a counselor with a MyVow account can be booked before payout onboarding', async () => {
+    // Owner decision 2026-10-14: released money lands in the counselor's
+    // wallet, so booking needs a MyVow account to credit, not a finished
+    // payout (bank) account -- only a withdrawal from the wallet needs that.
     const c = await makeCounselor(`booking-${Date.now()}`)
 
     await expect(
@@ -164,12 +165,14 @@ describe('syncConnectAccountState', () => {
           async cancelSubscriptionAtPeriodEnd() { return { cancelAt: null } },
         },
       })
-    ).rejects.toThrow('Counselor has not completed payout onboarding')
+    ).rejects.toThrow('Counselor has no MyVow account to receive released money')
 
-    await syncConnectAccountState({
-      stripeConnectAccountId: c.stripeConnectAccountId,
-      flags: { chargesEnabled: true, payoutsEnabled: true },
+    const user = await prisma.user.create({
+      data: { email: `connect-sync-user-${Date.now()}@test.invalid`, firstName: 'Connect', lastName: 'Sync', role: 'COACH' },
+      select: { id: true },
     })
+    await prisma.counselor.update({ where: { id: c.id }, data: { userId: user.id } })
+    // payoutsEnabled is still false here, deliberately.
 
     const { escrowId } = await ledger.createBooking({
       subjectId: SUBJECT_ID,

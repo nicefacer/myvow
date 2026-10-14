@@ -120,8 +120,15 @@ beforeAll(async () => {
     throw new Error(`Refusing to run: connected to "${db}", expected "${TEST_DB}".`)
   }
 
+  // Released money goes into the counselor's wallet (owner decision
+  // 2026-10-14), so the counselor needs a MyVow account.
+  const user = await prisma.user.create({
+    data: { email: `escrow-lifecycle-user-${Date.now()}@test.invalid`, firstName: 'Test', lastName: 'Counselor', role: 'COACH' },
+    select: { id: true },
+  })
   const counselor = await prisma.counselor.create({
     data: {
+      userId: user.id,
       providerType: 'PASTORAL_COACH',
       firstName: 'Test',
       lastName: 'Counselor',
@@ -147,6 +154,11 @@ afterAll(async () => {
   // migration history when the accumulated rows stop being useful.
   await prisma.$disconnect()
 })
+
+/** The wallet credits released for an escrow -- what the counselor was paid. */
+async function credits(escrowId: string): Promise<{ amountCents: number }[]> {
+  return prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `escrow:${escrowId}` }, select: { amountCents: true } })
+}
 
 async function book(overrides: Partial<{ grossCents: number; discountCents: number }> = {}) {
   const { gateway, calls } = fakeGateway()
@@ -197,7 +209,9 @@ describe('booking', () => {
     expect(calls.checkouts).toHaveLength(1)
   })
 
-  it('refuses a counselor who has not finished payout onboarding', async () => {
+  it('refuses a counselor with no MyVow account to release money into', async () => {
+    // A payout (bank) account is no longer needed to be booked (owner
+    // decision 2026-10-14); an account for the wallet is.
     const unready = await prisma.counselor.create({
       data: {
         providerType: 'PASTORAL_COACH',
@@ -227,7 +241,7 @@ describe('booking', () => {
         cancelUrl: 'https://myvow.test/cancel',
         gateway,
       })
-    ).rejects.toThrow(/payout onboarding/i)
+    ).rejects.toThrow(/no MyVow account/i)
 
     await prisma.counselor.delete({ where: { id: unready.id } })
   })
@@ -257,9 +271,10 @@ describe('release', () => {
 
     // The critical assertion: no money moved.
     expect(calls.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
   })
 
-  it('transfers the counselor share once both sides complete', async () => {
+  it('releases the counselor share into their wallet once both sides complete', async () => {
     const { escrowId } = await bookAndFund({ grossCents: 10_000 })
     await ledger.markCounselorComplete(escrowId)
     await ledger.markClientComplete(escrowId)
@@ -272,11 +287,10 @@ describe('release', () => {
       gateway,
     })
 
-    expect(calls.transfers).toHaveLength(1)
-    const transfer = calls.transfers[0] as { amountCents: number; escrowId: string }
+    // Never straight to a bank: into the wallet.
+    expect(calls.transfers).toHaveLength(0)
     // 17% platform fee on 10000 leaves 8300; Stripe's 320 fee leaves 7980.
-    expect(transfer.amountCents).toBe(7_980)
-    expect(transfer.escrowId).toBe(escrowId)
+    expect(await credits(escrowId)).toEqual([{ amountCents: 7_980 }])
 
     const escrow = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
     expect(escrow.status).toBe('RELEASED')
@@ -295,7 +309,7 @@ describe('release', () => {
       gateway: first.gateway,
     })
 
-    expect(first.calls.transfers).toHaveLength(1)
+    expect(await credits(escrowId)).toHaveLength(1)
 
     const second = fakeGateway()
     await expect(
@@ -310,35 +324,26 @@ describe('release', () => {
     // The assertion that matters. Before the guard in releaseEscrow, this was
     // 1, and a 10000 booking paid the counselor twice.
     expect(second.calls.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(1)
   })
 
-  it('leaves the escrow HELD when the counselor cannot receive payouts', async () => {
-    // bookAndFund builds its own gateway internally, so the release gets a
-    // separate one whose readiness can be steered.
+  it('releases even before the counselor has a payout account', async () => {
+    // Owner decision 2026-10-14: the bank account matters only when the
+    // counselor withdraws from the wallet, not at release.
     const { escrowId } = await bookAndFund()
-
     const { gateway, calls } = fakeGateway()
     gateway.isPayoutReady = async () => false
 
-    await expect(
-      ledger.releaseEscrow({
-        escrowId,
-        action: 'AUTO_RELEASE',
-        actorClass: 'SYSTEM',
-        gateway,
-      })
-    ).rejects.toThrow('cannot currently receive payouts')
+    await ledger.releaseEscrow({ escrowId, action: 'AUTO_RELEASE', actorClass: 'SYSTEM', gateway })
 
     const after = await prisma.escrowTransaction.findUnique({
       where: { id: escrowId },
-      select: { status: true, gatewayTransferRef: true, releasedAt: true },
+      select: { status: true, gatewayTransferRef: true },
     })
-    // Untouched and genuinely retryable on the next cron pass, rather than
-    // RELEASED with a null transfer ref needing manual chasing.
-    expect(after.status).toBe('HELD')
-    expect(after.gatewayTransferRef).toBeNull()
-    expect(after.releasedAt).toBeNull()
+    expect(after.status).toBe('RELEASED')
+    expect(after.gatewayTransferRef).toMatch(/^wallet:/)
     expect(calls.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toEqual([{ amountCents: 7_980 }])
   })
 })
 
@@ -365,8 +370,8 @@ describe('concurrency', () => {
     ])
 
     // The assertion that matters: the money moved once.
-    expect(calls.transfers).toHaveLength(1)
-    expect((calls.transfers[0] as { amountCents: number }).amountCents).toBe(7_980)
+    expect(calls.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toEqual([{ amountCents: 7_980 }])
 
     // Exactly one caller wins; the loser fails rather than silently no-opping,
     // so a caller is never told a payout happened when it did not.

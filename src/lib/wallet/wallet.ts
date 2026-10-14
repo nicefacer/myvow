@@ -15,10 +15,18 @@
  * Every movement takes the same per-user lock as withdrawals, so a read of the
  * balance and the entry that spends it are atomic against each other.
  *
+ * Nobody is paid straight to a bank (owner decision 2026-10-14). Coach money
+ * -- sessions, courses, services -- is held in escrow until the work is done,
+ * then RELEASED INTO this wallet (creditEarning); the user withdraws from here
+ * to their connected bank (src/lib/shop/payouts.ts withdraw). A refund after
+ * release takes the earning back (reverseEarning), which may leave the wallet
+ * negative until the next earning repays it.
+ *
  * A crypto wallet is reserved (WalletKind.CRYPTO) and not built yet.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
@@ -116,5 +124,68 @@ export async function walletHistory(userId: string, take = 50) {
     orderBy: { createdAt: 'desc' },
     take,
     select: { id: true, kind: true, amountCents: true, note: true, availableAt: true, createdAt: true },
+  })
+}
+
+export type EarningKind = 'SESSION_EARNING' | 'COURSE_EARNING' | 'SERVICE_EARNING'
+
+/**
+ * Credits a released earning to the user's wallet, available at once (the
+ * escrow or hold that preceded it was the waiting period). Runs inside the
+ * caller's transaction, beside the claim that released the money, so a
+ * release and its credit happen together or not at all. One per (sourceRef,
+ * kind): a second call for the same source returns the first entry's id.
+ * Credits need no wallet lock -- adding money can never overspend.
+ */
+export async function creditEarning(
+  tx: Prisma.TransactionClient,
+  input: { userId: string; kind: EarningKind; amountCents: number; sourceRef: string; note: string; now?: Date }
+): Promise<string> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error('An earning must be a positive whole number of cents.')
+  const existing = await tx.shopSellerLedgerEntry.findUnique({
+    where: { sourceRef_kind: { sourceRef: input.sourceRef, kind: input.kind } },
+    select: { id: true },
+  })
+  if (existing) return existing.id
+  const entry = await tx.shopSellerLedgerEntry.create({
+    data: {
+      sellerUserId: input.userId,
+      kind: input.kind,
+      amountCents: input.amountCents,
+      walletKind: 'FIAT',
+      sourceRef: input.sourceRef,
+      note: input.note.slice(0, 300),
+      availableAt: input.now ?? new Date(),
+    },
+    select: { id: true },
+  })
+  return entry.id
+}
+
+/**
+ * Takes back an earning that was already released, for a refund. Applied in
+ * full even past zero, like an admin debit: the next earnings repay it. One
+ * per source, so a repeated refund cannot debit twice.
+ */
+export async function reverseEarning(
+  input: { userId: string; amountCents: number; sourceRef: string; note: string; now?: Date },
+  tx: Prisma.TransactionClient = prisma
+): Promise<void> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) return
+  const existing = await tx.shopSellerLedgerEntry.findUnique({
+    where: { sourceRef_kind: { sourceRef: input.sourceRef, kind: 'EARNING_REVERSAL' } },
+    select: { id: true },
+  })
+  if (existing) return
+  await tx.shopSellerLedgerEntry.create({
+    data: {
+      sellerUserId: input.userId,
+      kind: 'EARNING_REVERSAL',
+      amountCents: -input.amountCents,
+      walletKind: 'FIAT',
+      sourceRef: input.sourceRef,
+      note: input.note.slice(0, 300),
+      availableAt: input.now ?? new Date(),
+    },
   })
 }

@@ -13,14 +13,18 @@
  *   3. delivery   coach PAID -> DELIVERING -> DELIVERED; the buyer ACCEPTS or
  *                 sends it back once; an unanswered delivery is accepted for
  *                 the buyer after COACH_PRODUCT_ACCEPTANCE_DAYS.
- *   4. payout     cron: COACH_PRODUCT_PAYOUT_HOLD_DAYS after ACCEPTED, read
- *                 Stripe's ACTUAL processor fee (never estimated) and transfer
- *                 gross - take - fee, never below zero, idempotently.
- *   5. refund     admin: before payout a plain refund; after it, the refund
- *                 plus a reversal of the coach's transfer.
+ *   4. release    cron: COACH_PRODUCT_PAYOUT_HOLD_DAYS after ACCEPTED, read
+ *                 Stripe's ACTUAL processor fee (never estimated) and credit
+ *                 gross - take - fee, never below zero, to the coach's MyVow
+ *                 WALLET in the claim's transaction (owner decision
+ *                 2026-10-14: held until the work is done, then released to
+ *                 the wallet; the coach withdraws to their bank from there).
+ *   5. refund     admin: before release a plain refund; after it, the refund
+ *                 plus the earning taken back from the wallet (or a reversal
+ *                 of a pre-wallet bank transfer).
  *
  * Tax (spec 5.3, Reading A) is Stripe Tax added ON TOP of the price when
- * STRIPE_TAX_ENABLED=true. It is recorded as taxCents and never enters the
+ * Stripe Tax is on (unless STRIPE_TAX_ENABLED=false). It is recorded as taxCents and never enters the
  * payout arithmetic: it was never the coach's money, and it must not become a
  * third deduction from her share.
  *
@@ -46,6 +50,7 @@ import type { CourseSalesStripe } from '@/lib/course-builder/sales'
 // module pulls next-auth into the Stripe webhook's import graph.
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
+import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
 import { recordEvent } from '@/lib/coach-storefront/events'
 import { acceptanceDays, payoutHoldDays, sourcesFor, type OrderStatus } from './order-state'
 
@@ -64,7 +69,8 @@ function appUrl(): string {
 }
 
 export function stripeTaxEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.STRIPE_TAX_ENABLED === 'true'
+  // On by default (owner decision 2026-10-14); STRIPE_TAX_ENABLED=false turns it off.
+  return env.STRIPE_TAX_ENABLED !== 'false'
 }
 
 /** Best-effort notice. Never throws: the state change is already written. */
@@ -105,15 +111,12 @@ export async function resolvePurchasable(productId: string, packageId: string, b
   if (product.profile.userId === buyerUserId) throw new HttpError(400, 'You cannot buy your own service.')
   if (pkg.priceCents <= 0) throw new HttpError(400, 'This package has no price to pay.')
 
-  // Taking money that cannot be paid out is worse than refusing the sale.
+  // Taking money that cannot reach the coach is worse than refusing the sale.
+  // A payout (bank) account is not needed (owner decision 2026-10-14): the
+  // order is released into the coach's wallet; only a withdrawal needs one.
   const counselor = product.profile.counselorId
     ? await prisma.counselor.findFirst({
-        where: {
-          id: product.profile.counselorId,
-          isApproved: true,
-          payoutsEnabled: true,
-          stripeConnectAccountId: { not: null },
-        },
+        where: { id: product.profile.counselorId, isApproved: true, userId: { not: null } },
         select: { id: true },
       })
     : null
@@ -432,11 +435,9 @@ async function payOne(
   now: Date
 ): Promise<'transferred' | 'deferred'> {
   if (!order.stripeCheckoutSessionId) return defer(order.id, 'no checkout session recorded')
-  const counselor = await prisma.counselor.findUnique({
-    where: { id: order.counselorId },
-    select: { stripeConnectAccountId: true, payoutsEnabled: true },
-  })
-  if (!counselor?.stripeConnectAccountId || !counselor.payoutsEnabled) return defer(order.id, 'coach payouts are not enabled')
+  const counselor = await prisma.counselor.findUnique({ where: { id: order.counselorId }, select: { userId: true } })
+  const coachUserId = counselor?.userId
+  if (!coachUserId) return defer(order.id, 'the coach has no MyVow account to credit')
 
   let fee: SettledProcessorFee
   try {
@@ -454,38 +455,27 @@ async function payOne(
 
   const coachPayoutCents = productPayoutCents(order, fee.feeCents)
 
-  // Claim before moving money, so two runs cannot both pay.
-  const claimed = await prisma.coachProductOrder.updateMany({
-    where: { id: order.id, status: 'ACCEPTED', transferredAt: null },
-    data: { processorFeeCents: fee.feeCents, coachPayoutCents, transferredAt: now, lastTransferError: null },
-  })
-  if (claimed.count !== 1) return 'deferred'
-  if (coachPayoutCents === 0) return 'transferred'
-
-  try {
-    const intent = await stripeApi.paymentIntentForSession(order.stripeCheckoutSessionId)
-    const transfer = await stripeApi.createTransfer(
-      {
-        amount: coachPayoutCents,
-        currency: order.currency.toLowerCase(),
-        destination: counselor.stripeConnectAccountId,
-        transfer_group: order.id,
-        ...(intent?.chargeId ? { source_transaction: intent.chargeId } : {}),
-        metadata: { type: specFor(COACH_PRODUCT_KIND).metadataType, orderId: order.id },
-      },
-      // Stripe deduplicates on this key, so a retried run cannot pay twice.
-      `coach-product-transfer-${order.id}`
-    )
-    await prisma.coachProductOrder.update({ where: { id: order.id }, data: { stripeTransferId: transfer.id } })
-    return 'transferred'
-  } catch {
-    // Release the claim so the next run retries with the same idempotency key.
-    await prisma.coachProductOrder.update({
-      where: { id: order.id },
-      data: { transferredAt: null, lastTransferError: 'transfer to the coach failed; will retry' },
+  // The claim and the wallet credit are one transaction (owner decision
+  // 2026-10-14: released into the coach's wallet, never straight to a bank),
+  // so two runs cannot both release, and a release always has its credit.
+  return prisma.$transaction(async (tx) => {
+    const claimed = await tx.coachProductOrder.updateMany({
+      where: { id: order.id, status: 'ACCEPTED', transferredAt: null },
+      data: { processorFeeCents: fee.feeCents, coachPayoutCents, transferredAt: now, lastTransferError: null },
     })
-    return 'deferred'
-  }
+    if (claimed.count !== 1) return 'deferred' as const
+    if (coachPayoutCents > 0) {
+      await creditEarning(tx, {
+        userId: coachUserId,
+        kind: 'SERVICE_EARNING',
+        amountCents: coachPayoutCents,
+        sourceRef: `coach-order:${order.id}`,
+        note: 'Service order released after the buyer accepted it',
+        now,
+      })
+    }
+    return 'transferred' as const
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -502,9 +492,24 @@ export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe
   if (!order.stripePaymentIntentId) throw new HttpError(409, 'This order has no recorded payment to refund.')
 
   // Money back from the coach's side first, so the platform is never out of
-  // pocket for a transfer it can no longer recover.
-  if (order.stripeTransferId && (order.coachPayoutCents ?? 0) > 0) {
-    await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
+  // pocket. An order released into the wallet has its earning taken back
+  // there (the wallet may go negative; the next earnings repay it); one paid
+  // by bank transfer before the wallet existed has that transfer reversed.
+  if (order.transferredAt && (order.coachPayoutCents ?? 0) > 0) {
+    if (order.stripeTransferId) {
+      await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
+    } else {
+      const counselor = await prisma.counselor.findUnique({ where: { id: order.counselorId }, select: { userId: true } })
+      if (counselor?.userId) {
+        await reverseEarning({
+          userId: counselor.userId,
+          amountCents: order.coachPayoutCents as number,
+          sourceRef: `coach-order:${order.id}`,
+          note: 'Service order refunded',
+          now,
+        })
+      }
+    }
   }
   // The whole charge, tax included: the buyer gets back what they paid.
   const refund = await stripeApi.createRefund({ payment_intent: order.stripePaymentIntentId }, `coach-product-refund-${order.id}`)

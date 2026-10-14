@@ -8,8 +8,10 @@ jest.mock('@/lib/prisma', () => {
   return { prisma }
 })
 jest.mock('@/lib/escrow/ledger', () => ({ activePlatformFeeBps: jest.fn(async () => 1700) }))
+jest.mock('@/lib/wallet/wallet', () => ({ creditEarning: jest.fn(async () => 'entry-1'), reverseEarning: jest.fn(async () => undefined) }))
 
 import { prisma } from '@/lib/prisma'
+import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
 import { startCheckout, markSalePaid, runCoursePayouts, refundSale, payoutHoldDays, type CourseSalesStripe } from '@/lib/course-builder/sales'
 
 const p = prisma as any
@@ -97,64 +99,64 @@ describe('markSalePaid', () => {
 })
 
 describe('runCoursePayouts', () => {
+  // Owner decision 2026-10-14: after the hold the sale is released into the
+  // coach's wallet, never transferred straight to a bank.
   const due = { id: SALE, counselorId: 'k1', grossCents: 10_000, platformTakeCents: 1700, currency: 'USD', stripeCheckoutSessionId: 'cs_1' }
+  const credit = creditEarning as jest.Mock
   beforeEach(() => {
     p.coachCourseSale.findMany.mockResolvedValue([due])
-    p.counselor.findUnique.mockResolvedValue({ stripeConnectAccountId: 'acct_1', payoutsEnabled: true })
+    p.counselor.findUnique.mockResolvedValue({ userId: 'coach-user' })
     p.coachCourseSale.updateMany.mockResolvedValue({ count: 1 })
   })
 
-  it('transfers gross - take - actual fee, idempotently', async () => {
+  it('credits gross - take - actual fee to the coach wallet, with the claim', async () => {
     const stripe = fakeStripe()
     await expect(runCoursePayouts(stripe)).resolves.toEqual({ examined: 1, transferred: 1, deferred: 0 })
     expect(p.coachCourseSale.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: SALE, status: 'PAID' }, data: { status: 'TRANSFERRED', processorFeeCents: 320, coachPayoutCents: 7980 } })
-    const [params, key] = stripe.createTransfer.mock.calls[0]
-    expect(params).toMatchObject({ amount: 7980, currency: 'usd', destination: 'acct_1', source_transaction: 'ch_1', transfer_group: SALE })
-    expect(key).toBe(`coach-course-transfer-${SALE}`)
-    expect(p.coachCourseSale.update).toHaveBeenCalledWith({ where: { id: SALE }, data: { stripeTransferId: 'tr_1' } })
+    expect(credit).toHaveBeenCalledTimes(1)
+    expect(credit.mock.calls[0][1]).toMatchObject({ userId: 'coach-user', kind: 'COURSE_EARNING', amountCents: 7980, sourceRef: `course-sale:${SALE}` })
+    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect(p.$transaction).toHaveBeenCalled()
   })
 
   it('defers while the fee has not settled, and never estimates it', async () => {
     const stripe = fakeStripe({ settledProcessorFee: jest.fn(async () => ({ status: 'pending', reason: 'not yet' })) as never })
     await expect(runCoursePayouts(stripe)).resolves.toEqual({ examined: 1, transferred: 0, deferred: 1 })
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect(credit).not.toHaveBeenCalled()
     expect(p.coachCourseSale.update.mock.calls[0][0].data.lastTransferError).toMatch(/pending/)
   })
 
   it('defers on a currency mismatch or a charge for another amount', async () => {
     let stripe = fakeStripe({ settledProcessorFee: jest.fn(async () => ({ status: 'settled', feeCents: 1, feeCurrency: 'gbp', chargeAmountCents: 10_000, chargeCurrency: 'usd', feeRef: 't' })) as never })
     await runCoursePayouts(stripe)
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
     stripe = fakeStripe({ settledProcessorFee: jest.fn(async () => ({ status: 'settled', feeCents: 1, feeCurrency: 'usd', chargeAmountCents: 9_999, chargeCurrency: 'usd', feeRef: 't' })) as never })
     await runCoursePayouts(stripe)
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect(credit).not.toHaveBeenCalled()
   })
 
-  it('defers when the coach cannot be paid', async () => {
-    p.counselor.findUnique.mockResolvedValue({ stripeConnectAccountId: 'acct_1', payoutsEnabled: false })
-    const stripe = fakeStripe()
-    await runCoursePayouts(stripe)
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
+  it('defers when the coach has no MyVow account to credit', async () => {
+    p.counselor.findUnique.mockResolvedValue({ userId: null })
+    await expect(runCoursePayouts(fakeStripe())).resolves.toMatchObject({ transferred: 0, deferred: 1 })
+    expect(credit).not.toHaveBeenCalled()
   })
 
-  it('does not pay twice when another run claimed the sale first', async () => {
+  it('needs no bank account: a coach without payouts enabled is still credited', async () => {
+    p.counselor.findUnique.mockResolvedValue({ userId: 'coach-user', stripeConnectAccountId: null, payoutsEnabled: false })
+    await expect(runCoursePayouts(fakeStripe())).resolves.toMatchObject({ transferred: 1 })
+    expect(credit).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not credit twice when another run claimed the sale first', async () => {
     p.coachCourseSale.updateMany.mockResolvedValue({ count: 0 })
-    const stripe = fakeStripe()
-    await runCoursePayouts(stripe)
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    await runCoursePayouts(fakeStripe())
+    expect(credit).not.toHaveBeenCalled()
   })
 
-  it('puts the sale back if the transfer fails, to retry with the same key', async () => {
-    const stripe = fakeStripe({ createTransfer: jest.fn(async () => { throw new Error('stripe down') }) as never })
-    await expect(runCoursePayouts(stripe)).resolves.toMatchObject({ transferred: 0, deferred: 1 })
-    expect(p.coachCourseSale.update).toHaveBeenCalledWith({ where: { id: SALE }, data: expect.objectContaining({ status: 'PAID', transferredAt: null }) })
-  })
-
-  it('records a zero payout without a transfer when fees exceed the coach share', async () => {
+  it('records a zero payout without a credit when fees exceed the coach share', async () => {
     const stripe = fakeStripe({ settledProcessorFee: jest.fn(async () => ({ status: 'settled', feeCents: 9000, feeCurrency: 'usd', chargeAmountCents: 10_000, chargeCurrency: 'usd', feeRef: 't' })) as never })
     await runCoursePayouts(stripe)
     expect(p.coachCourseSale.updateMany.mock.calls[0][0].data.coachPayoutCents).toBe(0)
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect(credit).not.toHaveBeenCalled()
   })
 })
 
@@ -173,7 +175,17 @@ describe('refundSale', () => {
     expect(stripe.createRefund).toHaveBeenCalledWith({ payment_intent: 'pi_1' }, `coach-course-refund-${SALE}`)
   })
 
-  it('reverses the coach transfer first after payout', async () => {
+  it('takes a released earning back from the wallet, before refunding', async () => {
+    p.coachCourseSale.findUnique.mockResolvedValue({ id: SALE, status: 'TRANSFERRED', counselorId: 'k1', stripePaymentIntentId: 'pi_1', stripeTransferId: null, coachPayoutCents: 7980, enrollmentId: 'e1' })
+    p.counselor.findUnique.mockResolvedValue({ userId: 'coach-user' })
+    const stripe = fakeStripe()
+    await refundSale(admin, SALE, stripe)
+    expect(reverseEarning).toHaveBeenCalledWith(expect.objectContaining({ userId: 'coach-user', amountCents: 7980, sourceRef: `course-sale:${SALE}` }))
+    expect(stripe.reverseTransfer).not.toHaveBeenCalled()
+    expect((reverseEarning as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(stripe.createRefund.mock.invocationCallOrder[0])
+  })
+
+  it('reverses a pre-wallet bank transfer first', async () => {
     p.coachCourseSale.findUnique.mockResolvedValue({ id: SALE, status: 'TRANSFERRED', stripePaymentIntentId: 'pi_1', stripeTransferId: 'tr_1', coachPayoutCents: 7980, enrollmentId: 'e1' })
     const stripe = fakeStripe()
     await refundSale(admin, SALE, stripe)

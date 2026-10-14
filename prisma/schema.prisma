@@ -6534,6 +6534,16 @@ enum ShopLedgerKind {
   ADMIN_CREDIT
   /// The user paid for something inside MyVow from the wallet (e.g. a boost).
   PAYMENT
+  /// Owner decision 2026-10-14: no instant deposit to a bank. Coach money is
+  /// held (escrow) until the work is done, then released INTO the wallet.
+  /// A session escrow released to the coach.
+  SESSION_EARNING
+  /// A course sale released to the coach after its hold.
+  COURSE_EARNING
+  /// A coach service (gig) order released after the buyer accepted it.
+  SERVICE_EARNING
+  /// A refund of something already released: the earning taken back.
+  EARNING_REVERSAL
 }
 
 /// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
@@ -6561,10 +6571,15 @@ model ShopSellerLedgerEntry {
   note         String?        @db.VarChar(300)
   /// The admin who made an ADMIN_DEBIT or ADMIN_CREDIT.
   createdByUserId String?
+  /// What an earning or its reversal is for ("escrow:<id>", "course-sale:<id>",
+  /// "coach-order:<id>"). One of each kind per source, so a retried release
+  /// cannot credit twice.
+  sourceRef    String?        @db.VarChar(100)
   availableAt  DateTime       @db.Timestamptz(6)
   createdAt    DateTime       @default(now()) @db.Timestamptz(6)
 
   @@unique([orderItemId, kind])
+  @@unique([sourceRef, kind])
   @@index([sellerUserId, availableAt])
   @@map("shop_seller_ledger")
 }

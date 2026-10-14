@@ -55,7 +55,7 @@ export type SellerBalance = {
   availableCents: number
   /** Sales still inside the refund hold. */
   pendingCents: number
-  /** Everything sold, before refunds. */
+  /** Everything earned (shop sales, released sessions, courses, services), before refunds. */
   lifetimeSalesCents: number
   refundedCents: number
   withdrawnCents: number
@@ -87,8 +87,10 @@ export async function sellerBalance(sellerUserId: string, now: Date = new Date()
       pendingCents += e.amountCents
       if (e.kind === 'SALE' && (!nextAvailableAt || e.availableAt < nextAvailableAt)) nextAvailableAt = e.availableAt
     }
-    if (e.kind === 'SALE') lifetimeSalesCents += e.amountCents
-    if (e.kind === 'REFUND') refundedCents += -e.amountCents
+    if (e.kind === 'SALE' || e.kind === 'SESSION_EARNING' || e.kind === 'COURSE_EARNING' || e.kind === 'SERVICE_EARNING') {
+      lifetimeSalesCents += e.amountCents
+    }
+    if (e.kind === 'REFUND' || e.kind === 'EARNING_REVERSAL') refundedCents += -e.amountCents
     if (e.kind === 'WITHDRAWAL') withdrawnCents += -e.amountCents
     if (e.kind === 'WITHDRAWAL_RETURN') withdrawnCents -= e.amountCents
     if (e.kind === 'ADMIN_DEBIT' || e.kind === 'ADMIN_CREDIT') adjustedCents += -e.amountCents

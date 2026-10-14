@@ -43,14 +43,15 @@ async function casStatus(tx: Tx, courseId: string, from: CoachCourseStatus[], da
 }
 
 /**
- * Can this coach be paid? Paid courses settle to the coach's Stripe connected
- * account; selling one to someone before payouts work would take money that
- * cannot be paid out.
+ * Can this coach sell a paid course? A sale is held, then released into the
+ * coach's MyVow wallet (owner decision 2026-10-14), so an approved coach can
+ * sell before setting up payouts; only a withdrawal from the wallet needs a
+ * payout (bank) account.
  */
-export async function payoutReadyCounselor(ownerUserId: string) {
+export async function sellingCounselor(ownerUserId: string) {
   return prisma.counselor.findFirst({
-    where: { userId: ownerUserId, isApproved: true, payoutsEnabled: true, stripeConnectAccountId: { not: null } },
-    select: { id: true, stripeConnectAccountId: true },
+    where: { userId: ownerUserId, isApproved: true },
+    select: { id: true },
   })
 }
 
@@ -75,8 +76,8 @@ export async function submitForReview(actor: CourseActor, courseId: string) {
   if (issues.length > 0) {
     throw new CourseBuilderError(400, `Finish ${issues.length} item${issues.length === 1 ? '' : 's'} on the readiness checklist first.`)
   }
-  if (course.priceCents > 0 && !(await payoutReadyCounselor(course.ownerUserId))) {
-    throw new CourseBuilderError(400, 'Set up payouts (Earnings > Connect Stripe) before selling a paid course, or make it free.')
+  if (course.priceCents > 0 && !(await sellingCounselor(course.ownerUserId))) {
+    throw new CourseBuilderError(400, 'Only an approved coach can sell a paid course. Make it free, or finish your coach approval first.')
   }
   await prisma.$transaction(async (tx) => {
     await casStatus(tx, courseId, ['DRAFT', 'CHANGES_REQUESTED'], { status: 'IN_REVIEW', submittedAt: new Date(), reviewNote: null })
@@ -115,8 +116,8 @@ export async function approveCourse(actor: CourseActor, courseId: string) {
   assertModerator(actor)
   const course = await loadOwned(actor, courseId)
   if (course.status !== 'IN_REVIEW') throw new CourseBuilderError(409, 'Only a course in review can be approved.')
-  if (course.priceCents > 0 && !(await payoutReadyCounselor(course.ownerUserId))) {
-    throw new CourseBuilderError(400, 'The coach cannot receive payouts yet; ask them to finish Stripe setup or make the course free.')
+  if (course.priceCents > 0 && !(await sellingCounselor(course.ownerUserId))) {
+    throw new CourseBuilderError(400, 'This coach is not approved to sell paid courses; ask them to make the course free.')
   }
   let snapshot
   try {

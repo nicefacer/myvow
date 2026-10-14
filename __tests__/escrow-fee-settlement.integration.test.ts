@@ -93,8 +93,15 @@ beforeAll(async () => {
   if (rows[0].current_database !== TEST_DB) {
     throw new Error(`Refusing to run: connected to "${rows[0].current_database}".`)
   }
+  // Released money goes into the counselor's wallet (owner decision
+  // 2026-10-14), so the counselor needs a MyVow account.
+  const user = await prisma.user.create({
+    data: { email: `fee-settlement-user-${Date.now()}@test.invalid`, firstName: 'Fee', lastName: 'Counselor', role: 'COACH' },
+    select: { id: true },
+  })
   const counselor = await prisma.counselor.create({
     data: {
+      userId: user.id,
       providerType: 'PASTORAL_COACH',
       firstName: 'Fee',
       lastName: 'Counselor',
@@ -154,6 +161,15 @@ async function completed(grossCents = 10_000) {
 
 const row = (id: string) => prisma.escrowTransaction.findUnique({ where: { id } })
 
+/**
+ * What the counselor was paid for an escrow: the wallet credits released for
+ * it (owner decision 2026-10-14 -- into the wallet, never straight to a bank).
+ */
+async function credits(escrowId: string) {
+  const entries = await prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `escrow:${escrowId}` } })
+  return entries.map((e: { amountCents: number; kind: string }) => ({ amountCents: e.amountCents, kind: e.kind, escrowId }))
+}
+
 describe('release settles 17% plus the actual processor fee', () => {
   it('$100.00 with a $3.20 fee: 1700 platform / 320 processor / 7980 counselor', async () => {
     const { escrowId, gateway } = await completed(10_000)
@@ -167,7 +183,7 @@ describe('release settles 17% plus the actual processor fee', () => {
     })
 
     expect(result).toEqual({ transferredCents: 7980 })
-    expect(gateway.transfers).toEqual([
+    expect(await credits(escrowId)).toEqual([
       expect.objectContaining({ amountCents: 7980, escrowId }),
     ])
     const after = await row(escrowId)
@@ -177,7 +193,9 @@ describe('release settles 17% plus the actual processor fee', () => {
     expect(after.processorFeeCurrency).toBe('USD')
     expect(after.counselorProcessorFeeCents).toBe(320)
     expect(after.counselorTransferCents).toBe(7980)
-    expect(after.gatewayTransferRef).toBe('tr_fake_1')
+    expect(after.gatewayTransferRef).toMatch(/^wallet:/)
+    // Nothing goes to a bank at release.
+    expect(gateway.transfers).toHaveLength(0)
     expect(
       after.platformTakeCents + after.counselorProcessorFeeCents + after.counselorTransferCents
     ).toBe(after.grossAmountSourceCents)
@@ -208,7 +226,7 @@ describe('release settles 17% plus the actual processor fee', () => {
     expect(held.processorFeeCents).toBeNull()
     expect(held.counselorTransferCents).toBeNull()
     expect(held.releasedAt).toBeNull()
-    expect(gateway.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
     expect(
       await prisma.escrowAuditTrail.count({ where: { escrowId, newStatus: 'RELEASED' } })
     ).toBe(0)
@@ -216,7 +234,7 @@ describe('release settles 17% plus the actual processor fee', () => {
     // The next attempt, once the processor has the fee, pays normally.
     gateway.processorFee = settled(320, 10_000)
     await ledger.releaseEscrow({ escrowId, action: 'AUTO_RELEASE', actorClass: 'SYSTEM', gateway })
-    expect(gateway.transfers).toEqual([expect.objectContaining({ amountCents: 7980 })])
+    expect(await credits(escrowId)).toEqual([expect.objectContaining({ amountCents: 7980 })])
   })
 
   it('refuses to pay when the processor cannot report its fee at all', async () => {
@@ -227,7 +245,7 @@ describe('release settles 17% plus the actual processor fee', () => {
       ledger.releaseEscrow({ escrowId, action: 'test', actorClass: 'SYSTEM', gateway })
     ).rejects.toThrow('cannot be read')
     expect((await row(escrowId)).status).toBe('HELD')
-    expect(gateway.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
   })
 
   it('uses the fee already recorded by the webhook without asking again', async () => {
@@ -240,7 +258,7 @@ describe('release settles 17% plus the actual processor fee', () => {
     gateway.processorFee = settled(999, 10_000)
     await ledger.releaseEscrow({ escrowId, action: 'test', actorClass: 'SYSTEM', gateway })
     expect(gateway.feeLookups).toHaveLength(1)
-    expect(gateway.transfers).toEqual([expect.objectContaining({ amountCents: 7980 })])
+    expect(await credits(escrowId)).toEqual([expect.objectContaining({ amountCents: 7980 })])
   })
 
   it('a fee larger than the counselor share pays zero, never a negative amount', async () => {
@@ -267,7 +285,7 @@ describe('release settles 17% plus the actual processor fee', () => {
     expect(after.status).toBe('RELEASED')
     expect(after.counselorProcessorFeeCents).toBe(25)
     expect(after.counselorTransferCents).toBe(0)
-    expect(gateway.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
   })
 
   it('refuses to pay through a gateway that did not take the charge', async () => {
@@ -280,7 +298,7 @@ describe('release settles 17% plus the actual processor fee', () => {
     await expect(
       ledger.releaseEscrow({ escrowId, action: 'test', actorClass: 'SYSTEM', gateway })
     ).rejects.toThrow('charged through PAYSTACK')
-    expect(gateway.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
     expect(gateway.feeLookups).toHaveLength(0)
   })
 
@@ -293,7 +311,7 @@ describe('release settles 17% plus the actual processor fee', () => {
       ledger.releaseEscrow({ escrowId, action: 'race-b', actorClass: 'SYSTEM', gateway }),
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-    expect(gateway.transfers).toHaveLength(1)
+    expect(await credits(escrowId)).toHaveLength(1)
     expect(
       await prisma.escrowAuditTrail.count({ where: { escrowId, newStatus: 'RELEASED' } })
     ).toBe(1)
@@ -417,13 +435,13 @@ describe('refunds and the processor fee', () => {
 
     expect(result).toEqual({ clientRefundCents: 5000, counselorTransferCents: 3990 })
     expect(gateway.refunds).toEqual([expect.objectContaining({ amountCents: 5000 })])
-    expect(gateway.transfers).toEqual([expect.objectContaining({ amountCents: 3990 })])
+    expect(await credits(escrowId)).toEqual([expect.objectContaining({ amountCents: 3990 })])
     const after = await row(escrowId)
     expect(after.status).toBe('PARTIALLY_REFUNDED')
     expect(after.refundedCents).toBe(5000)
     expect(after.counselorProcessorFeeCents).toBe(160)
     expect(after.counselorTransferCents).toBe(3990)
-    expect(after.gatewayTransferRef).toBe('tr_fake_1')
+    expect(after.gatewayTransferRef).toMatch(/^wallet:/)
     // Every cent of the charge is accounted for: the client's refund, the
     // take the platform keeps (1700 less its 850 giveback, out of which it
     // bears its own 160 of the fee), the counselor's 160 of the fee, and the
@@ -454,7 +472,7 @@ describe('refunds and the processor fee', () => {
       })
     ).rejects.toBeInstanceOf(ledger.ProcessorFeeNotRecordedError)
     expect(gateway.refunds).toHaveLength(0)
-    expect(gateway.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
     expect((await row(escrowId)).status).toBe('DISPUTED')
   })
 
@@ -471,7 +489,7 @@ describe('refunds and the processor fee', () => {
     })
 
     expect(result).toEqual({ clientRefundCents: 10_000, counselorTransferCents: 0 })
-    expect(gateway.transfers).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
     const after = await row(escrowId)
     expect(after.status).toBe('REFUNDED')
     expect(after.counselorProcessorFeeCents).toBe(0)
@@ -512,7 +530,7 @@ describe('refunds and the processor fee', () => {
       gateway,
     }
     await Promise.allSettled([ledger.refundEscrow(args), ledger.refundEscrow(args)])
-    expect(gateway.transfers).toHaveLength(1)
+    expect(await credits(escrowId)).toHaveLength(1)
     expect(
       await prisma.escrowAuditTrail.count({ where: { escrowId, newStatus: 'PARTIALLY_REFUNDED' } })
     ).toBe(1)

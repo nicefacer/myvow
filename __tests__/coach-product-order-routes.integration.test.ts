@@ -108,7 +108,7 @@ async function makeProduct(opts: { clinical?: boolean; payoutsEnabled?: boolean 
     },
     select: { id: true, packages: { select: { id: true } } },
   })
-  return { coachUserId, productId: product.id, packageId: product.packages[0].id }
+  return { coachUserId, counselorId: counselor.id, productId: product.id, packageId: product.packages[0].id }
 }
 function post(body?: unknown, headers: Record<string, string> = {}) {
   return new Request('http://localhost/api/x', {
@@ -180,8 +180,11 @@ describe('POST /api/coach/products/[productId]/checkout', () => {
     expect(await orderCount(p.productId)).toBe(0)
   })
 
-  it('REGRESSION: refuses when the coach cannot be paid, nothing written', async () => {
+  it('REGRESSION: refuses when the coach has no MyVow account to credit, nothing written', async () => {
+    // A payout (bank) account is not needed to sell (owner decision
+    // 2026-10-14); an account for the wallet the order is released into is.
     const unpaid = await makeProduct({ payoutsEnabled: false })
+    await prisma.counselor.update({ where: { id: unpaid.counselorId }, data: { userId: null } })
     actAs(buyerId)
     expect((await checkoutRoute.POST(post({ packageId: unpaid.packageId }), pctx(unpaid.productId))).status).toBe(409)
     expect(await orderCount(unpaid.productId)).toBe(0)
