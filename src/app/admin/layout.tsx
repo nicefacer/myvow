@@ -8,7 +8,8 @@ import {
   LayoutDashboard, Users, ShoppingBag, BookOpen, Calendar,
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
-  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck, Megaphone
+  BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck, Megaphone,
+  CalendarCheck
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -78,6 +79,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/prayer-circles', icon: HeartHandshake, label: 'Prayer Circles' },
   { href: '/admin/contents-management', icon: FileText, label: 'Contents Management' },
   { href: '/admin/boost-pricing', icon: Zap, label: 'Boost Pricing' },
+  { href: '/admin/bookings', icon: CalendarCheck, label: 'Bookings' },
   { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
   { href: '/admin/products', icon: ShoppingBag, label: 'Products' },
   { href: '/admin/shop-fee', icon: Wallet, label: 'Shop Fee' },
