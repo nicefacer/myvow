@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { formatDate } from '@/lib/utils'
+import { BoostOptions } from '@/components/promotions/BoostOptions'
 
 type Promotion = {
   id: string
@@ -20,10 +21,6 @@ type Promotion = {
   details: { title?: string }
 }
 
-const FEE_TIERS: { id: 'STANDARD' | 'FEATURED'; label: string; price: string }[] = [
-  { id: 'STANDARD', label: 'Standard', price: '$25 · featured 7 days' },
-  { id: 'FEATURED', label: 'Featured', price: '$75 · featured 30 days' },
-]
 
 function statusVariant(status: Promotion['status']) {
   if (status === 'LIVE' || status === 'PAID') return 'success' as const
@@ -45,6 +42,8 @@ export function PromoteListingPanel({ entityType }: { entityType: 'EVENT' | 'PRO
   const [mine, setMine] = useState<Promotion[]>([])
   const [loading, setLoading] = useState(true)
   const [payingId, setPayingId] = useState<string | null>(null)
+  const [payingPlacement, setPayingPlacement] = useState<string | null>(null)
+  const [payError, setPayError] = useState<{ id: string; message: string } | null>(null)
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -106,18 +105,29 @@ export function PromoteListingPanel({ entityType }: { entityType: 'EVENT' | 'PRO
     }
   }
 
-  async function pay(promotionId: string, feeTier: 'STANDARD' | 'FEATURED') {
+  // Spec 6.4: pay for an admin-priced placement. A refusal is shown, not
+  // swallowed -- a button that silently does nothing is worse than an error.
+  async function pay(promotionId: string, placement: string) {
     setPayingId(promotionId)
+    setPayingPlacement(placement)
+    setPayError(null)
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'promotion', promotionRequestId: promotionId, feeTier }),
+        body: JSON.stringify({ type: 'promotion', promotionRequestId: promotionId, placement }),
       })
       const data = await res.json().catch(() => ({}))
-      if (data.url) window.location.href = data.url
+      if (data.url) {
+        window.location.href = data.url
+        return
+      }
+      setPayError({ id: promotionId, message: data.error ?? 'Checkout could not start. Please try again.' })
+    } catch {
+      setPayError({ id: promotionId, message: 'Checkout could not start. Please check your connection.' })
     } finally {
       setPayingId(null)
+      setPayingPlacement(null)
     }
   }
 
@@ -224,18 +234,16 @@ export function PromoteListingPanel({ entityType }: { entityType: 'EVENT' | 'PRO
                   )}
                   <p className="text-xs text-slate-400">{formatDate(p.createdAt)}</p>
                   {p.status === 'APPROVED' && (
-                    <div className="flex gap-2 pt-1">
-                      {FEE_TIERS.map((tier) => (
-                        <Button
-                          key={tier.id}
-                          size="sm"
-                          variant="outline"
-                          disabled={payingId === p.id}
-                          onClick={() => pay(p.id, tier.id)}
-                        >
-                          {payingId === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : `${tier.label} — ${tier.price}`}
-                        </Button>
-                      ))}
+                    <div className="space-y-1 pt-1">
+                      <BoostOptions
+                        entityType={entityType}
+                        busyPlacement={payingId === p.id ? payingPlacement : null}
+                        disabled={payingId !== null && payingId !== p.id}
+                        onPick={(placement) => pay(p.id, placement)}
+                      />
+                      {payError?.id === p.id && (
+                        <p role="alert" className="text-sm text-red-700">{payError.message}</p>
+                      )}
                     </div>
                   )}
                 </CardContent>

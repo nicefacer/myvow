@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, Star, Zap, ChevronRight, MapPin, Check, Users } from 'lucide-react'
 import type { CoachListing } from '@/lib/coach-directory'
+import { sortForContext } from '@/lib/coach-boost-order'
 
 /**
  * Coach marketplace UI.
@@ -38,7 +39,7 @@ export function CoachDirectory({
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
 
-    return coaches
+    const matched = coaches
       .filter((coach) => {
         const matchesQuery =
           q.length === 0 ||
@@ -49,8 +50,11 @@ export function CoachDirectory({
         const matchesSpecialty = !specialty || coach.specialties.includes(specialty)
         return matchesQuery && matchesSpecialty
       })
-      // Featured listings surface first, then by rating.
-      .sort((a, b) => Number(b.isBoosted) - Number(a.isBoosted) || b.rating - a.rating)
+      // Rating order, then the boosts paid for THIS view lead it (spec 6.4):
+      // a search shows SEARCH_RESULTS_TOP boosts first, a specialty filter
+      // CATEGORY_TOP, the unfiltered directory DIRECTORY_TOP.
+      .sort((a, b) => b.rating - a.rating)
+    return sortForContext(matched, q ? 'search' : specialty ? 'category' : 'directory')
   }, [coaches, query, specialty])
 
   const chipClass = (active: boolean) =>

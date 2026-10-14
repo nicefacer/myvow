@@ -15,6 +15,7 @@ import { ChatPanel } from '@/components/chat/ChatPanel'
 import { MemberMenu, type GroupMember } from '@/components/chat/MemberMenu'
 import type { Plan } from '@/lib/plans'
 import { US_STATES, ONLINE_STATE } from '@/lib/groups/us-states'
+import { BoostOptions } from '@/components/promotions/BoostOptions'
 import {
   PROGRAM_ACTIVITIES,
   PROGRAM_ACTIVITY_LABEL,
@@ -227,19 +228,19 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
     setPendingPromotionId(match.id)
     setPromoteMessage(
       match.status === 'APPROVED'
-        ? 'Approved! Choose a fee tier below to go live.'
+        ? 'Approved! Choose a placement below to go live.'
         : `Status: ${match.status.replace('_', ' ')}.`
     )
   }
 
-  async function payForGroupPromotion(feeTier: 'STANDARD' | 'FEATURED') {
+  async function payForGroupPromotion(placement: string) {
     if (!pendingPromotionId) return
-    setPayingTier(feeTier)
+    setPayingTier(placement)
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'promotion', promotionRequestId: pendingPromotionId, feeTier }),
+        body: JSON.stringify({ type: 'promotion', promotionRequestId: pendingPromotionId, placement }),
       })
       const data = await res.json().catch(() => ({}))
       if (data.url) {
@@ -307,14 +308,8 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
                   </Button>
                 )}
                 {pendingPromotionId && (
-                  <>
-                    <Button size="sm" disabled={payingTier !== null} onClick={() => payForGroupPromotion('STANDARD')}>
-                      {payingTier === 'STANDARD' ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Pay $25 · Standard'}
-                    </Button>
-                    <Button size="sm" disabled={payingTier !== null} onClick={() => payForGroupPromotion('FEATURED')}>
-                      {payingTier === 'FEATURED' ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Pay $75 · Featured'}
-                    </Button>
-                  </>
+                  // Spec 6.4: admin-priced placements, not a hardcoded $25 / $75.
+                  <BoostOptions entityType="GROUP" busyPlacement={payingTier} onPick={payForGroupPromotion} />
                 )}
               </div>
             </CardContent>

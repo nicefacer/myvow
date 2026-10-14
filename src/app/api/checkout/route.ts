@@ -4,7 +4,8 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { createShopCheckout, createOneTimeCheckout } from '@/lib/stripe'
 import { rateLimit } from '@/lib/rate-limit'
-import { feeTierFor, isPromotionFeeTier } from '@/lib/pricing/promotion-fees'
+import { activeBoostPrice, isBoostPlacement } from '@/lib/pricing/boost-pricing'
+import { specFor } from '@/lib/escrow/payment-kinds'
 
 const DEFAULT_BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
 
@@ -103,9 +104,9 @@ export async function POST(request: NextRequest) {
     if (!authSession?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const user = authSession.user as any
 
-    const { promotionRequestId, feeTier, successUrl, cancelUrl } = body
-    if (!promotionRequestId || !isPromotionFeeTier(feeTier)) {
-      return NextResponse.json({ error: 'Missing or invalid promotionRequestId/feeTier' }, { status: 400 })
+    const { promotionRequestId, placement, successUrl, cancelUrl } = body
+    if (!promotionRequestId || !isBoostPlacement(placement)) {
+      return NextResponse.json({ error: 'Missing or invalid promotionRequestId/placement' }, { status: 400 })
     }
 
     const promotion = await prisma.promotionRequest.findUnique({ where: { id: promotionRequestId } })
@@ -116,12 +117,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'This listing has not been approved yet' }, { status: 409 })
     }
 
-    const { amount, label } = feeTierFor(feeTier)
+    // Spec 6.4: the admin-set price for this content type and placement --
+    // the same BoostPricing table the wallet rail reads. No active price, no
+    // boost: nothing is sold at a price no admin set.
+    const price = await activeBoostPrice(promotion.entityType, placement)
+    if (!price) {
+      return NextResponse.json({ error: 'That placement is not offered for this listing.' }, { status: 409 })
+    }
+    // Frozen onto the request now, so a later admin price change never
+    // rewrites what this boost cost. The session metadata carries the same
+    // values, so the webhook grants exactly what THIS session charged even if
+    // the member started more than one checkout.
+    await prisma.promotionRequest.update({
+      where: { id: promotion.id },
+      data: { placement: price.placement, amountCents: price.priceCents, boostDays: price.durationDays },
+    })
     const checkout = await createOneTimeCheckout({
-      lineItemName: label,
-      amount,
+      // Never the listing's own title: a title on a card statement is a disclosure.
+      lineItemName: specFor('promotion_fee').label,
+      amount: price.priceCents / 100,
       customerEmail: authSession.user.email ?? undefined,
-      metadata: { type: 'promotion_fee', promotionRequestId, feeTier },
+      metadata: {
+        type: 'promotion_fee',
+        promotionRequestId,
+        placement: price.placement,
+        amountCents: String(price.priceCents),
+        boostDays: String(price.durationDays),
+      },
       successUrl: successUrl ?? `${DEFAULT_BASE_URL}/events?promoted=1`,
       cancelUrl: cancelUrl ?? `${DEFAULT_BASE_URL}/events`,
     })

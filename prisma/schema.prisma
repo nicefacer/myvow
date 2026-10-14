@@ -1763,14 +1763,37 @@ model SafetyEvent {
 }
 
 // === CONTENT BOOST PRICING ===
-model BoostPricing {
-  id           String   @id @default(cuid())
-  entityType   String   @unique // BLOG_POST, EVENT, PRODUCT, PROGRAM
-  price        Decimal  @db.Decimal(10, 2)
-  durationDays Int
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+/// Where on MyVow's pages a boosted listing appears (spec 6.4). An enum, not
+/// free text, so a placement cannot be invented at a call site and the
+/// directory can only sort by positions that exist. Adding one is an enum
+/// migration plus a BoostPricing row.
+enum BoostPlacement {
+  DIRECTORY_TOP      // top of /meet-your-coach (or the entity's own directory)
+  CATEGORY_TOP       // top of one specialty's / category's results
+  SEARCH_RESULTS_TOP // top of keyword search results
+  HOMEPAGE_FEATURED  // a slot on the MyVow homepage
+}
 
+/// The ONE boost price table, for both rails: the Stripe promotion_fee checkout
+/// and the wallet route. An admin sets a price per (content type, placement)
+/// at /admin/boost-pricing. The amount charged is frozen onto the
+/// PromotionRequest at checkout, so a later price change never rewrites what a
+/// past boost cost.
+model BoostPricing {
+  id           String         @id @default(cuid())
+  /// A PromotionEntityType value (EVENT, PROGRAM, GROUP, COACH_PROFILE, ...)
+  /// or a wallet-boostable type (BLOG_POST, PRODUCT).
+  entityType   String
+  placement    BoostPlacement
+  /// Minor units, as every other money column here. Was Decimal `price`.
+  priceCents   Int
+  durationDays Int
+  /// Off means not offered; nothing can be bought at an inactive price.
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([entityType, placement])
   @@map("boost_pricing")
 }
 
@@ -1943,7 +1966,17 @@ model CoachProfile {
 
   acceptingClients Boolean @default(true)
   isPublished      Boolean @default(false)
+  /// Admin-set. Still a vetting signal for coach recommendations, but no longer
+  /// orders the directory: that is boostedUntil (spec 6.4), which expires on
+  /// its own.
   isFeatured       Boolean @default(false)
+
+  /// Slice 22 (6.4): a paid boost, live while in the future. No job clears it.
+  boostedUntil   DateTime?
+  boostPlacement BoostPlacement?
+  /// The coach's own opt-in from Settings. Off: My Bookings explains boosting
+  /// and offers nothing.
+  boostOptIn     Boolean         @default(false)
 
   // Denormalised review aggregates, recalculated when a review is written.
   ratingAverage Float @default(0)
@@ -5171,6 +5204,9 @@ enum PromotionEntityType {
   /// Unlike EVENT/PROGRAM, the entity already exists before the inquiry --
   /// the group is promoted, not created by promoting.
   GROUP
+  /// Slice 22 (6.4): a coach's own storefront, boosted in the directory.
+  /// Exists before the inquiry, like GROUP; entityId is the CoachProfile.id.
+  COACH_PROFILE
 }
 
 enum PromotionStatus {
@@ -5199,7 +5235,15 @@ model PromotionRequest {
   /// Advisory only; an admin still makes the call.
   moderationFlag String?         @db.Text
   adminNote      String?
+  /// LEGACY: the hardcoded STANDARD/FEATURED tier, before BoostPricing priced
+  /// placements. Kept for rows and in-flight checkouts made before that.
   feeTier        String?
+
+  /// Frozen at checkout from BoostPricing, so an admin's later price change
+  /// never rewrites what this boost cost or how long it lasts.
+  placement   BoostPlacement?
+  amountCents Int?
+  boostDays   Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
