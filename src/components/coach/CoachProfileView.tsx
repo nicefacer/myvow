@@ -19,6 +19,7 @@ import { prisma } from '@/lib/prisma'
 import { listPublicCourses } from '@/lib/course-builder/learning'
 import { CourseCard } from '@/components/learn/CourseCard'
 import { mainSiteHref } from '@/lib/site-urls'
+import { formatCurrency } from '@/lib/utils'
 import { getPublishedProductsForProfileId } from '@/lib/coach-products/public'
 import { ProductStoreSection } from '@/components/coach/ProductStoreSection'
 import { getPublishedCredentials } from '@/lib/coach-credentials/public'
@@ -28,6 +29,7 @@ import { BookSessionDialog } from '@/components/coach/BookSessionDialog'
 import { resolveLayout, type SectionRow } from '@/lib/coach-storefront/layout'
 import type { SectionSettings } from '@/lib/coach-storefront/sections'
 import { recordEvents } from '@/lib/coach-storefront/events'
+import { withDisplayPrices } from '@/lib/shop/display'
 import { StorefrontClickTracker } from '@/components/coach/storefront/StorefrontClickTracker'
 
 const SERVICE_ICON = {
@@ -205,25 +207,52 @@ function ServicesSection({
   handle,
   basePath,
   settings,
+  shopProducts,
 }: {
   products: Products
   handle: string
   basePath: string
   settings: SectionSettings
+  /** Slice 23: her digital products approved for the MyVow shop. */
+  shopProducts: ShopListing[]
 }) {
-  if (products.length === 0) return null
+  if (products.length === 0 && shopProducts.length === 0) return null
   return (
     <Frame>
-      <ProductStoreSection
-        handle={handle}
-        products={products}
-        basePath={basePath}
-        heading={settings.heading ?? undefined}
-        body={settings.body ?? undefined}
-      />
+      {products.length > 0 && (
+        <ProductStoreSection
+          handle={handle}
+          products={products}
+          basePath={basePath}
+          heading={settings.heading ?? undefined}
+          body={settings.body ?? undefined}
+        />
+      )}
+      {shopProducts.length > 0 && (
+        <div className={products.length > 0 ? 'mt-8' : undefined}>
+          <h2 className="font-serif text-xl font-semibold text-mv-plum">From the MyVow shop</h2>
+          <p className="mt-1 text-sm text-mv-ink/60">Digital resources by this coach, bought through the MyVow shop.</p>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {shopProducts.map((p) => (
+              <li key={p.slug}>
+                <a
+                  href={mainSiteHref(`/shop/${p.slug}`)}
+                  data-track={`shop:${p.slug}`.toLowerCase().replace(/[^a-z0-9:_-]/g, '-').slice(0, 100)}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-mv-plum/10 bg-white px-4 py-3 hover:border-mv-rose/50"
+                >
+                  <span className="text-sm font-medium text-mv-plum">{p.name}</span>
+                  <span className="shrink-0 text-sm text-mv-ink/70">{formatCurrency(p.displayPrice)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Frame>
   )
 }
+
+type ShopListing = { name: string; slug: string; displayPrice: number }
 
 function SessionsSection({
   coach,
@@ -457,6 +486,20 @@ export async function CoachProfileView({
   const courses = owner ? await listPublicCourses({ coachUserId: owner.userId, limit: 6 }) : []
   const products = owner ? await getPublishedProductsForProfileId(owner.id) : []
   const credentials = owner ? await getPublishedCredentials(owner.id) : []
+  // Slice 23 (spec 5.5): her approved shop products appear on her storefront
+  // too -- one record, two surfaces -- and the buy happens in the shop.
+  const shopProducts = owner
+    ? (
+        await withDisplayPrices(
+          await prisma.product.findMany({
+            where: { sellerUserId: owner.userId, status: 'PUBLISHED' },
+            orderBy: { createdAt: 'desc' },
+            take: 12,
+            select: { name: true, slug: true, price: true, salePrice: true, isPhysical: true, shippingCents: true },
+          })
+        )
+      ).map((p) => ({ name: p.name, slug: p.slug, displayPrice: p.displayPrice }))
+    : []
 
   // Spec 6.1. Only a real published profile is recorded, and never the coach
   // looking at her own page -- that would inflate the numbers she reads.
@@ -509,7 +552,9 @@ export async function CoachProfileView({
           case 'ABOUT':
             return <AboutSection key={kind} coach={coach} settings={settings} />
           case 'SERVICES':
-            return <ServicesSection key={kind} products={products} handle={handle} basePath={basePath} settings={settings} />
+            return (
+              <ServicesSection key={kind} products={products} handle={handle} basePath={basePath} settings={settings} shopProducts={shopProducts} />
+            )
           case 'SESSIONS':
             return <SessionsSection key={kind} coach={coach} handle={handle} basePath={basePath} settings={settings} />
           case 'COURSES':
