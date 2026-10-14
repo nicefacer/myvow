@@ -2097,6 +2097,9 @@ enum CoachStorefrontSectionKind {
   TESTIMONIALS
   FAQ
   CONTACT_CTA
+  /// Current and completed work on a coach storefront -- counts only, never a
+  /// client's name. See src/lib/coach-storefront/work.ts.
+  WORK
 }
 
 enum CoachStorefrontTheme {
