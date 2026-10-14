@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { ShieldAlert, CalendarDays, Building2 } from 'lucide-react'
+import { ShieldAlert, CalendarDays, Building2, UserRound, Users } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { formatDate } from '@/lib/utils'
 import { PromotionApprovalActions } from '@/components/admin/PromotionApprovalActions'
@@ -8,7 +8,7 @@ import { PromotionApprovalActions } from '@/components/admin/PromotionApprovalAc
 export const metadata = { title: 'Promotion requests | MyVow' }
 export const dynamic = 'force-dynamic'
 
-const TYPE_ICON = { EVENT: CalendarDays, PROGRAM: Building2 } as const
+const TYPE_ICON = { EVENT: CalendarDays, PROGRAM: Building2, GROUP: Users, COACH_PROFILE: UserRound } as const
 
 export default async function AdminPromotionsPage() {
   const queue = await prisma.promotionRequest.findMany({
@@ -22,8 +22,8 @@ export default async function AdminPromotionsPage() {
       <div>
         <h1 className="text-2xl font-bold text-mv-plum">Promotion requests</h1>
         <p className="text-slate-500 mt-1">
-          &ldquo;Promote my event/program&rdquo; submissions waiting for review. Approving does not publish
-          anything yet -- the submitter still chooses a fee tier and pays.
+          Requests to promote an event, program, group or coach storefront, waiting for review. Approving does
+          not publish or boost anything yet -- the submitter still chooses an admin-priced placement and pays.
         </p>
       </div>
 

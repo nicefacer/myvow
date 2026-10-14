@@ -10,6 +10,9 @@ import {
 } from '@/lib/coach-storefront/analytics'
 import { suggestionsView } from '@/lib/coach-storefront/suggestions'
 import { SuggestButton } from './SuggestButton'
+import { coachBoostState } from '@/lib/coach-storefront/boost'
+import { PLACEMENT_LABEL } from '@/lib/pricing/boost-pricing'
+import { CoachBoostActions } from '@/components/coach/boost/CoachBoostActions'
 
 /**
  * My Bookings sections 2-5 (spec 6): searches, gigs performance, checkout and
@@ -120,12 +123,13 @@ export async function StorefrontAnalytics({
   userId: string
   period: SearchPeriod
 }) {
-  const [search, perf, checkout, errors, advice] = await Promise.all([
+  const [search, perf, checkout, errors, advice, boost] = await Promise.all([
     searchAnalytics(profileId, period),
     performanceAnalytics(profileId),
     checkoutAnalytics(profileId),
     errorAnalytics(profileId),
     suggestionsView(profileId, userId),
+    coachBoostState(profileId),
   ])
   const active = search.buckets.filter((b) => b.impressions > 0 || b.clicks > 0).reverse()
 
@@ -294,6 +298,53 @@ export async function StorefrontAnalytics({
               <Empty>No suggestions yet. Ask for some when you are ready.</Empty>
             )}
             <SuggestButton label={advice.state === 'ready' ? 'Suggest again' : 'Suggest improvements'} />
+          </div>
+        )}
+      </Panel>
+
+      <Panel
+        id="boost-heading"
+        title="Boost"
+        measures="A paid placement that moves your storefront up the Meet your coach directory for a set number of days. Charged once, up front, at the price an admin sets for each placement -- separate from the platform fee on your sales."
+      >
+        {!boost.optIn ? (
+          <Empty>
+            Boosting is off. Turn it on in{' '}
+            <Link href="/coach/provider-dashboard/settings" className="underline">
+              Settings
+            </Link>{' '}
+            if you want to be offered it; nothing is charged until you choose a placement and pay.
+          </Empty>
+        ) : (
+          <div className="space-y-3">
+            {boost.live && (
+              <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                Boosted: {PLACEMENT_LABEL[boost.live.placement as keyof typeof PLACEMENT_LABEL] ?? boost.live.placement} until{' '}
+                {boost.live.until.toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}. It ends on its own.
+              </p>
+            )}
+            {boost.request?.status === 'PENDING' || boost.request?.status === 'PAID' ? (
+              <Empty>
+                {boost.request.status === 'PENDING'
+                  ? 'Your boost request is waiting for review.'
+                  : 'Your payment is being confirmed.'}
+              </Empty>
+            ) : boost.request?.status === 'APPROVED' ? (
+              <>
+                <p className="text-sm text-slate-600">Approved. Choose a placement to pay for and go live:</p>
+                <CoachBoostActions mode="pay" requestId={boost.request.id} />
+              </>
+            ) : (
+              <>
+                {boost.request?.status === 'CHANGES_REQUESTED' || boost.request?.status === 'REJECTED' ? (
+                  <p className="text-sm text-slate-600">
+                    Your last request was {boost.request.status === 'REJECTED' ? 'declined' : 'sent back for changes'}
+                    {boost.request.adminNote ? `: ${boost.request.adminNote}` : '.'}
+                  </p>
+                ) : null}
+                {!boost.live && <CoachBoostActions mode="request" requestId={null} />}
+              </>
+            )}
           </div>
         )}
       </Panel>
