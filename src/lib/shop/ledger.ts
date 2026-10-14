@@ -59,13 +59,18 @@ export type SellerBalance = {
   lifetimeSalesCents: number
   refundedCents: number
   withdrawnCents: number
+  /** Taken by an admin for money owed to MyVow, less admin credits. */
+  adjustedCents: number
+  /** Spent inside MyVow from the wallet (e.g. boosts). */
+  spentCents: number
   /** When the next pending sale becomes available, if any. */
   nextAvailableAt: Date | null
 }
 
 export async function sellerBalance(sellerUserId: string, now: Date = new Date()): Promise<SellerBalance> {
+  // The fiat wallet only; a crypto wallet (later) keeps its own balance.
   const entries = await prisma.shopSellerLedgerEntry.findMany({
-    where: { sellerUserId },
+    where: { sellerUserId, walletKind: 'FIAT' },
     select: { kind: true, amountCents: true, availableAt: true },
   })
   let availableCents = 0
@@ -73,6 +78,8 @@ export async function sellerBalance(sellerUserId: string, now: Date = new Date()
   let lifetimeSalesCents = 0
   let refundedCents = 0
   let withdrawnCents = 0
+  let adjustedCents = 0
+  let spentCents = 0
   let nextAvailableAt: Date | null = null
   for (const e of entries) {
     if (e.availableAt <= now) availableCents += e.amountCents
@@ -84,8 +91,10 @@ export async function sellerBalance(sellerUserId: string, now: Date = new Date()
     if (e.kind === 'REFUND') refundedCents += -e.amountCents
     if (e.kind === 'WITHDRAWAL') withdrawnCents += -e.amountCents
     if (e.kind === 'WITHDRAWAL_RETURN') withdrawnCents -= e.amountCents
+    if (e.kind === 'ADMIN_DEBIT' || e.kind === 'ADMIN_CREDIT') adjustedCents += -e.amountCents
+    if (e.kind === 'PAYMENT') spentCents += -e.amountCents
   }
-  return { availableCents, pendingCents, lifetimeSalesCents, refundedCents, withdrawnCents, nextAvailableAt }
+  return { availableCents, pendingCents, lifetimeSalesCents, refundedCents, withdrawnCents, adjustedCents, spentCents, nextAvailableAt }
 }
 
 /** A seller's own sold lines, newest first. No buyer identity. */

@@ -23,6 +23,7 @@ import type Stripe from 'stripe'
 import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { sellerBalance } from './ledger'
+import { walletLockKey } from '@/lib/wallet/lock'
 
 export interface PayoutStripe {
   createExpressAccount(email: string): Promise<{ id: string }>
@@ -120,9 +121,9 @@ export async function withdraw(
   const claim = await prisma.$transaction(async (tx) => {
     // One withdrawal at a time per seller: the balance read and the debit are
     // atomic against a double-click.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'shop-withdraw:' + userId}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
     const entries = await tx.shopSellerLedgerEntry.findMany({
-      where: { sellerUserId: userId, availableAt: { lte: now } },
+      where: { sellerUserId: userId, walletKind: 'FIAT', availableAt: { lte: now } },
       select: { amountCents: true },
     })
     const available = entries.reduce((sum, e) => sum + e.amountCents, 0)

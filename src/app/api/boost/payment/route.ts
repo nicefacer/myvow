@@ -2,7 +2,7 @@
  * POST /api/boost/payment -- boost content by paying from the caller's
  * MyVow wallet (spec 6.4).
  *
- * WALLET ONLY. This route used to accept paymentMethod 'CARD', which took no
+ * WALLET ONLY -- the user's fiat wallet (src/lib/wallet/wallet.ts). This route used to accept paymentMethod 'CARD', which took no
  * money at all: it logged "[Payoneer Simulation] Successfully charged ..." and
  * granted the boost, so anyone could obtain a paid placement for free. That
  * branch is gone. Card payment goes through the Stripe promotion_fee rail
@@ -18,7 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/prisma'
-import { withRls } from '@/lib/rls'
+import { payFromWallet } from '@/lib/wallet/wallet'
 import { authOptions } from '@/lib/auth'
 import { activeBoostPrice, isBoostPlacement } from '@/lib/pricing/boost-pricing'
 
@@ -80,28 +80,11 @@ export async function POST(request: NextRequest) {
   const title = await entityTitle(type, entityId)
   if (title === null) return NextResponse.json({ error: 'Content not found.' }, { status: 404 })
 
-  // Wallet balances are decimal dollars; the price is integer cents.
-  const cost = price.priceCents / 100
-
   try {
-    // wallets and ledger_transactions are Phase-1 RLS tables (Slice 7): the
-    // caller spends their own balance through the restricted role, check and
-    // deduction in one transaction.
-    const charged = await withRls(userId, 'MEMBER', async (tx) => {
-      const wallet = await tx.wallet.findUnique({ where: { userId } })
-      if (!wallet || Number(wallet.balance) < cost) return false
-      await tx.wallet.update({ where: { userId }, data: { balance: { decrement: cost } } })
-      await tx.ledgerTransaction.create({
-        data: {
-          senderId: userId,
-          amount: cost,
-          type: 'BOOST_FEE',
-          status: 'COMPLETED',
-          description: `Payment for boosting ${type} content.`,
-        },
-      })
-      return true
-    })
+    // Owner decision 2026-10-14: the user's fiat wallet (the append-only
+    // ledger their earnings land in) pays, under the same lock as withdrawals.
+    // It replaces the old stored `wallets` balance, which nothing ever credited.
+    const charged = await payFromWallet(userId, price.priceCents, `Boost: ${type.toLowerCase().replace('_', ' ')}, ${price.durationDays} days`)
     if (!charged) return NextResponse.json({ error: 'Insufficient wallet balance.' }, { status: 400 })
 
     const boostedUntil = new Date(Date.now() + price.durationDays * 86_400_000)
