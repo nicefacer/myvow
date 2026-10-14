@@ -89,6 +89,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   ShopFeeSetting: 'GLOBAL',
   // A seller's earnings and withdrawals. Names the seller.
   ShopSellerLedgerEntry: 'REGIONAL',
+  // A seller's payout account link and withdrawals. Name the seller.
+  ShopPayoutAccount: 'REGIONAL',
+  ShopPayout: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   // Slice 20a coach schedule: availability, time off, appointments (client link).

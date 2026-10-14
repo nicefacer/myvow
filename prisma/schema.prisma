@@ -163,6 +163,8 @@ model User {
   /// Slice 23: shop products this user sells.
   shopProducts         Product[]             @relation("ShopProductSeller")
   shopLedger           ShopSellerLedgerEntry[]
+  shopPayoutAccount    ShopPayoutAccount?
+  shopPayouts          ShopPayout[]
   // Slice 9 course builder: courses this coach authors, and uploaded media.
   coachCoursesOwned    CoachCourse[]
   mediaObjects         MediaObject[]
@@ -6533,4 +6535,49 @@ model ShopSellerLedgerEntry {
   @@unique([orderItemId, kind])
   @@index([sellerUserId, availableAt])
   @@map("shop_seller_ledger")
+}
+
+// ===========================================================================
+// SLICE 23c: WITHDRAWALS
+//
+// Selling needs no payout account (owner decision); WITHDRAWING does. A
+// seller's account is a Stripe Connect Express account, like a counselor's --
+// Stripe holds their identity and bank details, MyVow never sees them. A coach
+// who already onboarded as a counselor withdraws to that account instead, so
+// nobody onboards twice.
+// ===========================================================================
+
+model ShopPayoutAccount {
+  userId                 String    @id
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  stripeConnectAccountId String    @unique @db.VarChar(255)
+  /// Written only by syncConnectAccountState, as Counselor.payoutsEnabled is.
+  payoutsEnabled         Boolean   @default(false)
+  onboardedAt            DateTime? @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("shop_payout_accounts")
+}
+
+enum ShopPayoutStatus {
+  REQUESTED // ledger debited, transfer not yet confirmed
+  PAID      // transfer created
+  FAILED    // transfer refused; the amount was returned to the balance
+}
+
+model ShopPayout {
+  id                   String           @id @default(uuid()) @db.Uuid
+  sellerUserId         String
+  seller               User             @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  amountCents          Int
+  status               ShopPayoutStatus @default(REQUESTED)
+  destinationAccountId String           @db.VarChar(255)
+  stripeTransferId     String?          @unique @db.VarChar(255)
+  failureReason        String?          @db.VarChar(300)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(6)
+  paidAt               DateTime?        @db.Timestamptz(6)
+
+  @@index([sellerUserId, createdAt])
+  @@map("shop_payouts")
 }

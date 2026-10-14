@@ -24,7 +24,8 @@ export function derivePayoutsEnabled(flags: ConnectAccountFlags): boolean {
 }
 
 /**
- * The only writer of Counselor.payoutsEnabled.
+ * The only writer of Counselor.payoutsEnabled (and, since Slice 23c, of
+ * ShopPayoutAccount.payoutsEnabled for shop sellers).
  *
  * Two callers reach it -- the account.updated webhook and the onboarding
  * return -- so the mapping from Stripe's flags to MyVow's column exists in one
@@ -46,7 +47,23 @@ export async function syncConnectAccountState(input: {
     where: { stripeConnectAccountId: input.stripeConnectAccountId },
     select: { id: true, stripeOnboardedAt: true },
   })
-  if (!counselor) return { matched: false, payoutsEnabled: ready }
+  if (!counselor) {
+    // Slice 23c: a shop seller's withdrawal account, kept current by the same
+    // webhook and the same both-flags rule.
+    const shopAccount = await prisma.shopPayoutAccount.findUnique({
+      where: { stripeConnectAccountId: input.stripeConnectAccountId },
+      select: { userId: true, onboardedAt: true },
+    })
+    if (!shopAccount) return { matched: false, payoutsEnabled: ready }
+    await prisma.shopPayoutAccount.update({
+      where: { userId: shopAccount.userId },
+      data: {
+        payoutsEnabled: ready,
+        ...(ready && shopAccount.onboardedAt === null ? { onboardedAt: input.now ?? new Date() } : {}),
+      },
+    })
+    return { matched: true, payoutsEnabled: ready }
+  }
 
   await prisma.counselor.update({
     where: { id: counselor.id },
