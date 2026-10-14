@@ -56,6 +56,21 @@ const customJestConfig = {
   // recycle and this setting does nothing. `maxWorkers: 1` above already gives
   // the serial execution the integration suites need.
   workerIdleMemoryLimit: '1024MB',
+
+  // Where Jest is allowed to look for tests, as an ALLOWLIST.
+  //
+  // Every one of the ~340 suites lives in <rootDir>/__tests__ and none lives
+  // in src, so naming the two directories is exact. This replaces guessing at
+  // the names of nested checkouts: agent and editor worktrees
+  // (.claude/worktrees/, .kilo/) hold whole copies of this repository, and a
+  // blacklist only excludes the ones somebody remembered. Anything outside
+  // these two roots is now invisible to Jest however it got there.
+  //
+  // The symptom this fixes: a run reports `RUNS ...9c/__tests__/<file>`. A
+  // real suite renders as `__tests__/<file>` with no leading ellipsis -- Jest
+  // only truncates when the path is long, so an elided prefix means the file
+  // is nested somewhere it should not be, and every suite is running twice.
+  roots: ['<rootDir>/__tests__', '<rootDir>/src'],
 }
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
@@ -63,18 +78,18 @@ const customJestConfig = {
 const TEST_ONLY_ESM = ['ai', '@ai-sdk', '@workflow']
 
 /**
- * Agent- and editor-made worktrees inside the repository; see
- * testPathIgnorePatterns below.
+ * Agent- and editor-made worktrees inside the repository.
  *
- * `.claude/worktrees/` was missing here even though .gitignore has known
- * about it since it was added. It holds full checkouts the same way `.kilo/`
- * does, so every suite in it was collected a second time against a second
- * copy of the code. The slice-22b1 plan worked around it by passing
- * `--testPathIgnorePatterns "/node_modules/" "\.claude"` on the command line,
- * and a CLI array REPLACES the configured one rather than extending it -- so
- * anyone who passed a shorter list silently re-enabled both worktrees AND
- * dropped next/jest's own generated patterns. Fixing it here means `npm test`
- * is correct with no flags, which is the only version nobody has to remember.
+ * Belt to the `roots` braces above, and listed for intent rather than because
+ * either path is load-bearing: measured, a checkout planted under
+ * `.claude/worktrees/` is not collected even with these patterns removed,
+ * because Jest's `**` does not descend into dot-directories. A checkout in a
+ * VISIBLE directory is collected (341 suites against 340), which is what
+ * `roots` exists to stop and what these patterns alone would have missed.
+ *
+ * Keep in mind that a CLI `--testPathIgnorePatterns` array REPLACES this one
+ * rather than extending it, and also discards the patterns next/jest
+ * generates. That is why the answer is `npm test` with no flags.
  */
 const EDITOR_WORKTREES = ['<rootDir>/.kilo/', '<rootDir>/.claude/worktrees/']
 
