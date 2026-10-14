@@ -167,8 +167,30 @@ reviewed by reading rather than generated. The owner must run:
 npx prisma migrate deploy
 npm run db:check        # confirms migrations still rebuild the schema
 npm run test:db:reset   # or unrelated suites fail with "column does not exist"
-npx jest --runInBand --testPathIgnorePatterns "/node_modules/"
+npm test                # NOT `npx jest --runInBand ...` -- see below
 ```
+
+**Correction (2026-10-14).** The last line of this block originally read
+`npx jest --runInBand --testPathIgnorePatterns "/node_modules/"`, copied from
+the slice-22b1 plan but with its second ignore pattern (`"\.claude"`) dropped.
+Run that way, the suite dies with `FATAL ERROR: Reached heap limit` partway
+through -- which is a crash, not a test failure, so it yields no verdict on
+anything. Two reasons, both now fixed in `jest.config.js`:
+
+- A CLI `--testPathIgnorePatterns` array **replaces** the configured one rather
+  than extending it. Passing a shorter list re-enabled the duplicate repo
+  checkouts under `.claude/worktrees/` and `.kilo/` *and* dropped the
+  patterns `next/jest` generates. `.claude/worktrees/` was also missing from
+  the config's own ignore list.
+- `--runInBand` runs every suite in Jest's own process, so nothing recycles.
+  The suite leaks MessagePorts by design (see the `forceExit` note in
+  `jest.config.js`), and the heap reaches **1114 MB on the non-integration
+  half alone** against a ceiling near 2 GB. `maxWorkers: 1` in the config
+  already provides the serial execution the integration suites need, and
+  `workerIdleMemoryLimit: '1024MB'` now caps the worker. Measured peak with
+  recycling on: **505 MB**, same 3204 tests passing.
+
+So: `npm test`, no flags.
 
 **Keep the hand-written CHECK constraint** at the foot of the migration
 (`products_seller_digital_only`). It is invisible to `schema.prisma`, so a
