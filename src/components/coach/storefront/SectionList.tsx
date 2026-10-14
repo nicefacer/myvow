@@ -21,6 +21,7 @@ const LABELS: Record<CoachStorefrontSectionKind, string> = {
   SESSIONS: 'Session cards',
   COURSES: 'Courses',
   CREDENTIALS: 'Trainings and credentials',
+  WORK: 'Current and completed work',
   TESTIMONIALS: 'Testimonials',
   FAQ: 'FAQ',
   CONTACT_CTA: 'Contact',

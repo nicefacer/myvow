@@ -18,8 +18,9 @@ const customJestConfig = {
   // suite's rows land inside another's aggregate query and the k-anonymity
   // assertions in analytics-queries flake intermittently. Serial execution
   // removes the race; the whole suite runs in ~27s either way, so the cost is
-  // negligible. This makes `npm test` match the `--runInBand` we already relied
-  // on for a true green.
+  // negligible. `npm test` is the command to use: it gets this serialisation
+  // from here, so `--runInBand` adds nothing and actively hurts -- see
+  // workerIdleMemoryLimit below.
   maxWorkers: 1,
 
   // React's scheduler creates a MessageChannel per render, and jsdom has no
@@ -32,14 +33,73 @@ const customJestConfig = {
   // awaited: there is no in-flight work to truncate. Revisit if a suite ever
   // needs real async teardown.
   forceExit: true,
+
+  // Recycle the worker when its heap passes this.
+  //
+  // The suite leaks by design: jest.setup.ts polyfills MessagePort from
+  // worker_threads for React's scheduler (see the note above forceExit), and
+  // the scheduler never closes those ports, so every suite that renders a
+  // component leaves some behind. Serially, with nothing recycling, that
+  // accumulates across all ~330 files in one heap -- measured at 1114 MB for
+  // the non-integration half alone, against a default ceiling near 2 GB. Add
+  // the integration half and the run dies with "Reached heap limit" partway
+  // through, which reports as a crash rather than as any test failing: no
+  // verdict at all.
+  //
+  // 1 GB rather than something tighter: it is half the ceiling, so the run
+  // cannot approach it however many suites are added, while recycling rarely
+  // enough that the integration suites are not constantly reopening Postgres
+  // connections. Measured peak with recycling on: 505 MB.
+  //
+  // This only applies to worker processes, so do NOT pass `--runInBand`: that
+  // runs every suite in Jest's own process, where there is no worker to
+  // recycle and this setting does nothing. `maxWorkers: 1` above already gives
+  // the serial execution the integration suites need.
+  workerIdleMemoryLimit: '1024MB',
+
+  // Where Jest is allowed to look for tests, as an ALLOWLIST.
+  //
+  // Every one of the ~340 suites lives in <rootDir>/__tests__ and none lives
+  // in src, so naming the two directories is exact. Unlike the patterns
+  // below, `roots` takes PATHS rather than regexes, so Jest normalises the
+  // separators itself and it cannot be defeated by the Windows spelling
+  // problem described above -- nor undone by a CLI
+  // `--testPathIgnorePatterns`, which replaces that list but not this one.
+  //
+  // The symptom both of these fix: a run reports suites under
+  // `.claude/worktrees/agent-<id>/__tests__/`, which are whole stale copies
+  // of this repository. Every suite then runs once per copy, against code
+  // that may be months old, and the heap dies partway through.
+  roots: ['<rootDir>/__tests__', '<rootDir>/src'],
 }
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
 /** ESM-only packages that only the test suite needs transpiled. */
 const TEST_ONLY_ESM = ['ai', '@ai-sdk', '@workflow']
 
-/** Editor-made worktrees inside the repository; see testPathIgnorePatterns below. */
-const EDITOR_WORKTREES = ['<rootDir>/.kilo/']
+/**
+ * Agent- and editor-made worktrees inside the repository.
+ *
+ * REGEXES, not paths, and deliberately written with no `<rootDir>` and no
+ * bare slash. `testPathIgnorePatterns` entries are matched as regular
+ * expressions against the absolute path, and `<rootDir>` substitutes the
+ * platform's own spelling -- so `<rootDir>/.claude/worktrees/` becomes
+ *
+ *   C:\Users\user\Desktop\myvow/.claude/worktrees/
+ *
+ * on Windows: backslashes up to the root, forward slashes after it. That
+ * matches no real path, so the pattern silently does nothing there. It is
+ * almost certainly why the duplicate `.kilo/` suites this file was written to
+ * exclude kept being collected, and why the slice-22b1 plan ended up passing
+ * `"\.claude"` on the command line instead -- a pattern with no separator in
+ * it, which is the only reason that one worked.
+ *
+ * `[/\\]` accepts either separator, so these hold on both platforms.
+ */
+const EDITOR_WORKTREES = [
+  String.raw`[/\\]\.claude[/\\]worktrees[/\\]`,
+  String.raw`[/\\]\.kilo[/\\]`,
+]
 
 const asyncConfig = createJestConfig(customJestConfig)
 
