@@ -16,6 +16,7 @@ import { isBoostPlacement, LEGACY_TIER_DAYS } from '@/lib/pricing/boost-pricing'
 import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
 import { markSalePaid } from '@/lib/course-builder/sales'
 import { markOrderPaid } from '@/lib/coach-products/orders'
+import { markShopOrderPaid } from '@/lib/shop/orders'
 
 /**
  * Checkout dispatch, lifted out of the route module.
@@ -108,11 +109,9 @@ export async function handleCheckoutCompleted(
     }
 
     case 'shop_order': {
-      if (!session.metadata?.orderId) return
-      await prisma.order.updateMany({
-        where: { id: session.metadata.orderId },
-        data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
-      })
+      // Slice 23: amount-checked against the server-priced order and
+      // idempotent. A bare orderId is no longer enough to mark anything paid.
+      await markShopOrderPaid(session)
       return
     }
 

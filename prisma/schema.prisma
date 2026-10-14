@@ -160,6 +160,8 @@ model User {
   friendPostComments   FriendPostComment[]
   friendPostTags       FriendPostTag[]
   ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
+  /// Slice 23: shop products this user sells.
+  shopProducts         Product[]             @relation("ShopProductSeller")
   // Slice 9 course builder: courses this coach authors, and uploaded media.
   coachCoursesOwned    CoachCourse[]
   mediaObjects         MediaObject[]
@@ -292,6 +294,15 @@ model Product {
   // NGO-specific
   proceedsTo String? // "general", "building", "programs"
 
+  /// Slice 23: who is paid the product price. NULL is MyVow itself (the
+  /// ministry's own goods, settled to the platform, as every product was
+  /// before sellers existed). A seller lists digital products only; only
+  /// MyVow sells physical goods.
+  sellerUserId String?
+  seller       User?   @relation("ShopProductSeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
+  /// Admin-set shipping charge per unit for a physical product, in cents.
+  shippingCents Int?
+
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
 
@@ -305,6 +316,7 @@ model Product {
   updatedAt DateTime @updatedAt
 
   @@index([category, status])
+  @@index([sellerUserId, status])
   @@map("products")
 }
 
@@ -349,6 +361,21 @@ model Order {
   deliveredDate     DateTime?
 
   notes String?
+
+  /// Slice 23 Model A, in integer cents, priced on the server at checkout.
+  /// The Decimal columns above are kept, in dollars, for older readers.
+  /// buyer pays = products + shipping + adminFee + processingFee + tax.
+  productsCents      Int?
+  shippingCents      Int?
+  adminFeeCents      Int?
+  processingFeeCents Int?
+  taxCents           Int?
+  totalCents         Int?
+  /// The actual Stripe fee once settled, for reporting. The buyer paid the
+  /// published-rate estimate; any difference is MyVow's, never a seller's.
+  actualProcessorFeeCents Int?
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  paidAt                  DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -642,6 +669,21 @@ model OrderItem {
   unitPrice  Decimal
   totalPrice Decimal
 
+  /// Slice 23: per-line settlement, because one cart can mix MyVow's goods and
+  /// several sellers' products. NULL seller is MyVow.
+  sellerUserId       String?
+  /// The product price per unit, frozen at checkout. The seller earns
+  /// unitPriceCents * quantity -- nothing is deducted from it.
+  unitPriceCents     Int?
+  /// MyVow's admin fee for this line (all units), frozen at checkout.
+  adminFeeCents      Int     @default(0)
+  shippingCents      Int     @default(0)
+  /// Refunds return the product price only (owner decision); the transaction
+  /// fees are kept.
+  refundedCents      Int     @default(0)
+  refundedAt         DateTime?
+
+  @@index([sellerUserId])
   @@map("order_items")
 }
 
@@ -6412,4 +6454,37 @@ model CoachStorefrontEvent {
   @@index([profileId, kind, createdAt])
   @@index([kind, createdAt])
   @@map("coach_storefront_events")
+}
+
+// ===========================================================================
+// SLICE 23: THE SHOP ADMIN FEE (Model A)
+//
+// The buyer-side admin fee on /shop sales: a percentage OR a flat amount per
+// unit, set by an admin. Versioned exactly like PlatformFeeSetting -- a
+// change retires the current row and inserts a new one -- so "what was the
+// fee in March, and who changed it" has an answer, and fees already frozen
+// onto past order lines are untouched. This is NOT the coaching commission
+// (PlatformFeeSetting) and NOT the boost fee (BoostPricing).
+// ===========================================================================
+
+enum ShopFeeKind {
+  PERCENT // amount is basis points of the product price
+  FLAT    // amount is cents per unit
+}
+
+model ShopFeeSetting {
+  id     String      @id @default(uuid()) @db.Uuid
+  kind   ShopFeeKind
+  amount Int
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  changedByUserId String?
+  note            String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([retiredAt, effectiveFrom])
+  @@map("shop_fee_settings")
 }

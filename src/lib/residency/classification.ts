@@ -84,6 +84,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // Anonymous counts with no viewer identity, but each row belongs to one
   // coach's storefront, so it moves with her.
   CoachStorefrontEvent: 'REGIONAL',
+  // Slice 23: the shop admin fee schedule. A rate, not a person: identical
+  // in every deployment, like PlatformFeeSetting.
+  ShopFeeSetting: 'GLOBAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   // Slice 20a coach schedule: availability, time off, appointments (client link).
