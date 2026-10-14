@@ -108,7 +108,7 @@ export default function ShopPage() {
                   </Link>
                   <p className="text-sm text-gray-500 mt-1">{product.category}</p>
                   <div className="flex items-center gap-2 mt-2">
-                    <span className="text-lg font-bold text-plum-800">{formatCurrency(product.price)}</span>
+                    <span className="text-lg font-bold text-plum-800">{formatCurrency(product.displayPrice ?? product.price)}</span>
                     {product.compareAtPrice && (
                       <span className="text-sm text-gray-400 line-through">{formatCurrency(product.compareAtPrice)}</span>
                     )}
@@ -119,12 +119,12 @@ export default function ShopPage() {
                     className="w-full"
                     onClick={() => addItem({
                       productId: product.id, name: product.name,
-                      slug: product.slug, price: product.price,
+                      slug: product.slug, price: product.displayPrice ?? product.price,
                       image: product.images?.[0],
                     })}
-                    disabled={product.inventory < 1}
+                    disabled={product.isPhysical !== false && product.inventory < 1}
                   >
-                    {product.inventory < 1 ? 'Out of Stock' : 'Add to Cart'}
+                    {product.isPhysical !== false && product.inventory < 1 ? 'Out of Stock' : 'Add to Cart'}
                   </Button>
                 </CardFooter>
               </Card>

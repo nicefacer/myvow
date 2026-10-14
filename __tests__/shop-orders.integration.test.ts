@@ -219,3 +219,33 @@ describe('markShopOrderPaid', () => {
     expect(res).toEqual({ paidOrderId: null })
   })
 })
+
+describe('POST /api/shop/quote', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const quoteRoute = require('@/app/api/shop/quote/route') as typeof import('@/app/api/shop/quote/route')
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const post = (body: unknown) =>
+    new Request('http://localhost/api/shop/quote', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.3.${n}.1` },
+      body: JSON.stringify(body),
+    })
+
+  it('REGRESSION: the cart sees exactly what checkout will charge, whatever price the browser sends', async () => {
+    const p = await makeProduct({ price: 20 })
+    const res = await quoteRoute.POST(post({ items: [{ productId: p.id, quantity: 2, price: 0.01 }] }))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { products: number; adminFee: number; transactionFees: number; total: number; needsSignIn: boolean }
+    const expected = pricing.quote([{ productId: p.id, sellerUserId: null, unitPriceCents: 2_000, quantity: 2, shippingPerUnitCents: 0 }], { kind: 'PERCENT', amount: 1_000 }, RATE)
+    expect(body.products).toBe(40)
+    expect(body.adminFee).toBe(4)
+    expect(body.transactionFees).toBe(expected.transactionFeesCents / 100)
+    expect(body.total).toBe(expected.totalCents / 100)
+    expect(body.needsSignIn).toBe(true)
+  })
+
+  it('an unavailable product is a clear refusal, not a price', async () => {
+    const draft = await makeProduct({ price: 20, status: 'DRAFT' })
+    expect((await quoteRoute.POST(post({ items: [{ productId: draft.id, quantity: 1 }] }))).status).toBe(409)
+  })
+})

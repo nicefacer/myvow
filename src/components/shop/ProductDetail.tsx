@@ -42,19 +42,20 @@ export function ProductDetail({ slug, basePath }: { slug: string; basePath: stri
         <div className="space-y-4">
           <h1 className="text-2xl font-bold text-mv-plum">{product.name}</h1>
           <p className="text-slate-500">{product.category}</p>
-          <p className="text-2xl font-bold text-plum-800">{formatCurrency(product.price)}</p>
+          <p className="text-2xl font-bold text-plum-800">{formatCurrency(product.displayPrice ?? product.price)}</p>
+          <p className="text-xs text-slate-500">Includes transaction fees{product.shippingPerUnit ? ` -- plus ${formatCurrency(product.shippingPerUnit)} shipping` : ''}. Tax, where it applies, is added at checkout.</p>
           <p className="text-slate-700 whitespace-pre-wrap">{product.description}</p>
           <Button
             size="lg"
             className="w-full"
-            disabled={product.inventory < 1}
+            disabled={product.isPhysical !== false && product.inventory < 1}
             onClick={() => addItem({
               productId: product.id, name: product.name,
-              slug: product.slug, price: product.price,
+              slug: product.slug, price: product.displayPrice ?? product.price,
               image: product.images?.[0],
             })}
           >
-            {product.inventory < 1 ? 'Out of Stock' : 'Add to Cart'}
+            {product.isPhysical !== false && product.inventory < 1 ? 'Out of Stock' : 'Add to Cart'}
           </Button>
         </div>
       </div>
