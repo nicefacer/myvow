@@ -9,6 +9,7 @@
  * Run `npm run test:db:reset` first.
  */
 export {}
+import crypto from 'crypto'
 
 const TEST_DB = 'myvow_test'
 function testDatabaseUrl(): string {
@@ -46,6 +47,25 @@ async function makeCoach() {
   })
   return { userId: user.id, profileId: profile.id }
 }
+/** A finished storefront-image upload, as /api/media/uploads leaves it. */
+async function uploadedImage(owner: { userId: string; profileId: string }, over: { purpose?: string; status?: 'READY' | 'PENDING' } = {}) {
+  const media = await prisma.mediaObject.create({
+    data: {
+      ownerUserId: owner.userId,
+      purpose: over.purpose ?? 'coach-profile-image',
+      scopeId: owner.profileId,
+      key: `coach-profile-images/${owner.profileId}/${crypto.randomUUID()}.jpg`,
+      contentType: 'image/jpeg',
+      sizeBytes: 100,
+      originalName: 'me.jpg',
+      status: over.status ?? 'READY',
+    },
+    select: { id: true },
+  })
+  return `/api/media/objects/${media.id}`
+}
+// On the CSP img-src list (src/lib/security/image-sources.ts).
+const ALLOWED = 'https://images.unsplash.com/photo-1.jpg'
 function patchReq(body: unknown): Request {
   return new Request('http://coach.localhost/api/coach/storefront', {
     method: 'PATCH',
@@ -99,22 +119,16 @@ describe('PATCH /api/coach/storefront', () => {
     // and a permanent "Enquire" where her rate belongs.
     const coach = await makeCoach()
     actAs(coach.userId)
-    const res = await route.PATCH(
-      patchReq({
-        profile: {
-          avatar: 'https://cdn.example.test/a.jpg',
-          coverImage: 'https://cdn.example.test/c.jpg',
-          startingRate: '120.50',
-        },
-      })
-    )
+    const avatar = await uploadedImage(coach)
+    const coverImage = await uploadedImage(coach)
+    const res = await route.PATCH(patchReq({ profile: { avatar, coverImage, startingRate: '120.50' } }))
     expect(res.status).toBe(200)
     const row = await prisma.coachProfile.findUnique({
       where: { id: coach.profileId },
       select: { avatar: true, coverImage: true, startingRate: true },
     })
-    expect(row?.avatar).toBe('https://cdn.example.test/a.jpg')
-    expect(row?.coverImage).toBe('https://cdn.example.test/c.jpg')
+    expect(row?.avatar).toBe(avatar)
+    expect(row?.coverImage).toBe(coverImage)
     // Exact cents. A float round trip is how 120.50 becomes 120.49999.
     expect(row?.startingRate?.toFixed(2)).toBe('120.50')
   })
@@ -149,7 +163,7 @@ describe('PATCH /api/coach/storefront', () => {
     // image -- the outcome collecting these fields was meant to prevent.
     const coach = await makeCoach()
     actAs(coach.userId)
-    for (const avatar of ['photo.jpg', 'www.example.com/a.jpg', '/local/a.jpg', 'ftp://x/a.jpg']) {
+    for (const avatar of ['photo.jpg', 'www.example.com/a.jpg', '/local/a.jpg', 'ftp://x/a.jpg', '/api/media/objects/not-a-uuid']) {
       const res = await route.PATCH(patchReq({ profile: { avatar } }))
       expect(res.status).toBe(400)
     }
@@ -160,19 +174,51 @@ describe('PATCH /api/coach/storefront', () => {
     expect(row?.avatar).toBeNull()
   })
 
-  it('accepts an absolute image address and clears it on an empty string', async () => {
+  it('REGRESSION: rejects an image the browser would block (CSP img-src)', async () => {
+    // An address on any host outside img-src used to be saved and then blocked
+    // by the browser, so every visitor saw a broken image.
     const coach = await makeCoach()
     actAs(coach.userId)
-    const ok = await route.PATCH(
-      patchReq({ profile: { avatar: 'https://cdn.example.test/a.jpg', coverImage: 'http://cdn.example.test/c.jpg' } })
-    )
+    for (const avatar of [
+      'https://cdn.example.test/a.jpg',
+      'http://images.unsplash.com/photo-1.jpg',
+      'https://images.unsplash.com.evil.test/a.jpg',
+      'https://user:pw@images.unsplash.com/a.jpg',
+    ]) {
+      const res = await route.PATCH(patchReq({ profile: { avatar } }))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/upload/i)
+    }
+    const row = await prisma.coachProfile.findUnique({ where: { id: coach.profileId }, select: { avatar: true } })
+    expect(row?.avatar).toBeNull()
+  })
+
+  it('REGRESSION: rejects an upload by another coach, a non-storefront upload and an unfinished one', async () => {
+    const coach = await makeCoach()
+    const other = await makeCoach()
+    actAs(coach.userId)
+    const theirs = await uploadedImage(other)
+    const credential = await uploadedImage(coach, { purpose: 'coach-credential-file' })
+    const unfinished = await uploadedImage(coach, { status: 'PENDING' })
+    for (const avatar of [theirs, credential, unfinished, `/api/media/objects/${crypto.randomUUID()}`]) {
+      expect((await route.PATCH(patchReq({ profile: { avatar } }))).status).toBe(400)
+    }
+    const row = await prisma.coachProfile.findUnique({ where: { id: coach.profileId }, select: { avatar: true } })
+    expect(row?.avatar).toBeNull()
+  })
+
+  it('accepts an allowed-host address and clears it on an empty string', async () => {
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const cover = await uploadedImage(coach)
+    const ok = await route.PATCH(patchReq({ profile: { avatar: ALLOWED, coverImage: cover } }))
     expect(ok.status).toBe(200)
     const saved = await prisma.coachProfile.findUnique({
       where: { id: coach.profileId },
       select: { avatar: true, coverImage: true },
     })
-    expect(saved?.avatar).toBe('https://cdn.example.test/a.jpg')
-    expect(saved?.coverImage).toBe('http://cdn.example.test/c.jpg')
+    expect(saved?.avatar).toBe(ALLOWED)
+    expect(saved?.coverImage).toBe(cover)
 
     // Clearing the box must mean "no image", never src="".
     const cleared = await route.PATCH(patchReq({ profile: { avatar: '' } }))
@@ -183,7 +229,7 @@ describe('PATCH /api/coach/storefront', () => {
     })
     expect(after?.avatar).toBeNull()
     // Clearing one image must not disturb the other.
-    expect(after?.coverImage).toBe('http://cdn.example.test/c.jpg')
+    expect(after?.coverImage).toBe(cover)
   })
 
   it('rejects a starting rate that is not a plain non-negative amount', async () => {

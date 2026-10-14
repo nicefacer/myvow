@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { handle, requireOwnerProfile, requireActor, limitWrites, parseBody } from '@/lib/coach-storefront/http'
 import { readStorefront, updateStorefront } from '@/lib/coach-storefront/store'
+import { prisma } from '@/lib/prisma'
+import { isLoadableImageUrl, MEDIA_OBJECT_PATH } from '@/lib/security/image-sources'
 import {
   SECTION_KINDS,
   ALWAYS_VISIBLE,
@@ -63,13 +65,16 @@ const startingRateSchema = z
   })
 
 /**
- * An image a coach points her storefront at.
+ * An image a coach puts on her storefront.
  *
- * Length alone is not enough: a bare "photo.jpg" or "www.example.com/a.jpg"
- * is stored happily and then rendered as a relative URL, which resolves
- * against the storefront itself and shows a broken image -- the exact outcome
- * collecting these fields was meant to prevent. An empty string is coerced to
- * null so clearing the box means "no image" rather than src="".
+ * It must be something the browser will actually load: the Content Security
+ * Policy's img-src allows only MyVow's own media and a short list of hosts
+ * (src/lib/security/image-sources.ts). An address anywhere else used to be
+ * saved and then silently blocked, so every visitor saw a broken image. The
+ * normal path is an UPLOAD (stored as /api/media/objects/<id>, checked below
+ * to be this coach's own storefront image); a link is accepted only on an
+ * allowed host. An empty string is coerced to null so clearing means "no
+ * image" rather than src="".
  */
 const imageUrlSchema = z
   .string()
@@ -77,9 +82,29 @@ const imageUrlSchema = z
   .max(2000)
   .nullable()
   .transform((value) => (value === '' ? null : value))
-  .refine((value) => value === null || /^https?:\/\/\S+$/.test(value), {
-    message: 'Enter a full image address starting with http:// or https://',
+  .refine((value) => value === null || isLoadableImageUrl(value), {
+    message: 'Upload the image instead. Links to other websites cannot be shown on your storefront.',
   })
+
+/**
+ * An uploaded image must be this coach's own, uploaded for this storefront and
+ * finished -- not someone else's media id pasted in.
+ */
+async function assertOwnStorefrontImage(value: string | null | undefined, profileId: string, userId: string): Promise<boolean> {
+  const match = value ? MEDIA_OBJECT_PATH.exec(value) : null
+  if (!match) return true
+  const media = await prisma.mediaObject.findUnique({
+    where: { id: match[1] },
+    select: { ownerUserId: true, purpose: true, scopeId: true, status: true },
+  })
+  return (
+    media !== null &&
+    media.ownerUserId === userId &&
+    media.purpose === 'coach-profile-image' &&
+    media.scopeId === profileId &&
+    media.status === 'READY'
+  )
+}
 
 const patchSchema = z.object({
   profile: z
@@ -108,6 +133,12 @@ export async function PATCH(req: Request) {
     limitWrites(actor, 'coach-storefront')
     const { profileId } = await requireOwnerProfile()
     const input = await parseBody(req, patchSchema)
+
+    for (const value of [input.profile?.avatar, input.profile?.coverImage]) {
+      if (!(await assertOwnStorefrontImage(value, profileId, actor.userId))) {
+        return NextResponse.json({ error: 'That image could not be found. Upload it again.' }, { status: 400 })
+      }
+    }
 
     if (input.sections) {
       const kinds = input.sections.map((s) => s.kind)

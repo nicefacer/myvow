@@ -78,6 +78,32 @@ function seedSections(stored: StoredSection[]): EditorSection[] {
 const FIELD =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-plum-500'
 
+/**
+ * Uploads a storefront photo or cover through the media pipeline (presign,
+ * PUT the bytes, confirm) and returns the path to store. Uploaded rather than
+ * linked so the image is always one the browser's CSP will load.
+ */
+async function uploadStorefrontImage(file: File, profileId: string): Promise<string> {
+  const start = await fetch('/api/media/uploads', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      purpose: 'coach-profile-image',
+      scopeId: profileId,
+      contentType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+      originalName: file.name,
+    }),
+  })
+  const body = (await start.json().catch(() => null)) as { mediaId?: string; uploadUrl?: string; headers?: Record<string, string>; error?: string } | null
+  if (!start.ok || !body?.mediaId || !body.uploadUrl) throw new Error(body?.error ?? 'The upload could not start.')
+  const put = await fetch(body.uploadUrl, { method: 'PUT', headers: body.headers ?? {}, body: file })
+  if (!put.ok) throw new Error('The upload failed. Please try again.')
+  const done = await fetch(`/api/media/uploads/${body.mediaId}/complete`, { method: 'POST' })
+  if (!done.ok) throw new Error('The upload could not be finished. Please try again.')
+  return `/api/media/objects/${body.mediaId}`
+}
+
 function splitList(value: string): string[] {
   return value
     .split(',')
@@ -90,11 +116,14 @@ export function StorefrontEditor({
   initialSections,
   initialServices,
   handle,
+  profileId,
 }: {
   initialProfile: StorefrontProfile
   initialSections: StoredSection[]
   initialServices: SessionRow[]
   handle: string | null
+  /** The coach's own profile id: the scope storefront images upload to. */
+  profileId: string
 }) {
   const router = useRouter()
   const [displayName, setDisplayName] = useState(initialProfile.displayName)
@@ -115,6 +144,21 @@ export function StorefrontEditor({
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState<'avatar' | 'cover' | null>(null)
+
+  async function upload(which: 'avatar' | 'cover', file: File | undefined) {
+    if (!file) return
+    setUploading(which)
+    setError(null)
+    try {
+      const path = await uploadStorefrontImage(file, profileId)
+      edit(which === 'avatar' ? setAvatar : setCoverImage)(path)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setUploading(null)
+    }
+  }
 
   // One request for every change. Never one request per field or per section.
   async function save(patch: unknown): Promise<boolean> {
@@ -267,28 +311,20 @@ export function StorefrontEditor({
             />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium text-slate-700">Photo URL</span>
-              <input
-                type="url"
-                className={FIELD}
-                maxLength={2000}
-                placeholder="https://..."
-                value={avatar}
-                onChange={(e) => edit(setAvatar)(e.target.value)}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium text-slate-700">Cover image URL</span>
-              <input
-                type="url"
-                className={FIELD}
-                maxLength={2000}
-                placeholder="https://..."
-                value={coverImage}
-                onChange={(e) => edit(setCoverImage)(e.target.value)}
-              />
-            </label>
+            <ImageField
+              label="Photo"
+              value={avatar}
+              busy={uploading === 'avatar'}
+              onFile={(file) => void upload('avatar', file)}
+              onClear={() => edit(setAvatar)('')}
+            />
+            <ImageField
+              label="Cover image"
+              value={coverImage}
+              busy={uploading === 'cover'}
+              onFile={(file) => void upload('cover', file)}
+              onClear={() => edit(setCoverImage)('')}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
@@ -404,6 +440,57 @@ export function StorefrontEditor({
           <SessionCardList initial={initialServices} />
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+/**
+ * A storefront image: a preview, an upload button (JPEG, PNG or WebP, up to
+ * 10 MB) and a remove button. No free-text URL box -- a link to another site
+ * would be blocked by the browser, so the image is uploaded instead.
+ */
+function ImageField({
+  label,
+  value,
+  busy,
+  onFile,
+  onClear,
+}: {
+  label: string
+  value: string
+  busy: boolean
+  onFile: (file: File | undefined) => void
+  onClear: () => void
+}) {
+  return (
+    <div className="block text-sm">
+      <span className="mb-1 block font-medium text-slate-700">{label}</span>
+      <div className="flex items-center gap-3">
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt="" className="h-14 w-14 rounded-lg border border-slate-200 object-cover" />
+        ) : (
+          <div className="h-14 w-14 rounded-lg border border-dashed border-slate-300" aria-hidden="true" />
+        )}
+        <label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50">
+          {busy ? 'Uploading...' : value ? 'Replace' : 'Upload'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              onFile(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </label>
+        {value && !busy ? (
+          <button type="button" onClick={onClear} className="text-slate-500 underline">
+            Remove
+          </button>
+        ) : null}
+      </div>
     </div>
   )
 }

@@ -88,6 +88,7 @@ export default async function MyServicesPage() {
           initialSections={storefront!.sections}
           initialServices={services}
           handle={handleRow?.handle ?? null}
+          profileId={profile.id}
         />
         <Card className="mt-6">
           <CardHeader>

@@ -277,6 +277,16 @@ export async function canReadMedia(
     })
     return profile?.isPublished === true
   }
+  if (media.purpose === 'coach-profile-image' && media.scopeId) {
+    // A storefront photo or cover (scopeId = profileId): public once the
+    // storefront is published, like the storefront itself; otherwise only its
+    // owner (handled above).
+    const profile = await prisma.coachProfile.findUnique({
+      where: { id: media.scopeId },
+      select: { isPublished: true },
+    })
+    return profile?.isPublished === true
+  }
   if (media.purpose.startsWith('community-')) {
     // Community media is public to any signed-in platform member -- there is
     // no separate audience gate beyond being signed in (signed-out gets 404

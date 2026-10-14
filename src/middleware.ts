@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { COMPANY } from '@/lib/company'
 import { objectStoreOrigin } from '@/lib/storage/object-store-origin'
+import { imgSrcHostList } from '@/lib/security/image-sources'
 import { encodeNext } from '@/lib/callback-url'
 
 const ROLE_HIERARCHY: Record<string, number> = {
@@ -161,27 +162,12 @@ function isStepUpExempt(pathname: string): boolean {
 }
 
 /**
- * The ` https://*.<domain>` entry for `img-src`, or an empty string.
- *
- * MyVow serves images from its own host and from sibling subdomains (the coach
- * host and the AI host), so the allow-list needs the registrable domain. It is
- * DERIVED from the canonical origin rather than written here, because a
- * hardcoded domain is a silent failure: this directive named `*.myvow.app`
- * while the company owns `myvow.online`, so on the real site the entry matched
- * nothing and every subdomain image would have been blocked with no error
- * anywhere except a visitor's console.
- *
- * The registrable domain is taken as the last two labels. That is right for
- * `myvow.online` and for any subdomain of it; it would be wrong under a
- * multi-part public suffix such as `.co.uk`, which MyVow does not use. A
- * single-label host -- `localhost` in development -- has no subdomains to
- * allow, so it contributes nothing.
+ * The external `img-src` hosts -- MyVow's own subdomains (derived from the
+ * canonical origin, never hardcoded), Unsplash and the object store -- come
+ * from src/lib/security/image-sources.ts, the same list the coach storefront
+ * validates saved image addresses against, so a saved image is always one the
+ * browser will load.
  */
-function ownSubdomainImages(): string {
-  const labels = COMPANY.siteHostname.split('.')
-  if (labels.length < 2) return ''
-  return ` https://*.${labels.slice(-2).join('.')}`
-}
 
 /**
  * Builds a per-request Content Security Policy.
@@ -210,7 +196,7 @@ function contentSecurityPolicy(nonce: string): string {
     // Unsplash serves the blog and marketing imagery. It is a third party that
     // sees a visitor's IP and referring page, so it is scoped to images only
     // and must not be extended to any other directive.
-    `img-src 'self' data: blob:${ownSubdomainImages()} https://images.unsplash.com${storageSrc}`,
+    `img-src 'self' data: blob: ${imgSrcHostList().join(' ')}`,
     `media-src 'self' blob:${storageSrc}`,
     "font-src 'self'",
     `connect-src 'self'${storageSrc}`,

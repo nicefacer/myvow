@@ -21,6 +21,7 @@ export type MediaPurpose =
   | 'coach-product-video'
   | 'coach-product-file'
   | 'coach-credential-file'
+  | 'coach-profile-image'
   | 'community-image'
   | 'community-video'
   | 'chat-image'
@@ -100,6 +101,16 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     },
     defaultMaxBytes: 15 * 1024 * 1024,
     envVar: 'MEDIA_MAX_COACH_CREDENTIAL_FILE_BYTES',
+    scope: 'coach-profile',
+  },
+  // A coach's storefront photo or cover image, uploaded rather than linked so
+  // it is always on a host the CSP img-src allows. scopeId is the coach's own
+  // CoachProfile id; only that coach may upload to it.
+  'coach-profile-image': {
+    prefix: 'coach-profile-images',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_COACH_PROFILE_IMAGE_BYTES',
     scope: 'coach-profile',
   },
   'community-image': {
