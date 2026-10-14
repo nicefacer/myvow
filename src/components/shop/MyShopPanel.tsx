@@ -92,17 +92,14 @@ export function MyShopPanel({ shopPath, earningsPath }: { shopPath: string; earn
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-mv-plum">My Shop</h1>
-        <p className="mt-1 max-w-3xl text-slate-500">
-          Sell digital products in the{' '}
-          <Link href={shopPath} className="underline">
-            MyVow shop
-          </Link>
-          . You receive the full product price; buyers pay the transaction fees on top. A sale appears here as soon as it is
-          paid; the product price goes into your MyVow wallet and can be withdrawn once the refund period has passed.
-        </p>
-      </div>
+      <p className="max-w-3xl text-sm text-slate-500">
+        Sell digital products in the{' '}
+        <Link href={shopPath} className="underline">
+          MyVow shop
+        </Link>
+        . You receive the full product price; buyers pay the transaction fees on top. A sale appears here as soon as it is
+        paid; the product price goes into your MyVow wallet and can be withdrawn once the refund period has passed.
+      </p>
 
       <section aria-label="Your earnings" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
         <div>

@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import { requireUser } from '@/lib/session'
-import { MyShopPanel } from '@/components/shop/MyShopPanel'
-import { mainSiteHref } from '@/lib/site-urls'
+import { MyShopHub, parseMyShopTab } from '@/components/shop/MyShopHub'
 
 export const metadata: Metadata = { title: 'My Shop | MyVow' }
 export const dynamic = 'force-dynamic'
 
-/** Slice 23: this seller's own listings, sales and balance. */
-export default async function MyShopPage() {
-  await requireUser('/auth/o/login')
-  return <MyShopPanel shopPath={mainSiteHref('/shop')} earningsPath="/coach/provider-dashboard/earnings" />
+/** My Shop: browse and buy, my purchases, sell -- with activity metrics. */
+export default async function CoachMyShopPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const user = await requireUser('/auth/o/login')
+  const { tab } = await searchParams
+  return <MyShopHub userId={user.id} basePath="/coach/provider-dashboard" tab={parseMyShopTab(tab)} earningsPath="/coach/provider-dashboard/earnings" />
 }

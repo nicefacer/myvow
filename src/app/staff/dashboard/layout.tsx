@@ -16,7 +16,6 @@ import {
   LifeBuoy,
   Quote,
   HeartHandshake,
-  ShoppingBag,
   FileText,
   Target,
   UsersRound,
@@ -40,8 +39,7 @@ const SECTIONS: PortalNavSection[] = [
   {
     label: 'Explore',
     items: [
-      { name: 'Shop', href: '/staff/dashboard/shop', icon: ShoppingBag },
-      { name: 'My Shop', href: '/staff/dashboard/my-shop', icon: Store },
+      { name: 'My Shop', href: '/staff/dashboard/shop', icon: Store },
       { name: 'Earnings', href: '/staff/dashboard/earnings', icon: Wallet },
       { name: 'Blog', href: '/staff/dashboard/blog', icon: FileText },
       { name: 'Events', href: '/staff/dashboard/events', icon: CalendarDays },

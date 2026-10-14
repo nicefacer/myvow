@@ -21,7 +21,7 @@ const CATEGORIES = ['All', 'Books', 'Apparel', 'Devotionals', 'Music', 'Art', 'A
  * Reuses the existing useProducts/useCart hooks -- same cart, same catalogue
  * as the public /shop.
  */
-export function ShopBrowser({ basePath }: { basePath: string }) {
+export function ShopBrowser({ basePath, showHeading = true }: { basePath: string; showHeading?: boolean }) {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<string>()
   const [page, setPage] = useState(1)
@@ -31,10 +31,14 @@ export function ShopBrowser({ basePath }: { basePath: string }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Shop</h1>
-          <p className="text-slate-500 mt-1">Every purchase supports MyVow&rsquo;s ministry programs.</p>
-        </div>
+        {showHeading ? (
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-mv-plum">Shop</h1>
+            <p className="text-slate-500 mt-1">Every purchase supports MyVow&rsquo;s ministry programs.</p>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">Every purchase supports MyVow&rsquo;s ministry programs.</p>
+        )}
         <Link href={`${basePath}/shop/cart`}>
           <Button variant="outline" className="gap-2">
             <ShoppingCart className="h-4 w-4" />

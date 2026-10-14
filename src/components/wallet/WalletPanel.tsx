@@ -10,8 +10,10 @@ import { formatCurrency } from '@/lib/utils'
  * Shop). Everything a user earns lands here once released -- shop sales after
  * the refund hold, coaching sessions and services after the work is done,
  * courses after their hold -- and they withdraw it to their connected bank
- * from here. Nobody is paid straight to a bank. Reads /api/wallet, which only
- * ever returns the caller's own wallet.
+ * from here. Nobody is paid straight to a bank. Below the balance: transaction
+ * metrics, a six-month in/out chart, and every transaction in and out --
+ * wallet entries and card purchases alike -- with filters. Reads /api/wallet,
+ * which only ever returns the caller's own money.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
@@ -31,27 +33,38 @@ type Payouts = {
   minWithdrawalCents: number
   history: { id: string; amountCents: number; status: string; createdAt: string }[]
 }
-type Entry = { id: string; kind: string; amountCents: number; note: string | null; availableAt: string; createdAt: string }
-
-const KIND_LABEL: Record<string, string> = {
-  SALE: 'Shop sale',
-  SESSION_EARNING: 'Session released from escrow',
-  COURSE_EARNING: 'Course sale released',
-  SERVICE_EARNING: 'Service order released',
-  REFUND: 'Shop refund',
-  EARNING_REVERSAL: 'Refunded after release',
-  WITHDRAWAL: 'Withdrawal to bank',
-  WITHDRAWAL_RETURN: 'Withdrawal returned',
-  ADMIN_DEBIT: 'Debited by MyVow',
-  ADMIN_CREDIT: 'Credited by MyVow',
-  PAYMENT: 'Paid from wallet',
+type Activity = {
+  id: string
+  at: string
+  direction: 'IN' | 'OUT'
+  category: 'earning' | 'purchase' | 'refund' | 'withdrawal' | 'wallet-payment' | 'adjustment'
+  label: string
+  note: string | null
+  amountCents: number
+  via: 'wallet' | 'card' | 'bank'
+  pending: boolean
 }
+type Metrics = {
+  thisMonth: { inCents: number; outCents: number; netCents: number; count: number }
+  allTime: { inCents: number; outCents: number; earnedCents: number; spentCents: number; withdrawnCents: number }
+  byMonth: { month: string; inCents: number; outCents: number }[]
+}
+
+const CATEGORY_LABEL: Record<Activity['category'], string> = {
+  earning: 'Earnings',
+  purchase: 'Purchases',
+  refund: 'Refunds',
+  withdrawal: 'Withdrawals',
+  'wallet-payment': 'Paid from wallet',
+  adjustment: 'MyVow adjustments',
+}
+const VIA_LABEL: Record<Activity['via'], string> = { wallet: 'Wallet', card: 'Card', bank: 'Bank' }
 
 const cents = (c: number) => formatCurrency(c / 100)
 const day = (iso: string) => new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function WalletPanel() {
-  const [data, setData] = useState<{ balance: Balance; history: Entry[]; payouts: Payouts } | null>(null)
+  const [data, setData] = useState<{ balance: Balance; activity: Activity[]; metrics: Metrics; payouts: Payouts } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -80,8 +93,7 @@ export function WalletPanel() {
   if (loadError) return <p role="alert" className="text-sm text-red-700">{loadError}</p>
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Loading your wallet" />
 
-  const { balance, history, payouts } = data
-  const now = Date.now()
+  const { balance, activity, metrics, payouts } = data
 
   return (
     <div className="space-y-6">
@@ -118,42 +130,18 @@ export function WalletPanel() {
 
       <PayoutBox payouts={payouts} availableCents={balance.availableCents} onChanged={load} />
 
-      <section aria-labelledby="wallet-history-heading" className="space-y-3">
-        <h2 id="wallet-history-heading" className="text-lg font-semibold text-slate-900">
-          Wallet history
-        </h2>
-        {history.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">No wallet activity yet.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="w-full text-sm">
-              <thead className="border-b text-left text-slate-500">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Date</th>
-                  <th className="px-4 py-2 font-medium">What</th>
-                  <th className="px-4 py-2 font-medium">Note</th>
-                  <th className="px-4 py-2 font-medium">Available</th>
-                  <th className="px-4 py-2 text-right font-medium">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {history.map((e) => (
-                  <tr key={e.id}>
-                    <td className="px-4 py-2 text-slate-600">{day(e.createdAt)}</td>
-                    <td className="px-4 py-2 text-slate-900">{KIND_LABEL[e.kind] ?? e.kind}</td>
-                    <td className="px-4 py-2 text-slate-500">{e.note ?? '--'}</td>
-                    <td className="px-4 py-2 text-slate-500">{new Date(e.availableAt).getTime() <= now ? 'Now' : day(e.availableAt)}</td>
-                    <td className={`px-4 py-2 text-right tabular-nums ${e.amountCents < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                      {e.amountCents < 0 ? '-' : '+'}
-                      {cents(Math.abs(e.amountCents))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <section aria-label="Transaction metrics" className="grid gap-3 sm:grid-cols-3">
+        <Stat label="In this month" value={cents(metrics.thisMonth.inCents)} hint={`${metrics.thisMonth.count} transactions this month`} />
+        <Stat label="Out this month" value={cents(metrics.thisMonth.outCents)} />
+        <Stat label="Net this month" value={cents(metrics.thisMonth.netCents)} />
+        <Stat label="Earned, all time" value={cents(metrics.allTime.earnedCents)} />
+        <Stat label="Spent, all time" value={cents(metrics.allTime.spentCents)} hint="Card purchases and wallet payments" />
+        <Stat label="Withdrawn to bank, all time" value={cents(metrics.allTime.withdrawnCents)} />
       </section>
+
+      <MonthChart months={metrics.byMonth} />
+
+      <Transactions rows={activity} />
     </div>
   )
 }
@@ -269,5 +257,142 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
       <p className="text-xl font-semibold tabular-nums text-slate-900">{value}</p>
       {hint && <p className="text-xs text-slate-500">{hint}</p>}
     </div>
+  )
+}
+
+/** In vs out for the last six months, as paired bars. */
+function MonthChart({ months }: { months: Metrics['byMonth'] }) {
+  const max = Math.max(1, ...months.map((m) => Math.max(m.inCents, m.outCents)))
+  const label = (key: string) => {
+    const [y, m] = key.split('-').map(Number)
+    return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en', { month: 'short', timeZone: 'UTC' })
+  }
+  return (
+    <section aria-labelledby="month-chart-heading" className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="month-chart-heading" className="font-semibold text-slate-900">
+          In and out, last six months
+        </h2>
+        <p className="flex gap-4 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" aria-hidden="true" /> In
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" aria-hidden="true" /> Out
+          </span>
+        </p>
+      </div>
+      <ul className="mt-4 grid grid-cols-6 items-end gap-2" style={{ height: 140 }}>
+        {months.map((m) => (
+          <li
+            key={m.month}
+            className="flex h-full flex-col justify-end"
+            aria-label={`${label(m.month)}: in ${cents(m.inCents)}, out ${cents(m.outCents)}`}
+          >
+            <div className="flex flex-1 items-end justify-center gap-1">
+              <div className="w-3 rounded-t bg-emerald-500 sm:w-4" style={{ height: `${(m.inCents / max) * 100}%` }} title={`In ${cents(m.inCents)}`} />
+              <div className="w-3 rounded-t bg-rose-400 sm:w-4" style={{ height: `${(m.outCents / max) * 100}%` }} title={`Out ${cents(m.outCents)}`} />
+            </div>
+            <p className="mt-1 text-center text-xs text-slate-500">{label(m.month)}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Every transaction in and out, with filters by type, direction and date. */
+function Transactions({ rows }: { rows: Activity[] }) {
+  const [category, setCategory] = useState<'all' | Activity['category']>('all')
+  const [direction, setDirection] = useState<'all' | 'IN' | 'OUT'>('all')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+
+  const shown = rows.filter((r) => {
+    if (category !== 'all' && r.category !== category) return false
+    if (direction !== 'all' && r.direction !== direction) return false
+    const d = r.at.slice(0, 10)
+    if (from && d < from) return false
+    if (to && d > to) return false
+    return true
+  })
+  const inSum = shown.filter((r) => r.direction === 'IN').reduce((sum, r) => sum + r.amountCents, 0)
+  const outSum = shown.filter((r) => r.direction === 'OUT').reduce((sum, r) => sum + r.amountCents, 0)
+  const field = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm'
+
+  return (
+    <section aria-labelledby="transactions-heading" className="space-y-3">
+      <h2 id="transactions-heading" className="text-lg font-semibold text-slate-900">
+        All transactions
+      </h2>
+      <div className="flex flex-wrap items-end gap-3 text-sm">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-slate-500">Type</span>
+          <select className={field} value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
+            <option value="all">All types</option>
+            {(Object.keys(CATEGORY_LABEL) as Activity['category'][]).map((c) => (
+              <option key={c} value={c}>
+                {CATEGORY_LABEL[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-slate-500">Direction</span>
+          <select className={field} value={direction} onChange={(e) => setDirection(e.target.value as typeof direction)}>
+            <option value="all">In and out</option>
+            <option value="IN">Money in</option>
+            <option value="OUT">Money out</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-slate-500">From</span>
+          <input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-slate-500">To</span>
+          <input type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <p className="ml-auto text-xs text-slate-500">
+          {shown.length} shown &middot; in {cents(inSum)} &middot; out {cents(outSum)}
+        </p>
+      </div>
+      {shown.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">No transactions match.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full text-sm">
+            <thead className="border-b text-left text-slate-500">
+              <tr>
+                <th className="px-4 py-2 font-medium">Date</th>
+                <th className="px-4 py-2 font-medium">Transaction</th>
+                <th className="px-4 py-2 font-medium">Detail</th>
+                <th className="px-4 py-2 font-medium">Via</th>
+                <th className="px-4 py-2 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {shown.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap px-4 py-2 text-slate-600">{day(r.at)}</td>
+                  <td className="px-4 py-2 text-slate-900">
+                    {r.label}
+                    {r.pending && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700">On hold</span>}
+                  </td>
+                  <td className="px-4 py-2 text-slate-500">{r.note ?? '--'}</td>
+                  <td className="px-4 py-2 text-slate-500">{VIA_LABEL[r.via]}</td>
+                  <td
+                    className={`whitespace-nowrap px-4 py-2 text-right tabular-nums ${r.direction === 'OUT' ? 'text-rose-700' : 'text-emerald-700'}`}
+                  >
+                    {r.direction === 'OUT' ? '-' : '+'}
+                    {cents(r.amountCents)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
