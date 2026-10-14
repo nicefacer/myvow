@@ -22,10 +22,15 @@
 -- a regenerated diff will NOT contain it and `db:check` will not report its
 -- absence as drift. Keep it.
 
--- AddEnumValue
--- Current and completed work on a coach storefront. Added before the tables
--- below because nothing here depends on it, and a separate statement keeps
--- the failure legible if the value already exists.
+-- AlterEnum
+-- Current and completed work on a coach storefront.
+--
+-- Exactly ONE value, which matters: Postgres 11 and earlier cannot add more
+-- than one enum value in a single migration (see the note Prisma emits in
+-- 20260901...packages_and_retainers). One value is fine on every version, and
+-- nothing in this migration USES 'WORK', which is the other restriction --
+-- a value added inside a transaction cannot be referenced in that same
+-- transaction.
 ALTER TYPE "CoachStorefrontSectionKind" ADD VALUE 'WORK';
 
 -- CreateEnum

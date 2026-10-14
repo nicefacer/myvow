@@ -98,3 +98,79 @@ Input classes the happy path does not exercise. Each is pinned to the task that 
 
 ### Task 10: verify and ship
 - `tsc`, `lint`, unit suites. Commit per task. Open the PR.
+
+---
+
+## What shipped (2026-10-14)
+
+Nine commits on `claude/peaceful-hamilton-seigcm`, one per task. All ten tasks
+done, with the deviations below.
+
+| Task | Outcome |
+|---|---|
+| 1 Notification categories + catalogue | Done. 15 categories, 50 alerts, bell in all five dashboards. |
+| 2 Coach My Bookings | Done, plus a nav item. |
+| 3 Schema + migration | Done, and two columns wider than planned (see below). |
+| 4 Bookings analytics | Done. 11 reviewed queries, suppression and rate withholding tested. |
+| 5 Admin Bookings + Boosting | Done. `/admin/boost-pricing` retired. |
+| 6 Boost store in settings | Done. |
+| 7 Coach Programs / Events / Shop | Done, plus wiring the public `/programs` page. |
+| 8 Set your store | Done. `WORK` section kind rendered. |
+| 9 Group Oversight into dashboards | Done. Admin gained the item it never had. |
+| 10 Verify | `tsc` clean, `lint` clean, 221 unit suites / 3204 tests green. |
+
+### Deviations from the plan
+
+- **Two extra columns.** `CoachProfile.boostedUntil` and
+  `CoachService.boostedUntil` were not planned. The catalogue priced
+  COACH_PROFILE and COACH_SERVICE, and neither table had the column, so those
+  two prices would have taken money and done nothing. The exhaustive switch in
+  `api/boost/payment` refused to compile, which is what it is for.
+- **`ProgramListing` gained `isFree` / `priceCents` / `currency`.** The
+  free-or-paid rule had nothing to read on that model.
+- **The public `/programs` page was in scope after all.** It never read
+  `ProgramListing`, so an approved program went live into a page that could not
+  show it.
+- **`notify()` did not need changing**, only its categories and its callers.
+- **`case-handoff` was deliberately NOT moved onto `notify()`.** The reasoning
+  is in a comment at the call site: an email subject or lock-screen push saying
+  a handoff has been proposed discloses that the person is in counselling.
+- **Listing fee AMOUNTS were left where they are.** `PROMOTION_FEE_TIERS`
+  carries a placeholder schedule and an owner-flagged TODO from Slice 2. The
+  owner's rule in this brief is about free-versus-paid, which is implemented;
+  moving the amounts into admin config is still open and still flagged there.
+
+### Bugs found and fixed on the way
+
+Each is described in the commit that fixed it.
+
+1. `api/boost/payment` debited the wallet and THEN threw on an unsupported
+   entity type -- a bad request charged the buyer and returned a 500.
+2. The same route checked no ownership: a signed-in member could boost
+   somebody else's blog post.
+3. `/admin/boost-pricing` accepted any `entityType` string, so a typo created
+   a priced boost type no code could apply.
+4. The notifications page rendered `n.read`, a field that does not exist. Every
+   row always looked unread, mark-all-read appeared to do nothing, and the
+   `link` every `notify()` call passes was ignored.
+5. `content-approval` read `authorId` only for blog posts, so an event
+   submitter was never told the outcome of their own submission.
+6. `isBoosted` on a coach listing read `isFeatured` alone, so a coach who paid
+   for a boost got the placement and never the badge.
+
+### Before the integration suites will pass
+
+There is no Postgres in a cloud session, so the migration is hand-written and
+reviewed by reading rather than generated. The owner must run:
+
+```bash
+npx prisma migrate deploy
+npm run db:check        # confirms migrations still rebuild the schema
+npm run test:db:reset   # or unrelated suites fail with "column does not exist"
+npx jest --runInBand --testPathIgnorePatterns "/node_modules/"
+```
+
+**Keep the hand-written CHECK constraint** at the foot of the migration
+(`products_seller_digital_only`). It is invisible to `schema.prisma`, so a
+regenerated `migrate diff` will not contain it and `db:check` will not report
+its absence as drift.
