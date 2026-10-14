@@ -363,6 +363,8 @@ model Order {
   transactionId   String?
 
   fulfillmentStatus FulfillmentStatus @default(PENDING)
+  /// Slice 23d: who is carrying a physical order (admin-entered logistics).
+  carrier           String?           @db.VarChar(80)
   trackingNumber    String?
   shippedDate       DateTime?
   deliveredDate     DateTime?

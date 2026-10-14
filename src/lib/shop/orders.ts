@@ -223,7 +223,17 @@ export async function startShopCheckout(
 type PaidSession = Pick<
   Stripe.Checkout.Session,
   'id' | 'metadata' | 'amount_total' | 'amount_subtotal' | 'currency' | 'payment_status' | 'payment_intent' | 'total_details'
->
+> & { shipping_details?: Stripe.Checkout.Session.ShippingDetails | null }
+
+/** The shipping address Stripe collected, as one readable line for the admin. */
+function shippingText(details: Stripe.Checkout.Session.ShippingDetails | null | undefined): string | null {
+  const a = details?.address
+  if (!a) return null
+  return [details?.name, a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(' '), a.country]
+    .filter((part) => part && String(part).trim())
+    .join(', ')
+    .slice(0, 1000)
+}
 
 /**
  * The shop_order webhook. Idempotent (a redelivered event changes nothing)
@@ -267,6 +277,8 @@ export async function markShopOrderPaid(session: PaidSession, now: Date = new Da
       total: (order.totalCents + taxCents) / 100,
       transactionId: paymentIntentId,
       stripeCheckoutSessionId: session.id,
+      // Physical goods: keep the address Stripe collected, for the admin who ships.
+      ...(shippingText(session.shipping_details) ? { shippingAddress: shippingText(session.shipping_details) as string } : {}),
     },
   })
   if (res.count === 0) return { paidOrderId: null }
