@@ -27,11 +27,14 @@ export async function GET() {
  */
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.email) {
+  // By session id, not email: the email column is identity data, read only
+  // through src/lib/identity.ts.
+  const sessionUserId = (session?.user as { id?: unknown } | undefined)?.id
+  if (typeof sessionUserId !== 'string' || !sessionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
+    where: { id: sessionUserId },
     select: { id: true, role: true },
   })
   if (!user || (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN')) {
@@ -42,6 +45,9 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Invalid rate' }, { status: 400 })
 
   const created = await prisma.$transaction(async (tx) => {
+    // Serialise changes: without this, two admins saving at once would each
+    // retire the old row and each insert a new one, leaving two rates live.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'platform-fee-setting'}))`
     await tx.platformFeeSetting.updateMany({
       where: { retiredAt: null },
       data: { retiredAt: new Date() },
