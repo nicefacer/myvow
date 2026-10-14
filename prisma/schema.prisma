@@ -6524,6 +6524,21 @@ enum ShopLedgerKind {
   REFUND
   WITHDRAWAL
   WITHDRAWAL_RETURN
+  /// Owner decision 2026-10-14: the ledger is the user's FIAT WALLET.
+  /// An admin takes money the user owes MyVow (reason and admin recorded).
+  ADMIN_DEBIT
+  /// An admin correction in the user's favour (reason and admin recorded).
+  ADMIN_CREDIT
+  /// The user paid for something inside MyVow from the wallet (e.g. a boost).
+  PAYMENT
+}
+
+/// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
+/// reserved so a crypto wallet can be added later on the same rules without
+/// touching the fiat one.
+enum WalletKind {
+  FIAT
+  CRYPTO
 }
 
 model ShopSellerLedgerEntry {
@@ -6538,6 +6553,11 @@ model ShopSellerLedgerEntry {
   orderItemId  String?
   /// The withdrawal a WITHDRAWAL or WITHDRAWAL_RETURN belongs to.
   payoutId     String?        @db.Uuid
+  walletKind   WalletKind     @default(FIAT)
+  /// Why an admin debited or credited the wallet, or what a PAYMENT bought.
+  note         String?        @db.VarChar(300)
+  /// The admin who made an ADMIN_DEBIT or ADMIN_CREDIT.
+  createdByUserId String?
   availableAt  DateTime       @db.Timestamptz(6)
   createdAt    DateTime       @default(now()) @db.Timestamptz(6)
 
