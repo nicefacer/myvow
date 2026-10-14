@@ -111,7 +111,7 @@ describe('refunds', () => {
     const [item] = await itemsOf(orderId)
     const stripe = refundStripe()
 
-    expect(await admin.refundLine(item.id, stripe)).toEqual({ refundedCents: 4_000, alreadyRefunded: false })
+    expect(await admin.refundLine(item.id, stripe)).toEqual({ refundedCents: 4_000, taxRefundedCents: 0, alreadyRefunded: false })
     const [params, key] = stripe.createRefund.mock.calls[0]
     // The product price, not the order total: transaction fees are kept.
     expect(params).toEqual({ payment_intent: `pi_${orderId}`, amount: 4_000 })
@@ -150,6 +150,22 @@ describe('refunds', () => {
     const later = new Date(Date.now() + 10 * DAY)
     await admin.refundLine(item.id, refundStripe(), later)
     expect(await sellerBalance(seller, later)).toMatchObject({ availableCents: 0, refundedCents: 1_500 })
+  })
+})
+
+describe('tax on refunds', () => {
+  it('REGRESSION: returns the tax charged on the refunded line, never the fees or their tax', async () => {
+    const buyer = await makeUser()
+    const seller = await makeUser('COACH')
+    const p = await makeProduct({ sellerUserId: seller, price: 20 })
+    const orderId = await paidOrder(buyer, [{ productId: p.id, quantity: 1 }])
+    const [item] = await itemsOf(orderId)
+    await prisma.orderItem.update({ where: { id: item.id }, data: { taxCents: 140 } })
+    const stripe = refundStripe()
+    expect(await admin.refundLine(item.id, stripe)).toEqual({ refundedCents: 2_000, taxRefundedCents: 140, alreadyRefunded: false })
+    expect(stripe.createRefund.mock.calls[0][0]).toEqual({ payment_intent: `pi_${orderId}`, amount: 2_140 })
+    // The seller is debited the product price only -- they were never credited the tax.
+    expect(await sellerBalance(seller)).toMatchObject({ refundedCents: 2_000 })
   })
 })
 

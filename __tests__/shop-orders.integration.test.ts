@@ -193,8 +193,10 @@ describe('markShopOrderPaid', () => {
     const { orderId } = await startShopCheckout(input([{ productId: p.id, quantity: 2 }], buyer), fakeStripe())
     const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
     const session = await paidSession(orderId, { amount_total: order.totalCents! + 480, total_details: { amount_tax: 480 } })
-    expect(await markShopOrderPaid(session)).toEqual({ paidOrderId: orderId })
-    expect(await markShopOrderPaid(session)).toEqual({ paidOrderId: null })
+    // Tax was charged, so per-line tax is read -- from a stub here, never live Stripe.
+    const noLineTax = async () => []
+    expect(await markShopOrderPaid(session, new Date(), noLineTax)).toEqual({ paidOrderId: orderId })
+    expect(await markShopOrderPaid(session, new Date(), noLineTax)).toEqual({ paidOrderId: null })
     const paid = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
     expect(paid).toMatchObject({ paymentStatus: 'PAID', taxCents: 480 })
     expect((await prisma.product.findUniqueOrThrow({ where: { id: p.id } })).inventory).toBe(3)
@@ -247,5 +249,58 @@ describe('POST /api/shop/quote', () => {
   it('an unavailable product is a clear refusal, not a price', async () => {
     const draft = await makeProduct({ price: 20, status: 'DRAFT' })
     expect((await quoteRoute.POST(post({ items: [{ productId: draft.id, quantity: 1 }] }))).status).toBe(409)
+  })
+})
+
+describe('Stripe Tax', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const taxCodes = require('@/lib/shop/tax-codes') as typeof import('@/lib/shop/tax-codes')
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const taxEnv = { ...process.env, STRIPE_TAX_ENABLED: 'true' } as NodeJS.ProcessEnv
+
+  it('sends each line its tax category, shipping as shipping, and tags lines to our order items', async () => {
+    const buyer = await makeUser()
+    const book = await makeProduct({ price: 12 })
+    await prisma.product.update({ where: { id: book.id }, data: { taxCode: 'txcd_10302000' } })
+    const mug = await makeProduct({ price: 10, isPhysical: true, inventory: 5, shippingCents: 300 })
+    const stripe = fakeStripe()
+    const { orderId } = await startShopCheckout(input([{ productId: book.id, quantity: 1 }, { productId: mug.id, quantity: 1 }], buyer), stripe, taxEnv)
+    const params = stripe.createCheckoutSession.mock.calls[0][0] as {
+      automatic_tax: unknown
+      line_items: { price_data: { tax_behavior?: string; product_data: { name: string; tax_code?: string; metadata?: { orderItemId: string } } } }[]
+    }
+    expect(params.automatic_tax).toEqual({ enabled: true })
+    const codes = params.line_items.map((l) => l.price_data.product_data.tax_code)
+    expect(codes).toEqual(['txcd_10302000', 'txcd_99999999', 'txcd_92010001', undefined])
+    expect(params.line_items.every((l) => l.price_data.tax_behavior === 'exclusive')).toBe(true)
+    const items = await prisma.orderItem.findMany({ where: { orderId } })
+    const tagged = params.line_items.slice(0, 2).map((l) => l.price_data.product_data.metadata!.orderItemId).sort()
+    expect(tagged).toEqual(items.map((i) => i.id).sort())
+  })
+
+  it('records the tax Stripe charged on each line', async () => {
+    const buyer = await makeUser()
+    const p = await makeProduct({ price: 20 })
+    const { orderId } = await startShopCheckout(input([{ productId: p.id, quantity: 1 }], buyer), fakeStripe(), taxEnv)
+    const [item] = await prisma.orderItem.findMany({ where: { orderId } })
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
+    const reader = jest.fn(async () => [{ orderItemId: item.id, taxCents: 150 }])
+    await markShopOrderPaid(
+      { ...((await paidSession(orderId)) as object), amount_total: order.totalCents! + 190, total_details: { amount_tax: 190 } } as never,
+      new Date(),
+      reader
+    )
+    expect(reader).toHaveBeenCalledTimes(1)
+    expect((await prisma.orderItem.findUniqueOrThrow({ where: { id: item.id } })).taxCents).toBe(150)
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).taxCents).toBe(190)
+  })
+
+  it('defaults a category from the file type, and never guesses a code', () => {
+    expect(taxCodes.taxCodeForFileType('application/pdf')).toBe('txcd_10302000')
+    expect(taxCodes.taxCodeForFileType('audio/mpeg')).toBe('txcd_10401100')
+    expect(taxCodes.taxCodeForFileType('video/mp4')).toBe('txcd_10402100')
+    expect(taxCodes.taxCodeForFileType('application/zip')).toBe('txcd_10000000')
+    expect(taxCodes.taxCodeFor({ isPhysical: false, taxCode: 'txcd_bogus' })).toBe('txcd_10000000')
+    expect(taxCodes.taxCodeFor({ isPhysical: true, taxCode: 'txcd_10302000' })).toBe('txcd_99999999')
   })
 })

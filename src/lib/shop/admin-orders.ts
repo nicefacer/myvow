@@ -6,6 +6,11 @@
  * logistics; a refund returns the PRODUCT PRICE only -- transaction fees are
  * kept -- and takes that amount back from the seller's balance.
  *
+ * Tax: the sales tax Stripe charged on the refunded product line is returned
+ * with it. States generally expect tax on a reversed sale to go back to the
+ * buyer (the seller recovers it from the state, not the buyer's pocket); tax
+ * on the kept transaction fees stays with them.
+ *
  * Refunds are per order line, so a cart that mixed several sellers' products
  * can be refunded one line at a time. The seller debit is a new REFUND ledger
  * entry (the ledger is append-only). If the sale is still inside its hold,
@@ -153,6 +158,7 @@ export async function refundLine(orderItemId: string, stripeApi: RefundStripe, n
       id: true,
       quantity: true,
       unitPriceCents: true,
+      taxCents: true,
       refundedCents: true,
       refundedAt: true,
       sellerUserId: true,
@@ -166,8 +172,10 @@ export async function refundLine(orderItemId: string, stripeApi: RefundStripe, n
   const amount = refundableCents({ unitPriceCents: item.unitPriceCents, quantity: item.quantity, refundedCents: item.refundedCents })
   if (amount <= 0) return { refundedCents: 0, alreadyRefunded: true }
 
+  // The buyer also gets back the tax charged on this line (see the header).
+  const taxBack = Math.max(0, item.taxCents)
   // Stripe deduplicates on this key, so a repeated click refunds once.
-  await stripeApi.createRefund({ payment_intent: item.order.transactionId, amount }, `shop-refund-${item.id}`)
+  await stripeApi.createRefund({ payment_intent: item.order.transactionId, amount: amount + taxBack }, `shop-refund-${item.id}`)
 
   await prisma.$transaction(async (tx) => {
     const marked = await tx.orderItem.updateMany({
@@ -208,5 +216,5 @@ export async function refundLine(orderItemId: string, stripeApi: RefundStripe, n
       console.warn('[shop] refund notification failed')
     }
   }
-  return { refundedCents: amount, alreadyRefunded: false }
+  return { refundedCents: amount, taxRefundedCents: taxBack, alreadyRefunded: false }
 }

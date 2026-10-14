@@ -19,6 +19,7 @@ import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { specFor } from '@/lib/escrow/payment-kinds'
 import { quote, toCents, processingRate, type Quote, type QuoteLine, type ShopFee } from './pricing'
 import { creditSales } from './ledger'
+import { SHIPPING_TAX_CODE, taxCodeFor } from './tax-codes'
 
 export const MAX_QUANTITY = 99
 export const MAX_LINES = 50
@@ -68,7 +69,7 @@ export function parseCartItems(raw: unknown): CartItem[] {
 
 export type PricedCart = {
   quote: Quote
-  products: { id: string; name: string; isPhysical: boolean; sellerUserId: string | null }[]
+  products: { id: string; name: string; isPhysical: boolean; sellerUserId: string | null; taxCode: string | null }[]
   hasDigital: boolean
   hasPhysical: boolean
 }
@@ -77,7 +78,7 @@ export type PricedCart = {
 export async function priceCart(items: CartItem[], env: NodeJS.ProcessEnv = process.env): Promise<PricedCart> {
   const rows = await prisma.product.findMany({
     where: { id: { in: items.map((i) => i.productId) }, status: 'PUBLISHED' },
-    select: { id: true, name: true, price: true, salePrice: true, isPhysical: true, inventory: true, shippingCents: true, sellerUserId: true },
+    select: { id: true, name: true, price: true, salePrice: true, isPhysical: true, inventory: true, shippingCents: true, sellerUserId: true, taxCode: true },
   })
   const byId = new Map(rows.map((r) => [r.id, r]))
   const lines: QuoteLine[] = []
@@ -101,7 +102,7 @@ export async function priceCart(items: CartItem[], env: NodeJS.ProcessEnv = proc
   const fee = await activeShopFee()
   return {
     quote: quote(lines, fee, processingRate(env)),
-    products: rows.map((r) => ({ id: r.id, name: r.name, isPhysical: r.isPhysical, sellerUserId: r.sellerUserId })),
+    products: rows.map((r) => ({ id: r.id, name: r.name, isPhysical: r.isPhysical, sellerUserId: r.sellerUserId, taxCode: r.taxCode })),
     hasDigital: rows.some((r) => !r.isPhysical),
     hasPhysical: rows.some((r) => r.isPhysical),
   }
@@ -142,7 +143,7 @@ export async function startShopCheckout(
     throw new HttpError(401, 'Sign in to buy digital products.')
   }
   const q = cart.quote
-  const names = new Map(cart.products.map((p) => [p.id, p.name]))
+  const byProduct = new Map(cart.products.map((p) => [p.id, p]))
 
   const order = await prisma.order.create({
     data: {
@@ -175,25 +176,53 @@ export async function startShopCheckout(
         })),
       },
     },
-    select: { id: true },
+    select: { id: true, items: { select: { id: true, productId: true } } },
   })
+  const itemIdFor = new Map(order.items.map((i) => [i.productId, i.id]))
 
   const tax = stripeTaxEnabled(env)
-  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = q.lines.map((l) => ({
-    price_data: {
-      currency: 'usd',
-      product_data: { name: names.get(l.productId) ?? 'MyVow item' },
-      unit_amount: l.unitPriceCents,
-      ...(tax ? { tax_behavior: 'exclusive' as const } : {}),
-    },
-    quantity: l.quantity,
-  }))
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = q.lines.map((l) => {
+    const product = byProduct.get(l.productId)
+    return {
+      price_data: {
+        currency: 'usd',
+        product_data: {
+          name: product?.name ?? 'MyVow item',
+          // Ties Stripe's per-line tax back to our order line at payment.
+          metadata: { orderItemId: itemIdFor.get(l.productId) ?? '' },
+          // Stripe Tax rates a product by its category; many US states tax
+          // digital goods, each by its own rules.
+          ...(tax ? { tax_code: taxCodeFor({ isPhysical: product?.isPhysical ?? false, taxCode: product?.taxCode ?? null }) } : {}),
+        },
+        unit_amount: l.unitPriceCents,
+        // Tax is added on top of the price, never taken out of it.
+        ...(tax ? { tax_behavior: 'exclusive' as const } : {}),
+      },
+      quantity: l.quantity,
+    }
+  })
   if (q.shippingCents > 0) {
-    lineItems.push({ price_data: { currency: 'usd', product_data: { name: 'Shipping' }, unit_amount: q.shippingCents }, quantity: 1 })
+    lineItems.push({
+      price_data: {
+        currency: 'usd',
+        product_data: { name: 'Shipping', ...(tax ? { tax_code: SHIPPING_TAX_CODE } : {}) },
+        unit_amount: q.shippingCents,
+        ...(tax ? { tax_behavior: 'exclusive' as const } : {}),
+      },
+      quantity: 1,
+    })
   }
   if (q.transactionFeesCents > 0) {
+    // No product tax code: whether a marketplace's fee is part of the taxable
+    // sale differs by state, so Stripe applies the account's preset code.
+    // An accountant should confirm that preset (see the Slice 23 spec).
     lineItems.push({
-      price_data: { currency: 'usd', product_data: { name: 'Transaction fees' }, unit_amount: q.transactionFeesCents },
+      price_data: {
+        currency: 'usd',
+        product_data: { name: 'Transaction fees' },
+        unit_amount: q.transactionFeesCents,
+        ...(tax ? { tax_behavior: 'exclusive' as const } : {}),
+      },
       quantity: 1,
     })
   }
@@ -243,7 +272,26 @@ function shippingText(details: Stripe.Checkout.Session.ShippingDetails | null | 
  * Returns the order id when this delivery is the one that marked it PAID, so
  * the caller can settle seller earnings exactly once.
  */
-export async function markShopOrderPaid(session: PaidSession, now: Date = new Date()): Promise<{ paidOrderId: string | null }> {
+/** Stripe's tax per checkout line, tied to our order lines by metadata. */
+export type LineTaxReader = (checkoutSessionId: string) => Promise<{ orderItemId: string; taxCents: number }[]>
+
+export const liveLineTaxes: LineTaxReader = async (checkoutSessionId) => {
+  const { stripe } = await import('@/lib/stripe')
+  const lines = await stripe.checkout.sessions.listLineItems(checkoutSessionId, { limit: 100, expand: ['data.price.product'] })
+  return lines.data
+    .map((line) => {
+      const product = line.price?.product
+      const orderItemId = product && typeof product === 'object' && !('deleted' in product && product.deleted) ? product.metadata?.orderItemId : undefined
+      return { orderItemId: orderItemId ?? '', taxCents: line.amount_tax ?? 0 }
+    })
+    .filter((l) => l.orderItemId)
+}
+
+export async function markShopOrderPaid(
+  session: PaidSession,
+  now: Date = new Date(),
+  lineTaxes: LineTaxReader = liveLineTaxes
+): Promise<{ paidOrderId: string | null }> {
   const orderId = session.metadata?.orderId
   if (!orderId || session.payment_status !== 'paid') return { paidOrderId: null }
   const order = await prisma.order.findUnique({
@@ -282,6 +330,19 @@ export async function markShopOrderPaid(session: PaidSession, now: Date = new Da
     },
   })
   if (res.count === 0) return { paidOrderId: null }
+
+  // Record the tax on each product line, so a refund can return the tax on
+  // what is refunded. Best-effort: the payment is already recorded, and a line
+  // whose tax could not be read simply refunds without it.
+  if (taxCents > 0) {
+    try {
+      for (const line of await lineTaxes(session.id)) {
+        await prisma.orderItem.updateMany({ where: { id: line.orderItemId, orderId: order.id }, data: { taxCents: line.taxCents } })
+      }
+    } catch {
+      console.error('[shop] could not read per-line tax from Stripe', { orderId })
+    }
+  }
 
   // Physical stock leaves the shelf once paid. Never below zero.
   for (const item of order.items) {

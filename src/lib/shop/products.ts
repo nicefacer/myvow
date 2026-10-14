@@ -20,6 +20,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { slugify } from '@/lib/utils'
+import { ALL_TAX_CODE_IDS, DIGITAL_TAX_CODE_IDS, taxCodeForFileType } from './tax-codes'
 
 export type ShopActor = { userId: string; role: Role }
 
@@ -60,6 +61,8 @@ const baseFields = {
   images: z.array(imageRef).max(10).default([]),
   /** The download for a digital product: an uploaded shop-product-file. */
   digitalMediaId: z.string().trim().regex(UUID, 'Upload the file again.').nullish(),
+  /** The Stripe Tax category of a digital product (verified codes only). */
+  taxCode: z.enum(DIGITAL_TAX_CODE_IDS).nullish(),
 }
 
 /** What a non-admin seller may send. Physical goods, shipping and placement are not theirs to set. */
@@ -69,6 +72,8 @@ export const sellerProductSchema = z.object(baseFields).strict()
 export const adminProductSchema = z
   .object({
     ...baseFields,
+    // An admin may also mark MyVow's physical goods.
+    taxCode: z.enum(ALL_TAX_CODE_IDS).nullish(),
     isPhysical: z.boolean().default(false),
     inventory: z.number().int().min(0).max(1_000_000).default(0),
     shippingCents: z.number().int().min(0).max(100_000).nullish(),
@@ -95,14 +100,33 @@ async function uniqueProductSlug(name: string): Promise<string> {
  * A download may be attached only if it is a finished shop-product-file upload
  * made FOR this product -- so nobody can point a listing at someone else's file.
  */
-async function assertOwnDownload(productId: string, mediaId: string) {
+async function assertOwnDownload(productId: string, mediaId: string): Promise<{ contentType: string }> {
   const media = await prisma.mediaObject.findUnique({
     where: { id: mediaId },
-    select: { purpose: true, scopeId: true, status: true },
+    select: { purpose: true, scopeId: true, status: true, contentType: true },
   })
   if (!media || media.purpose !== 'shop-product-file' || media.scopeId !== productId || media.status !== 'READY') {
     throw new HttpError(400, 'Upload the file for this product, then save again.')
   }
+  return { contentType: media.contentType }
+}
+
+/**
+ * Attaching a download also gives the product a tax category from the file's
+ * type, unless one was already chosen -- so most sellers never have to pick.
+ */
+async function attachDownload(
+  product: { id: string; taxCode: string | null },
+  mediaId: string | null | undefined,
+  chosenTaxCode: string | null | undefined,
+  data: Prisma.ProductUpdateInput
+) {
+  if (mediaId === undefined) return
+  if (mediaId) {
+    const { contentType } = await assertOwnDownload(product.id, mediaId)
+    if (!product.taxCode && chosenTaxCode === undefined) data.taxCode = taxCodeForFileType(contentType)
+  }
+  data.digitalMediaId = mediaId ?? null
 }
 
 /** Shared data from either schema, as Prisma columns. */
@@ -117,6 +141,7 @@ function columns(input: z.infer<typeof sellerProductSchema>) {
     images: JSON.stringify(input.images),
     price: input.price,
     salePrice: input.salePrice ?? null,
+    taxCode: input.taxCode ?? null,
   }
 }
 
@@ -212,10 +237,8 @@ export async function updateShopProduct(actor: ShopActor, slug: string, body: un
     if (d.images !== undefined) data.images = JSON.stringify(d.images)
     if (d.price !== undefined) data.price = d.price
     if (d.salePrice !== undefined) data.salePrice = d.salePrice ?? null
-    if (d.digitalMediaId !== undefined) {
-      if (d.digitalMediaId) await assertOwnDownload(product.id, d.digitalMediaId)
-      data.digitalMediaId = d.digitalMediaId ?? null
-    }
+    if (d.taxCode !== undefined) data.taxCode = d.taxCode ?? null
+    await attachDownload(product, d.digitalMediaId, d.taxCode, data)
     if (d.featured !== undefined) data.featured = d.featured
     if (d.proceedsTo !== undefined) data.proceedsTo = d.proceedsTo ?? null
     if (d.status !== undefined) data.status = d.status
@@ -255,10 +278,8 @@ export async function updateShopProduct(actor: ShopActor, slug: string, body: un
   if (d.images !== undefined) data.images = JSON.stringify(d.images)
   if (d.price !== undefined) data.price = d.price
   if (d.salePrice !== undefined) data.salePrice = d.salePrice ?? null
-  if (d.digitalMediaId !== undefined) {
-    if (d.digitalMediaId) await assertOwnDownload(product.id, d.digitalMediaId)
-    data.digitalMediaId = d.digitalMediaId ?? null
-  }
+  if (d.taxCode !== undefined) data.taxCode = d.taxCode ?? null
+  await attachDownload(product, d.digitalMediaId, d.taxCode, data)
   // An edit to a live listing goes back to review: what buyers see is always
   // what an admin approved.
   if (product.status === 'PUBLISHED' && Object.keys(data).length > 0) data.status = 'PENDING_APPROVAL'
