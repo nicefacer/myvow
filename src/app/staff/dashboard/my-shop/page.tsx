@@ -8,5 +8,5 @@ export const dynamic = 'force-dynamic'
 /** Slice 23: this seller's own listings, sales and balance. */
 export default async function MyShopPage() {
   await requireUser('/auth/s/login')
-  return <MyShopPanel shopPath={'/staff/dashboard/shop'} />
+  return <MyShopPanel shopPath={'/staff/dashboard/shop'} earningsPath="/staff/dashboard/earnings" />
 }

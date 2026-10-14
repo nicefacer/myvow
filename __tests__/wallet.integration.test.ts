@@ -34,6 +34,7 @@ const wallet = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wal
 const payouts = require('@/lib/shop/payouts') as typeof import('@/lib/shop/payouts')
 const boostRoute = require('@/app/api/boost/payment/route') as typeof import('@/app/api/boost/payment/route')
 const adminRoute = require('@/app/api/admin/wallets/route') as typeof import('@/app/api/admin/wallets/route')
+const walletRoute = require('@/app/api/wallet/route') as typeof import('@/app/api/wallet/route')
 /* eslint-enable @typescript-eslint/no-require-imports */
 const { adjustWallet, payFromWallet, walletBalance } = wallet
 
@@ -119,6 +120,31 @@ describe('admin wallets route', () => {
 
     const unknown = await adminRoute.GET(new Request(`http://x/api/admin/wallets?email=nobody-${run}@example.test`))
     expect(unknown.status).toBe(404)
+  })
+})
+
+describe('the Earnings page wallet route', () => {
+  it('returns only the wallet of the caller, with released earnings and history', async () => {
+    const me = await makeUser('COACH')
+    const other = await makeUser('COACH')
+    await earn(me, 1_000)
+    await earn(other, 9_999)
+    await prisma.shopSellerLedgerEntry.create({
+      data: { sellerUserId: me, kind: 'SESSION_EARNING', amountCents: 2_500, sourceRef: `escrow:w-${run}`, availableAt: new Date() },
+    })
+    getServerSession.mockResolvedValue({ user: { id: me } })
+    const res = await walletRoute.GET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.balance).toMatchObject({ availableCents: 3_500, lifetimeSalesCents: 3_500 })
+    expect(body.history.map((e: { kind: string }) => e.kind).sort()).toEqual(['SALE', 'SESSION_EARNING'])
+    expect(body.payouts).toMatchObject({ ready: false, via: 'none' })
+    expect(JSON.stringify(body)).not.toContain('acct_')
+  })
+
+  it('refuses a signed-out caller', async () => {
+    getServerSession.mockResolvedValue(null)
+    expect((await walletRoute.GET()).status).toBe(401)
   })
 })
 
