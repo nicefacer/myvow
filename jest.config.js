@@ -60,16 +60,16 @@ const customJestConfig = {
   // Where Jest is allowed to look for tests, as an ALLOWLIST.
   //
   // Every one of the ~340 suites lives in <rootDir>/__tests__ and none lives
-  // in src, so naming the two directories is exact. This replaces guessing at
-  // the names of nested checkouts: agent and editor worktrees
-  // (.claude/worktrees/, .kilo/) hold whole copies of this repository, and a
-  // blacklist only excludes the ones somebody remembered. Anything outside
-  // these two roots is now invisible to Jest however it got there.
+  // in src, so naming the two directories is exact. Unlike the patterns
+  // below, `roots` takes PATHS rather than regexes, so Jest normalises the
+  // separators itself and it cannot be defeated by the Windows spelling
+  // problem described above -- nor undone by a CLI
+  // `--testPathIgnorePatterns`, which replaces that list but not this one.
   //
-  // The symptom this fixes: a run reports `RUNS ...9c/__tests__/<file>`. A
-  // real suite renders as `__tests__/<file>` with no leading ellipsis -- Jest
-  // only truncates when the path is long, so an elided prefix means the file
-  // is nested somewhere it should not be, and every suite is running twice.
+  // The symptom both of these fix: a run reports suites under
+  // `.claude/worktrees/agent-<id>/__tests__/`, which are whole stale copies
+  // of this repository. Every suite then runs once per copy, against code
+  // that may be months old, and the heap dies partway through.
   roots: ['<rootDir>/__tests__', '<rootDir>/src'],
 }
 
@@ -80,18 +80,26 @@ const TEST_ONLY_ESM = ['ai', '@ai-sdk', '@workflow']
 /**
  * Agent- and editor-made worktrees inside the repository.
  *
- * Belt to the `roots` braces above, and listed for intent rather than because
- * either path is load-bearing: measured, a checkout planted under
- * `.claude/worktrees/` is not collected even with these patterns removed,
- * because Jest's `**` does not descend into dot-directories. A checkout in a
- * VISIBLE directory is collected (341 suites against 340), which is what
- * `roots` exists to stop and what these patterns alone would have missed.
+ * REGEXES, not paths, and deliberately written with no `<rootDir>` and no
+ * bare slash. `testPathIgnorePatterns` entries are matched as regular
+ * expressions against the absolute path, and `<rootDir>` substitutes the
+ * platform's own spelling -- so `<rootDir>/.claude/worktrees/` becomes
  *
- * Keep in mind that a CLI `--testPathIgnorePatterns` array REPLACES this one
- * rather than extending it, and also discards the patterns next/jest
- * generates. That is why the answer is `npm test` with no flags.
+ *   C:\Users\user\Desktop\myvow/.claude/worktrees/
+ *
+ * on Windows: backslashes up to the root, forward slashes after it. That
+ * matches no real path, so the pattern silently does nothing there. It is
+ * almost certainly why the duplicate `.kilo/` suites this file was written to
+ * exclude kept being collected, and why the slice-22b1 plan ended up passing
+ * `"\.claude"` on the command line instead -- a pattern with no separator in
+ * it, which is the only reason that one worked.
+ *
+ * `[/\\]` accepts either separator, so these hold on both platforms.
  */
-const EDITOR_WORKTREES = ['<rootDir>/.kilo/', '<rootDir>/.claude/worktrees/']
+const EDITOR_WORKTREES = [
+  String.raw`[/\\]\.claude[/\\]worktrees[/\\]`,
+  String.raw`[/\\]\.kilo[/\\]`,
+]
 
 const asyncConfig = createJestConfig(customJestConfig)
 
