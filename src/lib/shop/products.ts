@@ -126,6 +126,11 @@ export async function createShopProduct(actor: ShopActor, body: unknown) {
     const parsed = adminProductSchema.safeParse(body)
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Invalid product')
     const d = parsed.data
+    // The file can only be uploaded once the product exists, so a new digital
+    // product cannot start out on sale.
+    if (!d.isPhysical && d.status === 'PUBLISHED') {
+      throw new HttpError(409, 'Save a digital product as a draft, attach its file, then publish it.')
+    }
     return prisma.product.create({
       data: {
         ...columns(d),
@@ -221,6 +226,13 @@ export async function updateShopProduct(actor: ShopActor, slug: string, body: un
       if (d.shippingCents !== undefined) data.shippingCents = d.shippingCents ?? null
     } else if (d.isPhysical || d.shippingCents) {
       throw new HttpError(400, "A seller's product is digital; only MyVow's own listings can be physical.")
+    }
+    // Publishing a digital product without its file would sell nothing --
+    // the same rule the approval queue enforces.
+    const willBePhysical = d.isPhysical ?? product.isPhysical
+    const willHaveFile = d.digitalMediaId !== undefined ? Boolean(d.digitalMediaId) : Boolean(product.digitalMediaId)
+    if (d.status === 'PUBLISHED' && !willBePhysical && !willHaveFile) {
+      throw new HttpError(409, 'Attach the download file before publishing a digital product.')
     }
     return prisma.product.update({ where: { id: product.id }, data })
   }

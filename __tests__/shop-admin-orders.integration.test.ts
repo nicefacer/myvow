@@ -200,3 +200,27 @@ describe('admin routes', () => {
     expect(listed.buyerName).toBeTruthy()
   })
 })
+
+describe('admin catalogue', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const productsRoute = require('@/app/api/admin/shop/products/route') as typeof import('@/app/api/admin/shop/products/route')
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('lists every status and names the seller; refuses non-admins', async () => {
+    const seller = await makeUser('COACH')
+    n += 1
+    const draft = await prisma.product.create({
+      data: { name: `Draft ${n}`, slug: `shopa-d-${n}-${run}`, description: 'd', category: 'Books', tags: '', images: '[]', price: 5, status: 'DRAFT', sellerUserId: seller, isPhysical: false },
+      select: { id: true },
+    })
+    getServerSession.mockResolvedValue({ user: { id: await makeUser('STAFF') } })
+    expect((await productsRoute.GET()).status).toBe(403)
+    getServerSession.mockResolvedValue({ user: { id: await makeUser('ADMIN') } })
+    const body = (await (await productsRoute.GET()).json()) as { products: { id: string; status: string; sellerName: string; displayPrice: number }[] }
+    const row = body.products.find((p) => p.id === draft.id)!
+    expect(row.status).toBe('DRAFT')
+    // The seller's own name from the identity record, not "MyVow".
+    expect(row.sellerName).toMatch(/^U N\d+$/)
+    expect(row.displayPrice).toBeGreaterThan(5)
+  })
+})

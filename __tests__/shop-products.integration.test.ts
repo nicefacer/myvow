@@ -104,6 +104,14 @@ describe('listing a product', () => {
     }
   })
 
+  it('REGRESSION: a digital product cannot be published without its file, even by an admin', async () => {
+    const admin = await makeUser('ADMIN')
+    expect((await create(admin, { status: 'PUBLISHED' })).status).toBe(409)
+    const { product } = await create(admin)
+    actAs(admin)
+    expect((await itemRoute.PUT(req('PUT', { status: 'PUBLISHED' }), ctx(product!.slug))).status).toBe(409)
+  })
+
   it('an admin lists for MyVow, physical goods and shipping included', async () => {
     const admin = await makeUser('ADMIN')
     const { status, product } = await create(admin, { isPhysical: true, inventory: 10, shippingCents: 700, status: 'PUBLISHED' })
@@ -163,7 +171,7 @@ describe('reading a product', () => {
 
   it('REGRESSION: a review never returns its author email, and the price shown includes fees', async () => {
     const admin = await makeUser('ADMIN')
-    const { product } = await create(admin, { status: 'PUBLISHED' })
+    const { product } = await create(admin, { status: 'PUBLISHED', isPhysical: true, inventory: 3 })
     await prisma.review.create({
       data: { productId: product!.id, rating: 5, authorName: 'A', authorEmail: 'secret@example.test', verified: true },
     })
