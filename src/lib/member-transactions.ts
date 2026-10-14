@@ -11,6 +11,8 @@
  *                      the charge (counting both would double the money)
  *  - package_purchases coaching packages
  *  - coach_course_sales courses bought from coaches
+ *  - coach_product_orders services bought from coaches (Slice 22c); abandoned
+ *                      checkouts are excluded -- they never took money
  *  - event_registrations  paid tickets only, matched on her sealed email
  *  - ledger_transactions wallet movements (Phase-1 RLS table: read via withRls)
  *
@@ -109,7 +111,7 @@ export async function listMemberTransactions(
   const take = Math.max(1, Math.min(limit, TRANSACTION_LOG_MAX))
   const { userId, subjectId, email } = owner
 
-  const [orders, covenant, escrow, packages, courseSales, events, ledger] = await Promise.all([
+  const [orders, covenant, escrow, packages, courseSales, events, ledger, productOrders] = await Promise.all([
     prisma.order.findMany({
       where: { OR: [{ userId }, { paidByUserId: userId }] },
       orderBy: { createdAt: 'desc' },
@@ -177,6 +179,12 @@ export async function listMemberTransactions(
         select: { id: true, senderId: true, amount: true, type: true, status: true, description: true, createdAt: true },
       })
     ),
+    prisma.coachProductOrder.findMany({
+      where: { buyerUserId: userId, status: { notIn: ['PENDING', 'CANCELLED'] } },
+      orderBy: { createdAt: 'desc' },
+      take,
+      select: { id: true, titleSnapshot: true, grossCents: true, taxCents: true, currency: true, status: true, paidAt: true, createdAt: true },
+    }),
   ])
 
   const all: MemberTransaction[] = [
@@ -233,6 +241,18 @@ export async function listMemberTransactions(
       direction: 'out' as const,
       status: mapPaymentStatus(s.status),
       occurredAt: s.paidAt ?? s.createdAt,
+      reference: null,
+    })),
+    ...productOrders.map((o) => ({
+      id: `service:${o.id}`,
+      source: 'coaching' as const,
+      description: `Service: ${o.titleSnapshot}`,
+      // What she paid, tax included.
+      amountCents: o.grossCents + o.taxCents,
+      currency: o.currency.toUpperCase(),
+      direction: 'out' as const,
+      status: o.status === 'REFUNDED' ? ('refunded' as const) : ('completed' as const),
+      occurredAt: o.paidAt ?? o.createdAt,
       reference: null,
     })),
     ...events.map((r) => ({

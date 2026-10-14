@@ -4,6 +4,8 @@ import { Sparkles, ShoppingCart } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { getProductRecommendations } from '@/lib/ai/agents'
 import { formatCurrency } from '@/lib/utils'
+import { activeShopFee } from '@/lib/shop/orders'
+import { priceDisplay } from '@/lib/shop/display'
 
 /**
  * "Recommended for you" -- server component, fed by
@@ -22,16 +24,18 @@ export async function RecommendedForYou({ userId, basePath }: { userId: string; 
     recommendedIds.length > 0
       ? await prisma.product.findMany({
           where: { id: { in: recommendedIds }, status: 'PUBLISHED' },
-          select: { id: true, name: true, slug: true, price: true, images: true },
+          select: { id: true, name: true, slug: true, price: true, salePrice: true, isPhysical: true, shippingCents: true, images: true },
         })
       : await prisma.product.findMany({
           where: { status: 'PUBLISHED', inventory: { gt: 0 } },
           orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
           take: 4,
-          select: { id: true, name: true, slug: true, price: true, images: true },
+          select: { id: true, name: true, slug: true, price: true, salePrice: true, isPhysical: true, shippingCents: true, images: true },
         })
 
   if (products.length === 0) return null
+  // Slice 23: the price shown includes transaction fees, as everywhere in the shop.
+  const fee = await activeShopFee()
 
   return (
     <div>
@@ -66,7 +70,7 @@ export async function RecommendedForYou({ userId, basePath }: { userId: string; 
               </div>
               <div className="p-3">
                 <p className="text-sm font-medium text-slate-900 truncate">{product.name}</p>
-                <p className="text-sm font-bold text-plum-800">{formatCurrency(Number(product.price))}</p>
+                <p className="text-sm font-bold text-plum-800">{formatCurrency(priceDisplay(product, fee).displayPrice)}</p>
               </div>
             </Link>
           )

@@ -30,6 +30,8 @@ export type MediaPurpose =
   | 'coach-forum-logo'
   | 'testimonial-video'
   | 'prayer-recording'
+  | 'shop-product-image'
+  | 'shop-product-file'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -39,7 +41,7 @@ type PurposeRule = {
   defaultMaxBytes: number
   envVar: string
   /** Which owning record scopeId points at, and who may upload to it. */
-  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation' | 'author' | 'coach-forum'
+  scope: 'course' | 'coach-product' | 'coach-profile' | 'community-room' | 'conversation' | 'author' | 'coach-forum' | 'shop-product'
 }
 
 /** Postgres INTEGER ceiling; MediaObject.sizeBytes is an Int. */
@@ -174,6 +176,33 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     defaultMaxBytes: 1024 * 1024 * 1024,
     envVar: 'MEDIA_MAX_PRAYER_RECORDING_BYTES',
     scope: 'author',
+  },
+  // Slice 23: a shop product's picture. scopeId is the Product id (a cuid);
+  // only its seller -- or an admin, for MyVow's own listings -- may upload.
+  // Public once the product is PUBLISHED (see canReadMedia).
+  'shop-product-image': {
+    prefix: 'shop-images',
+    types: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' },
+    defaultMaxBytes: 10 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_SHOP_PRODUCT_IMAGE_BYTES',
+    scope: 'shop-product',
+  },
+  // Slice 23: the file a buyer downloads after paying for a digital product.
+  // PRIVATE: readable only by its seller, admins, and buyers holding a paid,
+  // unrefunded order line for that product (see canReadMedia).
+  'shop-product-file': {
+    prefix: 'shop-files',
+    types: {
+      'application/pdf': 'pdf',
+      'application/epub+zip': 'epub',
+      'audio/mpeg': 'mp3',
+      'audio/mp4': 'm4a',
+      'video/mp4': 'mp4',
+      'application/zip': 'zip',
+    },
+    defaultMaxBytes: 500 * 1024 * 1024,
+    envVar: 'MEDIA_MAX_SHOP_PRODUCT_FILE_BYTES',
+    scope: 'shop-product',
   },
 }
 

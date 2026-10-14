@@ -19,6 +19,7 @@ import {
   UsersRound,
   GraduationCap,
   UserRound,
+  Receipt,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
 
@@ -31,6 +32,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Journal', href: '/client/dashboard/journal', icon: BookMarked },
       { name: 'My Courses', href: '/client/dashboard/courses', icon: GraduationCap },
       { name: 'Meet your coach', href: '/client/dashboard/meet-your-coach', icon: UserRound },
+      { name: 'My Orders', href: '/client/dashboard/service-orders', icon: Receipt },
       { name: 'Community', href: '/client/dashboard/community', icon: MessagesSquare },
       { name: 'Coach Forums', href: '/client/dashboard/coach-forums', icon: Users },
       { name: 'Groups', href: '/client/dashboard/groups', icon: UsersRound },

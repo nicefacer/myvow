@@ -5,11 +5,10 @@
  * Together AI. That is not aspirational -- it is what every model call in the
  * product reaches (src/lib/ai/together.ts). Those rows are `status: 'current'`.
  *
- * What is not built yet: the fine-tuning and preference alignment. The MVP runs
- * the base Llama 3.1 Instruct checkpoints; the LoRA fine-tune and the DPO pass
- * are the post-raise step, trained on Together. Those rows are
- * `status: 'planned'` and the page marks them, so the card never presents a
- * training run that has not happened as a finished fact.
+ * What is not shipped yet: the fine-tuning and preference alignment. The MVP
+ * runs the base Llama 3.1 Instruct checkpoints; the LoRA fine-tune and DPO pass
+ * are in development. Those rows are marked separately so the card never
+ * presents a training run that has not happened as a finished fact.
  *
  * ---------------------------------------------------------------------------
  * IMPORTANT -- the figures in BENCHMARKS and SAFETY_EVALS are placeholders.
@@ -21,13 +20,13 @@
  * cannot silently present invented numbers as measured ones.
  */
 
-export type SpecStatus = 'current' | 'planned'
+export type SpecStatus = 'current' | 'in_development' | 'planned'
 
 export interface ModelSpec {
   label: string
   value: string
   note?: string
-  /** 'current' is true of the product today; 'planned' is not built yet. */
+  /** Distinguishes shipped capability from work in development or planned. */
   status: SpecStatus
 }
 
@@ -36,8 +35,8 @@ export interface ModelSpec {
  *
  * The `current` rows come first, so a surface that shows only the first several
  * (the /ai home page slices to six) shows only what is true today. The two
- * `planned` rows -- the fine-tune and the alignment pass -- come last and are
- * marked wherever they render.
+ * `in_development` rows -- the fine-tune and the alignment pass -- come last
+ * and are marked wherever they render.
  */
 export const MODEL_CARD: ModelSpec[] = [
   { label: 'Base model', value: 'Llama 3.1', note: 'Meta, open weights, community licence', status: 'current' },
@@ -46,8 +45,8 @@ export const MODEL_CARD: ModelSpec[] = [
   { label: 'Context window', value: '128,000 tokens', note: 'Inherited from the base model', status: 'current' },
   { label: 'Retrieval', value: 'Scripture-grounded (RAG)', note: 'World English Bible; every citation verified before it is shown', status: 'current' },
   { label: 'Licence', value: 'Llama 3.1 Community Licence', note: 'Derivative naming requirements observed', status: 'current' },
-  { label: 'Adaptation', value: 'LoRA supervised fine-tuning', note: 'Planned: rank 64 on attention and MLP projections; not trained yet', status: 'planned' },
-  { label: 'Alignment', value: 'DPO on pastoral preference pairs', note: 'Planned: ranked by licensed counsellors and ministers; not run yet', status: 'planned' },
+  { label: 'Adaptation', value: 'LoRA supervised fine-tuning', note: 'In development: rank 64 on attention and MLP projections; not trained yet', status: 'in_development' },
+  { label: 'Alignment', value: 'DPO on pastoral preference pairs', note: 'In development: ranked by licensed counsellors and ministers; not run yet', status: 'in_development' },
 ]
 
 export interface TrainingStage {
@@ -63,13 +62,13 @@ export const TRAINING_PIPELINE: TrainingStage[] = [
     stage: '01',
     title: 'Domain continued pre-training',
     body: 'The base model is further trained on marriage counselling literature, pastoral theology and public-domain Scripture commentary so that the vocabulary of restoration is native rather than retrieved.',
-    data: 'Licensed and public-domain corpora only. No user conversations.',
+    data: 'Licensed and public-domain corpora only; no user conversations are used in this stage.',
   },
   {
     stage: '02',
     title: 'Supervised fine-tuning',
     body: 'Instruction pairs teach the structured response format the product depends on: acknowledgement, situation summary, confirmed facts, risk level, next steps, Scripture, prayer.',
-    data: 'Counsellor-authored exemplars, written for this schema.',
+    data: 'Counsellor-authored exemplars; separately opted-in and curator-approved anonymized snippets may be considered.',
   },
   {
     stage: '03',

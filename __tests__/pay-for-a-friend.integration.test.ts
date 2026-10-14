@@ -16,7 +16,12 @@ process.env.DATABASE_URL = testDatabaseUrl()
 let currentSession: any = null
 jest.mock('next-auth', () => ({ getServerSession: jest.fn(async () => currentSession) }))
 
-const create = jest.fn(async (_params: any) => ({ id: 'cs_gift_1', url: 'https://checkout.stripe.test/gift' }))
+// A unique id per session, as Stripe gives: orders store it in a unique column
+// (Slice 23), so a fixed id would collide with the previous run's order.
+const create = jest.fn(async (_params: any) => ({
+  id: `cs_gift_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+  url: 'https://checkout.stripe.test/gift',
+}))
 jest.mock('stripe', () => jest.fn().mockImplementation(() => ({ checkout: { sessions: { create } } })))
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -44,6 +49,8 @@ async function makeProduct() {
     data: {
       name: 'Gift Item', slug: `gift-item-${suffix}`, description: 'x', category: 'Books',
       tags: '', price: 20, images: '[]', status: 'PUBLISHED',
+      // A physical product needs stock to be sold (Slice 23 checks it).
+      isPhysical: true, inventory: 10,
     },
   })
 }
@@ -73,7 +80,10 @@ describe('Pay-for-a-friend checkout', () => {
 
     const order = await prisma.order.findFirst({ where: { paidByUserId: payer.id } })
     expect(order?.userId).toBe(friend.id)
-    expect(Number(order?.total)).toBe(40)
+    // Slice 23: priced on the server from the product, whatever the browser
+    // sent; the total adds transaction fees on top of the 2 x $20.
+    expect(order?.productsCents).toBe(4_000)
+    expect(order!.totalCents!).toBeGreaterThan(4_000)
 
     const metadataArg = create.mock.calls[0][0]
     expect(metadataArg.metadata.orderId).toBe(order!.id)
@@ -112,7 +122,11 @@ describe('Pay-for-a-friend checkout', () => {
       items: [{ productId: product.id, name: product.name, price: 20, quantity: 1 }],
     }))
     expect(res.status).toBe(200)
+    // Slice 23: every checkout now records its Order first, owned by the
+    // buyer, with no payer-for-someone-else.
     const metadataArg = create.mock.calls[0][0]
-    expect(metadataArg.metadata.orderId).toBeUndefined()
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: metadataArg.metadata.orderId } })
+    expect(order.userId).toBe(payer.id)
+    expect(order.paidByUserId).toBeNull()
   })
 })

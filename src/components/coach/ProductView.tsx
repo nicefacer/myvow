@@ -12,7 +12,9 @@ import {
   MessageSquare,
 } from 'lucide-react'
 import { authOptions } from '@/lib/auth'
-import { coachSiteHref } from '@/lib/site-urls'
+import { BuyPackageButton } from '@/components/coach/BuyPackageButton'
+import { StorefrontClickTracker } from '@/components/coach/storefront/StorefrontClickTracker'
+import { recordEvent, recordForHandle } from '@/lib/coach-storefront/events'
 import { getPublishedProductByHandleSlug } from '@/lib/coach-products/public'
 import { fromPriceCents, formatPriceCents, effectivePriceCents, discountActive, orderPackages } from '@/lib/coach-products/pricing'
 import { DELIVERY_METHOD_LABEL, type DeliveryMethod } from '@/lib/coach-products/enums'
@@ -41,13 +43,22 @@ export async function ProductView({
   basePath?: string
   embedded?: boolean
 }) {
-  const checkoutBase = embedded ? coachSiteHref('/checkout') : '/coach/checkout'
   const data = await getPublishedProductByHandleSlug(handle, productSlug)
-  if (!data) notFound()
+  if (!data) {
+    // Spec 6.1: the handle resolves but the product does not -- a link a buyer
+    // followed and missed. recordForHandle records nothing when the handle
+    // itself is unknown: that miss belongs to no coach.
+    await recordForHandle(handle, { kind: 'NOT_FOUND', targetKey: `product:${productSlug}` })
+    notFound()
+  }
   const { profile, product } = data
 
   const session = await getServerSession(authOptions)
   const viewerSignedIn = Boolean(session?.user)
+  const viewerId = (session?.user as { id?: string } | undefined)?.id
+  if (viewerId !== data.profile.userId) {
+    await recordEvent({ profileId: profile.id, kind: 'PRODUCT_VIEW', targetKey: `product:${product.slug}` })
+  }
 
   const packages = orderPackages(product.packages)
   const from = fromPriceCents(product.packages.map((p) => ({ tier: p.tier, priceCents: p.priceCents })))
@@ -69,10 +80,13 @@ export async function ProductView({
   }))
 
   const verified = profile.counselor?.isApproved ?? false
-  const checkoutHref = `${checkoutBase}?productId=${product.id}${packages[0] ? `&packageId=${packages[0].id}` : ''}`
+  // Slice 22c: buying goes through the product checkout, not the membership
+  // checkout the old /coach/checkout link reached (which ignored both ids).
+  const returnPath = `${basePath}/${handle}/${productSlug}`
 
   return (
     <div className={embedded ? 'bg-mv-mist-soft pb-16' : 'min-h-screen bg-mv-mist-soft pb-16'}>
+      {viewerId !== data.profile.userId && <StorefrontClickTracker handle={handle} />}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         <Link
           href={`${basePath}/${handle}`}
@@ -185,12 +199,16 @@ export async function ProductView({
                             <li key={r}>{r}</li>
                           ))}
                         </ul>
-                        <Link
-                          href={`${checkoutBase}?productId=${product.id}&packageId=${pkg.id}`}
-                          className="mt-4 text-center rounded-xl bg-mv-plum text-white px-4 py-2.5 text-sm font-semibold hover:bg-mv-plum-soft transition"
+                        <BuyPackageButton
+                          productId={product.id}
+                          packageId={pkg.id}
+                          signedIn={viewerSignedIn}
+                          returnPath={returnPath}
+                          track={`cta:choose-${pkg.tier.toLowerCase()}`}
+                          className="mt-4 w-full text-center rounded-xl bg-mv-plum text-white px-4 py-2.5 text-sm font-semibold hover:bg-mv-plum-soft transition"
                         >
                           Choose {pkg.tier.toLowerCase()}
-                        </Link>
+                        </BuyPackageButton>
                       </div>
                     )
                   })}
@@ -242,14 +260,19 @@ export async function ProductView({
               <p className="font-serif text-3xl font-semibold text-mv-plum">
                 {from !== null ? formatPriceCents(from, currency) : 'Enquire'}
               </p>
-              <Link
-                href={checkoutHref}
+              <BuyPackageButton
+                productId={product.id}
+                packageId={packages[0]?.id ?? null}
+                signedIn={viewerSignedIn}
+                returnPath={returnPath}
+                track="cta:book-now"
                 className="mt-5 flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-white px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]"
               >
                 <Calendar className="w-4 h-4" /> Book now
-              </Link>
+              </BuyPackageButton>
               <Link
                 href={`${basePath}/${handle}`}
+                data-track="cta:message-coach"
                 className="mt-2 flex items-center justify-center gap-2 w-full rounded-xl border border-mv-plum/20 text-mv-plum px-5 py-3 text-sm font-semibold hover:bg-mv-mist transition min-h-[44px]"
               >
                 <MessageSquare className="w-4 h-4" /> Message coach

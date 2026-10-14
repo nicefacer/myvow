@@ -47,9 +47,16 @@ export const SECTION_KINDS = [
 /**
  * Sections a coach may reorder but not hide. A storefront with no name and no
  * picture is not a storefront, and a page that cannot convert is not a
- * customisation anyone wanted.
+ * customisation anyone wanted. CONTACT_CTA is on the list for the same reason:
+ * it is now the enquiry chatbox, the only way a visitor can reach her, so a
+ * storefront that hides it has no path to an enquiry at all. (It was hideable
+ * while it was an inert text block; a hidden row stored back then now renders.)
  */
-export const ALWAYS_VISIBLE: readonly CoachStorefrontSectionKind[] = ['BANNER', 'IDENTITY']
+export const ALWAYS_VISIBLE: readonly CoachStorefrontSectionKind[] = [
+  'BANNER',
+  'IDENTITY',
+  'CONTACT_CTA',
+]
 
 /**
  * The storefront themes a coach may pick from.

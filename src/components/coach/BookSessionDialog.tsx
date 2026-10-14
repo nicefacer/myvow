@@ -180,6 +180,7 @@ export function BookSessionDialog({
       <button
         type="button"
         onClick={openDialog}
+        data-track="cta:request-session"
         className="mt-5 flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-white px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]"
       >
         <Calendar className="w-4 h-4" />

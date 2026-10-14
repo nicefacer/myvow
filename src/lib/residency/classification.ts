@@ -81,6 +81,17 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A coach's own page arrangement: her layout choices and headings, which
   // describe her listing rather than any client.
   CoachStorefrontSection: 'REGIONAL',
+  // Anonymous counts with no viewer identity, but each row belongs to one
+  // coach's storefront, so it moves with her.
+  CoachStorefrontEvent: 'REGIONAL',
+  // Slice 23: the shop admin fee schedule. A rate, not a person: identical
+  // in every deployment, like PlatformFeeSetting.
+  ShopFeeSetting: 'GLOBAL',
+  // A seller's earnings and withdrawals. Names the seller.
+  ShopSellerLedgerEntry: 'REGIONAL',
+  // A seller's payout account link and withdrawals. Name the seller.
+  ShopPayoutAccount: 'REGIONAL',
+  ShopPayout: 'REGIONAL',
   CoachApplication: 'REGIONAL',
   CoachSubscription: 'REGIONAL',
   // Slice 20a coach schedule: availability, time off, appointments (client link).
@@ -261,6 +272,8 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CoachCourseProgress: 'REGIONAL',
   CoachCourseResponse: 'REGIONAL',
   CoachCourseSale: 'REGIONAL',
+  // Slice 22c: a buyer's purchase of a coach product. Names the buyer.
+  CoachProductOrder: 'REGIONAL',
 
   // --- Ministry operations -------------------------------------------------
   // Mostly organisational, but Slice 2 (commerce-content) added

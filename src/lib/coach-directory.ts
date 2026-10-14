@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import type { CoachStorefrontTheme } from '@/lib/coach-storefront/sections'
 import { isUserOnline } from '@/lib/presence/presence'
 import { coachResponseMinutes } from '@/lib/presence/response-time'
+import { livePlacement, sortForContext, type DirectoryBoost } from '@/lib/coach-boost-order'
 
 /**
  * Coach marketplace directory.
@@ -42,7 +43,10 @@ export interface CoachListing {
   languages: string[]
   specialties: string[]
   about: string
+  /** True while a paid boost is live (any placement); drives the Featured badge. */
   isBoosted: boolean
+  /** The paid boost, if any, as an ISO date so it crosses to the client. */
+  boost: DirectoryBoost
   acceptingClients: boolean
   /** The accent the storefront renders in; the coach picks it in her editor. */
   theme: CoachStorefrontTheme
@@ -93,6 +97,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'I help couples rebuild trust and change how they speak to each other. Fifteen years of clinical practice, and a conviction that most marriages do not fail from lack of love but from unrepaired ruptures.',
     isBoosted: true,
+    boost: null,
     acceptingClients: true,
     theme: 'PLUM',
     services: [
@@ -133,6 +138,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'Twenty-two years of pastoral counselling. I work with couples who want scripture at the centre of the room, not as a footnote — and who are ready to do the unglamorous work of repair.',
     isBoosted: true,
+    boost: null,
     acceptingClients: true,
     theme: 'PLUM',
     services: [
@@ -167,6 +173,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'We coach as a couple, because hearing it from both sides changes what lands. We came through our own separation in 2014 and have walked with couples ever since.',
     isBoosted: false,
+    boost: null,
     acceptingClients: true,
     theme: 'PLUM',
     services: [
@@ -201,6 +208,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'I work with women who have been told to be patient for too long. Restoration is the goal, and safety is the floor — never the other way round.',
     isBoosted: false,
+    boost: null,
     acceptingClients: true,
     theme: 'PLUM',
     services: [
@@ -235,6 +243,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'Most of the couples I see are not falling apart — they are simply exhausted and out of sync. I help them get their week, their money and their words back in order.',
     isBoosted: false,
+    boost: null,
     acceptingClients: false,
     theme: 'PLUM',
     services: [
@@ -269,6 +278,7 @@ export const SAMPLE_COACHES: CoachListing[] = [
     about:
       'I specialise in the season after a separation, when both people want to try again but neither knows how to start. Slow, structured, and honest about what it costs.',
     isBoosted: false,
+    boost: null,
     acceptingClients: true,
     theme: 'PLUM',
     services: [
@@ -333,6 +343,10 @@ export function serviceLabel(service: {
 
 /** Map a published CoachProfile row onto the listing shape the UI renders. */
 function toListing(profile: any): CoachListing {
+  const boost: DirectoryBoost =
+    profile.boostedUntil && profile.boostPlacement
+      ? { placement: profile.boostPlacement, until: new Date(profile.boostedUntil).toISOString() }
+      : null
   return {
     id: profile.id,
     userId: profile.userId,
@@ -350,7 +364,10 @@ function toListing(profile: any): CoachListing {
     languages: profile.languages ?? [],
     specialties: profile.specialties ?? [],
     about: profile.about,
-    isBoosted: profile.isFeatured,
+    // Spec 6.4: a paid boost that expires on its own, not the permanent
+    // isFeatured flag.
+    isBoosted: livePlacement(boost) !== null,
+    boost,
     acceptingClients: profile.acceptingClients,
     theme: profile.theme ?? 'PLUM',
     services: (profile.services ?? [])
@@ -402,7 +419,8 @@ export async function getCoaches(): Promise<DirectoryResult> {
   try {
     const profiles = await prisma.coachProfile.findMany({
       where: { isPublished: true },
-      orderBy: [{ isFeatured: 'desc' }, { ratingAverage: 'desc' }],
+      // Rating first; live DIRECTORY_TOP boosts are lifted above it below.
+      orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }],
       include: {
         services: { orderBy: { sortOrder: 'asc' } },
         testimonials: { where: { isPublished: true } },
@@ -410,7 +428,7 @@ export async function getCoaches(): Promise<DirectoryResult> {
     })
 
     if (profiles.length > 0) {
-      return { coaches: profiles.map(toListing), usingSamples: false }
+      return { coaches: sortForContext(profiles.map(toListing), 'directory'), usingSamples: false }
     }
   } catch (err) {
     console.error('[coach-directory] query failed', err)

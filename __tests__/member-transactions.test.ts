@@ -8,6 +8,7 @@ jest.mock('@/lib/prisma', () => ({
     escrowTransaction: { findMany: jest.fn() },
     packagePurchase: { findMany: jest.fn() },
     coachCourseSale: { findMany: jest.fn() },
+    coachProductOrder: { findMany: jest.fn() },
     eventRegistration: { findMany: jest.fn() },
   },
 }))
@@ -56,6 +57,9 @@ it('merges every source into one list, newest first, in minor units', async () =
   p.eventRegistration.findMany.mockResolvedValue([
     { id: 'r1', amountPaid: '30', status: 'pending_payment', createdAt: d('2026-09-15'), event: { title: 'Marriage Retreat' } },
   ])
+  p.coachProductOrder.findMany.mockResolvedValue([
+    { id: 'g1', titleSnapshot: 'Couples intensive', grossCents: 30000, taxCents: 2400, currency: 'usd', status: 'DELIVERED', paidAt: d('2026-09-14'), createdAt: d('2026-09-14') },
+  ])
   ledgerFindMany.mockResolvedValue([
     { id: 'l1', senderId: null, amount: '5.00', type: 'REFUND', status: 'COMPLETED', description: null, createdAt: d('2026-09-20') },
     { id: 'l0', senderId: 'u1', amount: '0', type: 'BOOST_FEE', status: 'COMPLETED', description: null, createdAt: d('2026-09-21') },
@@ -64,7 +68,7 @@ it('merges every source into one list, newest first, in minor units', async () =
   const rows = await listMemberTransactions(owner)
 
   expect(rows.map((r) => r.id)).toEqual([
-    'wallet:l1', 'event:r1', 'course:s1', 'coaching:e1', 'chatrestore:c1', 'shop:o1', 'package:p1',
+    'wallet:l1', 'event:r1', 'service:g1', 'course:s1', 'coaching:e1', 'chatrestore:c1', 'shop:o1', 'package:p1',
   ])
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]))
   expect(byId['shop:o1']).toMatchObject({ amountCents: 4999, status: 'completed', description: 'Shop order #MV-1' })
@@ -72,6 +76,8 @@ it('merges every source into one list, newest first, in minor units', async () =
   expect(byId['coaching:e1']).toMatchObject({ amountCents: 10000, description: 'Coaching session' })
   expect(byId['package:p1'].description).toBe('Coaching package (6 sessions)')
   expect(byId['course:s1']).toMatchObject({ status: 'refunded', description: 'Course: Rebuilding Trust' })
+  // What she paid, tax included; a paid order is complete money-wise.
+  expect(byId['service:g1']).toMatchObject({ amountCents: 32400, currency: 'USD', status: 'completed', description: 'Service: Couples intensive' })
   expect(byId['event:r1']).toMatchObject({ status: 'pending', amountCents: 3000 })
   expect(byId['wallet:l1']).toMatchObject({ direction: 'in', description: 'Refund' })
   // Zero-value rows are dropped.
@@ -85,6 +91,8 @@ it('scopes every query to the viewer and never counts package-drawn sessions twi
   expect(p.escrowTransaction.findMany.mock.calls[0][0].where).toEqual({ subjectId: 's1', packagePurchaseId: null })
   expect(p.packagePurchase.findMany.mock.calls[0][0].where).toEqual({ subjectId: 's1' })
   expect(p.coachCourseSale.findMany.mock.calls[0][0].where).toEqual({ buyerUserId: 'u1' })
+  // An abandoned checkout never took money, so it is not a transaction.
+  expect(p.coachProductOrder.findMany.mock.calls[0][0].where).toEqual({ buyerUserId: 'u1', status: { notIn: ['PENDING', 'CANCELLED'] } })
   expect(p.eventRegistration.findMany.mock.calls[0][0].where).toEqual({ email: 'me@test.invalid', amountPaid: { gt: 0 } })
   expect(withRls).toHaveBeenCalledWith('u1', 'MEMBER', expect.any(Function))
   expect(ledgerFindMany.mock.calls[0][0].where).toEqual({ OR: [{ senderId: 'u1' }, { receiverId: 'u1' }] })

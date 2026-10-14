@@ -91,11 +91,12 @@ export default function ProductDetailPage() {
           </div>
 
           <div className="flex items-baseline gap-3 mb-6">
-            <span className="text-3xl font-bold text-plum-800">{formatCurrency(product.price)}</span>
+            <span className="text-3xl font-bold text-plum-800">{formatCurrency(product.displayPrice ?? product.price)}</span>
             {product.compareAtPrice && (
               <span className="text-xl text-gray-400 line-through">{formatCurrency(product.compareAtPrice)}</span>
             )}
           </div>
+          <p className="text-xs text-slate-500">Includes transaction fees{product.shippingPerUnit ? ` -- plus ${formatCurrency(product.shippingPerUnit)} shipping` : ''}. Tax, where it applies, is added at checkout.</p>
 
           <p className="text-gray-600 mb-6 leading-relaxed">{product.description}</p>
 
@@ -111,7 +112,7 @@ export default function ProductDetailPage() {
               <button onClick={() => setQuantity(q => q + 1)} className="p-2 hover:bg-gray-100"><Plus className="h-4 w-4" /></button>
             </div>
             <span className="text-sm text-gray-500">
-              {product.inventory > 0 ? `${product.inventory} in stock` : 'Out of stock'}
+              {product.isPhysical === false ? 'Digital download' : product.inventory > 0 ? `${product.inventory} in stock` : 'Out of stock'}
             </span>
           </div>
 
@@ -119,10 +120,10 @@ export default function ProductDetailPage() {
             <Button
               className="flex-1 gap-2"
               size="lg"
-              disabled={product.inventory < 1}
+              disabled={product.isPhysical !== false && product.inventory < 1}
               onClick={() => {
                 for (let i = 0; i < quantity; i++) {
-                  addItem({ productId: product.id, name: product.name, slug: product.slug, price: product.price, image: product.images?.[0] })
+                  addItem({ productId: product.id, name: product.name, slug: product.slug, price: product.displayPrice ?? product.price, image: product.images?.[0] })
                 }
               }}
             >

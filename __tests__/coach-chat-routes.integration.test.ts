@@ -29,6 +29,7 @@ const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const route = require('@/app/api/coach/chat/[handle]/route') as typeof import('@/app/api/coach/chat/[handle]/route')
 const { postMessage } = require('@/lib/coach-chat/threads') as typeof import('@/lib/coach-chat/threads')
 const { blockUser } = require('@/lib/social/block') as typeof import('@/lib/social/block')
+const { createOffer } = require('@/lib/coach-offers/offers') as typeof import('@/lib/coach-offers/offers')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -127,8 +128,24 @@ describe('POST /api/coach/chat/[handle]', () => {
     await blockUser(coachUserId, buyerId)
     actAs(buyerId)
     const res = await route.POST(jsonReq({ body: 'hello' }), ctx(coachHandle))
-    expect(res.status).toBe(403)
+    // 404, the same as GET and an unknown coach: a block is not an oracle.
+    expect(res.status).toBe(404)
     // Refused before any write: no thread was created either.
+    expect(await threadCount(buyerId)).toBe(0)
+  })
+
+  it('REGRESSION: a blocked pair gets byte-identical bodies from POST and GET', async () => {
+    // If these ever differ, a blocked user can tell a block from a missing coach.
+    await blockUser(coachUserId, buyerId)
+    actAs(buyerId)
+    const posted = await route.POST(jsonReq({ body: 'hello' }), ctx(coachHandle))
+    const read = await route.GET(getReq(), ctx(coachHandle))
+    const unknown = await route.POST(jsonReq({ body: 'hello' }), ctx('no-such-coach'))
+    expect(posted.status).toBe(404)
+    expect(read.status).toBe(404)
+    const postedBody = await posted.text()
+    expect(postedBody).toBe(await read.text())
+    expect(postedBody).toBe(await unknown.text())
     expect(await threadCount(buyerId)).toBe(0)
   })
 
@@ -136,7 +153,7 @@ describe('POST /api/coach/chat/[handle]', () => {
     await blockUser(buyerId, coachUserId)
     actAs(buyerId)
     const res = await route.POST(jsonReq({ body: 'hello' }), ctx(coachHandle))
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(404)
     expect(await threadCount(buyerId)).toBe(0)
   })
 
@@ -144,7 +161,7 @@ describe('POST /api/coach/chat/[handle]', () => {
     actAs(buyerId)
     expect((await route.POST(jsonReq({ body: 'first' }), ctx(coachHandle))).status).toBe(201)
     await blockUser(coachUserId, buyerId)
-    expect((await route.POST(jsonReq({ body: 'second' }), ctx(coachHandle))).status).toBe(403)
+    expect((await route.POST(jsonReq({ body: 'second' }), ctx(coachHandle))).status).toBe(404)
     expect(
       await prisma.message.count({ where: { conversation: { participants: { some: { userId: buyerId } } } } })
     ).toBe(1)
@@ -239,6 +256,84 @@ describe('GET /api/coach/chat/[handle]', () => {
     actAs(otherBuyerId)
     const body = await (await route.GET(getReq(), ctx(coachHandle))).json()
     expect(body.messages).toEqual([])
+  })
+
+  it('REGRESSION: a blocked buyer cannot re-read the thread (404, not an oracle)', async () => {
+    actAs(buyerId)
+    await route.POST(jsonReq({ body: 'before the block' }), ctx(coachHandle))
+    await blockUser(coachUserId, buyerId)
+    const res = await route.GET(getReq(), ctx(coachHandle))
+    expect(res.status).toBe(404)
+    expect(JSON.stringify(await res.json())).not.toContain('before the block')
+  })
+
+  it('REGRESSION: a block in the other direction is also a 404 on read', async () => {
+    actAs(buyerId)
+    await route.POST(jsonReq({ body: 'before the block' }), ctx(coachHandle))
+    await blockUser(buyerId, coachUserId)
+    expect((await route.GET(getReq(), ctx(coachHandle))).status).toBe(404)
+  })
+
+  it('an OFFER message carries its card; a TEXT message carries none', async () => {
+    actAs(buyerId)
+    await route.POST(jsonReq({ body: 'Can you do a custom session?' }), ctx(coachHandle))
+    const convo = await prisma.conversation.findFirstOrThrow({
+      where: { participants: { some: { userId: buyerId } } },
+      select: { id: true },
+    })
+    const counselor = await prisma.counselor.create({
+      data: {
+        providerType: 'PASTORAL_COACH',
+        firstName: 'C',
+        lastName: 'C',
+        emailAddress: `cchat-offer-${run}-${n}@test.invalid`,
+        hourlyRateCents: 10_000,
+        isApproved: true,
+        payoutsEnabled: true,
+      },
+      select: { id: true },
+    })
+    const buyer = await prisma.user.findUniqueOrThrow({ where: { id: buyerId }, select: { subjectId: true } })
+    const offer = await createOffer({
+      counselorId: counselor.id,
+      subjectId: buyer.subjectId,
+      conversationId: convo.id,
+      senderUserId: coachUserId,
+      kind: 'CUSTOM_SESSION',
+      title: 'Ninety minutes, just for you',
+      description: null,
+      amountCents: 15_000,
+      currency: 'USD',
+      includedDeliverables: 'One ninety-minute session and notes.',
+      exclusions: 'No crisis support.',
+      durationLabel: '90 minutes',
+      deliveryDays: null,
+      expiresInDays: 7,
+      moderationFlag: null,
+    })
+
+    const body = await (await route.GET(getReq(), ctx(coachHandle))).json()
+    const [text, offerMessage] = body.messages
+    expect(text.offerId).toBeNull()
+    expect(text.offer).toBeNull()
+    expect(offerMessage.kind).toBe('OFFER')
+    expect(offerMessage.offerId).toBe(offer!.id)
+    expect(offerMessage.offer).toEqual(
+      expect.objectContaining({
+        title: 'Ninety minutes, just for you',
+        amountCents: 15_000,
+        currency: 'USD',
+        status: 'SENT',
+        durationLabel: '90 minutes',
+      })
+    )
+    expect(offerMessage.offer).not.toHaveProperty('contentHash')
+    expect(offerMessage.offer).not.toHaveProperty('subjectId')
+    expect(offerMessage.offer).not.toHaveProperty('counselorId')
+
+    // A non-participant still gets nothing.
+    actAs(otherBuyerId)
+    expect((await (await route.GET(getReq(), ctx(coachHandle))).json()).messages).toEqual([])
   })
 
   it('401 for a signed-out visitor', async () => {

@@ -14,6 +14,8 @@ import { withRls } from '@/lib/rls'
 import { getIdentity } from '@/lib/identity'
 import { listMemberTransactions } from '@/lib/member-transactions'
 import { TransactionLog } from '@/components/account/TransactionLog'
+import { ShopPurchases } from '@/components/account/ShopPurchases'
+import { listBuyerShopOrders } from '@/lib/shop/buyer'
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
 import { ContactAddressForm } from '@/components/account/ContactAddressForm'
 import { NotificationPreferences } from '@/components/notifications/NotificationPreferences'
@@ -54,7 +56,7 @@ export async function AccountSettings({
   // the sealed identity email — the same self-read used above, never a reveal.
   // covenant_subscriptions is a Phase-1 RLS table (Slice 7); this is the
   // viewer's own settings page, so it reads through the restricted app role.
-  const [transactions, subscription, registrations] = await Promise.all([
+  const [transactions, subscription, registrations, shopOrders] = await Promise.all([
     listMemberTransactions(
       { userId, role: user.role, subjectId: user.subjectId, email: identity.email },
       10
@@ -70,6 +72,8 @@ export async function AccountSettings({
         event: { select: { title: true, slug: true, startDate: true } },
       },
     }),
+    // Slice 23e: shop purchases, with downloads for digital items.
+    listBuyerShopOrders(userId, 20),
   ])
 
   const rows = [
@@ -168,6 +172,9 @@ export async function AccountSettings({
 
       {/* Transaction log ------------------------------------------- */}
       <TransactionLog transactions={transactions} fullLogHref={transactionsHref} />
+
+      {/* Shop purchases ----------------------------------------------- */}
+      <ShopPurchases orders={shopOrders} />
 
       {/* Events -------------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">

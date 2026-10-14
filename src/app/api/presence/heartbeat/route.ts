@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { handle, requireActor } from '@/lib/course-builder/http'
+import { handle, limitWrites, requireActor } from '@/lib/course-builder/http'
 import { touchPresence } from '@/lib/presence/presence'
 
 export const dynamic = 'force-dynamic'
@@ -14,6 +14,9 @@ export const dynamic = 'force-dynamic'
 export async function POST() {
   return handle(async () => {
     const actor = await requireActor()
+    // The client beats every 30 seconds; 10 a minute leaves a wide margin
+    // while stopping one account hammering a single hot user_presence row.
+    limitWrites(actor, 'presence', 10)
     await touchPresence(actor.userId)
     return NextResponse.json({ ok: true })
   })

@@ -12,9 +12,11 @@ import {
   downgradeAiSubscriptionToFree,
   isPaidAiTier,
 } from '@/lib/ai-subscription'
-import { feeTierFor, isPromotionFeeTier } from '@/lib/pricing/promotion-fees'
+import { isBoostPlacement, LEGACY_TIER_DAYS } from '@/lib/pricing/boost-pricing'
 import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
 import { markSalePaid } from '@/lib/course-builder/sales'
+import { markOrderPaid } from '@/lib/coach-products/orders'
+import { markShopOrderPaid } from '@/lib/shop/orders'
 
 /**
  * Checkout dispatch, lifted out of the route module.
@@ -107,11 +109,9 @@ export async function handleCheckoutCompleted(
     }
 
     case 'shop_order': {
-      if (!session.metadata?.orderId) return
-      await prisma.order.updateMany({
-        where: { id: session.metadata.orderId },
-        data: { paymentStatus: 'PAID', transactionId: session.payment_intent as string },
-      })
+      // Slice 23: amount-checked against the server-priced order and
+      // idempotent. A bare orderId is no longer enough to mark anything paid.
+      await markShopOrderPaid(session)
       return
     }
 
@@ -163,8 +163,32 @@ export async function handleCheckoutCompleted(
 
     case 'promotion_fee': {
       const promotionRequestId = session.metadata?.promotionRequestId
-      const tier = session.metadata?.feeTier
-      if (!promotionRequestId || !isPromotionFeeTier(tier)) return
+      if (!promotionRequestId) return
+
+      // Spec 6.4: what this session bought was frozen into its metadata at
+      // checkout from BoostPricing. A session created before that change
+      // carries only the legacy feeTier; it still gets what it paid for.
+      const metaPlacement = session.metadata?.placement
+      const legacyTier = session.metadata?.feeTier
+      const placement = isBoostPlacement(metaPlacement) ? metaPlacement : null
+      const frozenDays = Number.parseInt(session.metadata?.boostDays ?? '', 10)
+      const frozenCents = Number.parseInt(session.metadata?.amountCents ?? '', 10)
+      const boostDays =
+        placement && Number.isInteger(frozenDays) && frozenDays > 0
+          ? frozenDays
+          : legacyTier && LEGACY_TIER_DAYS[legacyTier]
+            ? LEGACY_TIER_DAYS[legacyTier]
+            : null
+      if (!boostDays) {
+        console.error('[promotion_fee] session carries no boost terms', { promotionRequestId })
+        return
+      }
+      // A session whose charge does not match its frozen price is not a
+      // payment for this boost.
+      if (placement && session.amount_total !== frozenCents) {
+        console.error('[promotion_fee] paid amount does not match the frozen price', { promotionRequestId })
+        return
+      }
 
       const request = await prisma.promotionRequest.findUnique({
         where: { id: promotionRequestId },
@@ -174,9 +198,7 @@ export async function handleCheckoutCompleted(
       // does nothing further, so the entity is never re-published/re-boosted.
       if (!request || request.status === 'LIVE') return
 
-      const { boostDays } = feeTierFor(tier)
-      const boostedUntil = new Date()
-      boostedUntil.setDate(boostedUntil.getDate() + boostDays)
+      const boostedUntil = new Date(Date.now() + boostDays * 86_400_000)
 
       if (request.entityType === 'EVENT') {
         await prisma.event.update({
@@ -197,11 +219,23 @@ export async function handleCheckoutCompleted(
           where: { id: request.entityId },
           data: { isListed: true, boostedUntil },
         })
+      } else if (request.entityType === 'COACH_PROFILE') {
+        // Slice 22 (6.4). The storefront is already published; the boost only
+        // moves it up the directory until boostedUntil passes, with no job.
+        await prisma.coachProfile.update({
+          where: { id: request.entityId },
+          data: { boostedUntil, boostPlacement: placement ?? 'DIRECTORY_TOP' },
+        })
       }
 
       await prisma.promotionRequest.update({
         where: { id: promotionRequestId },
-        data: { status: 'LIVE', feeTier: tier },
+        data: {
+          status: 'LIVE',
+          ...(placement
+            ? { placement, amountCents: frozenCents, boostDays }
+            : { feeTier: legacyTier ?? null, boostDays }),
+        },
       })
       return
     }
@@ -211,6 +245,13 @@ export async function handleCheckoutCompleted(
       // method completes unpaid and is settled by
       // checkout.session.async_payment_succeeded instead.
       await markSalePaid(session)
+      return
+    }
+
+    case 'coach_product': {
+      // Slice 22c. Idempotent and amount-checked inside markOrderPaid; a
+      // delayed payment method settles via async_payment_succeeded.
+      await markOrderPaid(session)
       return
     }
 

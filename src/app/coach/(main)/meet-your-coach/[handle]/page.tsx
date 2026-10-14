@@ -1,5 +1,6 @@
 import { getCoachByHandle } from '@/lib/coach-directory'
 import { CoachProfileView } from '@/components/coach/CoachProfileView'
+import { parsePosition } from '@/lib/coach-storefront/events'
 
 // Published profiles should appear as soon as they go live.
 export const dynamic = 'force-dynamic'
@@ -20,9 +21,12 @@ export async function generateMetadata({
 
 export default async function CoachProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ handle: string }>
+  searchParams: Promise<{ pos?: string | string[] }>
 }) {
   const { handle } = await params
-  return <CoachProfileView handle={handle} />
+  const { pos } = await searchParams
+  return <CoachProfileView handle={handle} searchPosition={parsePosition(pos)} />
 }

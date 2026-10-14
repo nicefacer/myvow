@@ -53,8 +53,10 @@ describe('Meet your coach inside the client dashboard (Slice 19 Task 2)', () => 
     expect(screen.getByText('Jane Doe')).toBeInTheDocument()
     expect(screen.getByText('Sam Lee')).toBeInTheDocument()
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
-    expect(hrefs).toContain('/client/dashboard/meet-your-coach/jane-doe')
-    expect(hrefs).toContain('/client/dashboard/meet-your-coach/sam-lee')
+    // Each storefront link carries the directory position the visitor saw, so
+    // the storefront can record a SEARCH_CLICK there (Slice 22, spec 6.1).
+    expect(hrefs).toContain('/client/dashboard/meet-your-coach/jane-doe?pos=1')
+    expect(hrefs).toContain('/client/dashboard/meet-your-coach/sam-lee?pos=2')
     expect(hrefs.some((h) => h?.startsWith('/coach/'))).toBe(false)
   })
 
@@ -63,7 +65,7 @@ describe('Meet your coach inside the client dashboard (Slice 19 Task 2)', () => 
     render(await MeetYourCoachPanel({}))
     expect(screen.getByRole('link', { name: /Jane Doe/ })).toHaveAttribute(
       'href',
-      '/coach/meet-your-coach/jane-doe'
+      '/coach/meet-your-coach/jane-doe?pos=1'
     )
   })
 

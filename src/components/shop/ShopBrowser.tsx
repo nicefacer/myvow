@@ -104,19 +104,19 @@ export function ShopBrowser({ basePath }: { basePath: string }) {
                   <h3 className="font-semibold hover:text-plum-800 transition-colors">{product.name}</h3>
                 </Link>
                 <p className="text-sm text-gray-500 mt-1">{product.category}</p>
-                <span className="text-lg font-bold text-plum-800">{formatCurrency(product.price)}</span>
+                <span className="text-lg font-bold text-plum-800">{formatCurrency(product.displayPrice ?? product.price)}</span>
               </CardContent>
               <CardFooter>
                 <Button
                   className="w-full"
                   onClick={() => addItem({
                     productId: product.id, name: product.name,
-                    slug: product.slug, price: product.price,
+                    slug: product.slug, price: product.displayPrice ?? product.price,
                     image: product.images?.[0],
                   })}
-                  disabled={product.inventory < 1}
+                  disabled={product.isPhysical !== false && product.inventory < 1}
                 >
-                  {product.inventory < 1 ? 'Out of Stock' : 'Add to Cart'}
+                  {product.isPhysical !== false && product.inventory < 1 ? 'Out of Stock' : 'Add to Cart'}
                 </Button>
               </CardFooter>
             </Card>

@@ -14,7 +14,8 @@ describe('resolveLayout', () => {
       { kind: 'BANNER', isVisible: true, sortOrder: 5, settings: {} },
       { kind: 'IDENTITY', isVisible: true, sortOrder: 10, settings: {} },
     ])
-    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT'])
+    // CONTACT_CTA is always-visible, so it is re-added (canonically last).
+    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT', 'CONTACT_CTA'])
   })
 
   it('drops a hidden section', () => {
@@ -26,15 +27,28 @@ describe('resolveLayout', () => {
     expect(result.map((s) => s.kind)).not.toContain('FAQ')
   })
 
-  it('REGRESSION: keeps BANNER and IDENTITY even when stored hidden', () => {
+  it('REGRESSION: keeps BANNER, IDENTITY and CONTACT_CTA even when stored hidden', () => {
     // The API forbids hiding them, but a row written before that guard -- or
     // by hand -- must not produce a nameless, pictureless page.
     const result = resolveLayout([
       { kind: 'BANNER', isVisible: false, sortOrder: 0, settings: {} },
       { kind: 'IDENTITY', isVisible: false, sortOrder: 1, settings: {} },
       { kind: 'ABOUT', isVisible: true, sortOrder: 2, settings: {} },
+      { kind: 'CONTACT_CTA', isVisible: false, sortOrder: 3, settings: {} },
     ])
-    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT'])
+    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT', 'CONTACT_CTA'])
+  })
+
+  it('REGRESSION: a CONTACT_CTA hidden back when it was an inert text block renders again', () => {
+    // Hideable until the section became the enquiry chatbox. Rows stored hidden
+    // then must not leave a storefront with no way to contact the coach.
+    const result = resolveLayout([
+      { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+      { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+      { kind: 'CONTACT_CTA', isVisible: false, sortOrder: 2, settings: {} },
+      { kind: 'ABOUT', isVisible: true, sortOrder: 3, settings: {} },
+    ])
+    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'CONTACT_CTA', 'ABOUT'])
   })
 
   it('parses settings through parseSettings', () => {
@@ -51,8 +65,9 @@ describe('resolveLayout', () => {
       { kind: 'BANNER' as const, isVisible: true, sortOrder: 0, settings: {} },
       { kind: 'IDENTITY' as const, isVisible: true, sortOrder: 5, settings: {} },
     ]
-    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'ABOUT', 'IDENTITY'])
-    expect(resolveLayout([...rows].reverse()).map((s) => s.kind)).toEqual(['BANNER', 'ABOUT', 'IDENTITY'])
+    const expected = ['BANNER', 'ABOUT', 'IDENTITY', 'CONTACT_CTA']
+    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(expected)
+    expect(resolveLayout([...rows].reverse()).map((s) => s.kind)).toEqual(expected)
   })
 
   it('falls back when every stored kind is unrecognized, rather than rendering nothing', () => {
@@ -67,22 +82,24 @@ describe('resolveLayout', () => {
       { kind: 'LEGACY_BLOCK' as never, isVisible: true, sortOrder: 1, settings: {} },
       { kind: 'IDENTITY' as const, isVisible: true, sortOrder: 2, settings: {} },
     ]
-    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY'])
+    expect(resolveLayout(rows).map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'CONTACT_CTA'])
   })
 
-  it('REGRESSION: re-adds an omitted BANNER and IDENTITY at their canonical position', () => {
+  it('REGRESSION: re-adds an omitted BANNER, IDENTITY and CONTACT_CTA at their canonical position', () => {
     // ALWAYS_VISIBLE only rescues a row that exists but is hidden. A row set
-    // that never contained them must still not produce a nameless page.
+    // that never contained them must still not produce a nameless page, or one
+    // with no enquiry path.
     const result = resolveLayout([{ kind: 'ABOUT', isVisible: true, sortOrder: 0, settings: {} }])
-    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT'])
+    expect(result.map((s) => s.kind)).toEqual(['BANNER', 'IDENTITY', 'ABOUT', 'CONTACT_CTA'])
   })
 
-  it('does not duplicate BANNER and IDENTITY when they are already present', () => {
+  it('does not duplicate the always-visible kinds when they are already present', () => {
     const result = resolveLayout([
       { kind: 'IDENTITY', isVisible: true, sortOrder: 0, settings: {} },
       { kind: 'ABOUT', isVisible: true, sortOrder: 1, settings: {} },
       { kind: 'BANNER', isVisible: true, sortOrder: 2, settings: {} },
+      { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 3, settings: {} },
     ])
-    expect(result.map((s) => s.kind)).toEqual(['IDENTITY', 'ABOUT', 'BANNER'])
+    expect(result.map((s) => s.kind)).toEqual(['IDENTITY', 'ABOUT', 'BANNER', 'CONTACT_CTA'])
   })
 })

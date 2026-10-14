@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { MessageCircle, Send } from 'lucide-react'
+import { usualReplyLine } from '@/lib/presence/format'
+import { OfferCard, parseOffer, type OfferView } from './OfferCard'
 
 /**
  * The storefront enquiry box.
  *
  * Chat sits ahead of booking on purpose: it is the step through which a coach
  * closes a client. This is an enquiry box, not a messenger -- no attachments,
- * no typing indicators, no read receipts.
+ * no typing indicators, no read receipts. A coach can send a priced offer into
+ * the thread (slice 22b-2); it renders as an OfferCard in sequence.
  */
 
 const CTA_COPY = 'Chat with your coach before booking a session.'
@@ -21,6 +24,8 @@ interface ChatMessage {
   body: string
   senderId: string
   createdAt: string
+  /** Set on an OFFER message: the card it carries. */
+  offer: OfferView | null
 }
 
 /** Union by id (the fetched copy wins), oldest first. Never drops a message. */
@@ -43,6 +48,7 @@ function parseMessage(raw: unknown): ChatMessage | null {
     body: m.body,
     senderId: typeof m.senderId === 'string' ? m.senderId : '',
     createdAt: typeof m.createdAt === 'string' ? m.createdAt : '',
+    offer: m.kind === 'OFFER' ? parseOffer(m.offer) : null,
   }
 }
 
@@ -63,7 +69,7 @@ interface Props {
 /** Presence shows only what is known; an absent number stays absent. */
 function presenceLine(online: boolean, responseMinutes: number | null): string | null {
   if (online) return 'Online now'
-  if (responseMinutes != null) return `Usually replies in about ${responseMinutes} minutes`
+  if (responseMinutes != null) return usualReplyLine(responseMinutes)
   return null
 }
 
@@ -84,6 +90,7 @@ export function StorefrontChat({
       <div>
         <Link
           href={`/auth/c/login?callbackUrl=${encodeURIComponent(returnPath)}`}
+          data-track="cta:chat-sign-in"
           className="inline-flex items-center gap-2 rounded-full bg-mv-plum px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
         >
           <MessageCircle className="w-4 h-4" aria-hidden="true" />
@@ -206,6 +213,7 @@ function SignedInChat({
           body,
           senderId: '',
           createdAt: new Date().toISOString(),
+          offer: null,
         }
         setMessages((current) => mergeMessages(current, [local]))
       }
@@ -227,11 +235,19 @@ function SignedInChat({
       {messages.length > 0 && (
         <ul
           ref={listRef}
-          className="my-4 max-h-72 overflow-y-auto space-y-2"
+          className="my-4 max-h-96 overflow-y-auto space-y-2"
           aria-label={`Conversation with ${coachName}`}
         >
           {messages.map((m) => {
             const fromCoach = m.senderId === coachUserId
+            if (m.offer) {
+              return (
+                <li key={m.id} className="mr-8">
+                  <p className="text-xs text-mv-ink/45 mb-0.5">{coachName} sent an offer</p>
+                  <OfferCard offer={m.offer} viewer="buyer" onChanged={() => void load()} />
+                </li>
+              )
+            }
             return (
               <li key={m.id} className={fromCoach ? 'mr-8' : 'ml-8 text-right'}>
                 <p className="text-xs text-mv-ink/45 mb-0.5">{fromCoach ? coachName : 'You'}</p>
@@ -267,6 +283,7 @@ function SignedInChat({
           </div>
           <button
             type="submit"
+            data-track="cta:chat-send"
             disabled={sending || draft.trim().length === 0}
             className="inline-flex items-center gap-2 rounded-full bg-mv-plum px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >

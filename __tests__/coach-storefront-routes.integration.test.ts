@@ -5,7 +5,7 @@
 /**
  * Storefront routes end to end, session mocked. Proves the authz boundary and
  * the two invariants the public page depends on: sections replace atomically,
- * and BANNER/IDENTITY cannot be hidden.
+ * and BANNER/IDENTITY/CONTACT_CTA cannot be hidden.
  * Run `npm run test:db:reset` first.
  */
 export {}
@@ -212,6 +212,7 @@ describe('PATCH /api/coach/storefront', () => {
           { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
           { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
           { kind: 'FAQ', isVisible: true, sortOrder: 2, settings: { heading: 'x'.repeat(121) } },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 3, settings: {} },
         ],
       })
     )
@@ -232,6 +233,7 @@ describe('PATCH /api/coach/storefront', () => {
             sortOrder: 2,
             settings: { heading: 'Common questions', payload: { blob: 'x'.repeat(5000) } },
           },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 3, settings: {} },
         ],
       })
     )
@@ -254,6 +256,7 @@ describe('PATCH /api/coach/storefront', () => {
           { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
           { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
           { kind: 'ABOUT', isVisible: true, sortOrder: 2, settings: { heading: 'My story' } },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 3, settings: {} },
         ],
       })
     )
@@ -262,6 +265,7 @@ describe('PATCH /api/coach/storefront', () => {
         sections: [
           { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
           { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 2, settings: {} },
         ],
       })
     )
@@ -273,18 +277,32 @@ describe('PATCH /api/coach/storefront', () => {
     expect(rows).toEqual([
       { kind: 'BANNER', sortOrder: 0 },
       { kind: 'IDENTITY', sortOrder: 1 },
+      { kind: 'CONTACT_CTA', sortOrder: 2 },
     ])
     expect(new Set(rows.map((r) => r.sortOrder)).size).toBe(rows.length)
   })
 
-  it('REGRESSION: refuses to hide BANNER or IDENTITY', async () => {
-    const coach = await makeCoach()
-    actAs(coach.userId)
-    const res = await route.PATCH(
-      patchReq({ sections: [{ kind: 'BANNER', isVisible: false, sortOrder: 0, settings: {} }] })
-    )
-    expect(res.status).toBe(400)
-  })
+  it.each(['BANNER', 'IDENTITY', 'CONTACT_CTA'] as const)(
+    'REGRESSION: refuses to hide %s, with every always-visible kind present',
+    async (hidden) => {
+      // The full always-visible set is sent, so the refusal is for the HIDING and
+      // not for an omission (which has its own tests below).
+      const coach = await makeCoach()
+      actAs(coach.userId)
+      const res = await route.PATCH(
+        patchReq({
+          sections: (['BANNER', 'IDENTITY', 'CONTACT_CTA'] as const).map((kind, i) => ({
+            kind,
+            isVisible: kind !== hidden,
+            sortOrder: i,
+            settings: {},
+          })),
+        })
+      )
+      expect(res.status).toBe(400)
+      expect(await prisma.coachStorefrontSection.count({ where: { profileId: coach.profileId } })).toBe(0)
+    }
+  )
 
   it('REGRESSION: rejects a duplicate kind rather than hitting the unique constraint', async () => {
     const coach = await makeCoach()
@@ -309,6 +327,7 @@ describe('PATCH /api/coach/storefront', () => {
           { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
           { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
           { kind: 'ABOUT', isVisible: true, sortOrder: 2, settings: {} },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 3, settings: {} },
         ],
       })
     )
@@ -318,6 +337,7 @@ describe('PATCH /api/coach/storefront', () => {
         sections: [
           { kind: 'IDENTITY', isVisible: true, sortOrder: 0, settings: {} },
           { kind: 'FAQ', isVisible: true, sortOrder: 1, settings: {} },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 2, settings: {} },
         ],
       })
     )
@@ -331,6 +351,7 @@ describe('PATCH /api/coach/storefront', () => {
       { kind: 'BANNER', sortOrder: 0 },
       { kind: 'IDENTITY', sortOrder: 1 },
       { kind: 'ABOUT', sortOrder: 2 },
+      { kind: 'CONTACT_CTA', sortOrder: 3 },
     ])
     const profile = await prisma.coachProfile.findUnique({
       where: { id: coach.profileId },
@@ -343,9 +364,32 @@ describe('PATCH /api/coach/storefront', () => {
     const coach = await makeCoach()
     actAs(coach.userId)
     const res = await route.PATCH(
-      patchReq({ sections: [{ kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} }] })
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'CONTACT_CTA', isVisible: true, sortOrder: 1, settings: {} },
+        ],
+      })
     )
     expect(res.status).toBe(400)
+  })
+
+  it('REGRESSION: refuses a sections patch that omits CONTACT_CTA', async () => {
+    // A patch replaces the whole list, so leaving it out would delete the only
+    // enquiry path off the storefront.
+    const coach = await makeCoach()
+    actAs(coach.userId)
+    const res = await route.PATCH(
+      patchReq({
+        sections: [
+          { kind: 'BANNER', isVisible: true, sortOrder: 0, settings: {} },
+          { kind: 'IDENTITY', isVisible: true, sortOrder: 1, settings: {} },
+          { kind: 'ABOUT', isVisible: true, sortOrder: 2, settings: {} },
+        ],
+      })
+    )
+    expect(res.status).toBe(400)
+    expect(await prisma.coachStorefrontSection.count({ where: { profileId: coach.profileId } })).toBe(0)
   })
 
   it('403 on PATCH for a user with no coach profile', async () => {

@@ -86,6 +86,9 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     course build or review interrupted by a restart never finishes.
   - `POST /api/cron/course-payouts`: hourly at :20. If it never runs, coaches
     are never paid for course sales.
+  - `POST /api/cron/coach-product-payouts`: hourly at :40. If it never runs,
+    unanswered deliveries are never accepted and coaches are never paid for
+    product sales.
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
   `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
   it is empty every route answers 401. Then check with

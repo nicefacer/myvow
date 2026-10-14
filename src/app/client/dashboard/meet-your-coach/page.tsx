@@ -5,7 +5,18 @@ import { MeetYourCoachPanel } from '@/components/coach/MeetYourCoachPanel'
 export const metadata: Metadata = { title: 'Meet your coach · MyVow' }
 export const dynamic = 'force-dynamic'
 
-export default async function ClientMeetYourCoachPage() {
+export default async function ClientMeetYourCoachPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>
+}) {
   await requireUser('/auth/c/login')
-  return <MeetYourCoachPanel embedded basePath="/client/dashboard/meet-your-coach" />
+  const { view } = await searchParams
+  return (
+    <MeetYourCoachPanel
+      embedded
+      basePath="/client/dashboard/meet-your-coach"
+      view={view === 'services' ? 'services' : 'coaches'}
+    />
+  )
 }

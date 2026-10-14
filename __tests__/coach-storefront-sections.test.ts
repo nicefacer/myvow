@@ -20,8 +20,12 @@ describe('SECTION_KINDS', () => {
 })
 
 describe('ALWAYS_VISIBLE', () => {
-  it('is banner and identity -- a storefront with no name or picture cannot convert', () => {
-    expect([...ALWAYS_VISIBLE].sort()).toEqual(['BANNER', 'IDENTITY'])
+  it('is banner, identity and contact -- a storefront with no name, picture or enquiry path cannot convert', () => {
+    expect([...ALWAYS_VISIBLE].sort()).toEqual(['BANNER', 'CONTACT_CTA', 'IDENTITY'])
+  })
+
+  it('REGRESSION: CONTACT_CTA cannot be hidden, because it is the only enquiry path', () => {
+    expect(ALWAYS_VISIBLE).toContain('CONTACT_CTA')
   })
 })
 

@@ -46,6 +46,9 @@ export async function getPublishedProductByHandleSlug(handle: string, slug: stri
     where: { handle, isPublished: true },
     select: {
       id: true,
+      // So the product page can tell the coach viewing her own product from a
+      // visitor; never rendered.
+      userId: true,
       handle: true,
       displayName: true,
       title: true,
@@ -68,4 +71,34 @@ export async function getPublishedProductByHandleSlug(handle: string, slug: stri
   if (!product) return null
 
   return { profile, product }
+}
+
+/**
+ * Every published product from every published storefront -- the services
+ * view of /meet-your-coach (spec 5.4), so a buyer can search gigs across
+ * coaches rather than only through one coach's page. The same product record
+ * is listed on the coach's own storefront: one record, two surfaces.
+ *
+ * Only what a card shows: no reviews, no FAQs, no buyer names.
+ */
+export async function listPublishedProducts(limit = 200) {
+  return prisma.coachProduct.findMany({
+    where: { visibility: 'PUBLISHED', profile: { isPublished: true } },
+    orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }, { createdAt: 'desc' }],
+    take: limit,
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      tagline: true,
+      category: true,
+      productType: true,
+      ratingAverage: true,
+      ratingCount: true,
+      heroMediaId: true,
+      packages: { select: { tier: true, priceCents: true, currency: true, originalPriceCents: true, discountPercent: true, discountEndsAt: true } },
+      media: { where: { kind: 'IMAGE' }, orderBy: { sortOrder: 'asc' }, take: 1, select: { id: true, mediaObjectId: true } },
+      profile: { select: { handle: true, displayName: true, avatar: true } },
+    },
+  })
 }

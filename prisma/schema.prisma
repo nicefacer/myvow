@@ -160,6 +160,11 @@ model User {
   friendPostComments   FriendPostComment[]
   friendPostTags       FriendPostTag[]
   ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
+  /// Slice 23: shop products this user sells.
+  shopProducts         Product[]             @relation("ShopProductSeller")
+  shopLedger           ShopSellerLedgerEntry[]
+  shopPayoutAccount    ShopPayoutAccount?
+  shopPayouts          ShopPayout[]
   // Slice 9 course builder: courses this coach authors, and uploaded media.
   coachCoursesOwned    CoachCourse[]
   mediaObjects         MediaObject[]
@@ -168,6 +173,7 @@ model User {
   // Slice 11: courses this person is enrolled in, and course purchases.
   coachCourseEnrollments CoachCourseEnrollment[]
   coachCourseSales       CoachCourseSale[]
+  coachProductOrders     CoachProductOrder[]
   // My Services: storefront product reviews this person has written.
   coachProductReviews    CoachProductReview[]
   // My Forum: coach-forum participation.
@@ -291,6 +297,23 @@ model Product {
   // NGO-specific
   proceedsTo String? // "general", "building", "programs"
 
+  /// Slice 23: who is paid the product price. NULL is MyVow itself (the
+  /// ministry's own goods, settled to the platform, as every product was
+  /// before sellers existed). A seller lists digital products only; only
+  /// MyVow sells physical goods.
+  sellerUserId String?
+  seller       User?   @relation("ShopProductSeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
+  /// Admin-set shipping charge per unit for a physical product, in cents.
+  shippingCents Int?
+  /// The downloadable file of a digital product: a MediaObject of purpose
+  /// shop-product-file, readable only by its seller, admins, and buyers with
+  /// a paid, unrefunded order for this product. Never a public URL.
+  digitalMediaId String? @db.Uuid
+  /// Stripe Tax product tax code (a verified txcd_ id from SHOP_TAX_CODES).
+  /// Many US states tax digital goods, by category; NULL falls back to the
+  /// default for the product's kind.
+  taxCode String? @db.VarChar(20)
+
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
 
@@ -304,6 +327,7 @@ model Product {
   updatedAt DateTime @updatedAt
 
   @@index([category, status])
+  @@index([sellerUserId, status])
   @@map("products")
 }
 
@@ -343,11 +367,28 @@ model Order {
   transactionId   String?
 
   fulfillmentStatus FulfillmentStatus @default(PENDING)
+  /// Slice 23d: who is carrying a physical order (admin-entered logistics).
+  carrier           String?           @db.VarChar(80)
   trackingNumber    String?
   shippedDate       DateTime?
   deliveredDate     DateTime?
 
   notes String?
+
+  /// Slice 23 Model A, in integer cents, priced on the server at checkout.
+  /// The Decimal columns above are kept, in dollars, for older readers.
+  /// buyer pays = products + shipping + adminFee + processingFee + tax.
+  productsCents      Int?
+  shippingCents      Int?
+  adminFeeCents      Int?
+  processingFeeCents Int?
+  taxCents           Int?
+  totalCents         Int?
+  /// The actual Stripe fee once settled, for reporting. The buyer paid the
+  /// published-rate estimate; any difference is MyVow's, never a seller's.
+  actualProcessorFeeCents Int?
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  paidAt                  DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -641,6 +682,24 @@ model OrderItem {
   unitPrice  Decimal
   totalPrice Decimal
 
+  /// Slice 23: per-line settlement, because one cart can mix MyVow's goods and
+  /// several sellers' products. NULL seller is MyVow.
+  sellerUserId       String?
+  /// The product price per unit, frozen at checkout. The seller earns
+  /// unitPriceCents * quantity -- nothing is deducted from it.
+  unitPriceCents     Int?
+  /// MyVow's admin fee for this line (all units), frozen at checkout.
+  adminFeeCents      Int     @default(0)
+  shippingCents      Int     @default(0)
+  /// Sales tax Stripe Tax charged on THIS line, recorded at payment, so a
+  /// refund can return the tax on the product as well as its price.
+  taxCents           Int     @default(0)
+  /// Refunds return the product price only (owner decision); the transaction
+  /// fees are kept.
+  refundedCents      Int     @default(0)
+  refundedAt         DateTime?
+
+  @@index([sellerUserId])
   @@map("order_items")
 }
 
@@ -1762,14 +1821,37 @@ model SafetyEvent {
 }
 
 // === CONTENT BOOST PRICING ===
-model BoostPricing {
-  id           String   @id @default(cuid())
-  entityType   String   @unique // BLOG_POST, EVENT, PRODUCT, PROGRAM
-  price        Decimal  @db.Decimal(10, 2)
-  durationDays Int
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+/// Where on MyVow's pages a boosted listing appears (spec 6.4). An enum, not
+/// free text, so a placement cannot be invented at a call site and the
+/// directory can only sort by positions that exist. Adding one is an enum
+/// migration plus a BoostPricing row.
+enum BoostPlacement {
+  DIRECTORY_TOP      // top of /meet-your-coach (or the entity's own directory)
+  CATEGORY_TOP       // top of one specialty's / category's results
+  SEARCH_RESULTS_TOP // top of keyword search results
+  HOMEPAGE_FEATURED  // a slot on the MyVow homepage
+}
 
+/// The ONE boost price table, for both rails: the Stripe promotion_fee checkout
+/// and the wallet route. An admin sets a price per (content type, placement)
+/// at /admin/boost-pricing. The amount charged is frozen onto the
+/// PromotionRequest at checkout, so a later price change never rewrites what a
+/// past boost cost.
+model BoostPricing {
+  id           String         @id @default(cuid())
+  /// A PromotionEntityType value (EVENT, PROGRAM, GROUP, COACH_PROFILE, ...)
+  /// or a wallet-boostable type (BLOG_POST, PRODUCT).
+  entityType   String
+  placement    BoostPlacement
+  /// Minor units, as every other money column here. Was Decimal `price`.
+  priceCents   Int
+  durationDays Int
+  /// Off means not offered; nothing can be bought at an inactive price.
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([entityType, placement])
   @@map("boost_pricing")
 }
 
@@ -1942,7 +2024,17 @@ model CoachProfile {
 
   acceptingClients Boolean @default(true)
   isPublished      Boolean @default(false)
+  /// Admin-set. Still a vetting signal for coach recommendations, but no longer
+  /// orders the directory: that is boostedUntil (spec 6.4), which expires on
+  /// its own.
   isFeatured       Boolean @default(false)
+
+  /// Slice 22 (6.4): a paid boost, live while in the future. No job clears it.
+  boostedUntil   DateTime?
+  boostPlacement BoostPlacement?
+  /// The coach's own opt-in from Settings. Off: My Bookings explains boosting
+  /// and offers nothing.
+  boostOptIn     Boolean         @default(false)
 
   // Denormalised review aggregates, recalculated when a review is written.
   ratingAverage Float @default(0)
@@ -1954,6 +2046,8 @@ model CoachProfile {
   forum        CoachForum?
   credentials  CoachCredential[]
   sections     CoachStorefrontSection[]
+  /// Slice 22 (6.1): anonymous storefront counts for My Bookings.
+  storefrontEvents CoachStorefrontEvent[]
   theme        CoachStorefrontTheme     @default(PLUM)
 
   createdAt DateTime @default(now())
@@ -2171,6 +2265,9 @@ model CoachProduct {
   faqs     CoachProductFaq[]
   media    CoachProductMedia[]
   reviews  CoachProductReview[]
+  /// Slice 22c: purchases. Restrict on the order side -- a product that has
+  /// been sold is a financial record and cannot be hard-deleted.
+  orders   CoachProductOrder[]
 
   @@unique([profileId, slug])
   @@index([profileId, visibility])
@@ -2548,6 +2645,8 @@ model Conversation {
 
   participants ConversationParticipant[]
   messages     Message[]
+  /// In-chat offers sent into this thread (slice 22b-2).
+  quotes       ServiceQuote[]
 
   /// Time-to-first-reply, measured on the thread because that is what it is a
   /// property of. Both are WRITE-ONCE (set only while null): a long thread
@@ -2611,6 +2710,14 @@ model Message {
   attachmentMediaId String?
   readAt            DateTime?
 
+  /// Set on an OFFER message. A real relation, unlike attachmentMediaId which
+  /// this schema deliberately leaves un-FK'd: an offer is a commerce object,
+  /// and a message pointing at a deleted offer would be a priced promise with
+  /// nothing behind it. Restrict, not Cascade: an accepted offer is a financial
+  /// record and must not vanish with a message.
+  offerId String?       @db.Uuid
+  offer   ServiceQuote? @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
   createdAt DateTime @default(now())
 
   @@index([conversationId, createdAt])
@@ -2623,6 +2730,8 @@ enum MessageKind {
   VIDEO
   AUDIO
   VOICE
+  /// Slice 22b-2: an in-chat offer; the message's offerId points at it.
+  OFFER
 }
 
 /// Slice 15b: user-level block. Either direction hides feed content and
@@ -2904,6 +3013,8 @@ model Counselor {
   sessions              CounselingSession[]
   consents              EngagementConsent[]
   escrows               EscrowTransaction[]
+  /// Slice 22c: coach products this counselor sold.
+  productOrders         CoachProductOrder[]
   goodwillPayments      PlatformGoodwillPayment[]
   discountCodes         DiscountCode[]
   quotes                ServiceQuote[]
@@ -3695,6 +3806,18 @@ enum QuoteStatus {
   ACCEPTED
   EXPIRED
   WITHDRAWN
+  /// The client said no. Before slice 22b-2 a client could only let a quote
+  /// lapse, and "no thanks" is a different fact from "ran out of time".
+  DECLINED
+}
+
+enum QuoteKind {
+  CUSTOM_SESSION
+  BUNDLE
+  /// Accepted into the enum but refused by the API until Slice 22c builds the
+  /// product checkout its acceptance depends on. A coach must not be able to
+  /// send an offer a buyer cannot accept.
+  PRODUCT_LINK
 }
 
 /// A discount code, scoped to whoever owns it.
@@ -3798,11 +3921,35 @@ model ServiceQuote {
 
   acceptedEscrowId String? @db.Uuid
 
+  /// The chat thread this offer was sent into. NULL for a quote sent outside
+  /// a conversation, which is how every quote before slice 22b-2 was created --
+  /// so this stays optional rather than backfilled. SetNull because deleting a
+  /// conversation must not delete the financial record of an offer that may
+  /// already have been accepted and charged.
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  kind QuoteKind @default(CUSTOM_SESSION)
+
+  /// The coach's own words for the shape of the work: "90 minutes",
+  /// "3 sessions over a month". Free text because a bespoke offer is bespoke.
+  durationLabel String? @db.VarChar(60)
+  deliveryDays  Int?
+
+  /// Set by the moderation agent (moderatePromotionRequest) when an in-chat
+  /// offer's text looks off-policy, e.g. soliciting payment outside MyVow.
+  /// Advisory only: flagged for an admin, never used to refuse the send.
+  moderationFlag String? @db.Text
+
+  /// The OFFER message(s) that carry this quote into its thread.
+  messages Message[]
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([subjectId, status])
   @@index([counselorId, status])
+  @@index([conversationId])
   @@map("service_quotes")
 }
 
@@ -5115,6 +5262,9 @@ enum PromotionEntityType {
   /// Unlike EVENT/PROGRAM, the entity already exists before the inquiry --
   /// the group is promoted, not created by promoting.
   GROUP
+  /// Slice 22 (6.4): a coach's own storefront, boosted in the directory.
+  /// Exists before the inquiry, like GROUP; entityId is the CoachProfile.id.
+  COACH_PROFILE
 }
 
 enum PromotionStatus {
@@ -5143,7 +5293,15 @@ model PromotionRequest {
   /// Advisory only; an admin still makes the call.
   moderationFlag String?         @db.Text
   adminNote      String?
+  /// LEGACY: the hardcoded STANDARD/FEATURED tier, before BoostPricing priced
+  /// placements. Kept for rows and in-flight checkouts made before that.
   feeTier        String?
+
+  /// Frozen at checkout from BoostPricing, so an admin's later price change
+  /// never rewrites what this boost cost or how long it lasts.
+  placement   BoostPlacement?
+  amountCents Int?
+  boostDays   Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5785,6 +5943,10 @@ enum CoachAiJobKind {
   ACTIVITY
   /// Rewrite a passage in a chosen voice. Synchronous; recorded for usage.
   REWRITE
+  /// Slice 22 (6.2): improvement suggestions for a coach's storefront, from
+  /// her own aggregates only. Synchronous; recorded for quota and so My
+  /// Bookings can show the latest. courseId is null.
+  STOREFRONT_SUGGESTIONS
   /// Reviewer over a whole course, in the background.
   REVIEW
 }
@@ -6187,4 +6349,264 @@ model TestimonialSessionInvite {
   @@unique([sessionId, userId])
   @@index([userId])
   @@map("testimonial_session_invites")
+}
+
+// ===========================================================================
+// SLICE 22c: COACH PRODUCT ORDERS
+//
+// A buyer pays for one CoachProduct package. Mirrors CoachCourseSale (Slice
+// 11), not escrow: separate charge and transfer, the platform take frozen at
+// checkout, the processor fee read from Stripe at payout. Legal transitions
+// live in src/lib/coach-products/order-state.ts and nowhere else.
+// ===========================================================================
+
+enum CoachProductOrderStatus {
+  PENDING    // checkout started, not paid
+  PAID       // just landed
+  DELIVERING // coach has started
+  DELIVERED  // coach says done, awaiting buyer
+  ACCEPTED   // buyer accepted, or the acceptance window lapsed
+  REFUNDED
+  CANCELLED
+}
+
+model CoachProductOrder {
+  id String @id @default(uuid()) @db.Uuid
+
+  productId String
+  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// A soft reference, deliberately not a foreign key: packageSnapshot is the
+  /// record of what was bought, and a coach editing her packages later must
+  /// not be blocked by a past sale.
+  packageId   String
+  buyerUserId String
+  buyer       User      @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  /// The selling coach's registry row, whose connected account is paid.
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  /// Snapshotted at purchase so later edits to the product cannot move what
+  /// was bought or what it cost.
+  titleSnapshot   String @db.VarChar(200)
+  packageSnapshot Json
+
+  grossCents        Int
+  currency          String @db.VarChar(3)
+  platformFeeBps    Int
+  platformTakeCents Int
+  /// Sales tax / VAT Stripe Tax added ON TOP of grossCents (spec 5.3 Reading
+  /// A). Never part of the coach's share; 0 while Stripe Tax is off.
+  taxCents          Int    @default(0)
+  processorFeeCents Int?
+  coachPayoutCents  Int?
+
+  status CoachProductOrderStatus @default(PENDING)
+
+  /// deliveryDays from the package, resolved at payment.
+  dueAt DateTime? @db.Timestamptz(6)
+
+  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripePaymentIntentId   String? @unique @db.VarChar(255)
+  stripeTransferId        String? @unique @db.VarChar(255)
+  stripeRefundId          String? @unique @db.VarChar(255)
+
+  paidAt        DateTime? @db.Timestamptz(6)
+  startedAt     DateTime? @db.Timestamptz(6)
+  deliveredAt   DateTime? @db.Timestamptz(6)
+  /// Set when the buyer sent a delivery back. A buyer may do that once.
+  sentBackAt    DateTime? @db.Timestamptz(6)
+  acceptedAt    DateTime? @db.Timestamptz(6)
+  transferAfter DateTime? @db.Timestamptz(6)
+  transferredAt DateTime? @db.Timestamptz(6)
+  refundedAt    DateTime? @db.Timestamptz(6)
+  /// Why the last transfer attempt did not happen, for the payouts cron log.
+  lastTransferError String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([counselorId, status])
+  @@index([status, transferAfter])
+  @@index([buyerUserId, status])
+  @@index([productId])
+  @@map("coach_product_orders")
+}
+
+// ===========================================================================
+// SLICE 22 (6.1): STOREFRONT EVENT CAPTURE
+//
+// One narrow append-only table, written from the server only, read by My
+// Bookings sections 2-5. Deliberately NO viewer identity -- no userId, no IP,
+// no session id, no user agent: a coach needs counts, not an audience list,
+// and a per-viewer trail of who browsed a marriage-counselling storefront is a
+// privacy liability with no product justification. Aggregation is therefore
+// safe by construction rather than by query discipline.
+// ===========================================================================
+
+enum CoachStorefrontEventKind {
+  SEARCH_IMPRESSION
+  SEARCH_CLICK
+  PROFILE_VIEW
+  PRODUCT_VIEW
+  SECTION_CLICK
+  CHECKOUT_STARTED
+  CHECKOUT_ABANDONED
+  CHECKOUT_SUCCEEDED
+  CHECKOUT_FAILED
+  NOT_FOUND
+}
+
+model CoachStorefrontEvent {
+  id        String                   @id @default(uuid()) @db.Uuid
+  profileId String
+  profile   CoachProfile             @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind      CoachStorefrontEventKind
+  /// Product, package, section or path the event concerns.
+  targetKey String?                  @db.VarChar(200)
+  /// Directory result position for SEARCH_IMPRESSION / SEARCH_CLICK, 1-based.
+  position  Int?
+  createdAt DateTime                 @default(now()) @db.Timestamptz(6)
+
+  @@index([profileId, kind, createdAt])
+  @@index([kind, createdAt])
+  @@map("coach_storefront_events")
+}
+
+// ===========================================================================
+// SLICE 23: THE SHOP ADMIN FEE (Model A)
+//
+// The buyer-side admin fee on /shop sales: a percentage OR a flat amount per
+// unit, set by an admin. Versioned exactly like PlatformFeeSetting -- a
+// change retires the current row and inserts a new one -- so "what was the
+// fee in March, and who changed it" has an answer, and fees already frozen
+// onto past order lines are untouched. This is NOT the coaching commission
+// (PlatformFeeSetting) and NOT the boost fee (BoostPricing).
+// ===========================================================================
+
+enum ShopFeeKind {
+  PERCENT // amount is basis points of the product price
+  FLAT    // amount is cents per unit
+}
+
+model ShopFeeSetting {
+  id     String      @id @default(uuid()) @db.Uuid
+  kind   ShopFeeKind
+  amount Int
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  changedByUserId String?
+  note            String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([retiredAt, effectiveFrom])
+  @@map("shop_fee_settings")
+}
+
+// ===========================================================================
+// SLICE 23: THE SELLER BALANCE
+//
+// An append-only ledger of signed entries per seller. A balance is never a
+// stored number that can be edited, only a sum that can be explained:
+//   SALE              +product price, available once the refund hold passes
+//   REFUND            -product price (owner decision: fees are kept)
+//   WITHDRAWAL        -amount sent to the seller's payout account
+//   WITHDRAWAL_RETURN +amount of a withdrawal that failed
+// available = sum(amount where availableAt <= now); pending = SALEs not yet
+// available. A refund after a withdrawal can leave the balance negative;
+// later sales repay it before anything new is withdrawable.
+// ===========================================================================
+
+enum ShopLedgerKind {
+  SALE
+  REFUND
+  WITHDRAWAL
+  WITHDRAWAL_RETURN
+  /// Owner decision 2026-10-14: the ledger is the user's FIAT WALLET.
+  /// An admin takes money the user owes MyVow (reason and admin recorded).
+  ADMIN_DEBIT
+  /// An admin correction in the user's favour (reason and admin recorded).
+  ADMIN_CREDIT
+  /// The user paid for something inside MyVow from the wallet (e.g. a boost).
+  PAYMENT
+}
+
+/// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
+/// reserved so a crypto wallet can be added later on the same rules without
+/// touching the fiat one.
+enum WalletKind {
+  FIAT
+  CRYPTO
+}
+
+model ShopSellerLedgerEntry {
+  id           String         @id @default(uuid()) @db.Uuid
+  sellerUserId String
+  seller       User           @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  kind         ShopLedgerKind
+  /// Signed cents: positive credits the seller, negative debits.
+  amountCents  Int
+  /// The order line a SALE or REFUND is for. One of each per line, so a
+  /// redelivered webhook or a repeated refund cannot credit or debit twice.
+  orderItemId  String?
+  /// The withdrawal a WITHDRAWAL or WITHDRAWAL_RETURN belongs to.
+  payoutId     String?        @db.Uuid
+  walletKind   WalletKind     @default(FIAT)
+  /// Why an admin debited or credited the wallet, or what a PAYMENT bought.
+  note         String?        @db.VarChar(300)
+  /// The admin who made an ADMIN_DEBIT or ADMIN_CREDIT.
+  createdByUserId String?
+  availableAt  DateTime       @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@unique([orderItemId, kind])
+  @@index([sellerUserId, availableAt])
+  @@map("shop_seller_ledger")
+}
+
+// ===========================================================================
+// SLICE 23c: WITHDRAWALS
+//
+// Selling needs no payout account (owner decision); WITHDRAWING does. A
+// seller's account is a Stripe Connect Express account, like a counselor's --
+// Stripe holds their identity and bank details, MyVow never sees them. A coach
+// who already onboarded as a counselor withdraws to that account instead, so
+// nobody onboards twice.
+// ===========================================================================
+
+model ShopPayoutAccount {
+  userId                 String    @id
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  stripeConnectAccountId String    @unique @db.VarChar(255)
+  /// Written only by syncConnectAccountState, as Counselor.payoutsEnabled is.
+  payoutsEnabled         Boolean   @default(false)
+  onboardedAt            DateTime? @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("shop_payout_accounts")
+}
+
+enum ShopPayoutStatus {
+  REQUESTED // ledger debited, transfer not yet confirmed
+  PAID      // transfer created
+  FAILED    // transfer refused; the amount was returned to the balance
+}
+
+model ShopPayout {
+  id                   String           @id @default(uuid()) @db.Uuid
+  sellerUserId         String
+  seller               User             @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  amountCents          Int
+  status               ShopPayoutStatus @default(REQUESTED)
+  destinationAccountId String           @db.VarChar(255)
+  stripeTransferId     String?          @unique @db.VarChar(255)
+  failureReason        String?          @db.VarChar(300)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(6)
+  paidAt               DateTime?        @db.Timestamptz(6)
+
+  @@index([sellerUserId, createdAt])
+  @@map("shop_payouts")
 }

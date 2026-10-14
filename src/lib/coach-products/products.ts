@@ -10,6 +10,9 @@
  */
 
 import { prisma } from '@/lib/prisma'
+// The dependency-free error the route handle() maps -- not HttpError, whose
+// module pulls next-auth into the Stripe webhook's import graph.
+import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import type {
   CoachProduct,
   CoachProductVisibility,
@@ -135,7 +138,17 @@ export async function deleteProduct(profileId: string, productId: string): Promi
     select: { id: true },
   })
   if (!owned) return false
-  await prisma.coachProduct.delete({ where: { id: productId } })
+  // A sold product is a financial record (CoachProductOrder restricts the
+  // delete). Say so rather than letting the foreign key surface as a 500.
+  const sold = await prisma.coachProductOrder.count({ where: { productId, status: { not: 'PENDING' } } })
+  if (sold > 0) {
+    throw new HttpError(409, 'This product has been bought, so it cannot be deleted. Unpublish it instead.')
+  }
+  await prisma.$transaction([
+    // Abandoned checkouts never took money; they must not keep a product alive.
+    prisma.coachProductOrder.deleteMany({ where: { productId, status: 'PENDING' } }),
+    prisma.coachProduct.delete({ where: { id: productId } }),
+  ])
   return true
 }
 
@@ -186,12 +199,12 @@ export async function replacePackages(
     }
   }
 
-  await prisma.$transaction([
-    prisma.coachProductPackage.deleteMany({ where: { productId } }),
-    prisma.coachProductPackage.createMany({
-      data: packages.map((p, i) => ({
-        productId,
-        tier: p.tier,
+  // Upsert by tier rather than delete-and-recreate, so a package keeps its id
+  // across edits: an order's packageId and a shared ?packageId= link both
+  // still point at the same tier after the coach changes its price.
+  const rows = packages.map((p, i) => ({
+    tier: p.tier,
+    data: {
         name: p.name,
         description: p.description ?? null,
         priceCents: p.priceCents,
@@ -206,8 +219,17 @@ export async function replacePackages(
         discountEndsAt: p.discountEndsAt ?? null,
         couponCode: p.couponCode ?? null,
         sortOrder: i,
-      })),
-    }),
+    },
+  }))
+  await prisma.$transaction([
+    prisma.coachProductPackage.deleteMany({ where: { productId, tier: { notIn: rows.map((r) => r.tier) } } }),
+    ...rows.map((r) =>
+      prisma.coachProductPackage.upsert({
+        where: { productId_tier: { productId, tier: r.tier } },
+        create: { productId, tier: r.tier, ...r.data },
+        update: r.data,
+      })
+    ),
   ])
   return true
 }

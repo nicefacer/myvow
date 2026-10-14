@@ -110,6 +110,16 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'LEARNING',
     settlement: 'COUNSELOR',
   },
+  // Slice 22c: a coach's own product package (a gig), mirroring coach_course:
+  // gross less the platform take and the processor fee, transferred after the
+  // buyer accepts and a refund hold -- see src/lib/coach-products/orders.ts.
+  // The label never names the product: a title on a statement is a disclosure.
+  coach_product: {
+    metadataType: 'coach_product',
+    label: 'MyVow service',
+    statementSuffix: 'SERVICE',
+    settlement: 'COUNSELOR',
+  },
 } as const satisfies Record<string, PaymentKindSpec>
 
 export type PaymentKind = keyof typeof PAYMENT_KINDS

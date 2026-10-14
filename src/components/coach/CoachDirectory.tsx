@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, Star, Zap, ChevronRight, MapPin, Check, Users } from 'lucide-react'
 import type { CoachListing } from '@/lib/coach-directory'
+import { sortForContext } from '@/lib/coach-boost-order'
 
 /**
  * Coach marketplace UI.
@@ -38,7 +39,7 @@ export function CoachDirectory({
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
 
-    return coaches
+    const matched = coaches
       .filter((coach) => {
         const matchesQuery =
           q.length === 0 ||
@@ -49,8 +50,11 @@ export function CoachDirectory({
         const matchesSpecialty = !specialty || coach.specialties.includes(specialty)
         return matchesQuery && matchesSpecialty
       })
-      // Featured listings surface first, then by rating.
-      .sort((a, b) => Number(b.isBoosted) - Number(a.isBoosted) || b.rating - a.rating)
+      // Rating order, then the boosts paid for THIS view lead it (spec 6.4):
+      // a search shows SEARCH_RESULTS_TOP boosts first, a specialty filter
+      // CATEGORY_TOP, the unfiltered directory DIRECTORY_TOP.
+      .sort((a, b) => b.rating - a.rating)
+    return sortForContext(matched, q ? 'search' : specialty ? 'category' : 'directory')
   }, [coaches, query, specialty])
 
   const chipClass = (active: boolean) =>
@@ -149,10 +153,12 @@ export function CoachDirectory({
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {results.map((coach) => (
+            {results.map((coach, index) => (
               <Link
                 key={coach.id}
-                href={`${basePath}/${coach.handle}`}
+                // The 1-based position in what the visitor saw, so the storefront
+                // can record a SEARCH_CLICK at that position (spec 6.1).
+                href={`${basePath}/${coach.handle}?pos=${index + 1}`}
                 className="group relative rounded-2xl border border-mv-plum/10 bg-white overflow-hidden hover:border-mv-rose/50 hover:shadow-xl hover:shadow-mv-plum/5 transition-all"
               >
                 {coach.isBoosted && (

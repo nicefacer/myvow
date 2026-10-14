@@ -6,7 +6,7 @@
  * that walked the table to mark them would be work with no effect.
  */
 export interface AcceptableQuote {
-  status: 'SENT' | 'ACCEPTED' | 'EXPIRED' | 'WITHDRAWN'
+  status: 'SENT' | 'ACCEPTED' | 'EXPIRED' | 'WITHDRAWN' | 'DECLINED'
   expiresAt: Date
 }
 

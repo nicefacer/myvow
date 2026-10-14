@@ -17,7 +17,7 @@
  */
 import { togetherClient, hasTogetherKey } from '@/lib/ai/together'
 import { togetherModelFor, RESTORE_8B, RESTORE_70B } from '@/lib/ai/models'
-import type { z } from 'zod'
+import { z } from 'zod'
 import {
   outlineOutputSchema,
   lessonOutputSchema,
@@ -206,6 +206,56 @@ export async function moderatePromotionRequest(input: {
     return { flagged: Boolean(parsed.flagged), reason: parsed.reason ?? undefined }
   } catch (err) {
     console.error('[ai/agents] moderatePromotionRequest failed, defaulting to unflagged', err)
+    return { flagged: false }
+  }
+}
+
+/**
+ * Screens the text of a coach's in-chat custom offer (slice 22b-2) on the
+ * same advisory pattern as moderatePromotionRequest: never blocks the send,
+ * defaults to unflagged on any failure, and only flags for an admin. The thing
+ * a custom-offer box invites is a request to pay OUTSIDE MyVow, so that is what
+ * this looks for. Only the offer's own title/description/scope are screened --
+ * private 1:1 message bodies are not, because a counselling conversation is
+ * not forum content.
+ */
+export async function moderateCoachOffer(input: {
+  title: string
+  details: string
+}): Promise<ModerationResult> {
+  if (!hasTogetherKey()) return { flagged: false }
+
+  try {
+    const client = togetherClient()
+    const completion = await client.chat.completions.create({
+      model: togetherModelFor(RESTORE_8B),
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You screen custom offers that marriage coaches send to clients on MyVow, a Christian ' +
+            'marriage-restoration platform. Every offer must be paid through MyVow. Flag an offer that ' +
+            'asks the client to pay outside the platform (cash, bank transfer, PayPal, Venmo, Zelle, ' +
+            'crypto, a phone number or email to "arrange payment", an external checkout link), or that ' +
+            'is abusive, a scam, or plainly unrelated to coaching. Do not flag an ordinary description ' +
+            'of sessions, materials or prices. Reply with one JSON object: ' +
+            '{"flagged": boolean, "reason": string | null}.',
+        },
+        {
+          role: 'user',
+          content: JSON.stringify({ title: input.title, details: input.details.slice(0, 4000) }),
+        },
+      ],
+    })
+
+    const raw = completion.choices[0]?.message?.content
+    if (!raw) return { flagged: false }
+    const parsed = JSON.parse(raw) as { flagged?: boolean; reason?: string | null }
+    return { flagged: Boolean(parsed.flagged), reason: parsed.reason ?? undefined }
+  } catch (err) {
+    console.error('[ai/agents] moderateCoachOffer failed, defaulting to unflagged', err)
     return { flagged: false }
   }
 }
@@ -415,11 +465,13 @@ async function courseJson<S extends z.ZodTypeAny>(opts: {
   maxTokens: number
   temperature?: number
   model?: CourseModel
+  /** The framing put before `system`. Defaults to the course charter. */
+  charter?: string
 }): Promise<z.infer<S>> {
   if (!hasTogetherKey()) throw new CourseAiUnavailableError()
   const client = togetherClient()
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-    { role: 'system', content: `${COURSE_AGENT_CHARTER}\n\n${opts.system}` },
+    { role: 'system', content: `${opts.charter ?? COURSE_AGENT_CHARTER}\n\n${opts.system}` },
     { role: 'user', content: opts.user },
   ]
   let lastError = 'no reply'
@@ -458,6 +510,60 @@ async function courseJson<S extends z.ZodTypeAny>(opts: {
 
 function clip(text: string | null | undefined, max: number): string {
   return (text ?? '').slice(0, max)
+}
+
+// ---------------------------------------------------------------------------
+// Storefront suggestions (Slice 22, spec 6.2)
+// ---------------------------------------------------------------------------
+
+export const STOREFRONT_SUGGESTION_AREAS = ['searches', 'storefront', 'services', 'checkout', 'errors'] as const
+
+const storefrontSuggestionsSchema = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        area: z.enum(STOREFRONT_SUGGESTION_AREAS),
+        title: z.string().min(3).max(100),
+        detail: z.string().min(10).max(500),
+      })
+    )
+    .min(1)
+    .max(5),
+})
+
+export type StorefrontSuggestion = z.infer<typeof storefrontSuggestionsSchema>['suggestions'][number]
+
+const STOREFRONT_ADVISOR_CHARTER =
+  'You advise one Christian marriage and family coach on MyVow, a scripture-anchored ' +
+  'marriage-restoration platform, about improving her own public storefront. You see only her ' +
+  'own anonymous storefront counts and the facts about her page listed in the input. Rules you ' +
+  'never break: base every suggestion on a number or fact in the input and say which; never ' +
+  'invent figures, competitors, other coaches or benchmarks; never name or describe another coach; ' +
+  'never suggest taking payment, contact details or bookings outside MyVow; never suggest ' +
+  'clinical claims, diagnoses, guarantees of outcome or pressure tactics; keep every suggestion ' +
+  'something she can do herself in her storefront editor or services. Reply with one JSON object ' +
+  'and nothing else.'
+
+/**
+ * Concrete improvements for ONE coach's storefront, from ONE coach's own
+ * aggregates (spec 6.2). The caller decides whether there is enough data to
+ * ask at all; this only phrases what the numbers already show.
+ */
+export async function suggestStorefrontImprovements(aggregates: Record<string, unknown>): Promise<StorefrontSuggestion[]> {
+  const out = await courseJson({
+    schema: storefrontSuggestionsSchema,
+    charter: STOREFRONT_ADVISOR_CHARTER,
+    maxTokens: 1500,
+    temperature: 0.3,
+    system:
+      'Give 2 to 5 suggestions, most valuable first. JSON shape: {"suggestions": [{"area": one of ' +
+      '"searches" | "storefront" | "services" | "checkout" | "errors", "title": a short imperative ' +
+      '(under 100 characters), "detail": 1-3 sentences naming the number or fact it comes from and ' +
+      'what to change}]}. If a number is 0, do not treat it as a problem unless a related number ' +
+      'shows visitors arriving; few events mean little evidence, so say so rather than over-reading.',
+    user: `Her storefront over the last 30 days:\n${JSON.stringify(aggregates).slice(0, 6000)}`,
+  })
+  return out.suggestions
 }
 
 export async function planCourseOutline(input: {
