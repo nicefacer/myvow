@@ -1,0 +1,4 @@
+-- AlterEnum
+ALTER TYPE "CoachAiJobKind" ADD VALUE 'STOREFRONT_SUGGESTIONS';
+
+

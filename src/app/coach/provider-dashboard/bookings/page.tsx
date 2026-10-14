@@ -18,8 +18,8 @@ export const dynamic = 'force-dynamic'
  *
  * Every figure is read from real orders and storefront events. With none,
  * each section says so -- no sample data. Sections 2-5 (searches, gigs
- * performance, checkout, errors) read CoachStorefrontEvent; 6 (suggestions)
- * and 7 (boost) are later steps of the slice.
+ * performance, checkout, errors) read CoachStorefrontEvent; 6 (improvement)
+ * suggests changes from those numbers; 7 (boost) is a later step.
  */
 
 type CoachOrder = Awaited<ReturnType<typeof listCoachOrders>>[number]
@@ -146,7 +146,7 @@ export default async function MyBookingsPage({
         )}
       </section>
 
-      {profile && <StorefrontAnalytics profileId={profile.id} period={isSearchPeriod(period) ? period : 'day'} />}
+      {profile && <StorefrontAnalytics profileId={profile.id} userId={user.id} period={isSearchPeriod(period) ? period : 'day'} />}
     </div>
   )
 }

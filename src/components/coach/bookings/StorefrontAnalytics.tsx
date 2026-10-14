@@ -8,6 +8,8 @@ import {
   type SearchPeriod,
   type Rank,
 } from '@/lib/coach-storefront/analytics'
+import { suggestionsView } from '@/lib/coach-storefront/suggestions'
+import { SuggestButton } from './SuggestButton'
 
 /**
  * My Bookings sections 2-5 (spec 6): searches, gigs performance, checkout and
@@ -101,12 +103,29 @@ function CountList({ rows, empty }: { rows: { target: string; count: number }[];
   )
 }
 
-export async function StorefrontAnalytics({ profileId, period }: { profileId: string; period: SearchPeriod }) {
-  const [search, perf, checkout, errors] = await Promise.all([
+const AREA_LABEL: Record<string, string> = {
+  searches: 'Searches',
+  storefront: 'Storefront',
+  services: 'Services',
+  checkout: 'Checkout',
+  errors: 'Errors',
+}
+
+export async function StorefrontAnalytics({
+  profileId,
+  userId,
+  period,
+}: {
+  profileId: string
+  userId: string
+  period: SearchPeriod
+}) {
+  const [search, perf, checkout, errors, advice] = await Promise.all([
     searchAnalytics(profileId, period),
     performanceAnalytics(profileId),
     checkoutAnalytics(profileId),
     errorAnalytics(profileId),
+    suggestionsView(profileId, userId),
   ])
   const active = search.buckets.filter((b) => b.impressions > 0 || b.clicks > 0).reverse()
 
@@ -238,6 +257,44 @@ export async function StorefrontAnalytics({ profileId, period }: { profileId: st
               </li>
             ))}
           </ol>
+        )}
+      </Panel>
+
+      <Panel
+        id="improvement-heading"
+        title="Improvement"
+        measures="Suggested changes to your storefront, worked out by AI from your own numbers above -- never from another coach's."
+      >
+        {advice.state === 'withheld' ? (
+          <Empty>
+            Suggestions start once your storefront has had {advice.floor} recorded events in the last 30 days (it has had{' '}
+            {advice.events}). Advice from too little activity would be guesswork.
+          </Empty>
+        ) : (
+          <div className="space-y-3">
+            {advice.state === 'ready' ? (
+              <>
+                <ol className="space-y-2">
+                  {advice.suggestions.map((s, i) => (
+                    <li key={i} className="rounded-xl border border-slate-100 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-mv-plum/70">
+                        {AREA_LABEL[s.area] ?? s.area}
+                      </p>
+                      <p className="font-medium text-slate-900">{s.title}</p>
+                      <p className="text-sm text-slate-600">{s.detail}</p>
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-xs text-slate-500">
+                  Suggested {advice.generatedAt.toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}.
+                  These are suggestions, not instructions: you know your practice best.
+                </p>
+              </>
+            ) : (
+              <Empty>No suggestions yet. Ask for some when you are ready.</Empty>
+            )}
+            <SuggestButton label={advice.state === 'ready' ? 'Suggest again' : 'Suggest improvements'} />
+          </div>
         )}
       </Panel>
     </div>

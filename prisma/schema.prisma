@@ -5841,6 +5841,10 @@ enum CoachAiJobKind {
   ACTIVITY
   /// Rewrite a passage in a chosen voice. Synchronous; recorded for usage.
   REWRITE
+  /// Slice 22 (6.2): improvement suggestions for a coach's storefront, from
+  /// her own aggregates only. Synchronous; recorded for quota and so My
+  /// Bookings can show the latest. courseId is null.
+  STOREFRONT_SUGGESTIONS
   /// Reviewer over a whole course, in the background.
   REVIEW
 }
