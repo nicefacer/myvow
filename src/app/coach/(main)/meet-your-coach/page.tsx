@@ -11,6 +11,13 @@ export const metadata: Metadata = {
 // Published profiles should appear as soon as they go live.
 export const dynamic = 'force-dynamic'
 
-export default function MeetYourCoachPage() {
-  return <MeetYourCoachPanel sideCard={<MarketplaceSummaryCard />} />
+export default async function MeetYourCoachPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>
+}) {
+  const { view } = await searchParams
+  return (
+    <MeetYourCoachPanel sideCard={<MarketplaceSummaryCard />} view={view === 'services' ? 'services' : 'coaches'} />
+  )
 }
