@@ -63,7 +63,7 @@ async function makeProduct(opts: { price: number; sellerUserId?: string | null; 
   })
 }
 function fakeStripe() {
-  return { createCheckoutSession: jest.fn(async () => ({ id: `cs_${run}_${++n}`, url: 'https://checkout.stripe.test/shop' })) }
+  return { createCheckoutSession: jest.fn(async (_params: unknown) => ({ id: `cs_${run}_${++n}`, url: 'https://checkout.stripe.test/shop' })) }
 }
 function input(items: { productId: string; quantity: number }[], ownerUserId: string | null) {
   return {
