@@ -38,6 +38,19 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   `AZURE_STORAGE_CONTAINER_NAME`, and `AZURE_STORAGE_ACCOUNT_KEY` unless the
   service principal from 1.2 is used; see 1.3), and SMTP. The old `S3_*`
   Contabo storage variables are no longer read; do not set them.
+- [ ] **SMTP is launch-blocking.** Every sign-in ends with a six-digit code
+  emailed to the member, so with `SMTP_HOST` unset nobody can reach any
+  dashboard. Set all of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and
+  `EMAIL_FROM`, then sign in once end to end to prove a code actually arrives.
+  Delivery fails loudly rather than silently when mail is not configured.
+- [ ] Set `AUTH_CODE_PEPPER` to its own value, **distinct from `NEXTAUTH_SECRET`**.
+  The code hashes fall back to `NEXTAUTH_SECRET` (and `src/lib/auth-code.ts`
+  throws in production if neither is set), but a dedicated pepper means rotating
+  the session secret does not invalidate every verification code in flight.
+- [ ] **Never set `AUTH_CODE_DEV_ECHO` in production.** It prints verification
+  codes to the server log and exists for local development only. The code
+  already ignores it when `NODE_ENV === 'production'`, so this is defence in
+  depth, not the only guard; keep it out of the production env anyway.
 
 ### 0.2 Legal / policy pages
 
