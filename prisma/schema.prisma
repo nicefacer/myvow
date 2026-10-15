@@ -56,13 +56,17 @@ model User {
   // Admin-initiated password reset flow (see api/admin/users/action)
   tempPassword      String?
   isFirstLogin      Boolean    @default(false)
-  // Passkey step-up: set by the passkey verify route once the second factor
-  // has been satisfied. The JWT callback compares this against the session's
-  // login time, so the client can never assert verification on its own.
-  passkeyVerifiedAt DateTime?
-  // In-flight WebAuthn challenge. Kept separate from `resetToken` so a
-  // password-reset flow and a passkey ceremony can never clobber each other.
-  webauthnChallenge String?
+  // The second factor, in two parts, because one timestamp cannot do both
+  // jobs. The JWT callback compares these against the session's login time,
+  // so the client can never assert verification on its own.
+  //
+  // loginVerifiedAt opens a dashboard and may be satisfied by a recognised
+  // trusted device. stepUpVerifiedAt reopens counseling that a panic or a
+  // safety lock closed, and is satisfied only by a fresh code -- never by a
+  // device, or fleeing a screen would cost the member nothing on the browser
+  // they fled it on.
+  loginVerifiedAt   DateTime?
+  stepUpVerifiedAt  DateTime?
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
@@ -99,7 +103,8 @@ model User {
   streak               Streak?
   userBadges           UserBadge[]
   xpEvents             XPEvent[]
-  passkeys             PasskeyCredential[]
+  authCodes            AuthCode[]
+  trustedDevices       TrustedDevice[]
   referralLinks        ReferralLink[]
   coachProfile         CoachProfile?
   coachApplications    CoachApplication[]
@@ -1660,7 +1665,7 @@ model XPEvent {
 
 // === COACH SUBSYSTEM ===
 // A separate identity space for the /coach subdomain product. Intentionally NOT wired to the
-// main `User` model — coach lives behind its own passkey/WebAuthn auth and its own XP/journey
+// main `User` model — coach lives behind its own auth and its own XP/journey
 // mechanics. Keeping the tables independent avoids cross-cutting coupling and lets coach ship
 // on its own release cadence.
 
@@ -1672,10 +1677,6 @@ model CoachUser {
   name             String? // display name shortcut used by some UIs
   avatar           String?
   passwordHash     String?
-  // WebAuthn / passkey state
-  passkeyEnabled   Boolean         @default(false)
-  currentChallenge String?
-  authenticators   Authenticator[]
   // Journey + gamification
   xp               Int             @default(0)
   currentStreak    Int             @default(0)
@@ -1689,23 +1690,6 @@ model CoachUser {
   updatedAt        DateTime        @updatedAt
 
   @@map("coach_users")
-}
-
-model Authenticator {
-  id                   String    @id @default(cuid())
-  credentialID         String    @unique
-  credentialPublicKey  Bytes
-  counter              BigInt
-  transports           String? // comma-separated list persisted from WebAuthn
-  credentialDeviceType String?
-  credentialBackedUp   Boolean   @default(false)
-  userId               String
-  user                 CoachUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-
-  @@index([userId])
-  @@map("authenticators")
 }
 
 model CommunityGroup {
@@ -1883,21 +1867,54 @@ model LedgerTransaction {
   @@map("ledger_transactions")
 }
 
-// === PASSKEY / WEBAUTHN CREDENTIALS FOR MAIN USER MODEL ===
-// (Coach subsystem has its own Authenticator model tied to CoachUser.)
-model PasskeyCredential {
-  id           String   @id @default(cuid())
-  userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  credentialID String   @unique
-  publicKey    Bytes
-  counter      BigInt
-  transports   String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+// === VERIFICATION CODES AND TRUSTED DEVICES ===
+// The second factor. A code is hashed under an environment pepper before it is
+// stored (see src/lib/auth-code.ts), so a stolen dump yields nothing
+// redeemable; only the hash of a trusted-device cookie is kept, so a database
+// reader cannot mint one either.
+
+enum AuthCodePurpose {
+  /// Opens a dashboard. May also be satisfied by a trusted device.
+  LOGIN
+  /// Reopens counseling a panic or a safety lock closed. Never a device.
+  STEP_UP
+}
+
+model AuthCode {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    AuthCodePurpose
+  codeHash   String
+  /// Which channels it actually went out on, comma separated, for support
+  /// questions. Never the code and never the address.
+  channels   String
+  expiresAt  DateTime
+  attempts   Int             @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime        @default(now())
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("auth_codes")
+}
+
+model TrustedDevice {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the cookie's token. Unique so a rotation collision fails
+  /// loudly rather than silently sharing trust between two browsers.
+  tokenHash  String    @unique
+  /// Coarse label for the member's own device list: "Chrome on Windows".
+  label      String?
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([userId])
-  @@map("passkey_credentials")
+  @@map("trusted_devices")
 }
 
 // === CAP CAPTCHA ===
@@ -2829,8 +2846,8 @@ enum AiConversationStatus {
   SUSPENDED_BY_USER
   /// Set by the safety pipeline when severe danger language is detected. The
   /// difference from SUSPENDED_BY_USER is who decided: the user chose to hide
-  /// the screen, this one the system closed. Both need the same passkey to
-  /// reopen.
+  /// the screen, this one the system closed. Both need the same verification
+  /// code to reopen.
   LOCKED_BY_SAFETY
 }
 

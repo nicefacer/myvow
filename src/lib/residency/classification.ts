@@ -27,8 +27,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Account: 'REGIONAL',
   Session: 'REGIONAL',
   VerificationToken: 'REGIONAL',
-  Authenticator: 'REGIONAL',
-  PasskeyCredential: 'REGIONAL',
+  // Both describe one person's access to their own account, so they move with
+  // that person exactly as the passkey credentials they replace did.
+  AuthCode: 'REGIONAL',
+  TrustedDevice: 'REGIONAL',
   // A second user table from the coach-side application. Still people.
   CoachUser: 'REGIONAL',
   // Key and expiry only. Nothing in a row identifies anybody.
