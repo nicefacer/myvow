@@ -225,9 +225,67 @@ describe('verifyCode', () => {
     const user = await makeUser()
     const issued = await issueCode(user.id, 'LOGIN', ['email'])
     const results = await Promise.all([
-      verifyCode(user.id, 'LOGIN', issued!.code),
-      verifyCode(user.id, 'LOGIN', issued!.code),
+      verifyCode(user.id, 'LOGIN', issued!.code, new Date(Date.now() + 1000)),
+      verifyCode(user.id, 'LOGIN', issued!.code, new Date(Date.now() + 2000)),
     ])
     expect(results.filter((r) => r.ok)).toHaveLength(1)
+    // The loser is refused, never a second success.
+    expect(results.find((r) => !r.ok)).toEqual({ ok: false, reason: 'no_code' })
+
+    // Stamped by exactly one redemption: the consumed row and the member agree
+    // on a single instant, whichever call won.
+    const row = await prisma.authCode.findFirst({ where: { userId: user.id } })
+    const member = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { loginVerifiedAt: true },
+    })
+    expect(row!.consumedAt).not.toBeNull()
+    expect(member!.loginVerifiedAt!.getTime()).toBe(row!.consumedAt!.getTime())
+  })
+
+  it('holds the attempt cap against a flood of parallel wrong guesses', async () => {
+    const user = await makeUser()
+    const issued = await issueCode(user.id, 'LOGIN', ['email'])
+    const wrong = issued!.code === '000000' ? '111111' : '000000'
+
+    await Promise.all(Array.from({ length: 25 }, () => verifyCode(user.id, 'LOGIN', wrong)))
+
+    const row = await prisma.authCode.findFirst({ where: { userId: user.id } })
+    expect(row!.attempts).toBe(MAX_ATTEMPTS)
+    expect(row!.consumedAt).not.toBeNull()
+    expect(await verifyCode(user.id, 'LOGIN', issued!.code)).toEqual({
+      ok: false,
+      reason: 'locked_out',
+    })
+  })
+
+  it('tells the live code from a replaced one when createdAt ties', async () => {
+    const user = await makeUser()
+    const first = await issueCode(user.id, 'LOGIN', ['email'])
+    const second = await issueCode(user.id, 'LOGIN', ['email'])
+    // Two issues in one millisecond: identical createdAt, order unspecified.
+    await prisma.authCode.updateMany({
+      where: { userId: user.id },
+      data: { createdAt: new Date('2026-01-01T00:00:00.000Z') },
+    })
+    expect(await verifyCode(user.id, 'LOGIN', first!.code)).toEqual({
+      ok: false,
+      reason: 'superseded',
+    })
+    expect(await verifyCode(user.id, 'LOGIN', second!.code)).toEqual({ ok: true })
+  })
+
+  it('leaves an already-set stepUpVerifiedAt untouched on a LOGIN success', async () => {
+    const stamped = new Date('2026-01-01T00:00:00.000Z')
+    const user = await makeUser({ stepUpVerifiedAt: stamped })
+    const issued = await issueCode(user.id, 'LOGIN', ['email'])
+    expect(await verifyCode(user.id, 'LOGIN', issued!.code)).toEqual({ ok: true })
+
+    const row = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { stepUpVerifiedAt: true, loginVerifiedAt: true },
+    })
+    expect(row!.loginVerifiedAt).toBeInstanceOf(Date)
+    expect(row!.stepUpVerifiedAt!.getTime()).toBe(stamped.getTime())
   })
 })

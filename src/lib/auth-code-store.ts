@@ -34,10 +34,12 @@ export type VerifyResult =
  * delivery module and then drops it. It is never persisted, logged or returned
  * over the wire.
  *
- * Issuing invalidates any earlier unconsumed code of the same purpose, so only
- * one code per purpose is ever live: a member with two tabs open cannot be
- * holding two codes that both work, and an attacker who induced a resend
- * cannot keep an older one alive.
+ * Issuing invalidates any earlier unconsumed code of the same purpose, so in
+ * the ordinary case only one code per purpose is live: a member with two tabs
+ * open is not holding two codes that both work, and an attacker who induced a
+ * resend cannot keep an older one alive. The database does not enforce this --
+ * two issues racing each leave a row unconsumed -- so verifyCode does not rely
+ * on it.
  */
 export async function issueCode(
   userId: string,
@@ -98,41 +100,41 @@ export async function verifyCode(
   // it had no code, which is true of any code it could still redeem.
   if (!user || !user.isActive) return { ok: false, reason: 'no_code' }
 
-  // The newest few rows of this purpose, newest first. Only the newest can be
-  // live: issuing consumes every earlier one. The rest are the member's
-  // history, which is what lets us tell "that code was replaced" from "that
-  // code is wrong".
+  // The newest few rows of this purpose. Liveness is never inferred from
+  // position: createdAt is millisecond-precision and taken at transaction
+  // start, so two issues in the same millisecond tie, and two concurrent issues
+  // can each leave a row unconsumed. The live row is simply an unconsumed one;
+  // every other row is history, which is what lets us tell "that code was
+  // replaced" from "that code is wrong".
   const recent = await prisma.authCode.findMany({
     where: { userId, purpose },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: RECENT_ROWS,
     select: { id: true, codeHash: true, expiresAt: true, attempts: true, consumedAt: true },
   })
-  const newest = recent[0]
-  if (!newest) return { ok: false, reason: 'no_code' }
+  const live = recent.find((row) => !row.consumedAt)
+  const history = recent.filter((row) => row !== live)
 
   // A code we really did send, replaced since by a newer one. The member is
   // told so rather than "wrong", and it costs no attempt: it can only ever
   // match a dead code, so it is no use to someone guessing the live one.
-  const matchesReplacedCode = () =>
-    recent.slice(1).some((row) => codeMatches(raw, row.codeHash))
+  const matchesHistory = () => history.some((row) => codeMatches(raw, row.codeHash))
 
-  if (newest.consumedAt) {
-    // Nothing is live. The newest row was spent: by a success (a replay), or
-    // burned at the attempt cap -- the latter is told apart by its attempts.
-    if (codeMatches(raw, newest.codeHash)) {
-      return {
-        ok: false,
-        reason: newest.attempts >= MAX_ATTEMPTS ? 'locked_out' : 'no_code',
-      }
-    }
-    return { ok: false, reason: matchesReplacedCode() ? 'superseded' : 'no_code' }
+  if (!live) {
+    // Nothing is live. A code matching a spent row was either redeemed (a
+    // replay), burned at the attempt cap (told apart by its attempts), or
+    // replaced by a later issue.
+    const hit = recent.find((row) => codeMatches(raw, row.codeHash))
+    if (!hit) return { ok: false, reason: 'no_code' }
+    if (hit.attempts >= MAX_ATTEMPTS) return { ok: false, reason: 'locked_out' }
+    return { ok: false, reason: hit === recent[0] ? 'no_code' : 'superseded' }
   }
 
-  const live = newest
-
   if (live.attempts >= MAX_ATTEMPTS) {
-    await prisma.authCode.update({ where: { id: live.id }, data: { consumedAt: now } })
+    await prisma.authCode.updateMany({
+      where: { id: live.id, consumedAt: null },
+      data: { consumedAt: now },
+    })
     return { ok: false, reason: 'locked_out' }
   }
 
@@ -141,17 +143,31 @@ export async function verifyCode(
   }
 
   if (!codeMatches(raw, live.codeHash)) {
-    if (matchesReplacedCode()) return { ok: false, reason: 'superseded' }
+    if (matchesHistory()) return { ok: false, reason: 'superseded' }
 
-    const after = await prisma.authCode.update({
-      where: { id: live.id },
+    // The increment is the gate, not the read above: `live.attempts` can be
+    // stale by the time we get here, and N concurrent guesses would all have
+    // passed the cap check. Only an increment that still finds the row under
+    // the cap and unconsumed counts, so the database allows MAX_ATTEMPTS
+    // guesses in total however many arrive at once.
+    const counted = await prisma.authCode.updateMany({
+      where: { id: live.id, consumedAt: null, attempts: { lt: MAX_ATTEMPTS } },
       data: { attempts: { increment: 1 } },
+    })
+    if (counted.count !== 1) return { ok: false, reason: 'locked_out' }
+
+    // The guess that reaches the cap burns the code, rather than leaving one
+    // more redemption available to whoever guesses next. The burn is
+    // conditional and idempotent, so concurrent callers cannot disagree.
+    const after = await prisma.authCode.findUnique({
+      where: { id: live.id },
       select: { attempts: true },
     })
-    // The guess that reaches the cap burns the code, rather than leaving one
-    // more redemption available to whoever guesses next.
-    if (after.attempts >= MAX_ATTEMPTS) {
-      await prisma.authCode.update({ where: { id: live.id }, data: { consumedAt: now } })
+    if (after && after.attempts >= MAX_ATTEMPTS) {
+      await prisma.authCode.updateMany({
+        where: { id: live.id, consumedAt: null },
+        data: { consumedAt: now },
+      })
       return { ok: false, reason: 'locked_out' }
     }
     return { ok: false, reason: 'mismatch' }
@@ -159,10 +175,24 @@ export async function verifyCode(
 
   // Claim the row and stamp the user together. The claim is conditional on the
   // row still being unconsumed, so two simultaneous redemptions of one code
-  // cannot both succeed: whichever loses sees a count of zero.
+  // cannot both succeed: whichever loses sees a count of zero. It also
+  // re-checks the cap and the expiry, because the reads above may be stale: a
+  // flood that drove attempts to the cap, or a clock that passed expiresAt,
+  // since we read must not be redeemable.
+  //
+  // This depends on READ COMMITTED, Postgres's default: the loser's UPDATE
+  // waits on the winner's row lock, re-evaluates its WHERE, and matches nothing.
+  // Under REPEATABLE READ or SERIALIZABLE the loser would instead raise a 40001
+  // serialization failure, which escapes as an exception rather than a
+  // VerifyResult -- so do not raise the isolation level here.
   return prisma.$transaction(async (tx): Promise<VerifyResult> => {
     const claimed = await tx.authCode.updateMany({
-      where: { id: live.id, consumedAt: null },
+      where: {
+        id: live.id,
+        consumedAt: null,
+        attempts: { lt: MAX_ATTEMPTS },
+        expiresAt: { gt: now },
+      },
       data: { consumedAt: now },
     })
     if (claimed.count !== 1) return { ok: false, reason: 'no_code' }
