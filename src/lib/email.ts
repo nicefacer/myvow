@@ -336,9 +336,17 @@ export async function sendVerificationCodeEmail({
   code: string
   minutes: number
 }) {
+  // sendEmail returns quietly when SMTP_HOST is unset. For every other mail that
+  // is a harmless dev convenience; for a code it would report a delivery that
+  // never happened, so refuse here instead.
+  if (!process.env.SMTP_HOST) {
+    throw new Error('SMTP_HOST is not set')
+  }
+  // The subject is generic on purpose: sendEmail logs subjects, and the code
+  // must appear only in the message body.
   await sendEmail({
     to,
-    subject: `${code} is your MyVow verification code`,
+    subject: 'Your MyVow verification code',
     html: `
       <div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:24px">
         <h1 style="font-size:18px;color:#3b1f3f;margin:0 0 16px">Your verification code</h1>
