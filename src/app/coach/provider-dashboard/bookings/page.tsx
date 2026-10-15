@@ -5,6 +5,7 @@ import { listCoachOrders } from '@/lib/coach-products/orders'
 import { formatPriceCents } from '@/lib/coach-products/pricing'
 import { OrderActions, type OrderAction } from '@/components/coach/orders/OrderActions'
 import { StorefrontAnalytics } from '@/components/coach/bookings/StorefrontAnalytics'
+import { RankingPanel } from '@/components/coach/bookings/RankingPanel'
 import { isSearchPeriod } from '@/lib/coach-storefront/analytics'
 import { prisma } from '@/lib/prisma'
 
@@ -147,6 +148,8 @@ export default async function MyBookingsPage({
       </section>
 
       {profile && <StorefrontAnalytics profileId={profile.id} userId={user.id} period={isSearchPeriod(period) ? period : 'day'} />}
+
+      {profile && <RankingPanel profileId={profile.id} />}
     </div>
   )
 }

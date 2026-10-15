@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, Star, Zap, ChevronRight, MapPin, Check, Users } from 'lucide-react'
 import type { CoachListing } from '@/lib/coach-directory'
+import { directoryRank } from '@/lib/coach-ranking'
 import { sortForContext } from '@/lib/coach-boost-order'
 
 /**
@@ -50,10 +51,11 @@ export function CoachDirectory({
         const matchesSpecialty = !specialty || coach.specialties.includes(specialty)
         return matchesQuery && matchesSpecialty
       })
-      // Rating order, then the boosts paid for THIS view lead it (spec 6.4):
-      // a search shows SEARCH_RESULTS_TOP boosts first, a specialty filter
-      // CATEGORY_TOP, the unfiltered directory DIRECTORY_TOP.
-      .sort((a, b) => b.rating - a.rating)
+      // Marketplace score order (Slice 24; rating when unscored), then the
+      // boosts paid for THIS view lead it (spec 6.4): a search shows
+      // SEARCH_RESULTS_TOP boosts first, a specialty filter CATEGORY_TOP, the
+      // unfiltered directory DIRECTORY_TOP.
+      .sort((a, b) => directoryRank(b) - directoryRank(a) || b.reviews - a.reviews)
     return sortForContext(matched, q ? 'search' : specialty ? 'category' : 'directory')
   }, [coaches, query, specialty])
 

@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import type { CoachStorefrontTheme } from '@/lib/coach-storefront/sections'
 import { isUserOnline } from '@/lib/presence/presence'
 import { coachResponseMinutes } from '@/lib/presence/response-time'
+import { rankProfiles } from '@/lib/coach-ranking-signals'
+import { directoryRank } from '@/lib/coach-ranking'
 import { livePlacement, sortForContext, type DirectoryBoost } from '@/lib/coach-boost-order'
 
 /**
@@ -55,6 +57,11 @@ export interface CoachListing {
   online: boolean
   /** Median minutes to first reply, or null when below the floor. */
   responseMinutes: number | null
+  /**
+   * Slice 24 marketplace score in [0, 1] (src/lib/coach-ranking.ts). Absent on
+   * sample listings and when scoring failed; readers then fall back to rating.
+   */
+  rank?: number
 }
 
 const DELIVERY_MODE: Record<string, CoachService['type']> = {
@@ -412,14 +419,16 @@ function samplesAllowed(): boolean {
 }
 
 /**
- * Published coaches, featured first. When none are published, development
- * falls back to samples; production returns an honest empty list.
+ * Published coaches in marketplace order (Slice 24): the ranking score from
+ * rating, reply speed, activity, search engagement and completed work, then
+ * live DIRECTORY_TOP boosts lifted above it. When none are published,
+ * development falls back to samples; production returns an honest empty list.
  */
 export async function getCoaches(): Promise<DirectoryResult> {
   try {
     const profiles = await prisma.coachProfile.findMany({
       where: { isPublished: true },
-      // Rating first; live DIRECTORY_TOP boosts are lifted above it below.
+      // Rating order is the fallback if scoring fails.
       orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }],
       include: {
         services: { orderBy: { sortOrder: 'asc' } },
@@ -428,7 +437,17 @@ export async function getCoaches(): Promise<DirectoryResult> {
     })
 
     if (profiles.length > 0) {
-      return { coaches: sortForContext(profiles.map(toListing), 'directory'), usingSamples: false }
+      let listings = profiles.map(toListing)
+      try {
+        const scores = await rankProfiles(profiles)
+        listings = listings
+          .map((l) => ({ ...l, rank: scores.get(l.id)?.score }))
+          .sort((a, b) => directoryRank(b) - directoryRank(a) || b.reviews - a.reviews)
+      } catch (err) {
+        // A ranking failure must not empty the marketplace: rating order stands.
+        console.error('[coach-directory] ranking failed', err)
+      }
+      return { coaches: sortForContext(listings, 'directory'), usingSamples: false }
     }
   } catch (err) {
     console.error('[coach-directory] query failed', err)
