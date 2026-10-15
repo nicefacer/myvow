@@ -62,10 +62,10 @@ describe('pendingForModerator', () => {
     })
     // Noise that must never surface: an approved post, and a soft-deleted
     // pending post, both in room A.
-    await prisma.covenantCommunityPost.create({
+    const approvedPost = await prisma.covenantCommunityPost.create({
       data: { roomId: roomA.id, userId: author.id, content: 'fine', moderationStatus: 'APPROVED' },
     })
-    await prisma.covenantCommunityPost.create({
+    const deletedPost = await prisma.covenantCommunityPost.create({
       data: {
         roomId: roomA.id,
         userId: author.id,
@@ -83,8 +83,22 @@ describe('pendingForModerator', () => {
     const forMgrB = await moderation.pendingForModerator({ id: mgrB.id, role: mgrB.role })
     expect(forMgrB.posts.map((p) => p.id)).toEqual([postB.id])
 
+    // An admin sees every room, so this is about THIS suite's rows, not about
+    // what else is in the database. The integration suites share myvow_test
+    // and deliberately do not clean up (append-only audit tables cannot be
+    // torn down), so another suite's pending post is a legitimate row in an
+    // admin-wide query -- and an exact-equality assertion here failed roughly
+    // one run in two, depending on which suites ran first.
+    //
+    // Containment still carries the claim: the admin sees posts from BOTH
+    // rooms, which neither manager does. The two negative assertions keep what
+    // exact equality used to cover for free -- that an approved post and a
+    // soft-deleted one never surface, not even for an admin.
     const forAdmin = await moderation.pendingForModerator({ id: admin.id, role: admin.role })
-    expect(forAdmin.posts.map((p) => p.id).sort()).toEqual([postA.id, postB.id].sort())
+    const adminPostIds = forAdmin.posts.map((p) => p.id)
+    expect(adminPostIds).toEqual(expect.arrayContaining([postA.id, postB.id]))
+    expect(adminPostIds).not.toContain(approvedPost.id)
+    expect(adminPostIds).not.toContain(deletedPost.id)
 
     const forStranger = await moderation.pendingForModerator({ id: stranger.id, role: stranger.role })
     expect(forStranger.posts).toEqual([])
@@ -136,10 +150,10 @@ describe('pendingForModerator', () => {
     })
     // Noise that must never surface: an approved comment, and a soft-deleted
     // pending comment, both on post A.
-    await prisma.covenantCommunityComment.create({
+    const approvedComment = await prisma.covenantCommunityComment.create({
       data: { postId: postA.id, userId: author.id, content: 'fine comment', moderationStatus: 'APPROVED' },
     })
-    await prisma.covenantCommunityComment.create({
+    const deletedComment = await prisma.covenantCommunityComment.create({
       data: {
         postId: postA.id,
         userId: author.id,
@@ -156,10 +170,24 @@ describe('pendingForModerator', () => {
     const forMgrB = await moderation.pendingForModerator({ id: mgrB.id, role: mgrB.role })
     expect(forMgrB.comments.map((c) => c.id)).toEqual([commentB.id])
 
+    // Containment, and the two negatives, for the reason given on the posts
+    // assertion above: an admin-wide query legitimately sees other suites' rows.
     const forAdmin = await moderation.pendingForModerator({ id: admin.id, role: admin.role })
-    expect(forAdmin.comments.map((c) => c.id).sort()).toEqual([commentA.id, commentB.id].sort())
+    const adminCommentIds = forAdmin.comments.map((c) => c.id)
+    expect(adminCommentIds).toEqual(expect.arrayContaining([commentA.id, commentB.id]))
+    expect(adminCommentIds).not.toContain(approvedComment.id)
+    expect(adminCommentIds).not.toContain(deletedComment.id)
 
     const forStranger = await moderation.pendingForModerator({ id: stranger.id, role: stranger.role })
     expect(forStranger.comments).toEqual([])
   })
+})
+
+// Releases this file's Prisma pool, as the other integration suites do. Suites
+// share one worker, so a pool left open here stays open for the rest of the
+// run; eighteen such files peaked at 108 connections against Postgres's
+// default max_connections of 100, which is why suites failed intermittently
+// with "too many clients already" and the failing set moved between runs.
+afterAll(async () => {
+  await prisma.$disconnect()
 })

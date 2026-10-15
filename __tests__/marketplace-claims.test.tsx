@@ -54,6 +54,30 @@ const FORBIDDEN: Array<[string, RegExp]> = [
   ['enquiry-to-booking conversion as a thing we show', /conversion,\s*retention/i],
 ]
 
+/**
+ * Investor-facing ChatRestore funding material, left out of the src/ sweep.
+ *
+ * These patterns are right for the recruitment copy, where naming those
+ * metrics together IS the withdrawn promise. Swept across all of src/,
+ * `/conversion,\s*retention/i` also matched three files that say the exact
+ * opposite -- the funding page, the investor deck and the ChatRestore FAQ,
+ * each disclaiming that "Downloads, conversion, retention, and revenue are not
+ * yet demonstrated". Rewording those to satisfy the sweep would have removed
+ * honest disclaimers from investor material in order to silence a test.
+ *
+ * Excluded by path rather than by a cleverer pattern, because the difference
+ * between the promise and the disclaimer is what the sentence MEANS, and a
+ * regex cannot tell them apart: tightening it to the withdrawn wording instead
+ * flagged lib/coach-marketplace.ts, where the live copy names the same metrics
+ * precisely in order to say "none of those are measured today".
+ *
+ * These are financial projections for investors, not recruitment copy shown to
+ * a clinician, so nothing a counsellor reads is covered by this exemption --
+ * the constants themselves are swept by the test above, which uses the full
+ * pattern list and no exemptions at all.
+ */
+const SWEEP_EXEMPT = ['src/app/(main)/chatrestore-funding', 'src/components/chatrestore/faq.tsx']
+
 describe('marketplace recruitment claims', () => {
   it.each(FORBIDDEN)('never claims "%s"', (_label, pattern) => {
     for (const text of allCopy()) expect(text).not.toMatch(pattern)
@@ -69,6 +93,8 @@ describe('marketplace recruitment claims', () => {
       })
 
     for (const file of walk(path.join(ROOT, 'src'))) {
+      const rel = path.relative(ROOT, file).split(path.sep).join('/')
+      if (SWEEP_EXEMPT.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`))) continue
       // Comments are stripped: the constants quote what they replaced, on
       // purpose, so the next person knows why the wording is what it is.
       const code = fs

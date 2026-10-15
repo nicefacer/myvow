@@ -16,6 +16,18 @@ process.env.DATABASE_URL = testDatabaseUrl()
 let currentSession: any = null
 jest.mock('next-auth', () => ({ getServerSession: jest.fn(async () => currentSession) }))
 
+// The contact-details precondition is not what these suites are about.
+//
+// requireContactDetails gates checkout and staff onboarding on an address and
+// phone being on file (src/lib/contact-details-guard.ts), which is why these
+// routes started answering 428 and these assertions started reading 200/201
+// against it. Mocked to "the caller may proceed", as coach-offers-routes and
+// coach-product-order-routes already do, so each suite keeps testing its own
+// subject rather than re-testing the guard.
+jest.mock('@/lib/contact-details-guard', () => ({
+  requireContactDetails: jest.fn(async () => null),
+}))
+
 const create = jest.fn(async (_params: any) => ({ url: 'https://checkout.stripe.test/session', id: 'cs_ai_1' }))
 jest.mock('stripe', () => jest.fn().mockImplementation(() => ({ checkout: { sessions: { create } } })))
 
