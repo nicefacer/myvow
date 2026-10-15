@@ -22,12 +22,28 @@ export function smsConfigured(): boolean {
 }
 
 /**
+ * The opt-in development echo: with no mail server configured, print the code
+ * to the server console so a developer can sign in locally.
+ *
+ * Off by default, and the production check comes first and is absolute. The
+ * default must stay "fail": a silent fallback is how a misconfigured staging
+ * host ends up printing real members' codes.
+ */
+function devEchoEnabled(): boolean {
+  if (process.env.NODE_ENV === 'production') return false
+  if (process.env.SMTP_HOST) return false
+  const flag = process.env.AUTH_CODE_DEV_ECHO?.trim().toLowerCase()
+  return flag === '1' || flag === 'true'
+}
+
+/**
  * Send the code. Throws when nothing got through.
  *
  * Failing loudly is the point. sendEmail returns early when SMTP_HOST is
  * unset, so a delivery module that swallowed errors would write a code row,
  * report success, and leave the member watching a five-minute countdown for a
- * message that was never sent. The error message never carries the code.
+ * message that was never sent, typing a code they never received and burning
+ * attempts doing it. The error message never carries the code.
  *
  * `purpose` and `expiresAt` are part of the caller's contract but not used
  * here: the wording is the same for both purposes, and the lifetime shown to
@@ -65,6 +81,12 @@ export async function deliverCode({
     } catch (err) {
       console.error('[auth-code] sms delivery failed', err instanceof Error ? err.message : err)
     }
+  }
+
+  if (delivered.length === 0 && devEchoEnabled()) {
+    // Never the address, and loud enough that it cannot pass for normal operation.
+    console.warn(`[auth-code] DEV ECHO -- code for ${userId}: ${code}. This must never appear in production.`)
+    delivered.push('dev-echo')
   }
 
   if (delivered.length === 0) {

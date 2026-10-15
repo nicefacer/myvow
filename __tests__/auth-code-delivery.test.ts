@@ -128,3 +128,66 @@ describe('deliverCode details', () => {
     }
   })
 })
+
+describe('development echo', () => {
+  const saved = {
+    NODE_ENV: process.env.NODE_ENV,
+    AUTH_CODE_DEV_ECHO: process.env.AUTH_CODE_DEV_ECHO,
+    SMTP_HOST: process.env.SMTP_HOST,
+  }
+  const env = process.env as Record<string, string | undefined>
+  let warn: jest.SpyInstance
+  let error: jest.SpyInstance
+
+  beforeEach(() => {
+    delete env.SMTP_HOST
+    delete env.AUTH_CODE_DEV_ECHO
+    env.NODE_ENV = 'development'
+    // With no SMTP the real mailer refuses; model that here.
+    sendVerificationCodeEmail.mockRejectedValue(new Error('SMTP_HOST is not set'))
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    error = jest.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+    error.mockRestore()
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete env[key]
+      else env[key] = value
+    }
+  })
+
+  const run = () =>
+    deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
+
+  it('echoes when the flag is set, outside production, with no SMTP', async () => {
+    env.AUTH_CODE_DEV_ECHO = '1'
+    const result = await run()
+    expect(result.channels).toEqual(['dev-echo'])
+    const line = String(warn.mock.calls[0][0])
+    expect(line).toContain('DEV ECHO')
+    expect(line).toContain('u1')
+    expect(line).toContain('123456')
+    expect(line).not.toContain('member@example.test')
+  })
+
+  it('does not echo in production even with the flag set, and still throws', async () => {
+    env.AUTH_CODE_DEV_ECHO = '1'
+    env.NODE_ENV = 'production'
+    await expect(run()).rejects.toThrow(/could not be sent/i)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('does not echo when the flag is unset, and still throws', async () => {
+    await expect(run()).rejects.toThrow(/could not be sent/i)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('does not echo when SMTP is configured', async () => {
+    env.AUTH_CODE_DEV_ECHO = '1'
+    env.SMTP_HOST = 'smtp.example.test'
+    await expect(run()).rejects.toThrow(/could not be sent/i)
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
