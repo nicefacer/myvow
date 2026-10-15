@@ -114,3 +114,12 @@ describe('public loader', () => {
     expect(ids).not.toContain(hidden.id)
   })
 })
+
+// Releases this file's Prisma pool, as the other integration suites do. Suites
+// share one worker, so a pool left open here stays open for the rest of the
+// run; eighteen such files peaked at 108 connections against Postgres's
+// default max_connections of 100, which is why suites failed intermittently
+// with "too many clients already" and the failing set moved between runs.
+afterAll(async () => {
+  await prisma.$disconnect()
+})
