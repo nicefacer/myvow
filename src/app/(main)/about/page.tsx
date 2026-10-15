@@ -2,6 +2,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Heart, BookOpen, Users, Target, Globe, Shield } from 'lucide-react'
 import Link from 'next/link'
+import { chatrestoreSiteHref } from '@/lib/site-urls'
 
 const TEAM = [
   { name: 'Pastor & Mrs. Johnson', role: 'Founding Directors', desc: 'Over 25 years of marriage ministry experience.' },
@@ -112,7 +113,7 @@ export default function AboutPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button asChild size="lg" variant="secondary"><Link href="/ambassador">Become an Ambassador</Link></Button>
-            <Button asChild size="lg" className="bg-white text-plum-900 hover:bg-rose-50"><Link href="/chatrestore">Try ChatRestore</Link></Button>
+            <Button asChild size="lg" className="bg-white text-plum-900 hover:bg-rose-50"><Link href={chatrestoreSiteHref('/app')}>Try ChatRestore</Link></Button>
           </div>
         </div>
       </section>

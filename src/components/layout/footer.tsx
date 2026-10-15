@@ -3,40 +3,11 @@
 import Link from 'next/link'
 import { LogoMark } from '@/components/brand/Logo'
 import { COMPANY } from '@/lib/company'
+import { FOOTER_LINKS } from '@/lib/footer-links'
 import { Facebook, Twitter, Instagram, Youtube, Mail, MapPin, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-const LINKS = {
-  ministry: [
-    { href: '/about', label: 'About Us' },
-    { href: '/statement-of-faith', label: 'Statement of Faith' },
-    { href: '/programs', label: 'Our Programs' },
-    { href: '/events', label: 'Events' },
-    { href: '/blog', label: 'Blog' },
-    { href: '/ambassador', label: 'Ambassadors' },
-    { href: process.env.NEXT_PUBLIC_COACH_URL || 'http://coach.localhost:3001', label: 'Marriage Coach' },
-  ],
-  resources: [
-    { href: '/shop', label: 'Shop' },
-    // The assistant lives on its own subdomain, so this is absolute rather
-    // than a relative path -- the same shape as the Marriage Coach link above.
-    {
-      href: process.env.NEXT_PUBLIC_CHATRESTORE_URL || 'http://chatrestore.localhost:3001',
-      label: 'About ChatRestore',
-    },
-    { href: '/chatrestore-funding', label: 'ChatRestore Funding' },
-    { href: '/community', label: 'Community' },
-    { href: '/groups/directory', label: 'Group Directory' },
-    { href: '/journal', label: 'Journal' },
-  ],
-  legal: [
-    { href: '/npp', label: 'Notice of Privacy Practices' },
-    { href: '/privacy', label: 'Privacy Policy' },
-    { href: '/terms', label: 'Terms & Conditions' },
-    { href: '/refund', label: 'Refund Policy' },
-    { href: '/contact', label: 'Contact Us' },
-  ],
-}
+const LINKS = FOOTER_LINKS
 
 const SOCIALS = [
   { href: 'https://facebook.com', icon: Facebook, label: 'Facebook' },
@@ -67,7 +38,6 @@ export function Footer() {
                 <span className="font-serif text-2xl font-bold text-white">
                   My<span className="text-mv-rose">Vow</span>
                 </span>
-                <span className="block text-xs text-rose-400">Est. 2009</span>
               </div>
             </div>
             <p className="text-sm leading-relaxed mb-6 text-gray-400">
@@ -77,12 +47,12 @@ export function Footer() {
             {/* Contact info */}
             <div className="space-y-3 mb-6">
               <div className="flex items-center gap-3 text-sm">
-                <MapPin className="w-4 h-4 text-rose-400" />
-                <span>123 Faith Street, Grace City, GC 12345</span>
+                <MapPin className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{COMPANY.address.formatted}</span>
               </div>
               <div className="flex items-center gap-3 text-sm">
                 <Phone className="w-4 h-4 text-rose-400" />
-                <span>+1 (555) 123-4567</span>
+                <a href={`tel:${COMPANY.phone.e164}`} className="hover:text-rose-400 transition-colors">{COMPANY.phone.display}</a>
               </div>
               <div className="flex items-center gap-3 text-sm">
                 <Mail className="w-4 h-4 text-rose-400" />
@@ -164,7 +134,7 @@ export function Footer() {
       <div className="border-t border-gray-800">
         <div className="container px-4 py-6 flex flex-col sm:flex-row justify-between items-center gap-4">
           <p className="text-sm text-gray-500">&copy; {new Date().getFullYear()} MyVow — Restoring Homes Through Faith. All rights reserved.</p>
-          <p className="text-sm text-gray-500">A registered 501(c)(3) nonprofit organization</p>
+          <p className="text-sm text-gray-500">A registered PBS organization in DE</p>
         </div>
       </div>
     </footer>

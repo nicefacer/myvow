@@ -28,8 +28,7 @@ export default function ShopPage() {
         <div className="container mx-auto px-4 text-center">
           <h1 className="text-4xl font-bold font-serif mb-4">MyVow Shop</h1>
           <p className="text-lg text-rose-100 max-w-2xl mx-auto">
-            Resources from MyVow and from the coaches, staff and ambassadors who serve with us. MyVow&rsquo;s own
-            products support our ministry programs.
+            Rebuilding Yourself And Home Resources.
           </p>
         </div>
       </section>

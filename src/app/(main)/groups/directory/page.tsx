@@ -28,7 +28,16 @@ export default async function GroupDirectoryPage({ searchParams }: PageProps) {
   const sp = (await searchParams) ?? {}
   const rawState = Array.isArray(sp.state) ? sp.state[0] : sp.state
   const state = parseDirectoryState(rawState)
-  const groups = await listDirectoryGroups(state)
+  // A database outage should not take a public page down with an error
+  // overlay: say the directory is unavailable and let the visitor retry.
+  let groups: Awaited<ReturnType<typeof listDirectoryGroups>> = []
+  let unavailable = false
+  try {
+    groups = await listDirectoryGroups(state)
+  } catch (err) {
+    console.error('[groups/directory] query failed', err)
+    unavailable = true
+  }
   const selectedLabel = stateName(state)
 
   return (
@@ -65,12 +74,16 @@ export default async function GroupDirectoryPage({ searchParams }: PageProps) {
         </button>
       </form>
 
-      <p className="mt-6 text-sm text-slate-500">
+      <p className={unavailable ? 'hidden' : 'mt-6 text-sm text-slate-500'}>
         {groups.length} {groups.length === 1 ? 'group' : 'groups'}
         {selectedLabel ? ` in ${selectedLabel}` : ''}
       </p>
 
-      {groups.length === 0 ? (
+      {unavailable ? (
+        <p className="mt-4 text-slate-600">
+          The group directory is temporarily unavailable. Please try again in a few minutes.
+        </p>
+      ) : groups.length === 0 ? (
         <p className="mt-4 text-slate-600">No groups are listed here yet. Check back soon.</p>
       ) : (
         <ul className="mt-4 space-y-4">

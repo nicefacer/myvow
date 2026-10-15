@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { LEGAL } from '@/lib/legal'
 
@@ -174,7 +175,7 @@ export default function TermsPage() {
       <h3>8.1 Plans</h3>
       <p>
         The Service offers a free tier and paid subscription plans. Current plans and prices are
-        shown on the <Link href="/chatrestore#pricing">ChatRestore page</Link> and are the prices that
+        shown on the <Link href={chatrestoreSiteHref('/pricing')}>ChatRestore pricing page</Link> and are the prices that
         apply at the moment you subscribe.
       </p>
       <h3>8.2 Billing</h3>

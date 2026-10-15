@@ -350,6 +350,13 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     if (isAdminApi) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    // chatrestore.<host>/app is the product's front door: a signed-out
+    // visitor sees the landing page there, and its sign-in hands them back.
+    if (isAiHost && routePath === '/ai/app') {
+      return NextResponse.rewrite(new URL('/ai/get-started', request.url), {
+        request: { headers: requestHeaders },
+      })
+    }
     const loginUrl = new URL(portal!.login, request.url)
     loginUrl.searchParams.set('callbackUrl', pathname)
     return NextResponse.redirect(loginUrl)

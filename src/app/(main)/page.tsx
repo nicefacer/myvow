@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Calendar, Heart, BookOpen, Users, ArrowRight, Star, Play, ChevronRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
+import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { MembershipPricing } from '@/components/marketing/MembershipPricing'
 import { UpcomingEvents } from '@/components/marketing/UpcomingEvents'
 import { LatestPosts } from '@/components/marketing/LatestPosts'
@@ -256,7 +257,7 @@ export default function Home() {
                 <Link href="/contact">Get in Touch</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-2 border-white text-white hover:bg-white/10 text-lg px-8 py-6 rounded-xl">
-                <Link href="/chatrestore">Meet ChatRestore</Link>
+                <Link href={chatrestoreSiteHref('/app')}>Meet ChatRestore</Link>
               </Button>
             </div>
           </div>

@@ -40,7 +40,7 @@ export function CoachNav() {
           Sign In
         </Link>
         <Link
-          href="/register"
+          href="/coach/apply"
           className="rounded-lg bg-mv-plum px-4 py-2 text-sm font-medium text-mv-mist shadow-sm transition-colors hover:bg-mv-plum-soft"
         >
           Get Started
@@ -50,7 +50,7 @@ export function CoachNav() {
       {/* Mobile */}
       <div className="flex items-center gap-2 md:hidden">
         <Link
-          href="/register"
+          href="/coach/apply"
           className="rounded-lg bg-mv-plum px-3.5 py-2 text-sm font-medium text-mv-mist shadow-sm"
         >
           Get Started

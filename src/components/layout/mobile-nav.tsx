@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Home, Calendar, Sparkles, ShoppingBag, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { chatrestoreSiteHref } from '@/lib/site-urls'
 
 const TABS = [
   { href: '/', icon: Home, label: 'Home' },
   { href: '/events', icon: Calendar, label: 'Events' },
-  { href: '/chatrestore', icon: Sparkles, label: 'ChatRestore' },
+  { href: chatrestoreSiteHref('/app'), icon: Sparkles, label: 'ChatRestore' },
   { href: '/shop', icon: ShoppingBag, label: 'Shop' },
   { href: '/account', icon: User, label: 'Account' },
 ]

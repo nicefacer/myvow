@@ -2,12 +2,26 @@ import type { Metadata } from "next"
 import '../../globals.css'
 import { PanicAnchor } from '@/components/chatrestore/PanicAnchor'
 import { CoachNav } from '@/components/coach/CoachNav'
-import { mainSiteUrl } from '@/lib/site-urls'
+import { mainSiteUrl, mainSiteHref } from '@/lib/site-urls'
+import { FOOTER_LINKS } from '@/lib/footer-links'
 
 export const metadata: Metadata = {
   title: "Matrimony+ | MyVow Marriage Coach",
   description: "A 24/7 AI-Powered Marriage Coach & Community Platform for Christian Couples",
 }
+
+/**
+ * The main site's footer columns, made absolute: this footer is served on
+ * coach.<host>, where a relative main-site path would be rewritten into /coach.
+ */
+const MAIN_FOOTER_GROUPS = [
+  { heading: 'Ministry', links: FOOTER_LINKS.ministry },
+  { heading: 'Resources', links: FOOTER_LINKS.resources },
+  { heading: 'Legal', links: FOOTER_LINKS.legal },
+].map((group) => ({
+  ...group,
+  links: group.links.map((l) => ({ ...l, href: l.href.startsWith('/') ? mainSiteHref(l.href) : l.href })),
+}))
 
 export default function CoachLayout({
   children,
@@ -36,8 +50,22 @@ export default function CoachLayout({
           {/* Coach-specific Footer */}
           <footer className="bg-mv-plum text-mv-mist/80 py-12">
             <div className="container mx-auto px-4 text-center">
-              <p className="mb-4 text-mv-mist">Matrimony+ is a product of Restoring homes, one vow at a time.</p>
-              <div className="flex justify-center gap-4 text-sm">
+              <nav aria-label="MyVow" className="mb-10 grid gap-8 text-left sm:grid-cols-3">
+                {MAIN_FOOTER_GROUPS.map((group) => (
+                  <div key={group.heading}>
+                    <p className="mb-3 text-sm font-semibold text-mv-mist">{group.heading}</p>
+                    <ul className="space-y-2 text-sm">
+                      {group.links.map((l) => (
+                        <li key={l.label}>
+                          <a href={l.href} className="hover:text-mv-rose transition-colors">{l.label}</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </nav>
+              <p className="mb-4 text-mv-mist">Matrimony+ is a product of MyVow Global Tech Corporation PBS.</p>
+              <div className="flex flex-wrap justify-center gap-4 text-sm">
                 <a href="/privacy" className="hover:text-mv-rose transition-colors">Privacy Policy</a>
                 <a href="/terms" className="hover:text-mv-rose transition-colors">Terms of Service</a>
                 <a href={mainSiteUrl()} className="hover:text-mv-rose transition-colors">Return to MyVow Main Site</a>

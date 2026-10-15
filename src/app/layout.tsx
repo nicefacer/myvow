@@ -22,6 +22,9 @@ export const metadata = {
       { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
       { url: '/icons/logo-192.png', sizes: '192x192', type: 'image/png' },
     ],
+    // A real /favicon.ico, so a browser that asks for it by convention gets
+    // the MyVow mark instead of whatever it cached for this host before.
+    shortcut: ['/favicon.ico'],
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: { images: ['/icons/logo-512.png'] },
