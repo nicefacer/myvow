@@ -14,6 +14,7 @@ import {
   PROFESSIONAL_NETWORKS,
 } from '@/lib/coach-marketplace'
 import { requireContactDetails } from '@/lib/contact-details-guard'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 const applicationSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -149,6 +150,14 @@ export async function POST(request: NextRequest) {
     entity: 'CoachApplication',
     entityId: application.id,
     ipAddress: ip,
+  })
+
+  // Slice 25b: the application lands in an admin queue. No applicant identity in the notice.
+  await notifyAdmins({
+    severity: 'ACTION',
+    title: 'New coach application',
+    message: 'A coach application is waiting for review.',
+    link: '/admin/coaches/applications',
   })
 
   return NextResponse.json(

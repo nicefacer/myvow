@@ -17,6 +17,45 @@ import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
 import { markSalePaid } from '@/lib/course-builder/sales'
 import { markOrderPaid } from '@/lib/coach-products/orders'
 import { markShopOrderPaid } from '@/lib/shop/orders'
+import { publishListing } from '@/lib/listings/listings'
+import { notifyUser } from '@/lib/notifications/emit'
+
+/**
+ * Slice 25c: settle a listing fee. Only a request that is APPROVED and whose
+ * frozen fee equals what Stripe charged is put live; anything else is logged
+ * and left for an admin, never published on an unverified amount.
+ */
+export async function settleListingFee(
+  session: Pick<Stripe.Checkout.Session, 'id' | 'metadata' | 'amount_total' | 'currency' | 'payment_status'>
+): Promise<boolean> {
+  const promotionRequestId = session.metadata?.promotionRequestId
+  if (!promotionRequestId) return false
+  if (session.payment_status && session.payment_status !== 'paid') return false
+  const request = await prisma.promotionRequest.findUnique({
+    where: { id: promotionRequestId },
+    select: { id: true, status: true, userId: true, entityType: true, listingFeeCents: true, listingFeeCurrency: true, details: true },
+  })
+  if (!request || request.status === 'LIVE') return false
+  if (
+    request.listingFeeCents === null ||
+    session.amount_total !== request.listingFeeCents ||
+    (session.currency ?? '').toUpperCase() !== (request.listingFeeCurrency ?? '').toUpperCase()
+  ) {
+    console.error('[listing-fee] paid amount does not match the frozen fee', { promotionRequestId })
+    return false
+  }
+  const published = await publishListing(request.id, ['APPROVED'], { listingPaidAt: new Date() })
+  if (published) {
+    const title = (request.details as { title?: string } | null)?.title ?? 'Your listing'
+    await notifyUser(request.userId, {
+      category: 'billing',
+      title: 'Your listing is live',
+      message: `Payment received. "${title}" is now listed on MyVow.`,
+      area: request.entityType === 'EVENT' ? 'events' : 'programs',
+    })
+  }
+  return published
+}
 
 /**
  * Checkout dispatch, lifted out of the route module.
@@ -237,6 +276,14 @@ export async function handleCheckoutCompleted(
             : { feeTier: legacyTier ?? null, boostDays }),
         },
       })
+      return
+    }
+
+    case 'listing_fee': {
+      // Slice 25c: the listing fee for an approved PAID event/program.
+      // Idempotent through publishListing's status precondition, and refused
+      // when the charge does not match the fee frozen at checkout.
+      await settleListingFee(session)
       return
     }
 

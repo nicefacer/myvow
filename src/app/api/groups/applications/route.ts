@@ -8,6 +8,7 @@ import {
   listMyApplications,
   GroupApplicationValidationError,
 } from '@/lib/groups/applications'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 /**
  * POST /api/groups/applications -- submit a group leader application
@@ -30,6 +31,13 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   try {
     const application = await createGroupApplication(user.id, body)
+    // Slice 25b: group applications are an admin queue.
+    await notifyAdmins({
+      severity: 'ACTION',
+      title: 'New group application',
+      message: `"${application.groupName}" is waiting for review.`,
+      link: '/admin/group-applications',
+    })
     return NextResponse.json({ application }, { status: 201 })
   } catch (err) {
     if (err instanceof GroupApplicationValidationError) {

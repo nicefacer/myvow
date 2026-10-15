@@ -25,6 +25,7 @@
 import type { BookingRequest, BookingRequestStatus, CoachAppointment, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { notify } from '@/lib/notifications/notify'
+import type { NotificationSeverity } from '@/lib/notifications/categories'
 import { zonedParts, zonedToUtc } from '@/lib/coach/schedule-tz'
 
 export class BookingError extends Error {
@@ -84,10 +85,26 @@ async function slotTaken(tx: Tx, coachUserId: string, startAt: Date, endAt: Date
   return Boolean(timeOff || appointment || pending)
 }
 
-/** Best-effort notice to the coach's schedule inbox. Never throws. */
-async function tellCoach(coachUserId: string, title: string, message: string) {
+/**
+ * Best-effort notice to the coach's schedule inbox. Never throws. `bookings`
+ * since Slice 25b (it was filed under `group`); a request still waiting on the
+ * coach is an ACTION alert until she reads it.
+ */
+async function tellCoach(
+  coachUserId: string,
+  title: string,
+  message: string,
+  severity: NotificationSeverity = 'INFO'
+) {
   try {
-    await notify({ userId: coachUserId, category: 'group', title, message, link: '/coach/provider-dashboard/schedule' })
+    await notify({
+      userId: coachUserId,
+      category: 'bookings',
+      severity,
+      title,
+      message,
+      link: '/coach/provider-dashboard/schedule',
+    })
   } catch {
     console.warn('[coach-booking] coach notification failed')
   }
@@ -102,7 +119,7 @@ async function tellClient(coachUserId: string, clientUserId: string, title: stri
     const base = '/client/dashboard/my-coaches'
     await notify({
       userId: clientUserId,
-      category: 'group',
+      category: 'bookings',
       title,
       message,
       link: profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base,
@@ -174,7 +191,12 @@ export async function createBookingRequest(input: CreateBookingInput): Promise<B
     })
   })
 
-  await tellCoach(coachUserId, 'New booking request', `A client requested "${service.title}" for ${when(startAt)}.`)
+  await tellCoach(
+    coachUserId,
+    'New booking request',
+    `A client requested "${service.title}" for ${when(startAt)}. Confirm or decline it on My Schedule.`,
+    'ACTION'
+  )
   return created
 }
 

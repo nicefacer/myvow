@@ -16,6 +16,7 @@ import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { assertChatMedia } from '@/lib/chat/media'
 import { isBlockedEither } from '@/lib/social/block'
+import { notifyDirectMessage } from '@/lib/notifications/emit'
 
 const PAGE_SIZE = 50
 const ISO_LIKE = /^\d{4}-\d{2}-\d{2}T/
@@ -199,5 +200,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }),
   ])
 
+  // Slice 25b: tell the other person, coalesced per conversation. Never throws.
+  await notifyDirectMessage(conversationId, userId)
   return NextResponse.json({ message: shape(message) }, { status: 201 })
 }

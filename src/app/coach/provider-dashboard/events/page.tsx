@@ -1,26 +1,15 @@
-'use client'
+import type { Metadata } from 'next'
+import { requireUser } from '@/lib/session'
+import { listUpcomingEvents } from '@/lib/listings/directory'
+import { EventDirectory } from '@/components/listings/EventDirectory'
+import { ListingWorkspace } from '@/components/listings/ListingWorkspace'
 
-import { AICreator } from '@/components/AICreator'
-import { useToast } from '@/components/ui/use-toast'
+export const metadata: Metadata = { title: 'Events | MyVow Coach' }
+export const dynamic = 'force-dynamic'
 
-export default function CoachEventsPage() {
-  const { toast } = useToast()
-
-  const handleSubmit = (content: string, title: string) => {
-    toast({
-      title: 'Event Submitted',
-      description: `"${title}" has been sent to admin for approval.`,
-    })
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Create an Event</h1>
-        <p className="text-gray-500 text-sm mt-1">Plan and draft your upcoming event details.</p>
-      </div>
-      
-      <AICreator contentType="events" onSubmit={handleSubmit} />
-    </div>
-  )
+/** Slice 25c: the coach creates, views and posts events; approved ones list on /events. */
+export default async function CoachEventsPage() {
+  await requireUser('/auth/o/login')
+  const events = await listUpcomingEvents()
+  return <ListingWorkspace kind="EVENT" directory={<EventDirectory events={events} />} />
 }

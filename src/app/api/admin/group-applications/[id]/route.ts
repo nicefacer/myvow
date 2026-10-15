@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { approveApplication, rejectApplication } from '@/lib/groups/applications'
+import { notifyUser } from '@/lib/notifications/emit'
 
 async function requireAdmin() {
   const session = await getServerSession(authOptions)
@@ -45,9 +46,26 @@ export async function PATCH(req: Request, { params }: Params) {
 
   if (parsed.data.action === 'approve') {
     const result = await approveApplication(admin.id, id)
+    // Slice 25b: only on the transition, so a repeated approve sends nothing.
+    if (result.applied && result.application) {
+      await notifyUser(result.application.applicantUserId, {
+        category: 'approvals',
+        title: 'Your group was approved',
+        message: `"${result.application.groupName}" is now listed. You can invite members and start meeting.`,
+        area: 'notifications',
+      })
+    }
     return NextResponse.json({ application: result.application, group: result.group, applied: result.applied })
   }
 
   const result = await rejectApplication(admin.id, id, parsed.data.note?.trim() || null)
+  if (result.applied && result.application) {
+    await notifyUser(result.application.applicantUserId, {
+      category: 'approvals',
+      title: 'Your group application was not approved',
+      message: `"${result.application.groupName}" was not approved. See the note on your application for details.`,
+      area: 'notifications',
+    })
+  }
   return NextResponse.json({ application: result.application, applied: result.applied })
 }

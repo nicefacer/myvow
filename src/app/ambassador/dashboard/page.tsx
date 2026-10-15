@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { getOrCreateReferralLinks } from '@/lib/referrals'
 import { CopyField } from '@/components/ui/copy-field'
+import { AlertsStrip } from '@/components/notifications/AlertsStrip'
+import { loadAlerts } from '@/lib/notifications/alerts'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,8 +32,11 @@ export default async function AmbassadorDashboardOverview() {
     { label: 'Conversion rate', value: conversionRate, icon: TrendingUp },
   ]
 
+  const alerts = await loadAlerts(user.id)
+
   return (
     <div className="space-y-6">
+      <AlertsStrip alerts={alerts} centerHref="/ambassador/dashboard/notifications" />
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">

@@ -147,6 +147,8 @@ describe('POST /api/oversight/groups/[id]/flag', () => {
     expect(payload.title).toBe('Group flagged for review')
     expect(payload.message).toContain('Looks off')
     expect(payload.message).not.toContain(u.email)
+    // Slice 25a: admins are sent into their own dashboard, not the legacy page.
+    expect(payload.link).toBe('/admin/group-oversight')
   })
 
   it('MEMBER and anonymous get 404 and nothing is notified', async () => {

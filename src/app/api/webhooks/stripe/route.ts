@@ -6,7 +6,7 @@ import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { openRetainerPeriod } from '@/lib/pricing/retainer-ledger'
-import { dispatchCheckoutCompleted } from '@/lib/stripe-checkout'
+import { dispatchCheckoutCompleted, settleListingFee } from '@/lib/stripe-checkout'
 import { markSaleExpired, markSalePaid } from '@/lib/course-builder/sales'
 import { markOrderExpired, markOrderPaid } from '@/lib/coach-products/orders'
 import { specFor } from '@/lib/escrow/payment-kinds'
@@ -44,6 +44,8 @@ export async function POST(request: NextRequest) {
       const session = event.data.object as Stripe.Checkout.Session
       if (session.metadata?.type === specFor('coach_course').metadataType) await markSalePaid(session)
       if (session.metadata?.type === specFor('coach_product').metadataType) await markOrderPaid(session)
+      // Slice 25c: a delayed-method listing fee settles here, not at completion.
+      if (session.metadata?.type === specFor('listing_fee').metadataType) await settleListingFee(session)
       break
     }
 
