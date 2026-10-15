@@ -213,7 +213,7 @@ async function tellClient(
     const base = '/client/dashboard/my-coaches'
     await notify({
       userId: clientUserId,
-      category: 'group',
+      category: 'bookings',
       title,
       message,
       link: profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base,

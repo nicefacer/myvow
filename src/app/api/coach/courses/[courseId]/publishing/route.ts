@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { archive, restore, startEditing, submitForReview, unpublish, withdrawFromReview } from '@/lib/course-builder/publishing'
 import { kickCourseAiJobs } from '@/lib/course-builder/ai-run'
 import { handle, limitWrites, parseBody, requireActor } from '@/lib/course-builder/http'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,16 @@ export async function POST(req: Request, { params }: Params) {
         const result = await submitForReview(actor, courseId)
         // Start the AI validation that submission queued.
         kickCourseAiJobs()
+        // Slice 25b: course review is an admin queue.
+        await notifyAdmins(
+          {
+            severity: 'ACTION',
+            title: 'Course submitted for review',
+            message: 'A coach submitted a course for review.',
+            link: '/admin/course-reviews',
+          },
+          { exclude: actor.userId }
+        )
         return NextResponse.json(result)
       }
       case 'withdraw':

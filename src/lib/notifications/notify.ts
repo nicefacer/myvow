@@ -12,7 +12,12 @@
 import { prisma } from '@/lib/prisma'
 import { getIdentity } from '@/lib/identity'
 import { sendNotificationEmail } from '@/lib/email'
-import { DEFAULT_PREFS, type NotificationCategory } from '@/lib/notifications/categories'
+import {
+  DEFAULT_PREFS,
+  isValidSeverity,
+  type NotificationCategory,
+  type NotificationSeverity,
+} from '@/lib/notifications/categories'
 import { isPushConfigured, sendPush } from '@/lib/notifications/webpush'
 
 export interface NotifyPayload {
@@ -20,6 +25,12 @@ export interface NotifyPayload {
   title: string
   message: string
   link?: string | null
+  /**
+   * INFO by default. ACTION/URGENT make the notice an alert until it is read
+   * (Slice 25b). Delivery channels are unaffected: preferences still decide
+   * email and push.
+   */
+  severity?: NotificationSeverity
 }
 
 export interface NotifyInput extends NotifyPayload {
@@ -30,12 +41,13 @@ const CHUNK_SIZE = 50
 
 export async function notify(input: NotifyInput): Promise<void> {
   const { userId, category, title, message, link } = input
+  const severity: NotificationSeverity = isValidSeverity(input.severity) ? input.severity : 'INFO'
 
   // 1. In-app row: always, and first. If even this fails there is nothing to
   //    fall back on, but still never throw into the caller.
   try {
     await prisma.notification.create({
-      data: { userId, type: category, category, title, message, link: link ?? null },
+      data: { userId, type: category, category, severity, title, message, link: link ?? null },
     })
   } catch {
     console.warn(`[notify] in-app notification failed (category ${category})`)

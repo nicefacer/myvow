@@ -28,6 +28,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'This event is not open for registration' }, { status: 409 })
   }
 
+  // Slice 25c: a member- or coach-submitted PAID event cannot sell tickets on
+  // MyVow yet. Ticket money settles to the platform (event_ticket is a
+  // PLATFORM kind), and there is no payout to the event's organiser, so
+  // selling here would take her attendees' money with nothing owed back to her.
+  // Free events, and the ministry's own events, register as before.
+  if (event.submittedByUserId && !event.isFree) {
+    return NextResponse.json(
+      { error: 'Tickets for this event are not on sale on MyVow yet. Contact the organiser to attend.' },
+      { status: 409 }
+    )
+  }
+
   if (event.capacity && event._count.registrations >= event.capacity) {
     return NextResponse.json({ error: 'Event is full' }, { status: 409 })
   }

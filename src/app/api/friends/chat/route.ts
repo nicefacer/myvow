@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { getIdentities } from '@/lib/identity'
 import { isBlockedEither } from '@/lib/social/block'
+import { notifyDirectMessage } from '@/lib/notifications/emit'
 
 /**
  * Friend chat (Slice 5 item 5): 1:1 and small-group text, async. Reuses the
@@ -100,6 +101,8 @@ export async function POST(request: NextRequest) {
     }),
   ])
 
+  // Slice 25b: tell the other person, coalesced per conversation. Never throws.
+  await notifyDirectMessage(parsed.data.conversationId, userId)
   return NextResponse.json({ message }, { status: 201 })
 }
 

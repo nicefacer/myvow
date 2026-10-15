@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { Users, CalendarDays, ClipboardList, Sparkles, ArrowUpRight } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
+import { AlertsStrip } from '@/components/notifications/AlertsStrip'
+import { loadAlerts } from '@/lib/notifications/alerts'
 
 export const metadata: Metadata = {
   title: 'Staff Dashboard | MyVow',
@@ -72,8 +74,11 @@ export default async function StaffDashboardPage() {
     },
   ]
 
+  const alerts = await loadAlerts(user.id)
+
   return (
     <div className="space-y-6">
+      <AlertsStrip alerts={alerts} centerHref="/staff/dashboard/notifications" />
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Welcome back, {user.firstName}

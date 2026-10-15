@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { moderateTestimonial } from '@/lib/ai/agents'
 import { stripLinks } from '@/lib/text/strip-links'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 const bodySchema = z.object({
   title: z.string().max(160).optional(),
@@ -165,5 +166,15 @@ export async function POST(req: NextRequest) {
     select: { id: true, status: true, createdAt: true },
   })
 
+  // Slice 25b: a testimony waits for staff review.
+  await notifyAdmins(
+    {
+      severity: 'ACTION',
+      title: 'New testimony to review',
+      message: testimonial.status === 'PENDING' ? 'A testimony was submitted and is waiting for review.' : 'A testimony was submitted.',
+      link: '/admin/content-approval',
+    },
+    { staff: true, exclude: user.id }
+  )
   return NextResponse.json({ testimonial }, { status: 201 })
 }
