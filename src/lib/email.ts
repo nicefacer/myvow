@@ -318,3 +318,35 @@ export async function sendNotificationEmail({
     `,
   })
 }
+
+/**
+ * The verification code itself.
+ *
+ * Deliberately plain: a code, how long it lasts, and the one sentence that
+ * stops a phishing success -- that nobody from MyVow will ever ask for it.
+ * No link, because a code mail that contains a link teaches the member that a
+ * code mail contains a link, and the next one will not be ours.
+ */
+export async function sendVerificationCodeEmail({
+  to,
+  code,
+  minutes,
+}: {
+  to: string
+  code: string
+  minutes: number
+}) {
+  await sendEmail({
+    to,
+    subject: `${code} is your MyVow verification code`,
+    html: `
+      <div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:24px">
+        <h1 style="font-size:18px;color:#3b1f3f;margin:0 0 16px">Your verification code</h1>
+        <p style="font-size:15px;color:#444;margin:0 0 20px">Enter this code to finish signing in.</p>
+        <p style="font-size:34px;letter-spacing:8px;font-weight:700;color:#3b1f3f;margin:0 0 20px">${escapeHtml(code)}</p>
+        <p style="font-size:14px;color:#666;margin:0 0 16px">It expires in ${minutes} minutes. If it has expired, sign in again and we will send a new one.</p>
+        <p style="font-size:13px;color:#888;margin:0">MyVow will never ask you for this code. If you did not try to sign in, you can ignore this message -- and please change your password.</p>
+      </div>
+    `,
+  })
+}
