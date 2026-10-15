@@ -74,6 +74,7 @@ const STATUS_LABEL: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = {
   CUSTOM_SESSION: 'Custom session',
   BUNDLE: 'Bundle',
+  PRODUCT_LINK: 'Service offer',
 }
 
 export function OfferCard({

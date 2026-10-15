@@ -11,25 +11,29 @@
 import { prisma } from '@/lib/prisma'
 
 export type OfferEligibility =
-  | { ok: true; counselorId: string; handle: string }
+  | { ok: true; counselorId: string; handle: string; profileId: string }
   | { ok: false; reason: 'NO_PROFILE' | 'NOT_PAYABLE' }
 
 /** The sentence a coach sees when she cannot send an offer yet. */
 export const NOT_PAYABLE_MESSAGE =
-  'Finish payout onboarding before sending offers: a client cannot pay an offer until you can be paid.'
+  'Offers can be sent once your coach account is approved.'
 
 export async function offerEligibility(userId: string): Promise<OfferEligibility> {
   const profile = await prisma.coachProfile.findUnique({
     where: { userId },
     select: {
+      id: true,
       handle: true,
-      counselor: { select: { id: true, isApproved: true, payoutsEnabled: true } },
+      counselor: { select: { id: true, isApproved: true } },
     },
   })
   if (!profile) return { ok: false, reason: 'NO_PROFILE' }
   const counselor = profile.counselor
-  if (!counselor || !counselor.isApproved || !counselor.payoutsEnabled) {
+  // No payout (bank) account is needed (owner decision 2026-10-14): an
+  // accepted offer's money is released into the coach's wallet, and only a
+  // withdrawal from the wallet needs one.
+  if (!counselor || !counselor.isApproved) {
     return { ok: false, reason: 'NOT_PAYABLE' }
   }
-  return { ok: true, counselorId: counselor.id, handle: profile.handle }
+  return { ok: true, counselorId: counselor.id, handle: profile.handle, profileId: profile.id }
 }

@@ -128,13 +128,25 @@ export async function resolvePurchasable(productId: string, packageId: string, b
 export type Purchasable = Awaited<ReturnType<typeof resolvePurchasable>>
 
 export async function startProductCheckout(
-  input: { purchasable: Purchasable; buyerUserId: string; buyerEmail: string },
+  input: {
+    purchasable: Purchasable
+    buyerUserId: string
+    buyerEmail: string
+    /**
+     * An accepted in-chat PRODUCT_LINK offer: the product is sold at the
+     * offer's price, and the order is tied to the offer. The take is computed
+     * on that price exactly as on a listed sale.
+     */
+    offer?: { quoteId: string; amountCents: number }
+  },
   stripeApi: ProductSalesStripe,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<{ checkoutUrl: string; orderId: string }> {
   const { product, pkg, counselorId } = input.purchasable
+  const grossCents = input.offer ? input.offer.amountCents : pkg.priceCents
+  if (!Number.isInteger(grossCents) || grossCents <= 0) throw new HttpError(400, 'This offer has no price to pay.')
   const feeBps = await activePlatformFeeBps(counselorId)
-  const { platformTakeCents } = splitFee(pkg.priceCents, feeBps)
+  const { platformTakeCents } = splitFee(grossCents, feeBps)
 
   const packageSnapshot: Prisma.InputJsonValue = {
     tier: pkg.tier,
@@ -147,6 +159,7 @@ export async function startProductCheckout(
     deliveryDays: pkg.deliveryDays,
     emailSupport: pkg.emailSupport,
     resources: pkg.resources,
+    ...(input.offer ? { offerPriceCents: grossCents } : {}),
   }
   const order = await prisma.coachProductOrder.create({
     data: {
@@ -156,10 +169,11 @@ export async function startProductCheckout(
       counselorId,
       titleSnapshot: product.title.slice(0, 200),
       packageSnapshot,
-      grossCents: pkg.priceCents,
+      grossCents,
       currency: pkg.currency.toUpperCase(),
       platformFeeBps: feeBps,
       platformTakeCents,
+      quoteId: input.offer?.quoteId ?? null,
     },
     select: { id: true },
   })
@@ -175,7 +189,7 @@ export async function startProductCheckout(
           price_data: {
             currency: pkg.currency.toLowerCase(),
             product_data: { name: spec.label },
-            unit_amount: pkg.priceCents,
+            unit_amount: grossCents,
             // Tax is added to the price, never taken out of it (Reading A).
             ...(stripeTaxEnabled(env) ? { tax_behavior: 'exclusive' as const } : {}),
           },
@@ -287,6 +301,7 @@ export async function markOrderExpired(session: Pick<Stripe.Checkout.Session, 'i
     data: { status: 'CANCELLED' },
   })
   if (res.count === 0) return
+  await reopenOfferForOrder(orderId)
   // The buyer reached the payment page and left: spec 6.1 CHECKOUT_ABANDONED.
   const order = await prisma.coachProductOrder.findUnique({
     where: { id: orderId },
@@ -295,6 +310,18 @@ export async function markOrderExpired(session: Pick<Stripe.Checkout.Session, 'i
   if (order) {
     await recordEvent({ profileId: order.product.profileId, kind: 'CHECKOUT_ABANDONED', targetKey: `product:${order.product.slug}` })
   }
+}
+
+/**
+ * A PRODUCT_LINK offer whose checkout was abandoned or failed goes back to
+ * SENT, so the buyer can accept it again while it is still open. Only the
+ * offer tied to THIS order is touched.
+ */
+export async function reopenOfferForOrder(orderId: string): Promise<void> {
+  await prisma.serviceQuote.updateMany({
+    where: { acceptedOrderId: orderId, status: 'ACCEPTED' },
+    data: { status: 'SENT', acceptedOrderId: null },
+  })
 }
 
 // ---------------------------------------------------------------------------

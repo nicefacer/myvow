@@ -26,11 +26,11 @@ import { recordThreadTiming } from '@/lib/presence/response-time'
 export type OfferKind = QuoteKind
 
 /**
- * The kinds a coach may send today. PRODUCT_LINK is in the enum but not here:
- * its acceptance goes down the product checkout, which Slice 22c builds, and a
- * coach must not be able to send an offer a buyer cannot accept.
+ * The kinds a coach may send. A CUSTOM_SESSION or BUNDLE is accepted into
+ * escrow; a PRODUCT_LINK points at one of her own listed products and is
+ * accepted down the ordinary product checkout at the offer's price.
  */
-export const OFFER_SENDABLE_KINDS = ['CUSTOM_SESSION', 'BUNDLE'] as const satisfies readonly OfferKind[]
+export const OFFER_SENDABLE_KINDS = ['CUSTOM_SESSION', 'BUNDLE', 'PRODUCT_LINK'] as const satisfies readonly OfferKind[]
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -67,6 +67,8 @@ export const offerCardSelect = {
   expiresAt: true,
   status: true,
   createdAt: true,
+  productId: true,
+  packageId: true,
 } as const
 
 export type OfferCard = {
@@ -83,6 +85,8 @@ export type OfferCard = {
   expiresAt: Date
   status: QuoteStatus
   createdAt: Date
+  productId: string | null
+  packageId: string | null
 }
 
 /** The card as a client sees it: status already resolved through the lazy expiry. */
@@ -108,6 +112,9 @@ export type CreateOfferInput = {
   deliveryDays: number | null
   expiresInDays: number
   moderationFlag: string | null
+  /** PRODUCT_LINK only: the coach's own listed product and package. */
+  productId?: string | null
+  packageId?: string | null
 }
 
 /**
@@ -144,6 +151,8 @@ export async function createOffer(input: CreateOfferInput, now: Date = new Date(
         deliveryDays: input.deliveryDays,
         expiresAt: new Date(now.getTime() + input.expiresInDays * 86_400_000),
         moderationFlag: input.moderationFlag,
+        productId: input.productId ?? null,
+        packageId: input.packageId ?? null,
       },
       select: { id: true },
     })
@@ -247,14 +256,24 @@ export async function recordAcceptedEscrow(quoteId: string, escrowId: string): P
   })
 }
 
+/** Records the product order a claimed PRODUCT_LINK offer became. */
+export async function recordAcceptedOrder(quoteId: string, orderId: string): Promise<void> {
+  await prisma.serviceQuote.updateMany({
+    where: { id: quoteId, status: 'ACCEPTED', acceptedEscrowId: null, acceptedOrderId: null },
+    data: { acceptedOrderId: orderId },
+  })
+}
+
 /**
- * Undoes a claim whose escrow could not be created, so a failed charge does not
- * strand an offer nobody can accept. Only an ACCEPTED offer with NO escrow is
- * released: one that already has an escrow is a real sale and stays accepted.
+ * Undoes a claim whose escrow or order could not be created, so a failed
+ * charge does not strand an offer nobody can accept. Only an ACCEPTED offer
+ * with NO escrow and NO order is released: one that has either is a real sale
+ * in progress and stays accepted (an abandoned product checkout reopens its
+ * offer from markOrderExpired instead).
  */
 export async function releaseClaim(quoteId: string): Promise<void> {
   await prisma.serviceQuote.updateMany({
-    where: { id: quoteId, status: 'ACCEPTED', acceptedEscrowId: null },
+    where: { id: quoteId, status: 'ACCEPTED', acceptedEscrowId: null, acceptedOrderId: null },
     data: { status: 'SENT' },
   })
 }

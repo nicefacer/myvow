@@ -25,7 +25,10 @@ jest.mock('next-auth', () => ({ getServerSession: (...a: unknown[]) => getServer
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 
 const createBooking = jest.fn()
-jest.mock('@/lib/escrow/ledger', () => ({ createBooking: (...a: unknown[]) => createBooking(...a) }))
+jest.mock('@/lib/escrow/ledger', () => ({
+  ...jest.requireActual('@/lib/escrow/ledger'),
+  createBooking: (...a: unknown[]) => createBooking(...a),
+}))
 jest.mock('@/lib/escrow/stripe-gateway', () => ({ stripeGateway: { name: 'test-gateway' } }))
 const moderateCoachOffer = jest.fn()
 jest.mock('@/lib/ai/agents', () => ({
@@ -43,6 +46,19 @@ jest.mock('@/lib/identity', () => ({
   getIdentity: jest.fn(async (userId: string) => ({ userId, email: `${userId}@example.test` })),
 }))
 jest.mock('@/lib/firewall-events', () => ({ recordFirewallEvent: jest.fn() }))
+// A product-link acceptance goes down the product checkout; its Stripe is faked.
+const createCheckoutSession = jest.fn()
+jest.mock('@/lib/course-builder/sales', () => ({
+  ...jest.requireActual('@/lib/course-builder/sales'),
+  liveStripe: async () => ({
+    createCheckoutSession: (...a: unknown[]) => createCheckoutSession(...a),
+    createRefund: jest.fn(),
+    settledProcessorFee: jest.fn(async () => ({ status: 'pending', reason: 'test' })),
+    paymentIntentForSession: jest.fn(async () => null),
+    createTransfer: jest.fn(),
+    reverseTransfer: jest.fn(),
+  }),
+}))
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
@@ -51,6 +67,7 @@ const acceptRoute = require('@/app/api/coach/offers/[quoteId]/accept/route') as 
 const declineRoute = require('@/app/api/coach/offers/[quoteId]/decline/route') as typeof import('@/app/api/coach/offers/[quoteId]/decline/route')
 const withdrawRoute = require('@/app/api/coach/offers/[quoteId]/withdraw/route') as typeof import('@/app/api/coach/offers/[quoteId]/withdraw/route')
 const { blockUser } = require('@/lib/social/block') as typeof import('@/lib/social/block')
+const { markOrderExpired } = require('@/lib/coach-products/orders') as typeof import('@/lib/coach-products/orders')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -89,7 +106,7 @@ async function makeCoach(opts: CoachOpts = {}) {
       })
     ).id
   }
-  await prisma.coachProfile.create({
+  const profile = await prisma.coachProfile.create({
     data: {
       userId: user.id,
       handle: `cofr-${n}-${run}`,
@@ -99,8 +116,26 @@ async function makeCoach(opts: CoachOpts = {}) {
       isPublished: true,
       counselorId,
     },
+    select: { id: true },
   })
-  return { userId: user.id, counselorId }
+  return { userId: user.id, counselorId, profileId: profile.id }
+}
+/** A published product of the given profile, with one package listed at $200. */
+async function makeProduct(profileId: string, visibility: 'PUBLISHED' | 'DRAFT' = 'PUBLISHED') {
+  n += 1
+  const product = await prisma.coachProduct.create({
+    data: {
+      profileId,
+      slug: `cofr-p-${n}-${run}`,
+      productType: 'ONE_ON_ONE',
+      title: 'Marriage reset program',
+      description: 'd',
+      visibility,
+      packages: { create: [{ tier: 'BASIC', name: 'Basic', priceCents: 20_000, currency: 'USD', deliveryDays: 5 }] },
+    },
+    select: { id: true, packages: { select: { id: true } } },
+  })
+  return { productId: product.id, packageId: product.packages[0].id }
 }
 async function makeThread(a: string, b: string) {
   return (
@@ -127,7 +162,7 @@ function qctx(quoteId: string) {
 const INCLUDED = 'Three ninety-minute sessions and a written plan.'
 const EXCLUDED = 'No crisis support.'
 
-let coach: { userId: string; counselorId: string | null }
+let coach: { userId: string; counselorId: string | null; profileId: string }
 let buyer: { id: string; subjectId: string }
 let other: { id: string; subjectId: string }
 let threadId: string
@@ -175,6 +210,8 @@ beforeEach(async () => {
   notify.mockReset()
   requireContactDetails.mockReset()
   requireContactDetails.mockResolvedValue(null)
+  createCheckoutSession.mockReset()
+  createCheckoutSession.mockImplementation(async () => ({ id: `cs_cofr_${run}_${++n}`, url: 'https://checkout.stripe.test/product' }))
 })
 
 afterAll(async () => {
@@ -208,17 +245,14 @@ describe('POST /api/coach/offers', () => {
     expect(await quoteCount()).toBe(0)
   })
 
-  it('REGRESSION: refuses a coach whose payoutsEnabled is false', async () => {
-    // Taking money that cannot be paid out is worse than refusing the sale --
-    // the rule createBooking enforces, moved to compose time so the buyer
-    // never sees an offer that cannot be charged.
+  it('an approved coach may send an offer before setting up payouts', async () => {
+    // Owner decision 2026-10-14: an accepted offer is released into the
+    // coach's wallet; only a withdrawal from the wallet needs a bank account.
     coach = await makeCoach({ payoutsEnabled: false })
     threadId = await makeThread(coach.userId, buyer.id)
     actAs(coach.userId)
-    const res = await sendRoute.POST(postReq(offerBody()))
-    expect(res.status).toBe(403)
-    expect(((await res.json()) as { error: string }).error).toMatch(/payout onboarding/i)
-    expect(await quoteCount()).toBe(0)
+    expect((await sendRoute.POST(postReq(offerBody()))).status).toBe(201)
+    expect(await quoteCount()).toBe(1)
   })
 
   it('REGRESSION: refuses an unapproved counselor', async () => {
@@ -229,11 +263,30 @@ describe('POST /api/coach/offers', () => {
     expect(await quoteCount()).toBe(0)
   })
 
-  it('REGRESSION: refuses PRODUCT_LINK until the product checkout exists', async () => {
+  it('sends a PRODUCT_LINK offer for her own product at her own price, scope defaulting to the package', async () => {
+    const { productId, packageId } = await makeProduct(coach.profileId)
+    const id = await sendOffer({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000, includedDeliverables: undefined, exclusions: undefined })
+    const row = await prisma.serviceQuote.findUniqueOrThrow({ where: { id } })
+    expect(row).toMatchObject({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000, status: 'SENT' })
+    expect(row.includedDeliverables).toMatch(/Basic package/)
+  })
+
+  it('REGRESSION: a PRODUCT_LINK must point at her own published product and its package', async () => {
     actAs(coach.userId)
-    const res = await sendRoute.POST(postReq(offerBody({ kind: 'PRODUCT_LINK' })))
-    expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toMatch(/not available yet/i)
+    const someoneElse = await makeCoach()
+    const theirs = await makeProduct(someoneElse.profileId)
+    const draft = await makeProduct(coach.profileId, 'DRAFT')
+    const mine = await makeProduct(coach.profileId)
+    const bad = [
+      { productId: theirs.productId, packageId: theirs.packageId },
+      { productId: draft.productId, packageId: draft.packageId },
+      { productId: mine.productId, packageId: theirs.packageId },
+      { productId: null, packageId: null },
+    ]
+    for (const ids of bad) {
+      expect((await sendRoute.POST(postReq(offerBody({ kind: 'PRODUCT_LINK', ...ids })))).status).toBe(400)
+    }
+    expect((await sendRoute.POST(postReq(offerBody({ kind: 'PRODUCT_LINK', ...mine, amountCents: 0 })))).status).toBe(400)
     expect(await quoteCount()).toBe(0)
   })
 
@@ -398,6 +451,64 @@ describe('POST /api/coach/offers/[quoteId]/accept', () => {
     expect((await acceptRoute.POST(emptyPost(), qctx(id))).status).toBe(428)
     expect(createBooking).not.toHaveBeenCalled()
     expect((await prisma.serviceQuote.findUniqueOrThrow({ where: { id } })).status).toBe('SENT')
+  })
+})
+
+describe('accepting a PRODUCT_LINK offer', () => {
+  it('goes down the product checkout at the offer price, tied to the offer, with no escrow', async () => {
+    const { productId, packageId } = await makeProduct(coach.profileId)
+    const id = await sendOffer({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000 })
+    actAs(buyer.id)
+    const res = await acceptRoute.POST(emptyPost(), qctx(id))
+    expect(res.status).toBe(201)
+    const body = (await res.json()) as { orderId: string; checkoutUrl: string }
+    expect(body.checkoutUrl).toBe('https://checkout.stripe.test/product')
+    expect(createBooking).not.toHaveBeenCalled()
+    const order = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: body.orderId } })
+    expect(order).toMatchObject({ quoteId: id, grossCents: 15_000, productId, packageId, buyerUserId: buyer.id, status: 'PENDING' })
+    // The take is computed on the offer price, exactly as on a listed sale.
+    expect(order.platformTakeCents).toBe(Math.floor((15_000 * order.platformFeeBps) / 10_000))
+    expect(createCheckoutSession.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(15_000)
+    const quote = await prisma.serviceQuote.findUniqueOrThrow({ where: { id } })
+    expect(quote).toMatchObject({ status: 'ACCEPTED', acceptedOrderId: body.orderId, acceptedEscrowId: null })
+  })
+
+  it('REGRESSION: an abandoned checkout reopens the offer so it can be accepted again', async () => {
+    const { productId, packageId } = await makeProduct(coach.profileId)
+    const id = await sendOffer({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000 })
+    actAs(buyer.id)
+    const { orderId } = (await (await acceptRoute.POST(emptyPost(), qctx(id))).json()) as { orderId: string }
+    await markOrderExpired({ id: 'cs_x', metadata: { orderId } } as never)
+    expect(await prisma.serviceQuote.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SENT', acceptedOrderId: null })
+    expect((await acceptRoute.POST(emptyPost(), qctx(id))).status).toBe(201)
+  })
+
+  it('REGRESSION: a failed product checkout reopens the offer rather than stranding it', async () => {
+    const { productId, packageId } = await makeProduct(coach.profileId)
+    const id = await sendOffer({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000 })
+    createCheckoutSession.mockRejectedValueOnce(new Error('stripe down'))
+    actAs(buyer.id)
+    expect((await acceptRoute.POST(emptyPost(), qctx(id))).status).toBe(502)
+    expect(await prisma.serviceQuote.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SENT', acceptedOrderId: null })
+  })
+
+  it('REGRESSION: an offer for a product since archived cannot be bought, and stays open', async () => {
+    const { productId, packageId } = await makeProduct(coach.profileId)
+    const id = await sendOffer({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000 })
+    await prisma.coachProduct.update({ where: { id: productId }, data: { visibility: 'DRAFT' } })
+    actAs(buyer.id)
+    expect((await acceptRoute.POST(emptyPost(), qctx(id))).status).toBe(404)
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+    expect((await prisma.serviceQuote.findUniqueOrThrow({ where: { id } })).status).toBe('SENT')
+  })
+
+  it('REGRESSION: accepting twice starts one checkout', async () => {
+    const { productId, packageId } = await makeProduct(coach.profileId)
+    const id = await sendOffer({ kind: 'PRODUCT_LINK', productId, packageId, amountCents: 15_000 })
+    actAs(buyer.id)
+    const results = await Promise.all([acceptRoute.POST(emptyPost(), qctx(id)), acceptRoute.POST(emptyPost(), qctx(id))])
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409])
+    expect(await prisma.coachProductOrder.count({ where: { quoteId: id } })).toBe(1)
   })
 })
 

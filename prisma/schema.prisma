@@ -3944,6 +3944,16 @@ model ServiceQuote {
   /// Advisory only: flagged for an admin, never used to refuse the send.
   moderationFlag String? @db.Text
 
+  /// PRODUCT_LINK only: the coach's own listed product and package the offer
+  /// points at, sold at amountCents through the ordinary product checkout.
+  /// Not foreign keys: acceptance re-resolves both through resolvePurchasable,
+  /// so an offer pointing at a product since archived simply cannot be bought.
+  productId String? @db.VarChar(40)
+  packageId String? @db.VarChar(40)
+  /// PRODUCT_LINK only: the CoachProductOrder its acceptance started. Cleared
+  /// (and the offer reopened) if that checkout is abandoned.
+  acceptedOrderId String? @unique @db.Uuid
+
   /// The OFFER message(s) that carry this quote into its thread.
   messages Message[]
 
@@ -6428,9 +6438,17 @@ model CoachProductOrder {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
+  /// Set when this order came from an accepted in-chat PRODUCT_LINK offer
+  /// (ServiceQuote.id); grossCents is then the offer's price, not the package's.
+  /// Not unique: an abandoned checkout leaves a CANCELLED order behind and the
+  /// reopened offer may be accepted again. One live checkout per offer is
+  /// enforced by the offer's own SENT -> ACCEPTED claim.
+  quoteId String? @db.Uuid
+
   @@index([counselorId, status])
   @@index([status, transferAfter])
   @@index([buyerUserId, status])
+  @@index([quoteId])
   @@index([productId])
   @@map("coach_product_orders")
 }

@@ -28,9 +28,6 @@ import { notify } from '@/lib/notifications/notify'
 
 export const dynamic = 'force-dynamic'
 
-const PRODUCT_LINK_REFUSAL =
-  'Product-link offers are not available yet. Send a custom session or a bundle instead.'
-
 const optionalText = (max: number) =>
   z
     .string()
@@ -39,19 +36,21 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((value) => (value ? value : null))
 
-const offerSchema = z.object({
+const offerSchema = z
+  .object({
   conversationId: z.string().trim().min(1).max(64),
   kind: z
     .string()
     .default('CUSTOM_SESSION')
     .superRefine((value, ctx) => {
-      if (value === 'PRODUCT_LINK') {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: PRODUCT_LINK_REFUSAL })
-      } else if (!(OFFER_SENDABLE_KINDS as readonly string[]).includes(value)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Choose a custom session or a bundle.' })
+      if (!(OFFER_SENDABLE_KINDS as readonly string[]).includes(value)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Choose a custom session, a bundle or one of your products.' })
       }
     })
     .transform((value) => value as (typeof OFFER_SENDABLE_KINDS)[number]),
+  // PRODUCT_LINK only: which of her own listed products, and which package.
+  productId: optionalText(40),
+  packageId: optionalText(40),
   title: z.string().trim().min(3).max(150),
   description: optionalText(2000),
   amountCents: z.number().int().min(0).max(10_000_000),
@@ -61,12 +60,31 @@ const offerSchema = z.object({
     .regex(/^[A-Za-z]{3}$/, 'Currency must be a three-letter code.')
     .default('USD')
     .transform((value) => value.toUpperCase()),
-  includedDeliverables: z.string().trim().min(20).max(4000),
-  exclusions: z.string().trim().min(10).max(4000),
+  // Required for a custom session or bundle, whose scope is bespoke. A product
+  // link's scope is the listed package itself, so it defaults from that.
+  includedDeliverables: optionalText(4000),
+  exclusions: optionalText(4000),
   durationLabel: optionalText(60),
   deliveryDays: z.number().int().min(1).max(365).nullish().transform((value) => value ?? null),
   expiresInDays: z.number().int().min(1).max(60).default(14),
-})
+  })
+  .superRefine((data, ctx) => {
+    if (data.kind === 'PRODUCT_LINK') {
+      if (!data.productId || !data.packageId) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['productId'], message: 'Choose one of your products and a package.' })
+      }
+      if (data.amountCents < 1) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['amountCents'], message: 'A product offer needs a price.' })
+      }
+      return
+    }
+    if (!data.includedDeliverables || data.includedDeliverables.length < 20) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['includedDeliverables'], message: 'Describe what is included (at least 20 characters).' })
+    }
+    if (!data.exclusions || data.exclusions.length < 10) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['exclusions'], message: 'Describe what is not included (at least 10 characters).' })
+    }
+  })
 
 /** Best-effort notice to the buyer. Never throws: the offer is already written. */
 async function tellBuyer(buyerUserId: string, handle: string) {
@@ -124,10 +142,26 @@ export async function POST(req: Request) {
     const buyer = await prisma.user.findUnique({ where: { id: buyerUserId }, select: { subjectId: true } })
     if (!buyer?.subjectId) throw new HttpError(404, 'Conversation not found.')
 
+    // A product link must point at one of HER OWN published products and one
+    // of its packages. Anything else -- another coach's product, a draft, a
+    // package from a different product -- is refused before any write.
+    let included = data.includedDeliverables ?? ''
+    let excluded = data.exclusions ?? ''
+    if (data.kind === 'PRODUCT_LINK') {
+      const product = await prisma.coachProduct.findFirst({
+        where: { id: data.productId as string, profileId: eligibility.profileId, visibility: 'PUBLISHED' },
+        select: { title: true, packages: { where: { id: data.packageId as string }, select: { name: true, tier: true } } },
+      })
+      const pkg = product?.packages[0]
+      if (!product || !pkg) throw new HttpError(400, 'Choose one of your published products and one of its packages.')
+      included = included || `The ${pkg.name} package of "${product.title}", exactly as listed on your storefront.`
+      excluded = excluded || 'Anything not described in the listed package.'
+    }
+
     // Advisory only: recorded for an admin, never a reason to refuse the send.
     const moderation = await moderateCoachOffer({
       title: data.title,
-      details: [data.description ?? '', data.includedDeliverables, data.exclusions].join('\n\n'),
+      details: [data.description ?? '', included, excluded].join('\n\n'),
     })
 
     const created = await createOffer({
@@ -140,8 +174,10 @@ export async function POST(req: Request) {
       description: data.description,
       amountCents: data.amountCents,
       currency: data.currency,
-      includedDeliverables: data.includedDeliverables,
-      exclusions: data.exclusions,
+      includedDeliverables: included,
+      exclusions: excluded,
+      productId: data.kind === 'PRODUCT_LINK' ? data.productId : null,
+      packageId: data.kind === 'PRODUCT_LINK' ? data.packageId : null,
       durationLabel: data.durationLabel,
       deliveryDays: data.deliveryDays,
       expiresInDays: data.expiresInDays,

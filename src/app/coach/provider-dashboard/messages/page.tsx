@@ -75,6 +75,16 @@ export default async function CoachMessagesPage({
         ? 'Offers are sent from your coach storefront. Set it up in My Services first.'
         : NOT_PAYABLE_MESSAGE
       : null
+  // Her own published products, for a product-link offer.
+  const offerProducts =
+    eligibility && eligibility.ok
+      ? await prisma.coachProduct.findMany({
+          where: { profileId: eligibility.profileId, visibility: 'PUBLISHED' },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: { id: true, title: true, packages: { select: { id: true, name: true, priceCents: true }, orderBy: { priceCents: 'asc' } } },
+        })
+      : []
   const now = new Date()
 
   const otherName = (participants: { userId: string }[]) => {
@@ -163,7 +173,7 @@ export default async function CoachMessagesPage({
                 }))}
               />
               {canOfferHere && (
-                <OfferComposer conversationId={active.id} blockedReason={offerBlockedReason} />
+                <OfferComposer conversationId={active.id} blockedReason={offerBlockedReason} products={offerProducts} />
               )}
               </>
             ) : (

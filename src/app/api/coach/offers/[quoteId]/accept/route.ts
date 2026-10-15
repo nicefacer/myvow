@@ -22,6 +22,12 @@
  *     releases the claim, so a failed charge does not strand an offer nobody
  *     can accept.
  *
+ * A PRODUCT_LINK offer takes the same steps 1-6, then goes down the ordinary
+ * product checkout (the gig pipeline) at the offer's price instead of escrow:
+ * the product and package are re-resolved through resolvePurchasable, so an
+ * offer for a product since archived cannot be bought. If that checkout is
+ * later abandoned, markOrderExpired reopens the offer.
+ *
  * serviceId is null, as createBooking documents for a bespoke quote: the
  * offer's own deliverables and exclusions were agreed and hashed when it was
  * sent, which is what a CoachService row would otherwise have carried.
@@ -31,7 +37,15 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { handle, HttpError, requireActor, limitWrites } from '@/lib/coach-storefront/http'
-import { claimOffer, effectiveStatus, offerForBuyer, recordAcceptedEscrow, releaseClaim } from '@/lib/coach-offers/offers'
+import {
+  claimOffer,
+  effectiveStatus,
+  offerForBuyer,
+  recordAcceptedEscrow,
+  recordAcceptedOrder,
+  releaseClaim,
+} from '@/lib/coach-offers/offers'
+import { liveStripe, resolvePurchasable, startProductCheckout } from '@/lib/coach-products/orders'
 import { createBooking } from '@/lib/escrow/ledger'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { requireClinicalGates } from '@/lib/consent'
@@ -71,6 +85,14 @@ export async function POST(_req: Request, ctx: Ctx) {
     const contactGate = await requireContactDetails(actor.userId, { redirect: '/client/dashboard/settings' })
     if (contactGate) return contactGate
 
+    // A product offer: check the product can still be bought BEFORE the claim,
+    // so an archived product never leaves an offer claimed with nothing behind it.
+    const purchasable =
+      offer.kind === 'PRODUCT_LINK'
+        ? await resolvePurchasable(offer.productId ?? '', offer.packageId ?? '', actor.userId)
+        : null
+    if (purchasable && purchasable.counselorId !== offer.counselorId) throw new HttpError(404, 'Offer not found.')
+
     // Before the claim and before any escrow. The counselor comes off the
     // offer, never the request.
     try {
@@ -85,6 +107,24 @@ export async function POST(_req: Request, ctx: Ctx) {
     // withdrawn since the read above, is the same 409.
     if (!(await claimOffer(quoteId, subjectId))) {
       throw new HttpError(409, 'This offer is no longer open.')
+    }
+
+    if (purchasable) {
+      let started: { checkoutUrl: string; orderId: string }
+      try {
+        const identity = await getIdentity(actor.userId)
+        if (!identity?.email) throw new Error('buyer has no email on file')
+        started = await startProductCheckout(
+          { purchasable, buyerUserId: actor.userId, buyerEmail: identity.email, offer: { quoteId, amountCents: offer.amountCents } },
+          await liveStripe()
+        )
+      } catch (err) {
+        await releaseClaim(quoteId)
+        console.error('[coach-offers] product checkout failed after claim', err instanceof Error ? err.message : typeof err)
+        throw new HttpError(502, 'Could not start checkout for this offer. Please try again.')
+      }
+      await recordAcceptedOrder(quoteId, started.orderId)
+      return NextResponse.json({ orderId: started.orderId, checkoutUrl: started.checkoutUrl }, { status: 201 })
     }
 
     let booking: { escrowId: string; checkoutUrl: string }

@@ -7,10 +7,11 @@ import { Loader2, Tag } from 'lucide-react'
 /**
  * Compose a priced offer and send it into the selected thread (slice 22b-2).
  *
- * Only CUSTOM_SESSION and BUNDLE are offered: a product-link offer would go
- * down a product checkout that does not exist yet (Slice 22c), and the API
- * refuses it anyway. A coach who cannot be paid sees why instead of a form --
- * a form that always fails is worse than none.
+ * Three kinds: a custom session or a bundle (bespoke scope, accepted into
+ * escrow), or one of her own listed products at a price she chooses for this
+ * client (accepted down the ordinary product checkout). A coach who cannot
+ * send offers sees why instead of a form -- a form that always fails is worse
+ * than none.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
@@ -18,7 +19,10 @@ import { Loader2, Tag } from 'lucide-react'
 const KINDS = [
   { value: 'CUSTOM_SESSION', label: 'Custom session' },
   { value: 'BUNDLE', label: 'Bundle' },
+  { value: 'PRODUCT_LINK', label: 'One of my products' },
 ] as const
+
+export type OfferProduct = { id: string; title: string; packages: { id: string; name: string; priceCents: number }[] }
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-mv-rose/40'
@@ -33,10 +37,13 @@ function toCents(amount: string): number | null {
 export function OfferComposer({
   conversationId,
   blockedReason,
+  products = [],
 }: {
   conversationId: string
   /** Set when this coach cannot send offers yet; the form is not rendered. */
   blockedReason: string | null
+  /** Her own published products, for a product-link offer. */
+  products?: OfferProduct[]
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -49,6 +56,20 @@ export function OfferComposer({
   const [exclusions, setExclusions] = useState('')
   const [description, setDescription] = useState('')
   const [expiresInDays, setExpiresInDays] = useState('14')
+  const [productId, setProductId] = useState('')
+  const [packageId, setPackageId] = useState('')
+  const isProductLink = kind === 'PRODUCT_LINK'
+  const chosenProduct = products.find((p) => p.id === productId) ?? null
+
+  /** Picking a product fills the title and price from its cheapest package; both stay editable. */
+  function chooseProduct(id: string) {
+    setProductId(id)
+    const product = products.find((p) => p.id === id)
+    const first = product?.packages[0]
+    setPackageId(first?.id ?? '')
+    if (product) setTitle(product.title.slice(0, 150))
+    if (first) setAmount((first.priceCents / 100).toFixed(2))
+  }
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -93,8 +114,10 @@ export function OfferComposer({
           title,
           description: description || null,
           amountCents,
-          includedDeliverables: included,
-          exclusions,
+          productId: isProductLink ? productId : null,
+          packageId: isProductLink ? packageId : null,
+          includedDeliverables: included || null,
+          exclusions: exclusions || null,
           durationLabel: durationLabel || null,
           deliveryDays: deliveryDays ? Number.parseInt(deliveryDays, 10) : null,
           expiresInDays: Number.parseInt(expiresInDays, 10) || 14,
@@ -113,6 +136,8 @@ export function OfferComposer({
       setIncluded('')
       setExclusions('')
       setDescription('')
+      setProductId('')
+      setPackageId('')
       setOpen(false)
       router.refresh()
     } catch {
@@ -158,6 +183,48 @@ export function OfferComposer({
           />
         </label>
       </div>
+
+      {isProductLink && (
+        products.length === 0 ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            You have no published products yet. Publish one in My Services to offer it here.
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span className="text-slate-700">Product</span>
+              <select value={productId} onChange={(e) => chooseProduct(e.target.value)} required className={inputClass}>
+                <option value="">Choose a product</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-700">Package</span>
+              <select
+                value={packageId}
+                onChange={(e) => {
+                  setPackageId(e.target.value)
+                  const pkg = chosenProduct?.packages.find((x) => x.id === e.target.value)
+                  if (pkg) setAmount((pkg.priceCents / 100).toFixed(2))
+                }}
+                required
+                disabled={!chosenProduct}
+                className={inputClass}
+              >
+                {(chosenProduct?.packages ?? []).map((pkg) => (
+                  <option key={pkg.id} value={pkg.id}>
+                    {pkg.name} (listed at ${(pkg.priceCents / 100).toFixed(2)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )
+      )}
 
       <label className="block text-sm">
         <span className="text-slate-700">Title</span>
@@ -209,24 +276,24 @@ export function OfferComposer({
       </div>
 
       <label className="block text-sm">
-        <span className="text-slate-700">What is included</span>
+        <span className="text-slate-700">What is included{isProductLink ? ' (optional: defaults to the listed package)' : ''}</span>
         <textarea
           value={included}
           onChange={(e) => setIncluded(e.target.value)}
-          required
-          minLength={20}
+          required={!isProductLink}
+          minLength={isProductLink ? undefined : 20}
           maxLength={4000}
           rows={3}
           className={inputClass}
         />
       </label>
       <label className="block text-sm">
-        <span className="text-slate-700">What is not included</span>
+        <span className="text-slate-700">What is not included{isProductLink ? ' (optional)' : ''}</span>
         <textarea
           value={exclusions}
           onChange={(e) => setExclusions(e.target.value)}
-          required
-          minLength={10}
+          required={!isProductLink}
+          minLength={isProductLink ? undefined : 10}
           maxLength={4000}
           rows={2}
           className={inputClass}
