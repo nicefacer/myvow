@@ -68,7 +68,8 @@ export function generateCode(): string {
  * cannot carry a second code behind the first.
  */
 export function normaliseCode(raw: string): string {
-  return (raw ?? '').replace(/[^0-9]/g, '').slice(0, CODE_LENGTH)
+  if (typeof raw !== 'string') return ''
+  return raw.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH)
 }
 
 /** The stored form of a code: a hex HMAC-SHA256 under the pepper. */

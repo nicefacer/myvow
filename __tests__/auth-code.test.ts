@@ -1,12 +1,31 @@
+import { createHmac } from 'crypto'
 import {
   CODE_LENGTH,
   CODE_TTL_MS,
   MAX_ATTEMPTS,
+  RESEND_AFTER_MS,
   generateCode,
   normaliseCode,
   hashCode,
   codeMatches,
 } from '@/lib/auth-code'
+
+// process.env is shared by every suite that runs in this worker, so the pepper
+// and mode variables are captured before each test and restored after it.
+const mutableEnv = process.env as Record<string, string | undefined>
+const GUARDED_KEYS = ['AUTH_CODE_PEPPER', 'NEXTAUTH_SECRET', 'NODE_ENV'] as const
+let savedEnv: Record<string, string | undefined> = {}
+
+beforeEach(() => {
+  savedEnv = Object.fromEntries(GUARDED_KEYS.map((key) => [key, mutableEnv[key]]))
+})
+
+afterEach(() => {
+  for (const key of GUARDED_KEYS) {
+    if (savedEnv[key] === undefined) delete mutableEnv[key]
+    else mutableEnv[key] = savedEnv[key]
+  }
+})
 
 describe('generateCode', () => {
   it('returns six ASCII digits', () => {
@@ -15,13 +34,15 @@ describe('generateCode', () => {
     }
   })
 
-  // A modulo-biased or Math.random generator would never produce a leading
-  // zero band, so this pins uniformity across the whole space rather than
-  // merely "looks random".
-  it('can produce codes in the lowest and highest decades', () => {
-    const seen = new Set<string>()
-    for (let i = 0; i < 5000; i++) seen.add(generateCode()[0])
-    expect(seen.size).toBeGreaterThan(5)
+  // Both extreme leading digits must appear over 5000 draws. A generator that
+  // never produced a code starting with 0 or with 9 would fail. This checks the
+  // range edges only, not uniformity. A miss under a uniform generator has
+  // probability (9/10)^5000, far below any flake threshold.
+  it('draws both the lowest and the highest leading digit', () => {
+    const leading = new Set<string>()
+    for (let i = 0; i < 5000; i++) leading.add(generateCode()[0])
+    expect(leading.has('0')).toBe(true)
+    expect(leading.has('9')).toBe(true)
   })
 
   it('does not repeat itself in a short run', () => {
@@ -30,7 +51,7 @@ describe('generateCode', () => {
   })
 })
 
-// Review Focus 1: members paste the code out of an email, formatting and all.
+// Members paste the code out of an email, formatting and all.
 describe('normaliseCode', () => {
   it.each([
     ['123456', '123456'],
@@ -53,6 +74,14 @@ describe('normaliseCode', () => {
   it('returns empty for input with no digits at all', () => {
     expect(normaliseCode('not a code')).toBe('')
   })
+
+  // A JSON body such as {"code": 123456} delivers a number. That must refuse,
+  // not throw, to match codeMatches' promise that a bad input never raises.
+  it('returns empty for a non-string instead of throwing', () => {
+    expect(normaliseCode(123456 as unknown as string)).toBe('')
+    expect(normaliseCode(null as unknown as string)).toBe('')
+    expect(codeMatches(123456 as unknown as string, hashCode('123456'))).toBe(false)
+  })
 })
 
 describe('hashCode', () => {
@@ -70,6 +99,34 @@ describe('hashCode', () => {
 
   it('is a hex digest, so it is safe in a text column', () => {
     expect(hashCode('123456')).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+// The security argument for a six-digit code rests on the pepper: a stolen
+// table of hashes is only brute-forceable if the key is known. These tests pin
+// that the hash is keyed by the pepper, so a swap to bare SHA-256 or a change
+// of pepper source cannot pass unnoticed.
+describe('the pepper', () => {
+  it('keys the hash: two peppers give two hashes for the same code', () => {
+    mutableEnv.AUTH_CODE_PEPPER = 'pepper-one-for-test'
+    const first = hashCode('123456')
+    mutableEnv.AUTH_CODE_PEPPER = 'pepper-two-for-test'
+    const second = hashCode('123456')
+    expect(first).not.toBe(second)
+  })
+
+  it('is an HMAC-SHA256 under the configured pepper, not a bare digest', () => {
+    mutableEnv.AUTH_CODE_PEPPER = 'pepper-one-for-test'
+    expect(hashCode('123456')).toBe(
+      createHmac('sha256', 'pepper-one-for-test').update('123456').digest('hex')
+    )
+  })
+
+  it('refuses to hash in production when neither variable is set', () => {
+    delete mutableEnv.AUTH_CODE_PEPPER
+    delete mutableEnv.NEXTAUTH_SECRET
+    mutableEnv.NODE_ENV = 'production'
+    expect(() => hashCode('123456')).toThrow('AUTH_CODE_PEPPER')
   })
 })
 
@@ -103,5 +160,6 @@ describe('constants', () => {
     expect(CODE_LENGTH).toBe(6)
     expect(CODE_TTL_MS).toBe(5 * 60 * 1000)
     expect(MAX_ATTEMPTS).toBe(5)
+    expect(RESEND_AFTER_MS).toBe(60000)
   })
 })
