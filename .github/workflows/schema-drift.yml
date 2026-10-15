@@ -16,6 +16,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  # On-demand, from Actions -> CI -> Run workflow.
+  #
+  # Worth having on its own terms: a run can be needed when nothing has been
+  # pushed -- after a settings or billing change, to re-check a flake, or to
+  # confirm the workflow itself still starts. Without it the only way to ask
+  # for a run is to invent a commit.
+  workflow_dispatch:
 
 jobs:
   drift:
