@@ -771,3 +771,106 @@ describe('CodeGate step-up: reading purpose from the query', () => {
     expect(callsTo('/api/auth/device/check')).toHaveLength(0)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Review fixes on the step-up round.
+// ---------------------------------------------------------------------------
+
+describe('CodeGate: a session that lapses before the code is requested', () => {
+  it.each([
+    ['COACH', '/auth/o/login'],
+    ['STAFF', '/auth/s/login'],
+    ['ADMIN', '/auth/d/login'],
+    [undefined, '/auth/c/login'],
+  ])('LOGIN, role %s: a 401 on the request returns to %s', async (role, login) => {
+    // The device check already answered (not trusted), so the session had a
+    // role a moment ago; the member must not land on the wrong portal.
+    mockRole = role
+    untrusted(undefined, { status: 401, body: { error: 'Unauthorized' } })
+    render(<CodeGate />)
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(login))
+    expect(screen.queryByText(/unauthorized/i)).not.toBeInTheDocument()
+  })
+
+  it('step-up, role STAFF: a 401 on the request returns to the staff login', async () => {
+    mockRole = 'STAFF'
+    mockSearch = stepUpSearch()
+    mockFetch({ '/api/auth/code/request': { status: 401, body: { error: 'Unauthorized' } } })
+    render(<CodeGate />)
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/s/login'))
+  })
+})
+
+describe('CodeGate: the sign-out offer is declared by each mode', () => {
+  it('LOGIN keeps its wording', async () => {
+    untrusted()
+    render(<CodeGate />)
+
+    await field()
+    expect(screen.getByRole('button', { name: /^not you\? sign out$/i })).toBeInTheDocument()
+  })
+
+  it('step-up still offers it, and says it is the whole session that ends', async () => {
+    mockRole = 'ADMIN'
+    mockSearch = stepUpSearch()
+    stepUpFetch()
+    render(<CodeGate />)
+
+    await field()
+    const out = screen.getByRole('button', { name: /^not you\? sign out of myvow$/i })
+    fireEvent.click(out)
+    expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/auth/d/login' })
+  })
+})
+
+describe('CodeGate: an account that is refused outright', () => {
+  it('LOGIN: says so and offers no retry', async () => {
+    untrusted(undefined, { status: 403, body: { error: 'This account cannot sign in.' } })
+    render(<CodeGate />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This account cannot sign in.')
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/verification code/i)).not.toBeInTheDocument()
+    // The way out is still there.
+    expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
+    expect(callsTo('/api/auth/code/request')).toHaveLength(1)
+  })
+
+  it('step-up: does not tell a signed-in member that she cannot sign in', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch(undefined, { status: 403, body: { error: 'This account cannot sign in.' } })
+    render(<CodeGate />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/cannot send a confirmation code/i)
+    expect(screen.queryByText(/cannot sign in/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(callsTo('/api/auth/code/request')).toHaveLength(1)
+    expect(callsTo('/api/auth/device/check')).toHaveLength(0)
+  })
+
+  it('a 503 is still retryable, because that one can pass', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch(undefined, { status: 503, body: { error: 'We could not send your code just now.' } })
+    render(<CodeGate />)
+
+    expect(await screen.findByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+})
+
+describe('CodeGate step-up: the countdown after expiry', () => {
+  it('stops showing a countdown next to the resend, and shows it again for the next code', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch(undefined, sentCode(1200))
+    render(<CodeGate />)
+
+    await field()
+    await screen.findByText(/that code has expired/i, {}, { timeout: 4000 })
+    expect(screen.queryByText(/expires in/i)).not.toBeInTheDocument()
+
+    stepUpFetch(undefined, sentCode(300000))
+    fireEvent.click(screen.getByRole('button', { name: /send a new code/i }))
+    expect(await screen.findByText(/expires in (4:5\d|5:00)/i)).toBeInTheDocument()
+  })
+})

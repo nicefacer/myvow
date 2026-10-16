@@ -18,6 +18,8 @@ type Phase =
   | 'ending'
   | 'stuck'
   | 'undeliverable'
+  /** The account is refused outright (403): nothing here can ever succeed, so nothing is offered. */
+  | 'refused'
 
 /**
  * Why a code is dead. In LOGIN it is also the marker put on the login URL, so
@@ -104,7 +106,19 @@ interface GatePolicy {
   /** 5. Where success goes: the role-resolving welcome page, or straight to `next`. */
   destination: 'welcome' | 'next'
   /** 6. What the page says it is doing. */
-  copy: { badge: string; heading: string; intro: string }
+  copy: {
+    badge: string
+    heading: string
+    intro: string
+    /** What a 403 on the request means to this member; it is permanent, so no retry is offered. */
+    refused: string
+    /**
+     * The way out for someone who is not the account holder (for example, a
+     * different person holding the phone). It ends the whole session in BOTH
+     * modes, so each mode declares it rather than inheriting it.
+     */
+    signOutOffer: string
+  }
 }
 
 const POLICY = {
@@ -118,6 +132,8 @@ const POLICY = {
       badge: 'Step 2 of 2',
       heading: 'Enter your code',
       intro: `Your password checked out. We have sent a ${CODE_LENGTH}-digit code to your email address. If it is not there within a minute, check your spam folder.`,
+      refused: 'This account cannot sign in.',
+      signOutOffer: 'Not you? Sign out',
     },
   },
   stepUp: {
@@ -130,6 +146,12 @@ const POLICY = {
       badge: 'Confirm it is you',
       heading: 'Confirm it is you to continue where you left off',
       intro: `We have sent a ${CODE_LENGTH}-digit code to your email address. If it is not there within a minute, check your spam folder.`,
+      // She is already signed in, so "cannot sign in" would be wrong.
+      refused: 'We cannot send a confirmation code for this account, so this step cannot be completed here.',
+      // Still offered: if someone else is holding her phone, ending the whole
+      // session is the right escape. Worded to say that it is the session
+      // that ends, not just this page.
+      signOutOffer: 'Not you? Sign out of MyVow',
     },
   },
 } as const satisfies Record<string, GatePolicy>
@@ -178,6 +200,12 @@ export function CodeGate() {
   const loginPath = useRef(FALLBACK_LOGIN_PATH)
   loginPath.current = loginPathFor((session?.user as { role?: string } | undefined)?.role)
 
+  // The initial phase, like the `started` guard below, is fixed by the policy of
+  // the FIRST render. If a search-param-only navigation flips `purpose` on a
+  // mounted gate, it re-renders under the other policy without re-running the
+  // mount effect. That is safe, not handled: codes are purpose-keyed on the
+  // server and only a STEP_UP redemption stamps stepUpVerifiedAt, so a submit
+  // under the wrong purpose merely fails. Do not rely on it when changing this.
   const [phase, setPhase] = useState<Phase>(policy.checkDevice ? 'checking' : 'sending')
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -211,7 +239,10 @@ export function CodeGate() {
   const successUrl =
     policy.destination === 'next' ? decodeNext(nextToken, WELCOME_PATH) : welcomeUrl
 
-  /** Guards against the mount effect running twice under React strict mode. */
+  /**
+   * Guards against the mount effect running twice under React strict mode.
+   * It also freezes the mode chosen at mount (see the note on `phase` above).
+   */
   const started = useRef(false)
   /**
    * True from the moment a verification is sent until it comes back wrong.
@@ -256,6 +287,9 @@ export function CodeGate() {
   /** A code that can no longer be redeemed while the member stays signed in. */
   const retireCode = useCallback((reason: EndReason) => {
     setCodeDead(true)
+    // Nothing is left to count down to; "Expires in 0:00" beside a live
+    // resend button would read as a bug.
+    setSecondsLeft(null)
     setError(STAY_MESSAGES[reason])
     // Nothing is in flight to wait for, so another code is offered at once.
     setCanResendAt(0)
@@ -275,8 +309,19 @@ export function CodeGate() {
       const data = await res.json().catch(() => ({}))
 
       if (res.status === 401) {
-        // No session, so there is no role to read: the member portal.
-        router.replace(FALLBACK_LOGIN_PATH)
+        // The session lapsed. The role (and so the right portal) is whatever
+        // the session last said: in LOGIN the device check has just passed, so
+        // it is usually known; only a genuinely role-less session gets the
+        // member portal, via loginPathFor's default.
+        router.replace(loginPath.current)
+        return
+      }
+
+      if (res.status === 403) {
+        // A permanent refusal: say so in words that fit the mode, and offer
+        // nothing to retry.
+        setError(policy.copy.refused)
+        setPhase('refused')
         return
       }
 
@@ -446,7 +491,7 @@ export function CodeGate() {
             </p>
           )}
 
-          {phase === 'undeliverable' || phase === 'stuck' ? (
+          {phase === 'refused' ? null : phase === 'undeliverable' || phase === 'stuck' ? (
             <Button
               onClick={phase === 'stuck' ? () => void endSession(endReason.current) : requestCode}
               className="w-full bg-mv-plum hover:bg-mv-plum-soft text-white min-h-[48px]"
@@ -519,7 +564,7 @@ export function CodeGate() {
             onClick={() => signOut({ callbackUrl: loginPath.current })}
             className="mt-6 w-full text-center text-xs text-mv-ink/45 hover:text-mv-plum transition"
           >
-            Not you? Sign out
+            {policy.copy.signOutOffer}
           </button>
         </div>
 
