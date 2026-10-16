@@ -8,6 +8,7 @@ import {
   normaliseCode,
   hashCode,
   codeMatches,
+  redactCode,
 } from '@/lib/auth-code'
 
 // process.env is shared by every suite that runs in this worker, so the pepper
@@ -161,5 +162,35 @@ describe('constants', () => {
     expect(CODE_TTL_MS).toBe(5 * 60 * 1000)
     expect(MAX_ATTEMPTS).toBe(5)
     expect(RESEND_AFTER_MS).toBe(60000)
+  })
+})
+
+describe('redactCode', () => {
+  it('redacts one occurrence', () => {
+    expect(redactCode('body "Your code is 123456"', '123456')).toBe('body "Your code is [redacted]"')
+  })
+
+  it('redacts every occurrence', () => {
+    expect(redactCode('123456 then 123456 again', '123456')).toBe('[redacted] then [redacted] again')
+  })
+
+  it('leaves unrelated text alone', () => {
+    expect(redactCode('SMTP_HOST is not set', '123456')).toBe('SMTP_HOST is not set')
+    expect(redactCode('code 654321', '123456')).toBe('code 654321')
+  })
+
+  it('is a no-op for an empty or missing code', () => {
+    expect(redactCode('some 123456 text', '')).toBe('some 123456 text')
+    expect(redactCode('some 123456 text', undefined as unknown as string)).toBe('some 123456 text')
+    expect(redactCode('some 123456 text', null as unknown as string)).toBe('some 123456 text')
+  })
+
+  it('does not throw on a non-string input', () => {
+    expect(() => redactCode(undefined, '123456')).not.toThrow()
+    expect(() => redactCode(null, '123456')).not.toThrow()
+    expect(() => redactCode({ a: 1 }, '123456')).not.toThrow()
+    expect(() => redactCode(Object.create(null), '123456')).not.toThrow()
+    expect(redactCode(123456, '123456')).toBe('[redacted]')
+    expect(typeof redactCode(undefined, '123456')).toBe('string')
   })
 })

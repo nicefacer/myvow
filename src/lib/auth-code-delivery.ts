@@ -14,7 +14,7 @@
  */
 import { getIdentity } from '@/lib/identity'
 import { sendVerificationCodeEmail } from '@/lib/email'
-import { CODE_TTL_MS } from '@/lib/auth-code'
+import { CODE_TTL_MS, redactCode } from '@/lib/auth-code'
 
 /** Whether a phone leg exists in this deployment. */
 export function smsConfigured(): boolean {
@@ -70,8 +70,9 @@ export async function deliverCode({
     await sendVerificationCodeEmail({ to: identity.email, code, minutes })
     delivered.push('email')
   } catch (err) {
-    // Logged without the code and without the address.
-    console.error('[auth-code] email delivery failed', err instanceof Error ? err.message : err)
+    // Logged without the code and without the address. The provider's own
+    // text is kept, minus any echo of the code it was asked to send.
+    console.error('[auth-code] email delivery failed', redactCode(err instanceof Error ? err.message : err, code))
   }
 
   if (smsConfigured() && identity.phone) {
@@ -79,7 +80,7 @@ export async function deliverCode({
       await sendCodeBySms(identity.phone, code, minutes)
       delivered.push('sms')
     } catch (err) {
-      console.error('[auth-code] sms delivery failed', err instanceof Error ? err.message : err)
+      console.error('[auth-code] sms delivery failed', redactCode(err instanceof Error ? err.message : err, code))
     }
   }
 

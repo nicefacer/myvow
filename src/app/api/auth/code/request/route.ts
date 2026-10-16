@@ -15,6 +15,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { issueCode } from '@/lib/auth-code-store'
+import { redactCode } from '@/lib/auth-code'
 import { deliverCode } from '@/lib/auth-code-delivery'
 
 export const dynamic = 'force-dynamic'
@@ -93,8 +94,10 @@ export async function POST(req: Request) {
       )
     // A provider error can echo the message body it rejected, and that body is
     // the code. Scrub the plaintext before the message reaches a log line.
-    const reason = (err instanceof Error ? err.message : String(err)).split(issued.code).join('[redacted]')
-    console.error('[auth-code] request could not deliver', reason)
+    console.error(
+      '[auth-code] request could not deliver',
+      redactCode(err instanceof Error ? err.message : err, issued.code)
+    )
     return NextResponse.json(
       { error: 'We could not send your code just now. Please try again in a moment.' },
       { status: 503 }

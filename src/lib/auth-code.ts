@@ -101,3 +101,23 @@ export function codeMatches(raw: string, storedHash: string): boolean {
 
   return timingSafeEqual(expected, actual)
 }
+
+/**
+ * Text with every occurrence of `code` replaced by "[redacted]".
+ *
+ * The single thing that knows a code must never reach a log. A mail or SMS
+ * provider that rejects a message can quote the body it rejected in its error,
+ * and that body is the code, so any error message headed for a log line goes
+ * through here first. Never throws: an empty or missing code returns the text
+ * unchanged, and a non-string (or unprintable) input is coerced to a string.
+ */
+export function redactCode(text: unknown, code: string): string {
+  let out: string
+  try {
+    out = typeof text === 'string' ? text : String(text)
+  } catch {
+    return ''
+  }
+  if (typeof code !== 'string' || code === '') return out
+  return out.split(code).join('[redacted]')
+}

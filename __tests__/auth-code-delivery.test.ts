@@ -37,10 +37,12 @@ describe('deliverCode', () => {
   // Review Focus 2: a silent mail failure leaves the member watching a
   // countdown for a message that was never sent.
   it('throws when the only channel fails, rather than reporting success', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
     sendVerificationCodeEmail.mockRejectedValue(new Error('SMTP_HOST is not set'))
     await expect(
       deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
     ).rejects.toThrow(/could not be sent/i)
+    spy.mockRestore()
   })
 
   it('throws when the account has no identity to send to', async () => {
@@ -52,10 +54,12 @@ describe('deliverCode', () => {
   })
 
   it('never puts the code in the thrown error', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
     sendVerificationCodeEmail.mockRejectedValue(new Error('nope'))
     await expect(
       deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
     ).rejects.not.toThrow(/123456/)
+    spy.mockRestore()
   })
 
   it('reads the phone through the identity reader, never off User', async () => {
@@ -92,6 +96,44 @@ describe('deliverCode details', () => {
     expect(logged).not.toContain('123456')
     expect(logged).not.toContain('member@example.test')
     spy.mockRestore()
+  })
+
+  // A provider (SMTP or HTTP) that rejects a message can quote it back in the
+  // error, and the message is the code. The log must keep the provider text so
+  // whoever is on call can act on it, but never the code.
+  it('scrubs the code out of a provider error before logging it (email)', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    sendVerificationCodeEmail.mockRejectedValue(
+      new Error('550 rejected: <p>Your code is 123456</p> is not deliverable')
+    )
+    await expect(
+      deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
+    ).rejects.toThrow()
+    const logged = JSON.stringify(spy.mock.calls)
+    expect(logged).toContain('550 rejected')
+    expect(logged).toContain('is not deliverable')
+    expect(logged).not.toContain('123456')
+    spy.mockRestore()
+  })
+
+  it('scrubs the code out of a provider error before logging it (sms)', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    process.env.SMS_PROVIDER_URL = 'https://sms.example.test/send'
+    sendVerificationCodeEmail.mockResolvedValue(undefined)
+    const realFetch = global.fetch
+    global.fetch = jest
+      .fn()
+      .mockRejectedValue(new Error('provider refused body "123456 is your MyVow verification code"')) as unknown as typeof fetch
+    try {
+      const result = await deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
+      expect(result.channels).toEqual(['email'])
+      const logged = JSON.stringify(spy.mock.calls)
+      expect(logged).toContain('provider refused body')
+      expect(logged).not.toContain('123456')
+    } finally {
+      global.fetch = realFetch
+      spy.mockRestore()
+    }
   })
 
   it('reaches the member by sms too when a provider is configured', async () => {
