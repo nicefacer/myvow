@@ -37,11 +37,9 @@ export async function GET() {
     return NextResponse.json({ error: 'User not found' }, { status: 404 })
   }
 
-  const rest = user
-
   return NextResponse.json({
     user: {
-      ...rest,
+      ...user,
       email: identity.email,
       firstName: identity.firstName,
       lastName: identity.lastName,

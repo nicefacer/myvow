@@ -57,6 +57,29 @@ describe('the login factor on the token', () => {
     expect((token as Record<string, unknown>).loginVerified).toBe(false)
   })
 
+  // Pins the boundary: the stamp can land in the same millisecond the session
+  // began, and a `>` in place of `>=` would refuse a member who had just
+  // entered a correct code.
+  it('upgrades when the stamp lands in the very millisecond the session began', async () => {
+    prismaFindUnique.mockResolvedValue({ loginVerifiedAt: new Date(LOGIN_AT) })
+    const token = await jwt({
+      token: { id: 'u1', loginAt: LOGIN_AT, loginVerified: false },
+      trigger: 'update',
+    } as never)
+    expect((token as Record<string, unknown>).loginVerified).toBe(true)
+  })
+
+  // With loginAt 0 and no stamp, `0 >= 0` is true, so only the `> 0` guard
+  // refuses. The null-stamp case above never reaches that guard.
+  it('refuses a missing stamp even when the session has no recorded start', async () => {
+    prismaFindUnique.mockResolvedValue({ loginVerifiedAt: null })
+    const token = await jwt({
+      token: { id: 'u1', loginAt: 0, loginVerified: false },
+      trigger: 'update',
+    } as never)
+    expect((token as Record<string, unknown>).loginVerified).toBe(false)
+  })
+
   it('refuses when there is no stamp at all', async () => {
     prismaFindUnique.mockResolvedValue({ loginVerifiedAt: null })
     const token = await jwt({
