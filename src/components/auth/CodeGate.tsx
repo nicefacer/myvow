@@ -9,7 +9,14 @@ import { Label } from '@/components/ui/label'
 import { Loader2, MailCheck, ShieldCheck } from 'lucide-react'
 import { CODE_LENGTH, RESEND_AFTER_MS } from '@/lib/auth-code'
 
-type Phase = 'checking' | 'sending' | 'entry' | 'working' | 'ending' | 'undeliverable'
+type Phase =
+  | 'checking'
+  | 'sending'
+  | 'entry'
+  | 'working'
+  | 'ending'
+  | 'stuck'
+  | 'undeliverable'
 
 /**
  * Why a member is being returned to the login page. The login form reads the
@@ -17,7 +24,41 @@ type Phase = 'checking' | 'sending' | 'entry' | 'working' | 'ending' | 'undelive
  */
 type EndReason = 'code-expired' | 'code-locked'
 
-const LOGIN_PATH = '/auth/c/login'
+/** Where a request with no session at all (so no role to read) is sent. */
+const FALLBACK_LOGIN_PATH = '/auth/c/login'
+
+/**
+ * The login page of the portal this member signs in through.
+ *
+ * Mirrors the PORTALS table in middleware, and reads the role from the
+ * half-authenticated session -- the one source that is right on a direct
+ * sign-in as well as on a bounce from a deep link, and that nothing in the URL
+ * can influence. Anything unrecognised gets the member portal.
+ */
+function loginPathFor(role: unknown): string {
+  switch (role) {
+    case 'COACH':
+      return '/auth/o/login'
+    case 'ADMIN':
+    case 'SUPER_ADMIN':
+      return '/auth/d/login'
+    case 'STAFF':
+      return '/auth/s/login'
+    case 'VOLUNTEER':
+      return '/auth/a/login'
+    default:
+      return FALLBACK_LOGIN_PATH
+  }
+}
+
+/**
+ * What to say when the code is gone or has been replaced. The route's own
+ * sentences say "sign in again", but this page does not sign anyone out for
+ * these two, so they are pointed at the button that is actually here.
+ */
+const NO_CODE_MESSAGE = 'There is no code waiting. Request a new one below.'
+const SUPERSEDED_MESSAGE =
+  'That code was replaced by a newer one. Enter the most recent code we sent, or request a new one below.'
 
 /**
  * The second layer of authentication.
@@ -43,7 +84,11 @@ const LOGIN_PATH = '/auth/c/login'
 export function CodeGate() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { update } = useSession()
+  const { data: session, update } = useSession()
+  // Read at the moment of use, not captured: the session may still be loading
+  // when the first render happens.
+  const loginPath = useRef(FALLBACK_LOGIN_PATH)
+  loginPath.current = loginPathFor((session?.user as { role?: string } | undefined)?.role)
 
   const [phase, setPhase] = useState<Phase>('checking')
   const [code, setCode] = useState('')
@@ -55,9 +100,11 @@ export function CodeGate() {
   // Opaque deep-link marker, forwarded verbatim. /auth/welcome decodes and
   // re-validates it, so this URL never announces the dashboard it will open.
   const nextToken = searchParams.get('next') || ''
-  // The login form's "Remember this device" choice. Anything but an explicit
-  // opt-out remembers, matching the checkbox's default.
-  const remember = searchParams.get('remember') !== '0'
+  // The login form's "Remember this device" choice. Only an explicit opt-in
+  // remembers: a bounce from middleware carries no such parameter, and a
+  // member who unticked the box on a shared machine must not have the browser
+  // trusted anyway. Being asked for a code once more costs a minute.
+  const remember = searchParams.get('remember') === '1'
 
   const welcomeUrl = (() => {
     const query = new URLSearchParams()
@@ -89,11 +136,23 @@ export function CodeGate() {
     router.replace(welcomeUrl)
   }, [update, router, welcomeUrl])
 
-  const endSession = useCallback((reason: EndReason) => {
+  /** What the session is being ended for, so a failed attempt can be retried. */
+  const endReason = useRef<EndReason>('code-expired')
+
+  const endSession = useCallback(async (reason: EndReason) => {
     if (ending.current) return
     ending.current = true
+    endReason.current = reason
     setPhase('ending')
-    void signOut({ callbackUrl: `${LOGIN_PATH}?reason=${reason}` })
+    try {
+      await signOut({ callbackUrl: `${loginPath.current}?reason=${reason}` })
+    } catch {
+      // A flaky network must not leave the member looking at a disabled form
+      // with no way out.
+      ending.current = false
+      setError('We could not sign you out just now. Please check your connection and try again.')
+      setPhase('stuck')
+    }
   }, [])
 
   const requestCode = useCallback(async () => {
@@ -135,7 +194,8 @@ export function CodeGate() {
       try {
         const res = await fetch('/api/auth/device/check', { method: 'POST' })
         if (res.status === 401) {
-          router.replace(LOGIN_PATH)
+          // No session, so there is no role to read: the member portal.
+          router.replace(FALLBACK_LOGIN_PATH)
           return
         }
         const data = await res.json().catch(() => ({ trusted: false }))
@@ -160,7 +220,7 @@ export function CodeGate() {
     const tick = () => {
       const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
       setSecondsLeft(left)
-      if (left === 0) endSession('code-expired')
+      if (left === 0) void endSession('code-expired')
     }
 
     tick()
@@ -198,8 +258,16 @@ export function CodeGate() {
       if (data.reason === 'expired') return endSession('code-expired')
       if (data.reason === 'locked_out') return endSession('code-locked')
 
-      // Anything else is not a dead end: the route's sentence says what to do.
-      setError(data.error ?? 'That code did not work. Please try again.')
+      // Anything else is not a dead end. For a missing or replaced code there
+      // is nothing in flight to wait for, so a new one is offered at once
+      // (the route's own limiter still protects the endpoint) and the route's
+      // "sign in again" is swapped for words that match the button here.
+      if (data.reason === 'no_code' || data.reason === 'superseded') {
+        setError(data.reason === 'no_code' ? NO_CODE_MESSAGE : SUPERSEDED_MESSAGE)
+        setCanResendAt(0)
+      } else {
+        setError(data.error ?? 'That code did not work. Please try again.')
+      }
       setCode('')
       submitting.current = false
       setPhase('entry')
@@ -247,9 +315,9 @@ export function CodeGate() {
             </p>
           )}
 
-          {phase === 'undeliverable' ? (
+          {phase === 'undeliverable' || phase === 'stuck' ? (
             <Button
-              onClick={requestCode}
+              onClick={phase === 'stuck' ? () => void endSession(endReason.current) : requestCode}
               className="w-full bg-mv-plum hover:bg-mv-plum-soft text-white min-h-[48px]"
             >
               Try again
@@ -317,7 +385,7 @@ export function CodeGate() {
 
           <button
             type="button"
-            onClick={() => signOut({ callbackUrl: LOGIN_PATH })}
+            onClick={() => signOut({ callbackUrl: loginPath.current })}
             className="mt-6 w-full text-center text-xs text-mv-ink/45 hover:text-mv-plum transition"
           >
             Not you? Sign out

@@ -6,13 +6,14 @@ const replace = jest.fn()
 const update = jest.fn()
 const signOut = jest.fn()
 let mockSearch = ''
+let mockRole: string | undefined
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace, push: jest.fn() }),
   useSearchParams: () => new URLSearchParams(mockSearch),
 }))
 jest.mock('next-auth/react', () => ({
-  useSession: () => ({ update }),
+  useSession: () => ({ data: mockRole ? { user: { role: mockRole } } : null, update }),
   signOut: (...a: unknown[]) => signOut(...a),
 }))
 jest.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: jest.fn() }) }))
@@ -63,6 +64,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   jest.useRealTimers()
   mockSearch = ''
+  mockRole = undefined
 })
 
 describe('CodeGate: getting in', () => {
@@ -145,6 +147,7 @@ describe('CodeGate: getting in', () => {
 
 describe('CodeGate: a correct code', () => {
   it('sends the code in the body, refreshes the session, and continues', async () => {
+    mockSearch = 'remember=1'
     untrusted({ body: { verified: true } })
     render(<CodeGate />)
 
@@ -181,6 +184,18 @@ describe('CodeGate: a correct code', () => {
     confirm()
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/welcome'))
+  })
+
+  it('does not remember the browser when nothing says to (a bounce from middleware carries no choice)', async () => {
+    untrusted({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    const body = JSON.parse(String(callsTo('/api/auth/code/verify')[0][1]?.body))
+    expect(body.remember).toBe(false)
   })
 
   it('passes the login form choice not to remember this browser', async () => {
@@ -231,18 +246,38 @@ describe('CodeGate: a code that did not work, by reason', () => {
   })
 
   it.each([
-    ['no_code', 'There is no code waiting to be entered. Sign in again to get a new one.', /no code waiting/i],
-    ['superseded', 'That code was replaced by a newer one. Please enter the most recent code we sent.', /replaced by a newer/i],
-  ])('%s: shows the sentence and does not sign the member out', async (reason, error, pattern) => {
-    untrusted(wrong(reason, error))
+    ['no_code', /no code waiting\. request a new one below/i],
+    ['superseded', /replaced by a newer one.*request a new one below/i],
+  ])('%s: points at the button that is actually there, and offers it at once', async (reason, pattern) => {
+    // The route's own sentence says "sign in again", which this page does not
+    // do for these two, so the gate says something it can honour.
+    untrusted(wrong(reason, 'Sign in again to get a new one.'))
     render(<CodeGate />)
 
     type(await field(), '222222')
     confirm()
 
     expect(await screen.findByText(pattern)).toBeInTheDocument()
+    expect(screen.queryByText(/sign in again/i)).not.toBeInTheDocument()
     expect(signOut).not.toHaveBeenCalled()
     expect(replace).not.toHaveBeenCalled()
+
+    // No 60 second wait: there is nothing in flight to wait for.
+    const resend = screen.getByRole('button', { name: /send a new code/i })
+    expect(resend).toBeEnabled()
+    fireEvent.click(resend)
+    await waitFor(() => expect(callsTo('/api/auth/code/request')).toHaveLength(2))
+  })
+
+  it('a mismatch does not unlock resend early', async () => {
+    untrusted(wrong('mismatch', 'That code did not match. Please check the digits and try again.'))
+    render(<CodeGate />)
+
+    type(await field(), '000000')
+    confirm()
+
+    await screen.findByText(/did not match/i)
+    expect(screen.getByRole('button', { name: /send a new code/i })).toBeDisabled()
   })
 
   it('expired: signs out and returns to the login page with the expiry reason', async () => {
@@ -288,6 +323,94 @@ describe('CodeGate: a code that did not work, by reason', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not reach the server/i)
     expect(signOut).not.toHaveBeenCalled()
     await waitFor(() => expect(input).toBeEnabled())
+  })
+})
+
+describe('CodeGate: returning to the right portal', () => {
+  // Mirrors the PORTALS table in middleware. A coach whose code expires must
+  // land on the coach login, not on a page branded "Member Portal".
+  it.each([
+    ['MEMBER', '/auth/c/login'],
+    ['COACH', '/auth/o/login'],
+    ['ADMIN', '/auth/d/login'],
+    ['SUPER_ADMIN', '/auth/d/login'],
+    ['STAFF', '/auth/s/login'],
+    ['VOLUNTEER', '/auth/a/login'],
+    ['SOMETHING_NEW', '/auth/c/login'],
+    [undefined, '/auth/c/login'],
+  ])('%s: an expired code returns to %s', async (role, login) => {
+    mockRole = role
+    untrusted(wrong('expired', 'That code has expired.'))
+    render(<CodeGate />)
+
+    type(await field(), '333333')
+    confirm()
+
+    await waitFor(() =>
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: `${login}?reason=code-expired` })
+    )
+  })
+
+  it('a locked-out code returns a coach to the coach login with the locked reason', async () => {
+    mockRole = 'COACH'
+    untrusted(wrong('locked_out', 'Too many attempts.'))
+    render(<CodeGate />)
+
+    type(await field(), '444444')
+    confirm()
+
+    await waitFor(() =>
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/auth/o/login?reason=code-locked' })
+    )
+  })
+
+  it('the countdown reaching zero returns a staff member to the staff login', async () => {
+    mockRole = 'STAFF'
+    untrusted(undefined, sentCode(1200))
+    render(<CodeGate />)
+
+    await field()
+    await waitFor(
+      () => expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/auth/s/login?reason=code-expired' }),
+      { timeout: 4000 }
+    )
+  })
+
+  it('"Not you? Sign out" goes to the signed-in role\'s own portal', async () => {
+    mockRole = 'ADMIN'
+    untrusted()
+    render(<CodeGate />)
+
+    await field()
+    fireEvent.click(screen.getByRole('button', { name: /not you/i }))
+    expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/auth/d/login' })
+  })
+
+  it('no session at all (a 401) goes to the member login, which has no role to read', async () => {
+    mockRole = 'COACH'
+    mockFetch({ '/api/auth/device/check': { status: 401, body: {} } })
+    render(<CodeGate />)
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/c/login'))
+  })
+})
+
+describe('CodeGate: when signing out fails', () => {
+  it('does not strand the member on a disabled form: says so and offers to try again', async () => {
+    signOut.mockRejectedValueOnce(new Error('network'))
+    untrusted(wrong('expired', 'That code has expired.'))
+    render(<CodeGate />)
+
+    type(await field(), '333333')
+    confirm()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not sign you out/i)
+    expect(signOut).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }))
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(2))
+    // The retry asks for the same thing the first attempt did.
+    expect(signOut).toHaveBeenLastCalledWith({ callbackUrl: '/auth/c/login?reason=code-expired' })
   })
 })
 

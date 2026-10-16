@@ -269,7 +269,7 @@ export function LoginForm({
 
       {registerHref && (
         <p className="text-sm text-mv-ink/60 text-center">
-          {registerPrompt ?? 'Don’t have an account?'}{' '}
+          {registerPrompt ?? 'Don\u2019t have an account?'}{' '}
           <Link
             href={registerHref}
             className="font-semibold text-mv-plum hover:text-mv-rose transition"

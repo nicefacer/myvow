@@ -66,6 +66,15 @@ describe('LoginForm: the hand-off to the code page', () => {
   })
 })
 
+describe('LoginForm: the registration prompt', () => {
+  it('shows a real apostrophe, not an entity or mojibake', () => {
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" registerHref="/register" />)
+    // Checked by code point (U+2019), because non-ASCII is mangled in source here.
+    const text = screen.getByText(/have an account\?/).textContent ?? ''
+    expect(text.charCodeAt(text.indexOf('Don') + 3)).toBe(0x2019)
+  })
+})
+
 describe('LoginForm: telling a member why they are back here', () => {
   it('says the code expired', () => {
     mockSearch = 'reason=code-expired'
