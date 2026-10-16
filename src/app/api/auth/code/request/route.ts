@@ -85,8 +85,16 @@ export async function POST(req: Request) {
     // Logged without the code.
     await prisma.authCode
       .updateMany({ where: { userId, purpose, consumedAt: null }, data: { consumedAt: new Date() } })
-      .catch(() => undefined)
-    console.error('[auth-code] request could not deliver', err instanceof Error ? err.message : err)
+      .catch((e) =>
+        // If this write fails the row stays live -- the stranded-member state
+        // this branch exists to prevent -- so it must leave a trace. Message
+        // only, never the code.
+        console.error('[auth-code] could not consume undelivered code', e instanceof Error ? e.message : e)
+      )
+    // A provider error can echo the message body it rejected, and that body is
+    // the code. Scrub the plaintext before the message reaches a log line.
+    const reason = (err instanceof Error ? err.message : String(err)).split(issued.code).join('[redacted]')
+    console.error('[auth-code] request could not deliver', reason)
     return NextResponse.json(
       { error: 'We could not send your code just now. Please try again in a moment.' },
       { status: 503 }

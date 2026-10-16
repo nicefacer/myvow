@@ -140,8 +140,14 @@ describe('POST /api/auth/code/request', () => {
   it('answers 503 with an actionable message and consumes the code when delivery fails', async () => {
     const user = await makeUser()
     getServerSession.mockResolvedValue({ user: { id: user.id } })
-    deliverCode.mockRejectedValue(new Error('could not be sent'))
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    // A provider error that echoes the message body back is the realistic
+    // shape of a leak, so the failure carries the very code that was issued.
+    deliverCode.mockImplementation(async (args: { code: string }) => {
+      throw new Error(`provider rejected message body "Your code is ${args.code}"`)
+    })
+    const spies = (['error', 'warn', 'log', 'info'] as const).map((level) =>
+      jest.spyOn(console, level).mockImplementation(() => undefined)
+    )
 
     try {
       const res = await requestCode(post({ purpose: 'LOGIN' }))
@@ -153,12 +159,16 @@ describe('POST /api/auth/code/request', () => {
       })
       expect(live).toBeNull()
 
-      // The failure is logged, but never with the code in it.
+      // The failure is logged (so an operator can see why), but never with
+      // the code in it, on any console channel.
       const sent = sentCode()
-      expect(spy).toHaveBeenCalled()
-      expect(JSON.stringify(spy.mock.calls)).not.toContain(sent)
+      expect(sent).toMatch(/^[0-9]{6}$/)
+      expect(spies[0]).toHaveBeenCalled()
+      const everythingLogged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls))
+      expect(everythingLogged).toContain('provider rejected message body')
+      expect(everythingLogged).not.toContain(sent)
     } finally {
-      spy.mockRestore()
+      spies.forEach((spy) => spy.mockRestore())
     }
   })
 
