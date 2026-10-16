@@ -476,3 +476,298 @@ describe('CodeGate: the countdown and resend', () => {
     expect(screen.getByRole('button', { name: /send a new code/i })).toBeDisabled()
   })
 })
+
+// ---------------------------------------------------------------------------
+// STEP_UP mode (`?purpose=step-up`): a signed-in member re-confirming before a
+// safety gate reopens. It shares the input, countdown and error branches with
+// LOGIN and differs in six policies (see POLICY in CodeGate). Each test below
+// pins one of them, because the dangerous bug is a STEP_UP path quietly taking
+// a LOGIN branch: signing a member out mid-crisis, or letting a remembered
+// browser satisfy the step-up.
+// ---------------------------------------------------------------------------
+
+/** A same-origin path as the opaque token middleware and the callers carry. */
+const tokenFor = (path: string) =>
+  btoa(path).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+const stepUpSearch = (extra: Record<string, string> = {}) =>
+  new URLSearchParams({ purpose: 'step-up', next: tokenFor('/chatrestore/chat'), ...extra }).toString()
+
+/** A signed-in member, a browser that LOGIN would have trusted, and a code in the mail. */
+function stepUpFetch(verify?: Handler, requestReply: Reply = sentCode()) {
+  mockFetch({
+    '/api/auth/device/check': { body: { trusted: true } },
+    '/api/auth/code/request': requestReply,
+    ...(verify ? { '/api/auth/code/verify': verify } : {}),
+  })
+}
+
+const bodyOf = (path: string, n = 0) => JSON.parse(String(callsTo(path)[n][1]?.body))
+
+describe('CodeGate step-up: policy 1 and 2, purpose and the device', () => {
+  it('never consults the device, so a remembered browser cannot satisfy a step-up', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    // The entry field appears: a code was requested rather than the gate skipped.
+    await field()
+    expect(callsTo('/api/auth/device/check')).toHaveLength(0)
+    expect(callsTo('/api/auth/code/request')).toHaveLength(1)
+    expect(update).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('still never consults the device under React strict mode', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch()
+    render(
+      <StrictMode>
+        <CodeGate />
+      </StrictMode>
+    )
+
+    await field()
+    expect(callsTo('/api/auth/device/check')).toHaveLength(0)
+    expect(callsTo('/api/auth/code/request')).toHaveLength(1)
+  })
+
+  it('asks for, and redeems, a STEP_UP code', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+    await waitFor(() => expect(update).toHaveBeenCalled())
+
+    expect(bodyOf('/api/auth/code/request')).toEqual({ purpose: 'STEP_UP' })
+    expect(bodyOf('/api/auth/code/verify').purpose).toBe('STEP_UP')
+  })
+})
+
+describe('CodeGate step-up: policy 3, remembering', () => {
+  it('never sends remember, even when the URL asks for it', async () => {
+    mockSearch = stepUpSearch({ remember: '1' })
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+    await waitFor(() => expect(update).toHaveBeenCalled())
+
+    const body = bodyOf('/api/auth/code/verify')
+    expect(body).toEqual({ purpose: 'STEP_UP', code: '123456' })
+    expect(Object.keys(body)).not.toContain('remember')
+  })
+})
+
+describe('CodeGate step-up: policy 4, a dead code does not end the session', () => {
+  it('expiry at zero: no sign-out, says so, and offers another code at once', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch(undefined, sentCode(1200))
+    render(<CodeGate />)
+
+    const input = await field()
+    expect(await screen.findByText(/that code has expired\. request a new one below/i, {}, { timeout: 4000 })).toBeInTheDocument()
+
+    expect(input).toBeDisabled()
+    expect(screen.queryByText(/sign in again/i)).not.toBeInTheDocument()
+    const resend = screen.getByRole('button', { name: /send a new code/i })
+    expect(resend).toBeEnabled()
+    // It stays that way: not signed out a tick later either.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1200))
+    })
+    expect(signOut).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+
+    // Another code revives the form, and asks for the same purpose.
+    stepUpFetch(undefined, sentCode(300000))
+    fireEvent.click(resend)
+    await waitFor(() => expect(input).toBeEnabled())
+    expect(bodyOf('/api/auth/code/request')).toEqual({ purpose: 'STEP_UP' })
+    expect(signOut).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['expired', /that code has expired\. request a new one below/i],
+    ['locked_out', /too many attempts on that code\. request a new one below/i],
+  ])('%s from the server: stays signed in, says what to do, offers another code', async (reason, pattern) => {
+    mockSearch = stepUpSearch()
+    stepUpFetch(wrong(reason, 'Sign in again to get a new one.'))
+    render(<CodeGate />)
+
+    const input = await field()
+    type(input, '333333')
+    confirm()
+
+    expect(await screen.findByText(pattern)).toBeInTheDocument()
+    // The route's "Sign in again" would promise something this page never does.
+    expect(screen.queryByText(/sign in again/i)).not.toBeInTheDocument()
+    expect(signOut).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /send a new code/i })).toBeEnabled()
+    expect(input.value).toBe('')
+  })
+
+  it('a wrong code still just stays on the page, as in LOGIN', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch(wrong('mismatch', 'That code did not match. Please check the digits and try again.'))
+    render(<CodeGate />)
+
+    type(await field(), '000000')
+    confirm()
+
+    expect(await screen.findByText(/did not match/i)).toBeInTheDocument()
+    expect(signOut).not.toHaveBeenCalled()
+  })
+})
+
+describe('CodeGate step-up: policy 5, where success goes', () => {
+  it('lands on next, not on the welcome page', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/chatrestore/chat'))
+    expect(update).toHaveBeenCalled()
+    for (const [target] of replace.mock.calls) {
+      expect(String(target)).not.toContain('/auth/welcome')
+      expect(String(target)).not.toContain('123456')
+    }
+  })
+
+  it('keeps the query on the page it returns to', async () => {
+    mockSearch = new URLSearchParams({
+      purpose: 'step-up',
+      next: tokenFor('/chatrestore/chat?thread=7'),
+    }).toString()
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/chatrestore/chat?thread=7'))
+  })
+
+  it('falls back to the welcome page when there is no next', async () => {
+    mockSearch = 'purpose=step-up'
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/welcome'))
+  })
+
+  it.each([
+    ['protocol-relative', '//evil.example/x'],
+    ['absolute', 'https://evil.example/x'],
+    ['backslash', '/\\evil.example'],
+    ['javascript', 'javascript:alert(1)'],
+  ])('a hostile next (%s) falls back instead of redirecting off-origin', async (_name, hostile) => {
+    mockSearch = new URLSearchParams({ purpose: 'step-up', next: tokenFor(hostile) }).toString()
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/welcome'))
+    for (const [target] of replace.mock.calls) expect(String(target)).not.toContain('evil')
+  })
+
+  it('a next that is not a token at all falls back too', async () => {
+    mockSearch = 'purpose=step-up&next=!!!not-base64!!!'
+    stepUpFetch({ body: { verified: true } })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/welcome'))
+  })
+})
+
+describe('CodeGate step-up: policy 6, what the page says', () => {
+  it('says what is happening, and keeps the warning about the code', async () => {
+    mockSearch = stepUpSearch()
+    stepUpFetch()
+    render(<CodeGate />)
+
+    await field()
+    expect(screen.getByRole('heading')).toHaveTextContent(/confirm it is you to continue where you left off/i)
+    expect(screen.queryByText(/step 2 of 2/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/your password checked out/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/spam/i)).toBeInTheDocument()
+    expect(screen.getByText(/will never ask you for this code/i)).toBeInTheDocument()
+  })
+
+  it('LOGIN keeps its own words', async () => {
+    untrusted()
+    render(<CodeGate />)
+
+    await field()
+    expect(screen.getByText(/step 2 of 2/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading')).toHaveTextContent(/enter your code/i)
+  })
+})
+
+describe('CodeGate step-up: reading purpose from the query', () => {
+  it.each([
+    ['STEP_UP'],
+    ['step_up'],
+    ['Step-Up'],
+    ['step-up '],
+    [' step-up'],
+    ['stepup'],
+    ['LOGIN'],
+    ['login'],
+    ['admin'],
+    ['STEP_UP&purpose=x'],
+    [''],
+  ])('purpose=%j is LOGIN: the device is checked and LOGIN is posted', async (value) => {
+    mockSearch = new URLSearchParams({ purpose: value }).toString()
+    mockFetch({
+      '/api/auth/device/check': { body: { trusted: false } },
+      '/api/auth/code/request': sentCode(),
+      '/api/auth/code/verify': { body: { verified: true } },
+    })
+    render(<CodeGate />)
+
+    type(await field(), '123456')
+    confirm()
+    await waitFor(() => expect(update).toHaveBeenCalled())
+
+    expect(callsTo('/api/auth/device/check')).toHaveLength(1)
+    expect(bodyOf('/api/auth/code/request')).toEqual({ purpose: 'LOGIN' })
+    expect(bodyOf('/api/auth/code/verify').purpose).toBe('LOGIN')
+    expect(replace).toHaveBeenCalledWith('/auth/welcome')
+  })
+
+  it('no purpose at all is LOGIN', async () => {
+    mockSearch = ''
+    untrusted({ body: { verified: true } })
+    render(<CodeGate />)
+
+    await field()
+    expect(callsTo('/api/auth/device/check')).toHaveLength(1)
+    expect(bodyOf('/api/auth/code/request')).toEqual({ purpose: 'LOGIN' })
+  })
+
+  it('a step-up with no session at all goes to the member login', async () => {
+    mockSearch = stepUpSearch()
+    mockFetch({ '/api/auth/code/request': { status: 401, body: { error: 'Unauthorized' } } })
+    render(<CodeGate />)
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/c/login'))
+    expect(callsTo('/api/auth/device/check')).toHaveLength(0)
+  })
+})

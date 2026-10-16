@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, MailCheck, ShieldCheck } from 'lucide-react'
 import { CODE_LENGTH, RESEND_AFTER_MS } from '@/lib/auth-code'
+import { decodeNext } from '@/lib/callback-url'
 
 type Phase =
   | 'checking'
@@ -19,13 +20,16 @@ type Phase =
   | 'undeliverable'
 
 /**
- * Why a member is being returned to the login page. The login form reads the
- * marker and says so, so nobody is bounced with no explanation.
+ * Why a code is dead. In LOGIN it is also the marker put on the login URL, so
+ * the login form can say why the member is back there.
  */
 type EndReason = 'code-expired' | 'code-locked'
 
 /** Where a request with no session at all (so no role to read) is sent. */
 const FALLBACK_LOGIN_PATH = '/auth/c/login'
+
+/** Where a LOGIN lands (it resolves the destination from role and host), and the STEP_UP fallback. */
+const WELCOME_PATH = '/auth/welcome'
 
 /**
  * The login page of the portal this member signs in through.
@@ -61,12 +65,94 @@ const SUPERSEDED_MESSAGE =
   'That code was replaced by a newer one. Enter the most recent code we sent, or request a new one below.'
 
 /**
+ * What to say when a code is dead but the member stays signed in (STEP_UP).
+ * The route's own sentences say "sign in again", which would be a lie here.
+ */
+const STAY_MESSAGES: Record<EndReason, string> = {
+  'code-expired': 'That code has expired. Request a new one below.',
+  'code-locked': 'Too many attempts on that code. Request a new one below.',
+}
+
+/**
+ * The two modes of this gate, side by side.
+ *
+ * LOGIN is the second factor of signing in. STEP_UP is the re-confirmation in
+ * front of the safety gates (the crisis lock, re-entry after the panic
+ * control) for a member who is ALREADY fully signed in. They share everything
+ * else -- the input, the countdown, the resend timing, the error branches --
+ * and differ in exactly the six rows below. Every behaviour that differs is
+ * read from this table; nothing else in the component asks which mode it is
+ * in, so a STEP_UP path cannot quietly take a LOGIN branch.
+ *
+ * The rows that matter most for safety:
+ *   checkDevice  false for STEP_UP: a remembered browser must never satisfy a
+ *                step-up, or the gate would be one a stolen laptop passes.
+ *   canRemember  false for STEP_UP: it never sends `remember`, so it can never
+ *                trust a browser.
+ *   onDeadCode   'stay' for STEP_UP: she is signed in and only her step-up
+ *                window lapsed, so signing her out mid-crisis would be the harm.
+ */
+interface GatePolicy {
+  /** 1. The purpose posted to BOTH the request and verify routes. */
+  purpose: 'LOGIN' | 'STEP_UP'
+  /** 2. Whether a remembered browser may satisfy this mode before any code is sent. */
+  checkDevice: boolean
+  /** 3. Whether the verify body carries `remember` (and so may trust this browser). */
+  canRemember: boolean
+  /** 4. What an expired or locked-out code does: end the session, or stay and offer another. */
+  onDeadCode: 'signout' | 'stay'
+  /** 5. Where success goes: the role-resolving welcome page, or straight to `next`. */
+  destination: 'welcome' | 'next'
+  /** 6. What the page says it is doing. */
+  copy: { badge: string; heading: string; intro: string }
+}
+
+const POLICY = {
+  login: {
+    purpose: 'LOGIN',
+    checkDevice: true,
+    canRemember: true,
+    onDeadCode: 'signout',
+    destination: 'welcome',
+    copy: {
+      badge: 'Step 2 of 2',
+      heading: 'Enter your code',
+      intro: `Your password checked out. We have sent a ${CODE_LENGTH}-digit code to your email address. If it is not there within a minute, check your spam folder.`,
+    },
+  },
+  stepUp: {
+    purpose: 'STEP_UP',
+    checkDevice: false,
+    canRemember: false,
+    onDeadCode: 'stay',
+    destination: 'next',
+    copy: {
+      badge: 'Confirm it is you',
+      heading: 'Confirm it is you to continue where you left off',
+      intro: `We have sent a ${CODE_LENGTH}-digit code to your email address. If it is not there within a minute, check your spam folder.`,
+    },
+  },
+} as const satisfies Record<string, GatePolicy>
+
+/**
+ * The mode named by the query. Strict on purpose: only the exact string
+ * 'step-up' selects STEP_UP, and anything else -- absent, wrong case, padded,
+ * or hostile -- is LOGIN. The raw value is never passed on as a purpose; the
+ * API only ever sees the constant from the selected row.
+ */
+function policyFor(raw: string | null): GatePolicy {
+  return raw === 'step-up' ? POLICY.stepUp : POLICY.login
+}
+
+/**
  * The second layer of authentication.
  *
- * A password session lands here before it is allowed anywhere near a
- * dashboard. If the member asked us to remember this browser, the device check
- * satisfies the factor and nothing is sent. Otherwise a six-digit code goes to
- * the address the account already proved it controls.
+ * In LOGIN mode a password session lands here before it is allowed anywhere
+ * near a dashboard. If the member asked us to remember this browser, the device
+ * check satisfies the factor and nothing is sent. Otherwise a six-digit code
+ * goes to the address the account already proved it controls. In STEP_UP mode
+ * (`?purpose=step-up`) a signed-in member re-confirms before a safety gate
+ * reopens, and no device is ever consulted.
  *
  * The server -- never this component -- decides whether the factor is
  * satisfied. All this does is collect digits, post them, and refresh the
@@ -74,44 +160,56 @@ const SUPERSEDED_MESSAGE =
  *
  * What a failed code does depends on what failed:
  *   - mismatch: they have attempts left, so they stay and try again.
- *   - expired / locked_out: this code is dead and cannot be revived, so the
- *     half-authenticated session ends and they return to the login page, which
- *     tells them why.
- *   - no_code / superseded: the route's sentence says what to do; they stay.
+ *   - expired / locked_out: this code is dead and cannot be revived. In LOGIN
+ *     the half-authenticated session ends and they return to the login page,
+ *     which tells them why; in STEP_UP they are fully signed in, so they stay
+ *     and ask for another (see POLICY above).
+ *   - no_code / superseded: the gate's own sentence says what to do; they stay.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 export function CodeGate() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const policy = policyFor(searchParams.get('purpose'))
   const { data: session, update } = useSession()
   // Read at the moment of use, not captured: the session may still be loading
   // when the first render happens.
   const loginPath = useRef(FALLBACK_LOGIN_PATH)
   loginPath.current = loginPathFor((session?.user as { role?: string } | undefined)?.role)
 
-  const [phase, setPhase] = useState<Phase>('checking')
+  const [phase, setPhase] = useState<Phase>(policy.checkDevice ? 'checking' : 'sending')
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [expiresAt, setExpiresAt] = useState<number | null>(null)
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
   const [canResendAt, setCanResendAt] = useState<number>(0)
+  // The current code can no longer be redeemed, but the member stays here (STEP_UP).
+  const [codeDead, setCodeDead] = useState(false)
 
-  // Opaque deep-link marker, forwarded verbatim. /auth/welcome decodes and
-  // re-validates it, so this URL never announces the dashboard it will open.
+  // Opaque deep-link marker. In LOGIN it is forwarded verbatim and
+  // /auth/welcome decodes and re-validates it, so this URL never announces the
+  // dashboard it will open.
   const nextToken = searchParams.get('next') || ''
   // The login form's "Remember this device" choice. Only an explicit opt-in
   // remembers: a bounce from middleware carries no such parameter, and a
   // member who unticked the box on a shared machine must not have the browser
-  // trusted anyway. Being asked for a code once more costs a minute.
+  // trusted anyway. Being asked for a code once more costs a minute. (Whether
+  // it is sent at all is the policy's call.)
   const remember = searchParams.get('remember') === '1'
 
   const welcomeUrl = (() => {
     const query = new URLSearchParams()
     if (nextToken) query.set('next', nextToken)
     const qs = query.toString()
-    return qs ? `/auth/welcome?${qs}` : '/auth/welcome'
+    return qs ? `${WELCOME_PATH}?${qs}` : WELCOME_PATH
   })()
+
+  // Where success goes. For STEP_UP that is the page she was trying to reopen,
+  // decoded and re-validated here as a same-origin path: a hostile token falls
+  // back to the welcome page rather than redirecting anywhere else.
+  const successUrl =
+    policy.destination === 'next' ? decodeNext(nextToken, WELCOME_PATH) : welcomeUrl
 
   /** Guards against the mount effect running twice under React strict mode. */
   const started = useRef(false)
@@ -131,10 +229,10 @@ export function CodeGate() {
       await update()
     } catch {
       // The code is already spent, so there is nothing to retry here. Move on:
-      // the welcome page and middleware read the database, not this call.
+      // the destination and middleware read the database, not this call.
     }
-    router.replace(welcomeUrl)
-  }, [update, router, welcomeUrl])
+    router.replace(successUrl)
+  }, [update, router, successUrl])
 
   /** What the session is being ended for, so a failed attempt can be retried. */
   const endReason = useRef<EndReason>('code-expired')
@@ -155,17 +253,32 @@ export function CodeGate() {
     }
   }, [])
 
+  /** A code that can no longer be redeemed while the member stays signed in. */
+  const retireCode = useCallback((reason: EndReason) => {
+    setCodeDead(true)
+    setError(STAY_MESSAGES[reason])
+    // Nothing is in flight to wait for, so another code is offered at once.
+    setCanResendAt(0)
+  }, [])
+
   const requestCode = useCallback(async () => {
     setPhase('sending')
     setError(null)
     setCode('')
+    setCodeDead(false)
     try {
       const res = await fetch('/api/auth/code/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ purpose: 'LOGIN' }),
+        body: JSON.stringify({ purpose: policy.purpose }),
       })
       const data = await res.json().catch(() => ({}))
+
+      if (res.status === 401) {
+        // No session, so there is no role to read: the member portal.
+        router.replace(FALLBACK_LOGIN_PATH)
+        return
+      }
 
       if (!res.ok) {
         setError(data.error ?? 'We could not send your code just now. Please try again in a moment.')
@@ -180,17 +293,22 @@ export function CodeGate() {
       setError('We could not reach the server. Please refresh and try again.')
       setPhase('undeliverable')
     }
-  }, [])
+  }, [policy, router])
 
-  // On mount: trusted browser first, a code only if that fails. The device
-  // check runs once and is never retried: it rotates the trust token with a
-  // conditional claim, so a second concurrent check would lose the claim and
-  // fall back to a code anyway.
+  // On mount: for LOGIN, a trusted browser first and a code only if that
+  // fails. The device check runs once and is never retried: it rotates the
+  // trust token with a conditional claim, so a second concurrent check would
+  // lose the claim and fall back to a code anyway. STEP_UP never checks the
+  // device at all: a remembered browser must not satisfy it.
   useEffect(() => {
     if (started.current) return
     started.current = true
 
     ;(async () => {
+      if (!policy.checkDevice) {
+        await requestCode()
+        return
+      }
       try {
         const res = await fetch('/api/auth/device/check', { method: 'POST' })
         if (res.status === 401) {
@@ -209,28 +327,32 @@ export function CodeGate() {
       }
       await requestCode()
     })()
-  }, [router, finish, requestCode])
+  }, [policy, router, finish, requestCode])
 
-  // The countdown. On zero the half-authenticated session is ended and the
-  // member is returned to the login page knowing why, rather than being
-  // bounced with no explanation.
+  // The countdown. On zero, LOGIN ends the half-authenticated session and
+  // returns the member to the login page knowing why, rather than bouncing
+  // them with no explanation; STEP_UP leaves her signed in and offers another
+  // code.
   useEffect(() => {
-    if (phase !== 'entry' || expiresAt === null) return
+    if (phase !== 'entry' || expiresAt === null || codeDead) return
 
     const tick = () => {
       const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
       setSecondsLeft(left)
-      if (left === 0) void endSession('code-expired')
+      if (left === 0) {
+        if (policy.onDeadCode === 'signout') void endSession('code-expired')
+        else retireCode('code-expired')
+      }
     }
 
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
-  }, [phase, expiresAt, endSession])
+  }, [phase, expiresAt, codeDead, policy, endSession, retireCode])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (submitting.current || phase !== 'entry') return
+    if (submitting.current || phase !== 'entry' || codeDead) return
     if (code.length !== CODE_LENGTH) {
       setError(`Please enter all ${CODE_LENGTH} digits.`)
       return
@@ -243,7 +365,12 @@ export function CodeGate() {
       const res = await fetch('/api/auth/code/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ purpose: 'LOGIN', code, remember }),
+        // `remember` is only ever present when the mode may trust a browser.
+        body: JSON.stringify({
+          purpose: policy.purpose,
+          code,
+          ...(policy.canRemember ? { remember } : {}),
+        }),
       })
       const data = await res.json().catch(() => ({}))
 
@@ -252,11 +379,18 @@ export function CodeGate() {
         return
       }
 
-      // A dead code cannot be revived from this page, so end the session and
-      // let the login page explain. submitting stays true: nothing more is
-      // sent from here.
-      if (data.reason === 'expired') return endSession('code-expired')
-      if (data.reason === 'locked_out') return endSession('code-locked')
+      // A dead code cannot be revived from this page. In LOGIN the session ends
+      // and the login page explains (submitting stays true: nothing more is
+      // sent from here). In STEP_UP she stays signed in and asks for another.
+      if (data.reason === 'expired' || data.reason === 'locked_out') {
+        const reason: EndReason = data.reason === 'expired' ? 'code-expired' : 'code-locked'
+        if (policy.onDeadCode === 'signout') return endSession(reason)
+        retireCode(reason)
+        setCode('')
+        submitting.current = false
+        setPhase('entry')
+        return
+      }
 
       // Anything else is not a dead end. For a missing or replaced code there
       // is nothing in flight to wait for, so a new one is offered at once
@@ -293,17 +427,14 @@ export function CodeGate() {
           <div className="text-center">
             <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-semibold text-mv-rose mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Step 2 of 2
+              {policy.copy.badge}
             </span>
 
             <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-mv-plum mb-3">
-              Enter your code
+              {policy.copy.heading}
             </h1>
 
-            <p className="text-sm text-mv-ink/65 leading-relaxed mb-7">
-              Your password checked out. We have sent a {CODE_LENGTH}-digit code to your email
-              address. If it is not there within a minute, check your spam folder.
-            </p>
+            <p className="text-sm text-mv-ink/65 leading-relaxed mb-7">{policy.copy.intro}</p>
           </div>
 
           {error && (
@@ -340,13 +471,13 @@ export function CodeGate() {
                     setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH))
                   }
                   className="mt-1 text-center text-2xl tracking-[0.5em] font-semibold"
-                  disabled={busy}
+                  disabled={busy || codeDead}
                 />
               </div>
 
               <Button
                 type="submit"
-                disabled={busy || code.length !== CODE_LENGTH}
+                disabled={busy || codeDead || code.length !== CODE_LENGTH}
                 className="w-full bg-mv-plum hover:bg-mv-plum-soft text-white min-h-[48px]"
               >
                 {busy ? (
