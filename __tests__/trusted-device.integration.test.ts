@@ -4,7 +4,9 @@
 
 import { prisma } from '@/lib/prisma'
 import {
+  TRUSTED_DEVICE_COOKIE,
   checkTrustedDevice,
+  cookieOptions,
   deviceLabel,
   mintTrustedDevice,
   revokeTrustedDevices,
@@ -58,6 +60,15 @@ describe('mintTrustedDevice', () => {
     expect(JSON.stringify(row)).not.toContain(token!)
   })
 
+  it('sets the expiry one window ahead of the moment it was minted', async () => {
+    const user = await makeUser()
+    const now = new Date('2026-03-01T12:00:00.000Z')
+    await mintTrustedDevice(user.id, null, now)
+    const row = await prisma.trustedDevice.findFirst({ where: { userId: user.id } })
+    expect(row!.lastSeenAt.getTime()).toBe(now.getTime())
+    expect(row!.expiresAt.getTime()).toBe(now.getTime() + trustWindowMs())
+  })
+
   it('returns null when trust is switched off, so no row is written', async () => {
     process.env.AUTH_TRUSTED_DEVICE_DAYS = '0'
     const user = await makeUser()
@@ -105,6 +116,39 @@ describe('checkTrustedDevice', () => {
     // And the winner's rotated token is the one that works afterwards.
     const winner = results.find((r) => r.trusted)!
     expect((await checkTrustedDevice(user.id, winner.rotated)).trusted).toBe(true)
+  })
+
+  it('advances lastSeenAt and slides the expiry on a successful check', async () => {
+    const user = await makeUser()
+    const minted = new Date('2026-03-01T12:00:00.000Z')
+    const token = await mintTrustedDevice(user.id, null, minted)
+    const later = new Date(minted.getTime() + 5 * 24 * 60 * 60 * 1000)
+    const result = await checkTrustedDevice(user.id, token, later)
+    expect(result.trusted).toBe(true)
+
+    const row = await prisma.trustedDevice.findFirst({ where: { userId: user.id } })
+    expect(row!.lastSeenAt.getTime()).toBe(later.getTime())
+    expect(row!.expiresAt.getTime()).toBe(later.getTime() + trustWindowMs())
+  })
+
+  // Mirrors verifyCode: a member deactivated after trusting a browser must not
+  // be let through on the device path while the code path refuses her.
+  it('refuses a deactivated account, and stamps nothing', async () => {
+    const user = await makeUser()
+    const token = await mintTrustedDevice(user.id, null)
+    await prisma.user.update({ where: { id: user.id }, data: { isActive: false } })
+
+    expect((await checkTrustedDevice(user.id, token)).trusted).toBe(false)
+
+    const row = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { loginVerifiedAt: true },
+    })
+    expect(row!.loginVerifiedAt).toBeNull()
+    // The claim failed as a whole, so the token was not rotated either: once
+    // the account is reactivated the original cookie still works.
+    await prisma.user.update({ where: { id: user.id }, data: { isActive: true } })
+    expect((await checkTrustedDevice(user.id, token)).trusted).toBe(true)
   })
 
   it('refuses a missing token', async () => {
@@ -225,6 +269,55 @@ describe('trustEnabled and trustWindowMs', () => {
   it('falls back to the default rather than trusting a malformed value forever', () => {
     process.env.AUTH_TRUSTED_DEVICE_DAYS = 'not-a-number'
     expect(trustWindowMs()).toBe(30 * 24 * 60 * 60 * 1000)
+  })
+
+  // parseInt reads the leading digits and ignores the rest, so a value that
+  // merely starts with a number must be rejected, not honoured. In particular
+  // "0abc" must not silently switch trust off.
+  it.each(['0abc', '0 days', '1e3', '7d', '-1', '3.5'])(
+    'falls back to the default for the malformed value %p',
+    (value) => {
+      process.env.AUTH_TRUSTED_DEVICE_DAYS = value
+      expect(trustEnabled()).toBe(true)
+      expect(trustWindowMs()).toBe(30 * 24 * 60 * 60 * 1000)
+    }
+  )
+
+  it('falls back to the default for a window so long it would overflow a date', () => {
+    process.env.AUTH_TRUSTED_DEVICE_DAYS = '99999999999'
+    expect(trustWindowMs()).toBe(30 * 24 * 60 * 60 * 1000)
+    expect(Number.isNaN(new Date(Date.now() + trustWindowMs()).getTime())).toBe(false)
+  })
+
+  it('still accepts the longest permitted window', () => {
+    process.env.AUTH_TRUSTED_DEVICE_DAYS = '3650'
+    expect(trustWindowMs()).toBe(3650 * 24 * 60 * 60 * 1000)
+  })
+})
+
+describe('cookie', () => {
+  it('is named myvow_device', () => {
+    expect(TRUSTED_DEVICE_COOKIE).toBe('myvow_device')
+  })
+
+  // A cookie that gates a login factor: dropping httpOnly would let page script
+  // read it, so the whole shape is pinned rather than spot-checked.
+  it('is httpOnly, lax, site-wide, with maxAge in whole seconds', () => {
+    const original = process.env.NODE_ENV
+    try {
+      expect(cookieOptions(30 * 24 * 60 * 60 * 1000 + 999)).toEqual({
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 30 * 24 * 60 * 60,
+      })
+      ;(process.env as Record<string, string | undefined>).NODE_ENV = 'production'
+      expect(cookieOptions(1000).secure).toBe(true)
+    } finally {
+      if (original === undefined) delete (process.env as Record<string, string | undefined>).NODE_ENV
+      else (process.env as Record<string, string | undefined>).NODE_ENV = original
+    }
   })
 })
 

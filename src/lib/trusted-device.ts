@@ -22,6 +22,13 @@ export const TRUSTED_DEVICE_COOKIE = 'myvow_device'
 const DEFAULT_TRUST_DAYS = 30
 
 /**
+ * The longest window accepted. Beyond this the expiry date arithmetic can
+ * overflow to an Invalid Date, which Prisma rejects inside the login path, so a
+ * config typo would break sign-in. Ten years is far past any sane policy.
+ */
+const MAX_TRUST_DAYS = 3650
+
+/**
  * How many days a device stays trusted.
  *
  * `0` switches device trust off entirely and restores a code on every single
@@ -32,8 +39,11 @@ const DEFAULT_TRUST_DAYS = 30
 function trustDays(): number {
   const raw = process.env.AUTH_TRUSTED_DEVICE_DAYS?.trim()
   if (raw === undefined || raw === '') return DEFAULT_TRUST_DAYS
+  // Digits only. parseInt alone would read "0abc" as 0 and so silently switch
+  // trust off, and "1e3" as 1.
+  if (!/^\d+$/.test(raw)) return DEFAULT_TRUST_DAYS
   const parsed = Number.parseInt(raw, 10)
-  if (!Number.isInteger(parsed) || parsed < 0) return DEFAULT_TRUST_DAYS
+  if (parsed > MAX_TRUST_DAYS) return DEFAULT_TRUST_DAYS
   return parsed
 }
 
@@ -133,6 +143,10 @@ export async function checkTrustedDevice(
         tokenHash: oldHash,
         revokedAt: null,
         expiresAt: { gt: now },
+        // An account deactivated between trusting a browser and presenting it
+        // is refused, as verifyCode refuses one deactivated between issue and
+        // redemption: the device path must not be weaker than the code path.
+        user: { isActive: true },
       },
       data: {
         tokenHash: hashToken(rotated),
