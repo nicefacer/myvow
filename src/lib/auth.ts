@@ -6,8 +6,6 @@ import EmailProvider from 'next-auth/providers/email'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
-import { verifyAuthenticationResponse } from '@simplewebauthn/server'
-import { getOrigin, getRpId } from '@/lib/webauthn'
 import { getIdentity, userHasContactAddress } from '@/lib/identity'
 
 const providers: NextAuthOptions['providers'] = [
@@ -52,71 +50,6 @@ const providers: NextAuthOptions['providers'] = [
       }
     },
   }),
-  CredentialsProvider({
-    id: 'passkey',
-    name: 'passkey',
-    credentials: {
-      email: { label: 'Email', type: 'email' },
-      response: { label: 'Response', type: 'text' }
-    },
-    async authorize(credentials, req) {
-      if (!credentials?.email || !credentials?.response) return null;
-
-      // Which host the ceremony ran on decides the RP ID and expected origin;
-      // the app is served on the main site and on two product subdomains.
-      const rpHost =
-        (req?.headers?.['x-forwarded-host'] as string | undefined) ??
-        (req?.headers?.host as string | undefined) ??
-        null;
-      const rpProto = (req?.headers?.['x-forwarded-proto'] as string | undefined) ?? null;
-      try {
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
-          include: { passkeys: true }
-        });
-        
-        if (!user || !user.isActive || !user.webauthnChallenge) return null;
-
-        const responseJson = JSON.parse(credentials.response);
-
-        const passkey = user.passkeys.find(pk => pk.credentialID === responseJson.id);
-        if (!passkey) return null;
-
-        const verification = await verifyAuthenticationResponse({
-          response: responseJson,
-          expectedChallenge: user.webauthnChallenge,
-          expectedOrigin: getOrigin(rpHost, rpProto),
-          expectedRPID: getRpId(rpHost),
-          credential: {
-            id: passkey.credentialID, // ID expects string Base64URL in v13, but isoBase64URL might be buffer
-            publicKey: new Uint8Array(passkey.publicKey),
-            counter: Number(passkey.counter),
-            transports: passkey.transports ? JSON.parse(passkey.transports) : undefined
-          }
-        });
-
-        if (verification.verified) {
-          // Burn the challenge and record that the passkey factor is satisfied.
-          await prisma.user.update({
-            where: { id: user.id },
-            data: { webauthnChallenge: null, passkeyVerifiedAt: new Date() }
-          });
-          
-          return {
-            id: user.id,
-            email: user.email,
-            name: `${user.firstName} ${user.lastName}`,
-            role: user.role,
-            image: user.avatar,
-          };
-        }
-        return null;
-      } catch (err) {
-        console.error('[auth] passkey authorize failed', err);
-        return null;
-      }
-    }
-  })
 ]
 
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
@@ -137,11 +70,11 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
 // with the three variables unset, no SSO button is offered and nothing breaks.
 //
 // SECURITY: an SSO sign-in produces an ordinary session, NOT a stepped-up one.
-// `passkeyVerified` is set only when the sign-in itself was the passkey
-// ceremony (see the jwt callback), so an SSO user still has to satisfy the
-// passkey second factor before reaching anything that touches PHI, the same as
-// a password sign-in. SSO authenticates who they are; it does not stand in for
-// the second factor the PHI routes require.
+// `loginVerified` is never set by a sign-in itself (see the jwt callback), so
+// an SSO user still has to satisfy the code second factor before reaching
+// anything that touches PHI, the same as a password sign-in. SSO authenticates
+// who they are; it does not stand in for the second factor the PHI routes
+// require.
 if (
   process.env.AUTH0_CLIENT_ID &&
   process.env.AUTH0_CLIENT_SECRET &&
@@ -186,9 +119,12 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.role = (user as any).role
         token.id = user.id
-        // When the sign-in *was* the passkey ceremony, the second factor is
-        // already satisfied. Password sign-ins start unverified.
-        token.passkeyVerified = account?.provider === 'passkey'
+        // Every sign-in starts unverified, whatever proved the first factor.
+        // SSO authenticates who someone is; it does not stand in for the
+        // second factor the PHI routes require. `account` is read only so the
+        // provider stays available to future policy here.
+        void account
+        token.loginVerified = false
         token.loginAt = Date.now()
         // Whether a sealed contact address is on file. The gate in middleware
         // sends a member without one to their profile to add it. A presence
@@ -206,17 +142,17 @@ export const authOptions: NextAuthOptions = {
 
       // A client asking for a refresh (useSession().update()) can request the
       // step-up upgrade, but it is only granted if the database says the
-      // passkey ceremony completed *after* this session began. The browser
-      // cannot fake that.
-      if (trigger === 'update' && token.id && !token.passkeyVerified) {
+      // code was verified, or the device recognised, *after* this session
+      // began. The browser cannot fake that.
+      if (trigger === 'update' && token.id && !token.loginVerified) {
         const record = await prisma.user.findUnique({
           where: { id: token.id as string },
-          select: { passkeyVerifiedAt: true },
+          select: { loginVerifiedAt: true },
         })
-        const verifiedAt = record?.passkeyVerifiedAt?.getTime() ?? 0
+        const verifiedAt = record?.loginVerifiedAt?.getTime() ?? 0
         const loginAt = (token.loginAt as number) ?? 0
         if (verifiedAt > 0 && verifiedAt >= loginAt) {
-          token.passkeyVerified = true
+          token.loginVerified = true
         }
       }
 
@@ -237,7 +173,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         (session.user as any).role = token.role
         ;(session.user as any).id = token.id
-        ;(session.user as any).passkeyVerified = Boolean(token.passkeyVerified)
+        ;(session.user as any).loginVerified = Boolean(token.loginVerified)
         ;(session.user as any).hasContactAddress = Boolean(token.hasContactAddress)
       }
       return session
