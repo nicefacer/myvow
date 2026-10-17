@@ -1,26 +1,15 @@
-'use client'
+import type { Metadata } from 'next'
+import { requireUser } from '@/lib/session'
+import { listPublishedPrograms } from '@/lib/listings/directory'
+import { ProgramDirectory } from '@/components/listings/ProgramDirectory'
+import { ListingWorkspace } from '@/components/listings/ListingWorkspace'
 
-import { AICreator } from '@/components/AICreator'
-import { useToast } from '@/components/ui/use-toast'
+export const metadata: Metadata = { title: 'Programs | MyVow Coach' }
+export const dynamic = 'force-dynamic'
 
-export default function CoachProgramsPage() {
-  const { toast } = useToast()
-
-  const handleSubmit = (content: string, title: string) => {
-    toast({
-      title: 'Program Submitted',
-      description: `"${title}" has been sent to admin for approval.`,
-    })
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Create a Program</h1>
-        <p className="text-gray-500 text-sm mt-1">Draft your new coaching program using AI, edit the details, and submit for approval.</p>
-      </div>
-      
-      <AICreator contentType="programs" onSubmit={handleSubmit} />
-    </div>
-  )
+/** Slice 25c: the coach creates, views and posts programs; approved ones list on /programs. */
+export default async function CoachProgramsPage() {
+  await requireUser('/auth/o/login')
+  const programs = await listPublishedPrograms()
+  return <ListingWorkspace kind="PROGRAM" directory={<ProgramDirectory programs={programs} />} />
 }

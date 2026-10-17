@@ -101,6 +101,14 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'LISTING',
     settlement: 'PLATFORM',
   },
+  // Slice 25c: the admin-set fee to LIST a paid event or program. Platform
+  // money; the listing itself is never named on the statement.
+  listing_fee: {
+    metadataType: 'listing_fee',
+    label: 'MyVow listings',
+    statementSuffix: 'LISTING',
+    settlement: 'PLATFORM',
+  },
   // Slice 11: a coach-authored course. The coach's money, less the platform's
   // take and the processor fee, transferred after a refund hold -- see
   // src/lib/course-builder/sales.ts. The label never names the course.

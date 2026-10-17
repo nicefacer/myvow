@@ -11,7 +11,26 @@
  */
 export {}
 
-process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5433/myvow_test'
+// Derived from the ambient DATABASE_URL, as every other integration suite
+// does, rather than hardcoded.
+//
+// This line used to pin host, port, user and password:
+//
+//   postgresql://postgres:postgres@localhost:5433/myvow_test
+//
+// Port 5433 is one developer's local Postgres. Anywhere else -- CI's service
+// container on 5432 included -- these suites failed every run with
+// "Can't reach database server at localhost:5433", which is not a flake and
+// would have kept CI red permanently.
+const TEST_DB = 'myvow_test'
+function testDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is not set; cannot derive the test database URL.')
+  const url = new URL(raw)
+  url.pathname = `/${TEST_DB}`
+  return url.toString()
+}
+process.env.DATABASE_URL = testDatabaseUrl()
 
 const getServerSession = jest.fn()
 jest.mock('next-auth', () => ({ getServerSession: (...a: unknown[]) => getServerSession(...a) }))
@@ -143,4 +162,13 @@ describe('GET /api/coach/forum member count', () => {
     expect(body.forum._count.members).toBe(2)
     expect(body.forum._count.posts).toBe(0)
   })
+})
+
+// Releases this file's Prisma pool, as the other integration suites do. Suites
+// share one worker, so a pool left open here stays open for the rest of the
+// run; eighteen such files peaked at 108 connections against Postgres's
+// default max_connections of 100, which is why suites failed intermittently
+// with "too many clients already" and the failing set moved between runs.
+afterAll(async () => {
+  await prisma.$disconnect()
 })

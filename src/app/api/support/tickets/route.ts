@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getUserPlan } from '@/lib/plans'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 const bodySchema = z.object({
   subject: z.string().min(3).max(200),
@@ -98,5 +99,15 @@ export async function POST(req: NextRequest) {
     select: { id: true, status: true, priority: true, createdAt: true },
   })
 
+  // Slice 25b: support works the ticket queue. Subject and body stay out of the notice.
+  await notifyAdmins(
+    {
+      severity: 'ACTION',
+      title: ticket.priority === 'PRIORITY' ? 'New priority support ticket' : 'New support ticket',
+      message: 'A support ticket was opened and is waiting for a reply.',
+      link: '/staff/dashboard/support',
+    },
+    { staff: true, exclude: user.id }
+  )
   return NextResponse.json({ ticket }, { status: 201 })
 }

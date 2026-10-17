@@ -1,16 +1,28 @@
-name: Schema drift
+name: CI
 
-# The check that was missing. Thirty tables reached the database through
-# `prisma db push` and were never captured in a migration, which broke
-# `prisma migrate dev` for everyone and left safety_events and
+# Schema drift was the check that was missing. Thirty tables reached the
+# database through `prisma db push` and were never captured in a migration,
+# which broke `prisma migrate dev` for everyone and left safety_events and
 # covenant_case_profiles with no auditable schema-change history.
 #
 # Nothing noticed, because nothing was looking.
+#
+# This now also runs lint, typecheck and the test suite, so the name is CI
+# rather than "Schema drift". Nothing referenced the old name: no run of this
+# workflow has ever executed (see the note on the postgres image below), so
+# there is no branch-protection rule or status check pinned to it.
 
 on:
   pull_request:
   push:
     branches: [main]
+  # On-demand, from Actions -> CI -> Run workflow.
+  #
+  # Worth having on its own terms: a run can be needed when nothing has been
+  # pushed -- after a settings or billing change, to re-check a flake, or to
+  # confirm the workflow itself still starts. Without it the only way to ask
+  # for a run is to invent a commit.
+  workflow_dispatch:
 
 jobs:
   drift:
@@ -18,7 +30,17 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        # pgvector/pgvector:pg16, NOT postgres:16.
+        #
+        # The migration history runs `CREATE EXTENSION IF NOT EXISTS vector`
+        # in 20260909000000_add_sermon_ingestion, and the stock postgres image
+        # does not ship pgvector, so `db:check` died with
+        #
+        #   ERROR: extension "vector" is not available
+        #
+        # on the plain image. This image is the same Postgres 16 with the
+        # extension available to CREATE.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -32,7 +54,26 @@ jobs:
           --health-retries 5
 
     env:
+      # The suite's own database is myvow_test, which the test files derive
+      # from this URL by swapping the path. test:db:reset below creates it.
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/myvow_ci
+
+      # Run the RLS suite as the restricted role it is about.
+      #
+      # withRls() falls back to the DATABASE_URL role when these are unset, and
+      # that role is the superuser: rolsuper and rolbypassrls both true, so
+      # every row-security policy is bypassed. postgres-rls-phase1 detects that
+      # and fails rather than reporting a pass that proves nothing --
+      #
+      #   withRls() is connecting as 'postgres', which bypasses row security.
+      #
+      # The 20260925120000_postgres_rls_phase1 migration CREATEs myvow_app with
+      # this password, so test:db:reset provisions the role; nothing here needs
+      # a secret. The password is dev-only by construction -- the migration
+      # names it change_me_... and production sets its own from the vault --
+      # so it is checked in rather than stored as a repository secret.
+      RUNTIME_DB_USER: myvow_app
+      RUNTIME_DB_PASSWORD: change_me_myvow_app_rls_dev_only
 
     steps:
       - uses: actions/checkout@v4
@@ -42,15 +83,36 @@ jobs:
           node-version: 20
           cache: npm
 
+      # postinstall runs `prisma generate`, so the client is built here.
       - run: npm ci
 
-      # Replays the full migration history into a throwaway database and
-      # diffs the result against schema.prisma. Fails when they disagree.
-      - name: Check for schema drift
-        run: npm run db:check
+      # Cheap and database-free, so they fail fast and before the DB work.
+      - name: Lint
+        run: npm run lint
 
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # Replays the full migration history into a throwaway shadow database
+      # and diffs the result against schema.prisma. Fails when they disagree.
+      # Creates and drops its own shadow database.
+      - name: Check for schema drift
+        run: npm run db:check
+
+      # REQUIRED before `npm test`: the ~137 *.integration.test.ts suites run
+      # against myvow_test, which does not exist until this creates it and
+      # applies the migration history. Without it every one of them fails with
+      # "database myvow_test does not exist" -- which is what this workflow
+      # would have done on its first green-lit run.
+      - name: Create the test database
+        run: npm run test:db:reset
+
+      # Runs on the service container's default max_connections of 100. The
+      # suites share one worker and each test file builds its own Prisma
+      # client, so pools used to accumulate: measured peak 108 against that
+      # 100. Every suite now disconnects in afterAll and jest.setup.ts caps
+      # each pool, which brought the peak to 71 -- so this needs no tuning of
+      # the service, and a regression here will show up as a test failure
+      # rather than as a flake.
       - name: Tests
         run: npm test

@@ -80,6 +80,7 @@ export default function StaffDashboardLayout({ children }: { children: ReactNode
         roleLabel="Staff"
         sections={SECTIONS}
         upgradeHref="/staff/dashboard/upgrade"
+        notificationsHref="/staff/dashboard/notifications"
       >
         {children}
       </PortalShell>

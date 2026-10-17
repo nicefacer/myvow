@@ -66,7 +66,7 @@ interface Row {
   approvedAt: Date | null
   createdAt: Date
   userId: string | null
-  user: { passkeyVerifiedAt: Date | null } | null
+  user: { loginVerifiedAt: Date | null } | null
   pastoralExtension: { ordinationBodyName: string } | null
   _count: { sessions: number }
 }
@@ -81,7 +81,7 @@ function counselor(overrides: Partial<Row> & { active: number }): Row {
     approvedAt: new Date('2026-03-01T12:00:00Z'),
     createdAt: new Date('2026-02-01T12:00:00Z'),
     userId: 'user-pat',
-    user: { passkeyVerifiedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) },
+    user: { loginVerifiedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) },
     pastoralExtension: { ordinationBodyName: 'Assemblies of Example' },
     _count: { sessions: active },
     ...rest,
@@ -223,7 +223,7 @@ describe('the recency column', () => {
     signedInAs('ADMIN')
     findMany().mockResolvedValue([
       counselor({ firstName: 'Nologin', active: 0, userId: null, user: null }),
-      counselor({ firstName: 'Reset', active: 0, user: { passkeyVerifiedAt: null } }),
+      counselor({ firstName: 'Reset', active: 0, user: { loginVerifiedAt: null } }),
       counselor({ firstName: 'Recent', active: 0 }),
     ])
     await renderPage()
@@ -231,7 +231,7 @@ describe('the recency column', () => {
     expect(within(rowFor('Nologin')).getByText('No platform login')).toBeInTheDocument()
     expect(within(rowFor('Reset')).getByText('Not recorded')).toBeInTheDocument()
     expect(within(rowFor('Recent')).getByText('3 days ago')).toBeInTheDocument()
-    expect(screen.getByText('Last passkey sign-in')).toBeInTheDocument()
+    expect(screen.getByText('Last verified sign-in')).toBeInTheDocument()
   })
 })
 
@@ -262,7 +262,7 @@ describe('what is read', () => {
     expect(args.select.sessions).toBeUndefined()
     expect(args.select._count).toEqual({ select: { sessions: { where: { status: 'ACTIVE' } } } })
     // The pastor's own login contributes one timestamp -- not its email, id or subjectId.
-    expect(args.select.user).toEqual({ select: { passkeyVerifiedAt: true } })
+    expect(args.select.user).toEqual({ select: { loginVerifiedAt: true } })
     expect(args.select.pastoralExtension).toEqual({ select: { ordinationBodyName: true } })
 
     const serialized = JSON.stringify(args)

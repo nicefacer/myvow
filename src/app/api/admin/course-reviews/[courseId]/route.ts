@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { approveCourse, requestChanges } from '@/lib/course-builder/publishing'
 import { handle, limitWrites, parseBody, requireActor } from '@/lib/course-builder/http'
+import { prisma } from '@/lib/prisma'
+import { notifyUser } from '@/lib/notifications/emit'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +21,21 @@ export async function POST(req: Request, { params }: Params) {
     const actor = await requireActor()
     limitWrites(actor, 'course-review', 60)
     const input = await parseBody(req, schema)
-    return NextResponse.json(input.action === 'approve' ? await approveCourse(actor, courseId) : await requestChanges(actor, courseId, input.note))
+    const result = input.action === 'approve' ? await approveCourse(actor, courseId) : await requestChanges(actor, courseId, input.note)
+    // Slice 25b: the coach hears the decision; changes requested waits on her.
+    const course = await prisma.coachCourse.findUnique({ where: { id: courseId }, select: { ownerUserId: true, title: true } })
+    if (course) {
+      await notifyUser(course.ownerUserId, {
+        category: 'approvals',
+        severity: input.action === 'approve' ? 'INFO' : 'ACTION',
+        title: input.action === 'approve' ? 'Your course is published' : 'Changes requested on your course',
+        message:
+          input.action === 'approve'
+            ? `"${course.title}" was approved and is now live.`
+            : `An admin asked for changes to "${course.title}" before it can go live.`,
+        area: 'courses',
+      })
+    }
+    return NextResponse.json(result)
   })
 }

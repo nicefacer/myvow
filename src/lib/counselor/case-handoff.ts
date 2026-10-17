@@ -21,6 +21,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { prisma } from '@/lib/prisma'
+import { notify } from '@/lib/notifications/notify'
 
 export type ProposeResult =
   | { ok: true; handoffId: string }
@@ -172,13 +173,26 @@ export async function cancelHandoff(input: {
  * notification; neither counselor sees it, so a handoff never reveals the
  * client's identity to either party. Best-effort: a failed notification must
  * not roll back a recorded handoff.
+ *
+ * IN-APP ONLY, whatever the person's preferences say -- the one notice on this
+ * platform that is deliberately kept out of email and push. The body is
+ * already scrubbed, but "your counselor has proposed a handoff" in a mail
+ * subject or on a lock screen discloses to anyone nearby that the person is in
+ * counselling. Here the existence of the message is the disclosure, so the
+ * channel is the thing to restrict, not the wording.
  */
 async function notifyClient(subjectId: string, title: string, message: string): Promise<void> {
   try {
     const user = await prisma.user.findFirst({ where: { subjectId }, select: { id: true } })
     if (!user) return
-    await prisma.notification.create({
-      data: { userId: user.id, type: 'system', title, message, link: '/client/dashboard' },
+    await notify({
+      userId: user.id,
+      category: 'support',
+      severity: 'ACTION',
+      title,
+      message,
+      link: '/client/dashboard',
+      channels: 'inAppOnly',
     })
   } catch (err) {
     console.error('[case-handoff] client notification failed', err)

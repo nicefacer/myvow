@@ -46,3 +46,57 @@ export async function createCoachTestimonial(input: {
     },
   })
 }
+
+/** One testimonial as the coach's own dashboard shows it. */
+export interface CoachTestimonialRow {
+  id: string
+  body: string
+  authorLabel: string
+  isPublished: boolean
+  hasVideo: boolean
+  createdAt: string
+}
+
+/**
+ * Every testimonial on a coach's storefront, newest first -- published and
+ * not. The coach needs to see the unpublished ones: a storefront recording
+ * lands unpublished for her to review, and a list that showed only the live
+ * ones would hide exactly the ones waiting on her.
+ *
+ * Takes the profile id the CALLER has already established belongs to them.
+ */
+export async function listCoachTestimonials(profileId: string): Promise<CoachTestimonialRow[]> {
+  const rows = await prisma.coachTestimonial.findMany({
+    where: { profileId },
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+    select: { id: true, body: true, authorLabel: true, isPublished: true, videoMediaId: true, createdAt: true },
+  })
+  return rows.map((r) => ({
+    id: r.id,
+    body: r.body,
+    authorLabel: r.authorLabel,
+    isPublished: r.isPublished,
+    hasVideo: r.videoMediaId !== null,
+    createdAt: r.createdAt.toISOString(),
+  }))
+}
+
+/**
+ * Publish or unpublish one testimonial, scoped to the coach who owns it.
+ *
+ * The profile id is part of the WHERE rather than checked first, so a
+ * testimonial belonging to another coach matches nothing and reports the same
+ * "not found" as an id that does not exist -- an id is never an oracle.
+ */
+export async function setCoachTestimonialPublished(
+  profileId: string,
+  testimonialId: string,
+  isPublished: boolean
+): Promise<boolean> {
+  const { count } = await prisma.coachTestimonial.updateMany({
+    where: { id: testimonialId, profileId },
+    data: { isPublished },
+  })
+  return count === 1
+}

@@ -110,8 +110,19 @@ describe('cron schedules', () => {
       const source = fs.readFileSync(path.join(CRON_DIR, route, 'route.ts'), 'utf8')
       expect(source).toMatch(/export async function POST\b/)
       expect(source).not.toMatch(/export async function GET\b/)
-      expect(source).toContain('process.env.CRON_SECRET')
-      expect(source).toContain('`Bearer ${secret}`')
+
+      // Either spelling counts: the literals inline, or isCronAuthorized from
+      // lib/course-builder/http, which reads the same CRON_SECRET and compares
+      // the Bearer header in constant time. coach-product-payouts uses the
+      // helper, the other six are still inline; this used to demand the
+      // literals, so moving a route onto the helper failed a test about
+      // whether the route authorizes at all -- while making the comparison
+      // timing-safe. What matters is that the route is guarded, not where the
+      // comparison is written.
+      const inline =
+        source.includes('process.env.CRON_SECRET') && source.includes('`Bearer ${secret}`')
+      const viaHelper = /\bisCronAuthorized\s*\(\s*req\b/.test(source)
+      expect(inline || viaHelper).toBe(true)
     })
 
     it('is listed in the pre-launch checklist', () => {

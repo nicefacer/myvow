@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Heart, BookOpen, Users, Lightbulb, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
+import { listPublishedPrograms } from '@/lib/listings/directory'
+import { ProgramDirectory } from '@/components/listings/ProgramDirectory'
 
 const PROGRAMS = [
   {
@@ -47,7 +49,12 @@ const COLORS: Record<string, { bg: string; text: string; badge: string }> = {
   rose: { bg: 'bg-rose-100', text: 'text-rose-600', badge: 'bg-rose-50 text-rose-700' },
 }
 
-export default function ProgramsPage() {
+// Live member and coach listings appear here, so this page is rendered per
+// request rather than built once.
+export const dynamic = 'force-dynamic'
+
+export default async function ProgramsPage() {
+  const community = await listPublishedPrograms()
   return (
     <>
       <section className="bg-gradient-to-br from-rose-50 to-blue-50 py-20">
@@ -92,6 +99,17 @@ export default function ProgramsPage() {
               )
             })}
           </div>
+        </div>
+      </section>
+
+      {/* Slice 25c: programs coaches and members run, approved by an admin. */}
+      <section id="community-programs" className="py-16 bg-rose-50/40">
+        <div className="container px-4 max-w-5xl mx-auto">
+          <h2 className="font-serif text-3xl font-bold mb-2">Programs from our community</h2>
+          <p className="text-gray-600 mb-8">
+            Run by MyVow coaches and members, and reviewed by our team before they are listed.
+          </p>
+          <ProgramDirectory programs={community} emptyText="No community programs are listed yet. Check back soon." />
         </div>
       </section>
 

@@ -12,7 +12,14 @@
 import { prisma } from '@/lib/prisma'
 import { getIdentity } from '@/lib/identity'
 import { sendNotificationEmail } from '@/lib/email'
-import { DEFAULT_PREFS, type NotificationCategory } from '@/lib/notifications/categories'
+import {
+  DEFAULT_PREFS,
+  isValidSeverity,
+  retiredNamesFor,
+  type ChannelPrefs,
+  type NotificationCategory,
+  type NotificationSeverity,
+} from '@/lib/notifications/categories'
 import { isPushConfigured, sendPush } from '@/lib/notifications/webpush'
 
 export interface NotifyPayload {
@@ -20,6 +27,23 @@ export interface NotifyPayload {
   title: string
   message: string
   link?: string | null
+  /**
+   * INFO by default. ACTION/URGENT make the notice an alert until it is read
+   * (Slice 25b). Delivery channels are unaffected: preferences still decide
+   * email and push.
+   */
+  severity?: NotificationSeverity
+  /**
+   * Which channels may carry this notice beyond the in-app row.
+   *
+   * 'preferences' (the default) asks the person's NotificationPreference for
+   * the category. 'inAppOnly' keeps it inside the app whatever they chose,
+   * for the two cases where a wider channel is wrong rather than unwanted:
+   * the caller sends its own tailored email instead, or the notice would
+   * disclose something in a mailbox or on a lock screen that the in-app row
+   * does not (see lib/counselor/case-handoff.ts).
+   */
+  channels?: 'preferences' | 'inAppOnly'
 }
 
 export interface NotifyInput extends NotifyPayload {
@@ -28,31 +52,56 @@ export interface NotifyInput extends NotifyPayload {
 
 const CHUNK_SIZE = 50
 
+/**
+ * The channels one person has left on for a category: their stored preference
+ * when they have one, the category default otherwise. Never throws -- a lookup
+ * that fails falls back to the default rather than silencing the notice.
+ *
+ * Exported because a caller that sends its own tailored email instead of
+ * notify()'s generic one still has to honour the same switch.
+ */
+export async function resolveChannelPrefs(
+  userId: string,
+  category: NotificationCategory
+): Promise<ChannelPrefs> {
+  try {
+    // A category that replaced an older one answers to both names: the row
+    // under the current name wins, and a row left under the retired name still
+    // carries the person's choice (see RETIRED_CATEGORIES).
+    const names = [category, ...retiredNamesFor(category)]
+    const rows = await prisma.notificationPreference.findMany({
+      where: { userId, category: { in: names } },
+      select: { category: true, email: true, push: true },
+    })
+    const row = names.map((name) => rows.find((r) => r.category === name)).find(Boolean)
+    if (row) return { email: row.email, push: row.push }
+  } catch {
+    console.warn(`[notify] preference lookup failed (category ${category}); using defaults`)
+  }
+  return DEFAULT_PREFS[category] ?? { email: false, push: false }
+}
+
 export async function notify(input: NotifyInput): Promise<void> {
   const { userId, category, title, message, link } = input
+  const severity: NotificationSeverity = isValidSeverity(input.severity) ? input.severity : 'INFO'
 
   // 1. In-app row: always, and first. If even this fails there is nothing to
   //    fall back on, but still never throw into the caller.
   try {
     await prisma.notification.create({
-      data: { userId, type: category, category, title, message, link: link ?? null },
+      data: { userId, type: category, category, severity, title, message, link: link ?? null },
     })
   } catch {
     console.warn(`[notify] in-app notification failed (category ${category})`)
     return
   }
 
-  // 2. Preferences (defaults when no row).
-  let prefs = DEFAULT_PREFS[category] ?? { email: false, push: false }
-  try {
-    const row = await prisma.notificationPreference.findUnique({
-      where: { userId_category: { userId, category } },
-      select: { email: true, push: true },
-    })
-    if (row) prefs = row
-  } catch {
-    console.warn(`[notify] preference lookup failed (category ${category}); using defaults`)
-  }
+  // 2. Preferences (defaults when no row), unless the caller keeps this one
+  //    inside the app.
+  const prefs =
+    input.channels === 'inAppOnly'
+      ? { email: false, push: false }
+      : await resolveChannelPrefs(userId, category)
 
   // 3. Email.
   if (prefs.email) {

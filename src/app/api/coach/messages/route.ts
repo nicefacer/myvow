@@ -8,6 +8,7 @@ import { getIdentities } from '@/lib/identity'
 import { isBlockedEither } from '@/lib/social/block'
 import { ownsCoachProfile } from '@/lib/coach-chat/threads'
 import { recordThreadTiming } from '@/lib/presence/response-time'
+import { notifyDirectMessage } from '@/lib/notifications/emit'
 
 const sendSchema = z.object({
   conversationId: z.string().min(1),
@@ -128,6 +129,8 @@ export async function POST(request: NextRequest) {
     return created
   })
 
+  // Slice 25b: tell the other person, coalesced per conversation. Never throws.
+  await notifyDirectMessage(conversationId, userId)
   return NextResponse.json({ message }, { status: 201 })
 }
 

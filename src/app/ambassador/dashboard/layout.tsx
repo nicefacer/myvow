@@ -34,7 +34,7 @@ const SECTIONS: PortalNavSection[] = [
       { name: 'Groups', href: '/ambassador/dashboard/groups', icon: UsersRound },
       { name: 'Prayer Circles', href: '/ambassador/dashboard/prayer-circles', icon: HeartHandshake },
       { name: 'Friends', href: '/ambassador/dashboard/friends', icon: Users },
-      { name: 'Group Oversight', href: '/oversight/groups', icon: ShieldCheck },
+      { name: 'Group Oversight', href: '/ambassador/dashboard/group-oversight', icon: ShieldCheck },
     ],
   },
   {
@@ -71,6 +71,7 @@ export default function AmbassadorDashboardLayout({ children }: { children: Reac
         roleLabel="Ambassador"
         sections={SECTIONS}
         upgradeHref="/ambassador/dashboard/upgrade"
+        notificationsHref="/ambassador/dashboard/notifications"
       >
         {children}
       </PortalShell>

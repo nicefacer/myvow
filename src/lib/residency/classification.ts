@@ -298,6 +298,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   PromotionRequest: 'REGIONAL',
   // A member-submitted public listing; submittedByUserId names them.
   ProgramListing: 'REGIONAL',
+  // Slice 25c: an admin-set price per listing type. Names no one but the
+  // admin who last changed it, and that is an id, not a person's details.
+  ListingFee: 'GLOBAL',
   // A timestamp of one member's chat turn -- describes their usage pattern.
   ChatUsageEvent: 'REGIONAL',
 

@@ -17,6 +17,9 @@ import { formatCurrency } from '@/lib/utils'
 import { RevenueChart, type RevenuePoint } from '@/components/admin/RevenueChart'
 import { calculateMissionCriticalMetrics } from '@/lib/analytics/mission-critical-metrics'
 import { MissionCriticalDashboard } from '@/components/admin/MissionCriticalDashboard'
+import { AlertsStrip } from '@/components/notifications/AlertsStrip'
+import { loadAlerts } from '@/lib/notifications/alerts'
+import { requireUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,6 +47,7 @@ function relativeTime(date: Date): string {
 }
 
 export default async function AdminDashboard() {
+  const me = await requireUser('/auth/d/login')
   const monthStart = new Date()
   monthStart.setDate(1)
   monthStart.setHours(0, 0, 0, 0)
@@ -104,8 +108,11 @@ export default async function AdminDashboard() {
     { title: 'Marriages Restored', value: String(restoredCases), icon: Heart },
   ]
 
+  const alerts = await loadAlerts(me.id)
+
   return (
     <div className="space-y-6">
+      <AlertsStrip alerts={alerts} centerHref="/admin/notifications" />
       <div>
         <h1 className="text-3xl font-bold">Ministry Dashboard</h1>
         <p className="text-gray-500">Welcome back, Admin. Here&apos;s your ministry overview.</p>

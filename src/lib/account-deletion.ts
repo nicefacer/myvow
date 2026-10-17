@@ -105,7 +105,8 @@ export async function deleteAccount(userId: string) {
         resetTokenExp: null,
         tempPassword: null,
         webauthnChallenge: null,
-        passkeyVerifiedAt: null,
+        loginVerifiedAt: null,
+        stepUpVerifiedAt: null,
       },
     })
   })
