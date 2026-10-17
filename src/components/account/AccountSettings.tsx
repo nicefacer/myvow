@@ -19,6 +19,7 @@ import { listBuyerShopOrders } from '@/lib/shop/buyer'
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
 import { ContactAddressForm } from '@/components/account/ContactAddressForm'
 import { NotificationPreferences } from '@/components/notifications/NotificationPreferences'
+import { BoostStore } from '@/components/account/BoostStore'
 
 /**
  * Shared account settings body used by every role dashboard, so profile,
@@ -249,6 +250,21 @@ export async function AccountSettings({
         )}
       </section>
       )}
+
+      {/* Boosting ------------------------------------------------------- */}
+      {/*
+        The brief: boosting is activated in every user's dashboard from their
+        settings page. This component is shared by the client, staff,
+        ambassador and coach dashboards, so putting it here reaches all four
+        at once instead of four copies drifting apart.
+
+        Not gated on role. It reads /api/boost/mine, which returns only the
+        caller's own content, so a member with nothing to boost sees an empty
+        state rather than a section that should not be there. A coach keeps
+        CoachBoostSettings as well: that one is the storefront opt-in, which is
+        a different thing from buying a placement for a listing.
+      */}
+      <BoostStore />
 
       {/* Notifications ------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
