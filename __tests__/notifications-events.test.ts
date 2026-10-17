@@ -142,10 +142,24 @@ describe('where each audience of a shared alert lands', () => {
     expect(client.startsWith('/client/')).toBe(true)
   })
 
-  it('falls back to the role notification centre rather than a dead link', () => {
-    // COACH has no testimonials page yet. The alert still has somewhere to go.
+  it('sends a coach her own testimonial to her own testimonials page', () => {
+    // She had no such page, so this alert used to fall back to her
+    // notification centre. Closing the deliver -> testimonial gap gave her
+    // one, and this is what stops the link quietly reverting to the fallback.
     const alert = getAlert('testimonial.received')!
-    expect(dashboardLink('COACH', alert.area)).toBe(notificationsHref('COACH'))
+    const href = dashboardLink('COACH', alert.area)
+    expect(href).toBe('/coach/provider-dashboard/testimonials')
+    expect(href).not.toBe(notificationsHref('COACH'))
+  })
+
+  it('falls back to the role notification centre rather than a dead link', () => {
+    // ADMIN has no support page. The alert still has somewhere to go, which is
+    // the point of the fallback: a missing row is never a dead link.
+    const alert = getAlert('support.ticket_opened')!
+    expect(alert.audiences).toContain('ADMIN')
+    expect(dashboardLink('ADMIN', alert.area)).toBe(notificationsHref('ADMIN'))
+    // While a role that does have the page goes to the page.
+    expect(dashboardLink('STAFF', alert.area)).toBe('/staff/dashboard/support')
   })
 
   it('keeps every landing page inside the recipient own dashboard', () => {

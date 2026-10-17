@@ -14,6 +14,7 @@ import type { AppointmentStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { coachClients } from '@/lib/coach/clients'
 import { notify } from '@/lib/notifications/notify'
+import { dashboardLink } from '@/lib/notifications/links'
 
 export class ScheduleError extends Error {
   constructor(
@@ -197,12 +198,21 @@ function when(d: Date): string {
   return d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
 }
 
-/** Best-effort client notice (notice content only). Never throws. */
+/**
+ * Best-effort client notice (notice content only). Never throws.
+ *
+ * `to` overrides where it lands and under which switch. A delivered session
+ * asks the client for a testimonial, which belongs on their testimonials page
+ * under `reviews`, not on the coach hub under `bookings`: somebody who muted
+ * booking email still wants to be asked how it went, and the two are
+ * catalogued separately (events.ts: booking.completed, testimonial.session_invite).
+ */
 async function tellClient(
   coachUserId: string,
   clientUserId: string | null,
   title: string,
-  message: string
+  message: string,
+  to?: { category: 'bookings' | 'reviews'; severity?: 'INFO' | 'ACTION'; link: string }
 ) {
   if (!clientUserId) return
   try {
@@ -213,13 +223,29 @@ async function tellClient(
     const base = '/client/dashboard/my-coaches'
     await notify({
       userId: clientUserId,
-      category: 'bookings',
+      category: to?.category ?? 'bookings',
+      severity: to?.severity ?? 'INFO',
       title,
       message,
-      link: profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base,
+      link: to?.link ?? (profile?.handle ? `${base}/${encodeURIComponent(profile.handle)}` : base),
     })
   } catch {
     console.warn('[coach-schedule] client notification failed')
+  }
+}
+
+/** Best-effort coach notice. Never throws, for the same reason as tellClient. */
+async function tellCoach(coachUserId: string, title: string, message: string) {
+  try {
+    await notify({
+      userId: coachUserId,
+      category: 'bookings',
+      title,
+      message,
+      link: dashboardLink('COACH', 'bookings'),
+    })
+  } catch {
+    console.warn('[coach-schedule] coach notification failed')
   }
 }
 
@@ -332,6 +358,22 @@ export async function updateAppointment(coachUserId: string, id: string, patch: 
       updated.clientUserId,
       'Appointment cancelled',
       `Your coach cancelled "${updated.title}" on ${when(existing.startAt)}.`
+    )
+  } else if (status === 'COMPLETED' && existing.status !== 'COMPLETED') {
+    // Delivery is the point a testimonial can be asked for, which is the step
+    // the coach's workflow (register, store, booking, deliver, testimonial,
+    // earn) had no moment for. Each side is told the thing it can act on.
+    await tellClient(
+      coachUserId,
+      updated.clientUserId,
+      'How did your session go?',
+      `Your coach marked "${updated.title}" delivered. Telling others how it went helps them choose.`,
+      { category: 'reviews', severity: 'ACTION', link: dashboardLink('MEMBER', 'testimonials') }
+    )
+    await tellCoach(
+      coachUserId,
+      'Session marked delivered',
+      `"${updated.title}" is delivered. Your client has been asked for a testimonial.`
     )
   } else if (status === 'SCHEDULED' && (timeChanged || reactivated)) {
     await tellClient(
