@@ -360,7 +360,7 @@ describe('while any of the member\'s threads is closed', () => {
 
 describe('what "closed" means', () => {
   // The guard and the code gate must agree, or a member could be refused on
-  // a thread the unlock route will never reopen.
+  // a thread the resume route will never reopen.
   it('is exactly the set the code re-entry gate reopens', () => {
     expect([...CLOSED_STATUSES].sort()).toEqual([...LOCKED_STATUSES].sort())
   })

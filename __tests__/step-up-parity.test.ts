@@ -27,7 +27,7 @@ async function makeUser() {
 
 // The two lists are the same notion of "closed" seen from either side: the
 // gate that refuses, and the key that reopens. If they drift, a member can be
-// refused on a thread the unlock route will never reopen.
+// refused on a thread the resume route will never reopen.
 describe('closed means the same thing on both sides', () => {
   it('pins LOCKED_STATUSES to CLOSED_STATUSES', () => {
     // Two empty arrays would be equal, and would gate and reopen nothing.

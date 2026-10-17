@@ -29,15 +29,20 @@ export async function suspendConversations(
     ? { userId, id: conversationId, status: 'ACTIVE' as const }
     : { userId, status: 'ACTIVE' as const }
 
-  const result = await prismaElevated.aiConversation.updateMany({
-    where,
-    data: { status: 'SUSPENDED_BY_USER', suspendedAt: new Date() },
-  })
-
   // Invalidate any existing step-up window so returning to counseling
   // strictly requires a fresh verification code. loginVerifiedAt is left
   // alone deliberately: a panic must cost the member her place on screen,
   // not her session.
+  //
+  // Cleared BEFORE the suspension is written, and the order is the point.
+  // Each write is fail-soft, so either can fail alone, and the two failures
+  // are not equal. A SUSPENDED_BY_USER thread is reopened by the chat page,
+  // which reactivates every suspended thread whenever the stamp is live and
+  // never spends it. Suspend first and a failed clear leaves her suspended AND
+  // stamped: a reusable key for the rest of the window, so one tap on the chat
+  // link, hers or whoever picked up the phone, reopens what she fled, again
+  // and again. Clear first and a failed suspension leaves her unsuspended with
+  // no stamp: nothing to reopen and no window to ride.
   try {
     await prisma.user.updateMany({
       where: { id: userId },
@@ -47,7 +52,18 @@ export async function suspendConversations(
     console.error('[panic] could not clear the step-up window', err)
   }
 
-  return result.count
+  // Fail-soft as well: POST /api/chatrestore/panic always answers { ok: true },
+  // so a failed write must not throw out of it. Reports zero in that case.
+  try {
+    const result = await prismaElevated.aiConversation.updateMany({
+      where,
+      data: { status: 'SUSPENDED_BY_USER', suspendedAt: new Date() },
+    })
+    return result.count
+  } catch (err) {
+    console.error('[panic] could not suspend the conversations', err)
+    return 0
+  }
 }
 
 /**
@@ -163,7 +179,12 @@ export async function unlockConversations(userId: string): Promise<number> {
  * than after. Reopened threads are ACTIVE, which nothing gates, so spending it
  * costs her nothing; what it removes is a live window for a replayed link, a
  * stale tab or a cross-site navigation to fire into. If the reopening itself
- * fails the claim is handed back, so her code is not wasted on our error.
+ * fails the claim is NOT handed back: her code is lost to our error and she
+ * requests another, which costs a minute. Restoring it would make this the one
+ * path that writes a non-null stamp without a fresh code, and a safety lock that
+ * fired between the claim and the failed unlock would have its clear undone,
+ * resurrecting a step-up window across a lock that demands a code of its own.
+ * Only a redeemed STEP_UP code ever sets the stamp.
  */
 export async function reopenAfterStepUp(userId: string): Promise<number | null> {
   const user = await prisma.user.findUnique({
@@ -181,16 +202,5 @@ export async function reopenAfterStepUp(userId: string): Promise<number | null> 
   })
   if (claimed.count !== 1) return null
 
-  try {
-    return await unlockConversations(userId)
-  } catch (err) {
-    // Only if nothing newer was stamped in the meantime.
-    await prisma.user
-      .updateMany({
-        where: { id: userId, stepUpVerifiedAt: null },
-        data: { stepUpVerifiedAt: user.stepUpVerifiedAt },
-      })
-      .catch(() => {})
-    throw err
-  }
+  return unlockConversations(userId)
 }

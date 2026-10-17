@@ -1,9 +1,14 @@
-import { suspendConversations, lockConversationForSafety, unlockConversations } from '@/lib/panic'
+import {
+  suspendConversations,
+  lockConversationForSafety,
+  unlockConversations,
+  reopenAfterStepUp,
+} from '@/lib/panic'
 
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     aiConversation: { updateMany: jest.fn() },
-    user: { updateMany: jest.fn() },
+    user: { updateMany: jest.fn(), findUnique: jest.fn() },
   },
 }))
 import { prisma } from '@/lib/prisma'
@@ -63,6 +68,44 @@ describe('suspendConversations', () => {
   it('still succeeds if clearing the step-up window fails', async () => {
     userUpdateMany().mockRejectedValue(new Error('db down'))
     await expect(suspendConversations('user-1', undefined)).resolves.toBe(1)
+  })
+
+  // The order is the safety property, and on this path it matters more than on
+  // the lock path. A SUSPENDED_BY_USER thread is reopened by the chat page,
+  // which reactivates every suspended thread whenever the stamp is live and
+  // never spends the stamp. So if the suspension were written first and the
+  // clear then failed, the stamp would stay live as a reusable key for the rest
+  // of its window and one tap on the chat link would reopen what she fled.
+  // Cleared first, a failed suspension leaves her unsuspended and unstamped:
+  // nothing to reopen, no window to ride.
+  it('clears the step-up window BEFORE it writes the suspension', async () => {
+    await suspendConversations('user-1', undefined)
+    const cleared = userUpdateMany().mock.invocationCallOrder[0]
+    const suspended = updateMany().mock.invocationCallOrder[0]
+    expect(cleared).toBeDefined()
+    expect(suspended).toBeDefined()
+    expect(cleared).toBeLessThan(suspended)
+  })
+
+  it('still suspends the threads when the clear fails', async () => {
+    userUpdateMany().mockRejectedValue(new Error('db down'))
+    await suspendConversations('user-1', undefined)
+    expect(lastCall().data.status).toBe('SUSPENDED_BY_USER')
+  })
+
+  it('has already cleared the step-up window when the suspension write fails', async () => {
+    updateMany().mockRejectedValue(new Error('db down'))
+    await suspendConversations('user-1', undefined)
+    expect(userUpdateMany()).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { stepUpVerifiedAt: null },
+    })
+  })
+
+  // POST /api/chatrestore/panic documents that it always answers { ok: true }.
+  it('never throws when the suspension write fails, and reports zero', async () => {
+    updateMany().mockRejectedValue(new Error('db down'))
+    await expect(suspendConversations('user-1', undefined)).resolves.toBe(0)
   })
 })
 
@@ -152,5 +195,24 @@ describe('unlockConversations', () => {
     expect((prisma.aiConversation.updateMany as jest.Mock).mock.calls[0][0].where.userId).toBe(
       'user-1'
     )
+  })
+})
+
+// Only a redeemed STEP_UP code may set the stamp. Handing a claimed stamp back
+// after a failed unlock would be a second writer of a non-null value, and a
+// safety lock that fired in between would have its clear undone by it.
+describe('reopenAfterStepUp when the reopening fails', () => {
+  it('does not write the stamp back', async () => {
+    const stamped = new Date()
+    ;(prisma.user.findUnique as jest.Mock).mockResolvedValue({ stepUpVerifiedAt: stamped })
+    updateMany().mockRejectedValue(new Error('db down'))
+
+    await expect(reopenAfterStepUp('user-1')).rejects.toThrow('db down')
+
+    // The claim is the only user write, and it writes null.
+    expect(userUpdateMany()).toHaveBeenCalledTimes(1)
+    for (const [arg] of userUpdateMany().mock.calls) {
+      expect(arg.data.stepUpVerifiedAt).toBeNull()
+    }
   })
 })
