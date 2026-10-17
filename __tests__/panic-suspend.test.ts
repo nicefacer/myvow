@@ -102,6 +102,36 @@ describe('lockConversationForSafety', () => {
     userUpdateMany().mockRejectedValue(new Error('db down'))
     await expect(lockConversationForSafety('user-1', 'conv-1')).resolves.toBeUndefined()
   })
+
+  // The order is the safety property. Each write is fail-soft, so either can
+  // fail alone. If the lock were written first, a failed clear would leave the
+  // member locked AND still stamped: the unsafe direction, and one the
+  // one-shot consumption in reopenAfterStepUp does not cover, since she may
+  // never have asked to resume. Cleared first, a failed lock leaves her
+  // unlocked with no stamp, which is safe by construction.
+  it('clears the step-up window BEFORE it writes the lock', async () => {
+    await lockConversationForSafety('user-1', 'conv-1')
+    const cleared = userUpdateMany().mock.invocationCallOrder[0]
+    const locked = updateMany().mock.invocationCallOrder[0]
+    expect(cleared).toBeDefined()
+    expect(locked).toBeDefined()
+    expect(cleared).toBeLessThan(locked)
+  })
+
+  it('still locks the thread when the clear fails', async () => {
+    userUpdateMany().mockRejectedValue(new Error('db down'))
+    await lockConversationForSafety('user-1', 'conv-1')
+    expect(updateMany().mock.calls[0][0].data.status).toBe('LOCKED_BY_SAFETY')
+  })
+
+  it('has already cleared the step-up window when the lock write fails', async () => {
+    updateMany().mockRejectedValue(new Error('db down'))
+    await expect(lockConversationForSafety('user-1', 'conv-1')).resolves.toBeUndefined()
+    expect(userUpdateMany()).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { stepUpVerifiedAt: null },
+    })
+  })
 })
 
 describe('unlockConversations', () => {

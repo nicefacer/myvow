@@ -100,20 +100,21 @@ export async function lockConversationForSafety(
   conversationId: string | undefined
 ): Promise<void> {
   if (!conversationId) return
-  try {
-    await prismaElevated.aiConversation.updateMany({
-      where: { userId, id: conversationId, status: 'ACTIVE' },
-      data: { status: 'LOCKED_BY_SAFETY', suspendedAt: new Date() },
-    })
-  } catch (err) {
-    console.error('[safety] could not lock the conversation', err)
-  }
 
   // A lock must demand a code of its own. A code entered a minute before the
   // message that tripped the pipeline is still inside the window, and without
   // this it would lift the lock the moment anyone asked, with no code entered
-  // for it. Cleared apart from the lock write, and fail-soft like it, so a
-  // failure here can never stop the crisis response reaching the member.
+  // for it.
+  //
+  // Cleared BEFORE the lock is written, and the order is the point. Each write
+  // is fail-soft, so either can fail alone, and the two failures are not
+  // equal. Lock first and a failed clear leaves the member locked AND still
+  // stamped: the unsafe direction, and the one case the one-shot consumption
+  // in reopenAfterStepUp cannot cover, since she may never have asked to
+  // resume. Clear first and a failed lock leaves her unlocked with no stamp:
+  // safe by construction, not unlikely by luck, because there is nothing for
+  // anyone to reopen and no window to ride. A failure of either write must
+  // never stop the crisis response reaching the member.
   try {
     await prisma.user.updateMany({
       where: { id: userId },
@@ -121,6 +122,15 @@ export async function lockConversationForSafety(
     })
   } catch (err) {
     console.error('[safety] could not clear the step-up window', err)
+  }
+
+  try {
+    await prismaElevated.aiConversation.updateMany({
+      where: { userId, id: conversationId, status: 'ACTIVE' },
+      data: { status: 'LOCKED_BY_SAFETY', suspendedAt: new Date() },
+    })
+  } catch (err) {
+    console.error('[safety] could not lock the conversation', err)
   }
 }
 
