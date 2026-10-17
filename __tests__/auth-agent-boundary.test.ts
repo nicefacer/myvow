@@ -124,9 +124,11 @@ describe('the assistant cannot reach the auth path', () => {
    * above is what checks that.
    */
   it('hands the model no tools at all', () => {
+    // Any `tools:` assignment trips it, not only a literal list: a growing
+    // registry is written `tools: myTools` or `tools: buildTools()`.
     const offenders = aiSurfaceFiles().filter((f) => {
       const src = readFileSync(f, 'utf8')
-      return /\btool_choice\b|\bfunction_call\b|\btools\s*:\s*[[{]/.test(src)
+      return /\btool_choice\b|\bfunction_call\b|\btools\s*:/.test(src)
     })
     expect(offenders).toEqual([])
   })
