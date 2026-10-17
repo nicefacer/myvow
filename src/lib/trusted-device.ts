@@ -47,6 +47,16 @@ function trustDays(): number {
   return parsed
 }
 
+/**
+ * The configured window in whole days, `0` meaning trust is off. For the
+ * sign-in pages, which are server components and so can tell the form the truth
+ * about what ticking its box does, instead of the form hardcoding a number that
+ * this variable can contradict.
+ */
+export function trustWindowDays(): number {
+  return trustDays()
+}
+
 export function trustEnabled(): boolean {
   return trustDays() > 0
 }

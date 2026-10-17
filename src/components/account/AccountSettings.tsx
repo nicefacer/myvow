@@ -297,7 +297,8 @@ export async function AccountSettings({
               <Link href="/forgot-password" className="text-mv-plum underline hover:text-mv-rose">
                 password reset flow
               </Link>
-              .
+              . A password reset also stops us trusting every browser you have asked us to
+              remember, so each one will need a fresh code at its next sign-in.
             </p>
           </div>
         </div>

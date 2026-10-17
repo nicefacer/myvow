@@ -44,6 +44,16 @@ interface LoginFormProps {
    * entirely rather than offering one that would dead-end.
    */
   ssoEnabled?: boolean
+  /**
+   * How many days a remembered browser stays trusted, as configured on the
+   * server (AUTH_TRUSTED_DEVICE_DAYS). Passed from the server page for the same
+   * reason as ssoEnabled: the window is server-side policy, so the label is
+   * derived from it and cannot disagree with it. 0 means device trust is off,
+   * and the checkbox is not offered at all rather than offered and inert. The
+   * default is 0, so a page that forgets to pass it offers nothing it cannot
+   * promise.
+   */
+  trustDays?: number
 }
 
 export function LoginForm({
@@ -53,6 +63,7 @@ export function LoginForm({
   registerPrompt,
   registerCta,
   ssoEnabled = false,
+  trustDays = 0,
 }: LoginFormProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -60,7 +71,9 @@ export function LoginForm({
   const [captchaUnavailable, setCaptchaUnavailable] = useState(false)
   const [loading, setLoading] = useState(false)
   // Whether to remember this browser, so the next login can skip the emailed code.
-  const [remember, setRemember] = useState(true)
+  // Opt-in: a first sign-in on a shared or library machine must not trust that
+  // browser unless the member chose it.
+  const [remember, setRemember] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
   const { toast } = useToast()
@@ -146,7 +159,7 @@ export function LoginForm({
       // only an opaque deep-link token rides along, never the readable path.
       const handoff = new URLSearchParams()
       if (nextToken) handoff.set('next', nextToken)
-      handoff.set('remember', remember ? '1' : '0')
+      handoff.set('remember', trustDays > 0 && remember ? '1' : '0')
       router.push(`/auth/verify?${handoff.toString()}`)
     } catch {
       toast({
@@ -207,17 +220,21 @@ export function LoginForm({
         </div>
 
         <div className="flex items-center justify-between">
-          <label htmlFor="remember-me" className="flex items-center gap-2 text-sm text-mv-ink/70">
-            <input
-              id="remember-me"
-              name="remember-me"
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="h-4 w-4 rounded border-mv-plum/30 text-mv-plum focus:ring-mv-rose"
-            />
-            Remember this device for 30 days
-          </label>
+          {trustDays > 0 ? (
+            <label htmlFor="remember-me" className="flex items-center gap-2 text-sm text-mv-ink/70">
+              <input
+                id="remember-me"
+                name="remember-me"
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="h-4 w-4 rounded border-mv-plum/30 text-mv-plum focus:ring-mv-rose"
+              />
+              {`Remember this device for ${trustDays} ${trustDays === 1 ? 'day' : 'days'}`}
+            </label>
+          ) : (
+            <span />
+          )}
 
           <Link
             href="/forgot-password"

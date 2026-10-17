@@ -37,15 +37,37 @@ async function signIn() {
 }
 
 describe('LoginForm: the hand-off to the code page', () => {
-  it('goes to /auth/verify and remembers this device by default', async () => {
-    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" />)
+  it('goes to /auth/verify and does NOT remember this device unless asked', async () => {
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
+    expect(screen.getByLabelText(/remember this device/i)).not.toBeChecked()
+    expect(await signIn()).toBe('/auth/verify?remember=0')
+  })
+
+  it('remembers the device only when the member ticks the box', async () => {
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
+    fireEvent.click(screen.getByLabelText(/remember this device/i))
     expect(await signIn()).toBe('/auth/verify?remember=1')
   })
 
-  it('does not remember the device when the member unticks the box', async () => {
-    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" />)
-    fireEvent.click(screen.getByLabelText(/remember this device/i))
+  // The window is server policy (AUTH_TRUSTED_DEVICE_DAYS); the label is derived
+  // from what the server reports and cannot promise a number it does not use.
+  it('states the configured window, not a hardcoded one', () => {
+    const { unmount } = render(<LoginForm title="Member Portal" callbackUrl="/x" trustDays={7} />)
+    expect(screen.getByLabelText('Remember this device for 7 days')).toBeInTheDocument()
+    unmount()
+    render(<LoginForm title="Member Portal" callbackUrl="/x" trustDays={1} />)
+    expect(screen.getByLabelText('Remember this device for 1 day')).toBeInTheDocument()
+  })
+
+  it('offers no checkbox at all when device trust is off, and never asks to remember', async () => {
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={0} />)
+    expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument()
     expect(await signIn()).toBe('/auth/verify?remember=0')
+  })
+
+  it('offers no checkbox when the page does not say how long, rather than promising a number', () => {
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" />)
+    expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument()
   })
 
   it('carries the requested page as an opaque token, never as a readable path', async () => {
@@ -56,7 +78,7 @@ describe('LoginForm: the hand-off to the code page', () => {
     const url = new URL(target, 'http://localhost')
     expect(url.pathname).toBe('/auth/verify')
     expect(url.searchParams.get('next')).toBeTruthy()
-    expect(url.searchParams.get('remember')).toBe('1')
+    expect(url.searchParams.get('remember')).toBe('0')
     expect(target).not.toContain('coach')
   })
 
