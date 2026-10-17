@@ -52,8 +52,6 @@
     "@livekit/components-styles": "^1.2.0",
     "@prisma/client": "^5.0.0",
     "@radix-ui/react-slot": "^1.2.4",
-    "@simplewebauthn/browser": "^13.3.0",
-    "@simplewebauthn/server": "^13.3.2",
     "@stripe/stripe-js": "^9.13.0",
     "@tiptap/extension-color": "^3.31.3",
     "@tiptap/extension-highlight": "^3.31.3",

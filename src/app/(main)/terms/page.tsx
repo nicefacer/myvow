@@ -38,8 +38,9 @@ export default function TermsPage() {
       <ul>
         <li>You must verify your email address before your account becomes fully active.</li>
         <li>
-          You must register a <strong>passkey</strong>. It is required as a second factor every time
-          you sign in. Keep the device holding it secure.
+          You must enter a <strong>verification code</strong> that we email to you. It is required as a
+          second factor when you sign in, expires after five minutes, and MyVow will never ask you for
+          it. Keep access to your email account secure.
         </li>
         <li>
           You are responsible for activity under your account. Tell us at{' '}

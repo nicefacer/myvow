@@ -298,8 +298,8 @@ that you accept the limits described here.
  * transliterated in this repository and would move the hash. Edited in place
  * on 2026-09-16, while no consent pointed at it (the dev database had been
  * reset and nothing was in production), and once more on 2026-10-17 to say
- * "verification code" where it said "passkey", the passkey having been replaced
- * by an emailed code before launch; engagement_consents was empty the second
+ * "verification code" where it named the earlier second factor, which an
+ * emailed code replaced before launch; engagement_consents was empty the second
  * time. From the first consent on, a change means a v4.
  */
 export const CHATRESTORE_DISCLOSURE_V3 = {

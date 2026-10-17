@@ -29,10 +29,10 @@ function signedInAs(role: string, extra: Record<string, unknown> = {}) {
   asToken.mockResolvedValue({
     role,
     email: `${role.toLowerCase()}@example.invalid`,
-    // The dashboards sit behind a passkey second factor, and so does the admin
+    // The dashboards sit behind a code second factor, and so does the admin
     // API. Every case below is about the role check, so the factor is satisfied
     // unless a test says otherwise.
-    passkeyVerified: true,
+    loginVerified: true,
     // Likewise the contact-address gate: these cases are about the role check,
     // so an address is on file unless a test says otherwise.
     hasContactAddress: true,
@@ -83,11 +83,11 @@ describe('the review API', () => {
   // The wider audience is about the role, not about the second factor. A
   // password-only session reaches the queue's endpoints no sooner than it
   // reaches anything else.
-  it('still requires the passkey step-up', async () => {
-    signedInAs('STAFF', { passkeyVerified: false })
+  it('still requires the code step-up', async () => {
+    signedInAs('STAFF', { loginVerified: false })
     const res = await get(CLAIM)
     expect(res.status).toBe(401)
-    await expect(res.json()).resolves.toEqual({ error: 'Passkey verification required' })
+    await expect(res.json()).resolves.toEqual({ error: 'Verification required' })
   })
 })
 

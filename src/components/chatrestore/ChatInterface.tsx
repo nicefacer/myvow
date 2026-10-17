@@ -38,7 +38,7 @@ export function ChatInterface({
   initialMessages?: ChatMessage[]
   /**
    * The member's counseling is closed (a panic or a safety lock). The server
-   * sent no id and no history; this opens on the crisis screen, and a passkey
+   * sent no id and no history; this opens on the crisis screen, and a code
    * unlock refreshes the page so the server can send them.
    */
   locked?: boolean
@@ -71,7 +71,7 @@ export function ChatInterface({
 
   useEffect(() => {
     // Closed: nothing to send. A pending opening message is left where it is
-    // so the remount after the passkey unlock can still send it.
+    // so the remount after the code unlock can still send it.
     if (locked) return
 
     // An opening message handed over in memory by the quick-start card. Read

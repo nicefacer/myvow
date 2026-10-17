@@ -56,7 +56,7 @@ async function main() {
         role: u.role,
         firstName: u.firstName,
         lastName: u.lastName,
-        // First sign-in must enrol a passkey before any dashboard is reachable.
+        // First sign-in must enter an emailed verification code before any dashboard is reachable.
         isFirstLogin: true,
       },
     })

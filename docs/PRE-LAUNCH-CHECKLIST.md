@@ -57,6 +57,13 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   `npm run disclosures:seed` and confirm it reports no DRIFT. A brand-new
   production database just needs the seed run once. If consents already exist
   against v3 by the time this is read, do not edit it: add a v4.
+- [ ] **Reseed the Business Associate Agreement (v1) the same way.** Section 3
+  of `src/lib/baa-text.ts` was edited in place to name the emailed verification
+  code as the platform's second factor, and the pin in `baa-text.test.ts`
+  moved with it. A database seeded earlier still holds the old sealed text and
+  hash. Confirm `business_associate_agreements` is empty (a signature points
+  at the hash), remove the sealed v1 row, and run `npm run disclosures:seed`.
+  If any signature exists, do not edit: add a v2.
 - [ ] Set `AUTH_CODE_PEPPER` to its own value, **distinct from `NEXTAUTH_SECRET`**.
   The code hashes fall back to `NEXTAUTH_SECRET` (and `src/lib/auth-code.ts`
   throws in production if neither is set), but a dedicated pepper means rotating
@@ -271,7 +278,7 @@ passes.
   (HIPAA §164.312(b)).
 - [ ] Confirm the escrow release cron is actually firing in production (check
   the route's `{considered, released, failed}` response in logs).
-- [ ] Smoke-test auth (passkeys + email), a booking, an AI chat, and a sermon
+- [ ] Smoke-test auth (password + emailed code), a booking, an AI chat, and a sermon
   upload against production.
 - [ ] Confirm backups: production Postgres, and the KEK/DEK material.
 
@@ -337,7 +344,7 @@ crisis, and signing someone out mid-disclosure is its own harm.
 
 The panic control (`PanicAnchor`) is deliberately **not** a logoff: it suspends
 the conversation and swaps the view while leaving authentication intact.
-Re-opening counseling content requires a passkey tap (`src/lib/reentry.ts`). No
+Re-opening counseling content requires a fresh verification code (`src/lib/reentry.ts`). No
 statute requires a user-initiated panic control to terminate a session, and
 terminating one would cost the user their place in a conversation they may need
 to return to.

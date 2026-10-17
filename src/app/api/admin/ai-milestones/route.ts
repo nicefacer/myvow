@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma'
  * Milestone CRUD for the back office.
  *
  * Authorisation is handled in middleware: everything under /api/admin requires
- * an authenticated ADMIN or SUPER_ADMIN that has cleared the passkey step-up.
+ * an authenticated ADMIN or SUPER_ADMIN that has cleared the code step-up.
  */
 
 const milestoneSchema = z.object({

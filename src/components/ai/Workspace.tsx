@@ -171,7 +171,7 @@ export function Workspace({
     setCrisisReason('')
   }, [])
 
-  // After the passkey unlock the server lists threads again. Fetched here
+  // After the code unlock the server lists threads again. Fetched here
   // because the page rendered without them.
   const leaveClosed = useCallback(async () => {
     setCrisisReason(null)
@@ -292,7 +292,7 @@ export function Workspace({
         const createdPayload = await created.json().catch(() => null)
         if (isClosedRefusal(created, createdPayload)) {
           // Closed since the page loaded. Keep the draft so the member does
-          // not have to retype it once the passkey reopens things.
+          // not have to retype it once the code reopens things.
           enterClosed()
           setInput(trimmed)
           return
@@ -356,7 +356,7 @@ export function Workspace({
       ])
 
       // Raised after the turn is stored, so the conversation is intact
-      // underneath once the passkey reopens it.
+      // underneath once the code reopens it.
       if (shouldLockForCrisis(structured)) {
         setCrisisReason(structured?.human_escalation?.reason ?? null)
       }
@@ -397,7 +397,7 @@ export function Workspace({
       {/*
         On this surface the app is only the chat, so a locked conversation is a
         locked app: the overlay covers the sidebar and thread list too, and the
-        passkey is the only way through.
+        verification code is the only way through.
       */}
       {crisisReason !== null && (
         <CrisisLock reason={crisisReason} onUnlocked={() => void leaveClosed()} />

@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
       displayName: `${firstName} ${lastName}`.trim() || null,
       email: normalizedEmail,
       password: hashedPassword,
-      // New accounts must both verify their email and enrol a passkey before
+      // New accounts must both verify their email and confirm a code before
       // they see a dashboard.
       isFirstLogin: true,
       residencyCountry: country,

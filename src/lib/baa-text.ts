@@ -43,6 +43,14 @@
  * counts and re-seeded. The moment a single acknowledgement exists this route
  * is closed, and the only correct move is a new version.
  * ---------------------------------------------------------------------------
+ * 2026-10-17: v1's body was edited in place a third time, in the paragraph on
+ * what MyVow's platform does, to say it requires an emailed verification code
+ * as its second factor, naming the factor that code replaced before launch.
+ * Same condition as above and the same limit: pre-launch, with no signature
+ * on record to point at the old hash. The pin in baa-text.test.ts moved with
+ * it. A sealed row seeded earlier needs
+ * `disclosures:seed` to be re-sealed; that is the owner's step, not this file's.
+ * ---------------------------------------------------------------------------
  * Plain ASCII only. Non-ASCII characters are silently transliterated in this
  * repository, which would change the hash of a sealed body.
  */
@@ -187,7 +195,7 @@ by controls MyVow operates, not Business Associate. The platform encrypts that
 PHI at rest with AES-256-GCM under envelope encryption, in which the keys that
 encrypt the data are themselves encrypted by a separate key-encryption key. It
 serves the platform only over encrypted HTTPS connections, and it requires a
-passkey as a second factor at sign-in. Business Associate is not required to
+verification code, emailed to the user and valid for five minutes, as a second factor at sign-in. Business Associate is not required to
 operate these controls. They do not relieve Business Associate of the
 obligations above for PHI it holds outside the platform.
 

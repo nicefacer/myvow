@@ -49,7 +49,7 @@ export default function CoachLandingPage() {
       {/* Trust Banner */}
       <section className="bg-mv-plum-soft border-b border-mv-plum/20 py-8 px-4 text-mv-mist">
         <div className="container mx-auto flex flex-wrap justify-center gap-8 md:gap-16 items-center font-medium text-sm">
-          <div className="flex items-center gap-2"><Shield className="w-5 h-5 text-mv-rose" /> Passkey Secured</div>
+          <div className="flex items-center gap-2"><Shield className="w-5 h-5 text-mv-rose" /> Two-Step Sign-in</div>
           <div className="flex items-center gap-2"><HeartHandshake className="w-5 h-5 text-mv-rose" /> Scripture Anchored</div>
           <div className="flex items-center gap-2"><Users className="w-5 h-5 text-mv-rose" /> Private Community</div>
         </div>

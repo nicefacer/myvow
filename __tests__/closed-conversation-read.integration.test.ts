@@ -343,7 +343,7 @@ describe('GET /api/chatrestore/conversations/[id]', () => {
     expectNoSecrets({ text: JSON.stringify(event) })
   })
 
-  it('returns the history again once the passkey unlock has reopened the threads', async () => {
+  it('returns the history again once the code unlock has reopened the threads', async () => {
     const m = await member('reopened')
     const id = await thread(m.id)
     await suspendConversations(m.id, undefined)

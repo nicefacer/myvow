@@ -63,7 +63,7 @@ export function DeleteAccountCard({ className }: { className?: string }) {
           <h3 className="font-bold text-red-900">Delete account</h3>
           <p className="text-sm text-red-800/80 leading-relaxed mt-1">
             This permanently removes your journal entries, community posts, ChatRestore history,
-            subscription records and passkeys. Records the ministry is required to keep — such as
+            subscription records and sign-in verification records. Records the ministry is required to keep — such as
             past orders — are retained with your personal details stripped out. This cannot be
             undone.
           </p>

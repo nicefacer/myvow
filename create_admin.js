@@ -40,7 +40,7 @@ async function main() {
       role: 'SUPER_ADMIN',
       firstName: process.env.SEED_ADMIN_FIRST_NAME || 'System',
       lastName: process.env.SEED_ADMIN_LAST_NAME || 'Admin',
-      // First sign-in must enrol a passkey before any dashboard is reachable.
+      // First sign-in must enter an emailed verification code before any dashboard is reachable.
       isFirstLogin: true,
     },
   })
