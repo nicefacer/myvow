@@ -4,32 +4,43 @@ import { join } from 'path'
 /**
  * Every module on the MODEL's path, read as text.
  *
- * Deliberately not all of src/app/api/chatrestore: unlock/route.ts lives
- * there and legitimately reads the step-up timestamp, because the member's
- * own session reaches it and the model never does. A glob over the whole
- * namespace would fail this test on correct code, and a test that cries wolf
- * gets weakened.
+ * Three sources, so the fence grows by itself instead of waiting for someone
+ * to remember to widen it:
+ *
+ *  1. Anything that imports a model client (openai, the ai SDK, @ai-sdk/*,
+ *     @anthropic-ai/*, or src/lib/ai/together). A new surface that calls a
+ *     model is fenced the moment it imports one, wherever it lives.
+ *  2. The directories that are the assistant by definition.
+ *  3. Files that shape what the model is asked or may answer without importing
+ *     a client themselves.
+ *
+ * Deliberately not all of src/app/api/chatrestore: resume/route.ts lives there
+ * and legitimately reads the step-up timestamp, because the member's own
+ * session reaches it and the model never does. A glob over the whole namespace
+ * would fail this test on correct code, and a test that cries wolf gets
+ * weakened.
  */
+const MODEL_ROOTS = ['src/lib/ai', 'src/app/api/chatrestore/chat', 'src/lib/chatrestore']
+const MODEL_ADJACENT = [join('src/lib', 'covenant-response-schema.ts')]
+const MODEL_CLIENT_IMPORT =
+  /(?:from|import|require\()\s*['"](?:openai|ai|together-ai|@ai-sdk\/[^'"]+|@anthropic-ai\/[^'"]+|(?:@\/lib\/ai\/|\.{1,2}\/(?:ai\/)?)together)['"]/
+
 function aiSurfaceFiles(): string[] {
-  const roots = ['src/lib/ai', 'src/app/api/chatrestore/chat', 'src/lib/chatrestore']
-  const out: string[] = []
-  for (const root of roots) {
+  const out = new Set<string>()
+  const isSource = (f: string) => /\.tsx?$/.test(f)
+  for (const root of MODEL_ROOTS) {
     try {
       statSync(root)
     } catch {
       continue
     }
-    const stack = [root]
-    while (stack.length) {
-      const dir = stack.pop()!
-      for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry)
-        if (statSync(full).isDirectory()) stack.push(full)
-        else if (/\.tsx?$/.test(entry)) out.push(full)
-      }
-    }
+    for (const f of walk(root)) if (isSource(f)) out.add(f)
   }
-  return out
+  for (const f of MODEL_ADJACENT) out.add(f)
+  for (const f of walk('src')) {
+    if (isSource(f) && MODEL_CLIENT_IMPORT.test(readFileSync(f, 'utf8'))) out.add(f)
+  }
+  return [...out]
 }
 
 /** Every .ts, .tsx and .prisma file under a root, skipping build output. */
@@ -82,6 +93,12 @@ describe('the assistant cannot reach the auth path', () => {
       expect.arrayContaining([
         join('src/lib/ai', 'together.ts'),
         join('src/app/api/chatrestore/chat', 'route.ts'),
+        // Reached by the import walk, not by a root: the fence must find a
+        // model surface wherever it lives.
+        join('src/lib', 'covenant-plan.ts'),
+        join('src/lib', 'covenant-response-schema.ts'),
+        join('src/lib/sermons', 'ai.ts'),
+        join('src/lib/safety', 'classifier.ts'),
       ]),
     )
   })
