@@ -7,6 +7,11 @@
  * place that knows those addresses, so producers name an AREA and never
  * hard-code a dashboard path.
  *
+ * A role with no page for an area is left out on purpose rather than pointed
+ * somewhere approximate: dashboardLink() then sends it to that role's own
+ * notification centre. COACH has no testimonials and no support page yet, and
+ * ADMIN has no support page -- add the row here when one is built.
+ *
  * Pure module: no database or session access.
  */
 
@@ -52,12 +57,17 @@ export type LinkArea =
   | 'bookings'
   | 'messages'
   | 'forum'
+  | 'community'
+  | 'groups'
   | 'earnings'
   | 'courses'
   | 'services'
   | 'programs'
   | 'events'
   | 'shop'
+  | 'orders'
+  | 'testimonials'
+  | 'support'
   | 'settings'
   | 'promotions'
   | 'boosting'
@@ -71,7 +81,12 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
     schedule: '/coach/provider-dashboard/schedule',
     bookings: '/coach/provider-dashboard/bookings',
     messages: '/coach/provider-dashboard/messages',
+    // `forum` is the coach's OWN forum; `community` is the global feed. Two
+    // pages, which is why the notification categories are two buckets too.
     forum: '/coach/provider-dashboard/community',
+    community: '/coach/provider-dashboard/global-community',
+    groups: '/coach/provider-dashboard/group-oversight',
+    orders: '/coach/provider-dashboard/shop',
     earnings: '/coach/provider-dashboard/earnings',
     courses: '/coach/provider-dashboard/courses',
     services: '/coach/provider-dashboard/pricing',
@@ -86,6 +101,11 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
     schedule: '/client/dashboard/my-coaches',
     bookings: '/client/dashboard/my-coaches',
     forum: '/client/dashboard/coach-forums',
+    community: '/client/dashboard/community',
+    groups: '/client/dashboard/groups',
+    orders: '/client/dashboard/service-orders',
+    testimonials: '/client/dashboard/testimonials',
+    support: '/client/dashboard/support',
     messages: '/client/dashboard/friends',
     programs: '/client/dashboard/programs',
     events: '/client/dashboard/events',
@@ -95,6 +115,10 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
     boosting: '/client/dashboard/settings',
   },
   VOLUNTEER: {
+    community: '/ambassador/dashboard/community',
+    groups: '/ambassador/dashboard/groups',
+    testimonials: '/ambassador/dashboard/testimonials',
+    support: '/ambassador/dashboard/support',
     messages: '/ambassador/dashboard/friends',
     programs: '/ambassador/dashboard/programs',
     events: '/ambassador/dashboard/events',
@@ -104,6 +128,10 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
     boosting: '/ambassador/dashboard/settings',
   },
   STAFF: {
+    community: '/staff/dashboard/community',
+    groups: '/staff/dashboard/groups',
+    testimonials: '/staff/dashboard/testimonials',
+    support: '/staff/dashboard/support',
     messages: '/staff/dashboard/friends',
     programs: '/staff/dashboard/programs',
     events: '/staff/dashboard/events',
@@ -114,6 +142,9 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
   },
   ADMIN: {
     bookings: '/admin/bookings',
+    community: '/admin/community',
+    groups: '/admin/group-oversight',
+    orders: '/admin/orders',
     promotions: '/admin/promotions',
     boosting: '/admin/boosting',
     courses: '/admin/course-reviews',

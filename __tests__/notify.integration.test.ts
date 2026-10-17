@@ -142,6 +142,49 @@ describe('notify', () => {
     expect(await prisma.notification.count({ where: { userId: u.id } })).toBe(2)
   })
 
+  it('honours a preference row left under a retired category name', async () => {
+    // `sales` was split into `store` + `earnings` in Slice 23. Somebody who
+    // had turned `sales` email OFF must not have it back ON just because
+    // `store` defaults to on -- the rename would otherwise reverse a choice
+    // they made (see RETIRED_CATEGORIES).
+    const u = await user()
+    await prisma.notificationPreference.create({
+      data: { userId: u.id, category: 'sales', email: false, push: false },
+    })
+    await notify({ userId: u.id, category: 'store', ...base })
+    expect(sendNotificationEmail).not.toHaveBeenCalled()
+    expect(await prisma.notification.count({ where: { userId: u.id } })).toBe(1)
+  })
+
+  it('prefers the current category row over the retired one', async () => {
+    const u = await user()
+    await prisma.notificationPreference.createMany({
+      data: [
+        { userId: u.id, category: 'sales', email: false, push: false },
+        { userId: u.id, category: 'store', email: true, push: false },
+      ],
+    })
+    await notify({ userId: u.id, category: 'store', ...base })
+    expect(sendNotificationEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an inAppOnly notice out of email and push whatever the preference says', async () => {
+    // The channel, not the wording, is the protection for a notice whose mere
+    // existence discloses something (lib/counselor/case-handoff.ts).
+    const u = await user()
+    isPushConfigured.mockReturnValue(true)
+    await prisma.notificationPreference.create({
+      data: { userId: u.id, category: 'support', email: true, push: true },
+    })
+    await prisma.pushSubscription.create({
+      data: { userId: u.id, endpoint: `https://push.test/${u.id}`, p256dh: 'k', auth: 'a' },
+    })
+    await notify({ userId: u.id, category: 'support', channels: 'inAppOnly', ...base })
+    expect(sendNotificationEmail).not.toHaveBeenCalled()
+    expect(sendPush).not.toHaveBeenCalled()
+    expect(await prisma.notification.count({ where: { userId: u.id } })).toBe(1)
+  })
+
   it('pushes to each subscription with a PHI-free payload when enabled', async () => {
     const u = await user()
     await prisma.notificationPreference.create({

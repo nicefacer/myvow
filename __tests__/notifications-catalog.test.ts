@@ -2,10 +2,12 @@ import {
   ALERT_SEVERITIES,
   CATEGORIES,
   DEFAULT_PREFS,
+  RETIRED_CATEGORIES,
   SEVERITIES,
   categoriesForRole,
   isValidCategory,
   isValidSeverity,
+  retiredNamesFor,
 } from '@/lib/notifications/categories'
 import {
   dashboardHome,
@@ -26,9 +28,23 @@ describe('notification categories (Slice 25b)', () => {
     for (const c of ['group', 'community', 'friends', 'chat', 'courses', 'billing', 'announcements']) {
       expect(CATEGORIES).toContain(c)
     }
-    for (const c of ['bookings', 'sales', 'reviews', 'approvals', 'admin']) {
+    for (const c of ['bookings', 'reviews', 'approvals', 'admin']) {
       expect(CATEGORIES).toContain(c)
     }
+  })
+
+  it('splits the three buckets that were each doing two jobs (Slice 23)', () => {
+    // Their own labels used to admit it: "Community / Forum", "Sales &
+    // earnings". One switch for two jobs loses the half you wanted.
+    for (const c of ['forum', 'schedule', 'store', 'earnings', 'support']) {
+      expect(CATEGORIES).toContain(c)
+    }
+    // `sales` is retired rather than deleted: a stored row under the old name
+    // still carries the person's choice.
+    expect(CATEGORIES).not.toContain('sales')
+    expect(RETIRED_CATEGORIES.sales).toBe('store')
+    expect(retiredNamesFor('store')).toEqual(['sales'])
+    expect(retiredNamesFor('bookings')).toEqual([])
   })
 
   it('has a default and a label for every category', () => {
@@ -40,10 +56,16 @@ describe('notification categories (Slice 25b)', () => {
 
   it('emails the money, booking, decision and queue categories by default', () => {
     expect(DEFAULT_PREFS.bookings.email).toBe(true)
-    expect(DEFAULT_PREFS.sales.email).toBe(true)
+    expect(DEFAULT_PREFS.schedule.email).toBe(true)
+    expect(DEFAULT_PREFS.store.email).toBe(true)
+    expect(DEFAULT_PREFS.earnings.email).toBe(true)
     expect(DEFAULT_PREFS.approvals.email).toBe(true)
+    expect(DEFAULT_PREFS.support.email).toBe(true)
     expect(DEFAULT_PREFS.admin.email).toBe(true)
     expect(DEFAULT_PREFS.reviews.email).toBe(false)
+    // Ambient activity stays off, so the mailbox does not get muted wholesale.
+    expect(DEFAULT_PREFS.forum.email).toBe(false)
+    expect(DEFAULT_PREFS.community.email).toBe(false)
   })
 
   it('validates categories and severities', () => {
@@ -56,15 +78,20 @@ describe('notification categories (Slice 25b)', () => {
     expect(ALERT_SEVERITIES).toEqual(['ACTION', 'URGENT'])
   })
 
-  it('shows a member neither sales nor admin-queue switches', () => {
+  it('shows a member neither earnings nor admin-queue switches', () => {
     const member = categoriesForRole('MEMBER')
-    expect(member).not.toContain('sales')
+    expect(member).not.toContain('earnings')
     expect(member).not.toContain('admin')
     expect(member).toContain('bookings')
+    // But `store` stays: a member who buys a digital product gets its order
+    // notices, and a member may sell in the MyVow marketplace too.
+    expect(member).toContain('store')
+    // And their own support ticket has to reach them.
+    expect(member).toContain('support')
   })
 
-  it('shows a coach sales but not admin queues, and staff both', () => {
-    expect(categoriesForRole('COACH')).toContain('sales')
+  it('shows a coach earnings but not admin queues, and staff both', () => {
+    expect(categoriesForRole('COACH')).toContain('earnings')
     expect(categoriesForRole('COACH')).not.toContain('admin')
     for (const role of ['STAFF', 'ADMIN', 'SUPER_ADMIN']) {
       expect(categoriesForRole(role)).toEqual([...CATEGORIES])

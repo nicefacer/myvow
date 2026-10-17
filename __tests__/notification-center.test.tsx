@@ -47,8 +47,8 @@ describe('NotificationCenter (Slice 25b)', () => {
     global.fetch = fetchMock as unknown as typeof fetch
     render(<NotificationCenter role="COACH" settingsHref="/s" />)
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'sales' } })
-    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('category=sales'))).toBe(true))
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'store' } })
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('category=store'))).toBe(true))
   })
 
   it('shows an error instead of crashing when the feed fails', async () => {
