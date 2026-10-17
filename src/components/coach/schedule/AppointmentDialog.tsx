@@ -159,7 +159,16 @@ export function AppointmentDialog({
     await send(`/api/coach/schedule/appointments/${appointment.id}`, 'PATCH', { status: 'CANCELLED' })
   }
 
+  async function markDelivered() {
+    if (!appointment) return
+    await send(`/api/coach/schedule/appointments/${appointment.id}`, 'PATCH', { status: 'COMPLETED' })
+  }
+
   const canCancel = editing && appointment?.status === 'SCHEDULED'
+  // Only once it has actually ended: a session cannot be delivered before it
+  // happens, and marking it asks the client for a testimonial.
+  const canDeliver =
+    editing && appointment?.status === 'SCHEDULED' && new Date(appointment.endAt) <= new Date()
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -307,6 +316,16 @@ export function AppointmentDialog({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div>
+              {canDeliver ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={markDelivered}
+                  className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                >
+                  Mark delivered
+                </button>
+              ) : null}
               {canCancel ? (
                 <button
                   type="button"

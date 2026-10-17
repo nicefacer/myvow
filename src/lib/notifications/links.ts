@@ -9,8 +9,8 @@
  *
  * A role with no page for an area is left out on purpose rather than pointed
  * somewhere approximate: dashboardLink() then sends it to that role's own
- * notification centre. COACH has no testimonials and no support page yet, and
- * ADMIN has no support page -- add the row here when one is built.
+ * notification centre. COACH and ADMIN have no support page yet -- add the row
+ * here when one is built.
  *
  * Pure module: no database or session access.
  */
@@ -87,6 +87,7 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
     community: '/coach/provider-dashboard/global-community',
     groups: '/coach/provider-dashboard/group-oversight',
     orders: '/coach/provider-dashboard/shop',
+    testimonials: '/coach/provider-dashboard/testimonials',
     earnings: '/coach/provider-dashboard/earnings',
     courses: '/coach/provider-dashboard/courses',
     services: '/coach/provider-dashboard/pricing',

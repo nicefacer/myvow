@@ -432,6 +432,59 @@ describe('appointments', () => {
     const missing = await apptRoute.GET(jsonReq('GET'))
     expect(missing.status).toBe(400)
   })
+
+  it('marking a session delivered asks the client for a testimonial and tells the coach', async () => {
+    const coach = await makeCoach('ap11')
+    const client = await makeEngagedClient(coach)
+    actAs(coach.userId)
+    const { appointment } = await (
+      await apptRoute.POST(
+        jsonReq('POST', { clientUserId: client.id, title: 'Delivered one', startAt: at(0), endAt: at(60) })
+      )
+    ).json()
+    notify.mockClear()
+
+    const res = await apptItem.PATCH(jsonReq('PATCH', { status: 'COMPLETED' }), params(appointment.id))
+    expect(res.status).toBe(200)
+    expect(notify).toHaveBeenCalledTimes(2)
+
+    // The client is asked how it went, under `reviews` rather than `bookings`:
+    // somebody who muted booking email still wants to be asked. It is an
+    // ACTION because something waits on them, and it lands on the page where
+    // they can do it.
+    const toClient = notify.mock.calls.map((c) => c[0]).find((c) => c.userId === client.id)
+    expect(toClient).toMatchObject({
+      category: 'reviews',
+      severity: 'ACTION',
+      link: '/client/dashboard/testimonials',
+    })
+    expect(toClient.title).toMatch(/how did your session go/i)
+
+    // The coach gets the record of delivery, on her own bookings page.
+    const toCoach = notify.mock.calls.map((c) => c[0]).find((c) => c.userId === coach.userId)
+    expect(toCoach).toMatchObject({ category: 'bookings', link: '/coach/provider-dashboard/bookings' })
+    expect(toCoach.title).toMatch(/delivered/i)
+
+    // Marking it again changes nothing and asks nobody twice.
+    notify.mockClear()
+    expect((await apptItem.PATCH(jsonReq('PATCH', { status: 'COMPLETED' }), params(appointment.id))).status).toBe(200)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('a delivered appointment still notifies nobody when there is no client', async () => {
+    const coach = await makeCoach('ap12')
+    actAs(coach.userId)
+    const { appointment } = await (
+      await apptRoute.POST(
+        jsonReq('POST', { clientLabel: 'Walk-in', title: 'Coach only', startAt: at(0), endAt: at(60) })
+      )
+    ).json()
+    notify.mockClear()
+    expect((await apptItem.PATCH(jsonReq('PATCH', { status: 'COMPLETED' }), params(appointment.id))).status).toBe(200)
+    // Only the coach: there is no client to ask for a testimonial.
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify.mock.calls[0][0]).toMatchObject({ userId: coach.userId, category: 'bookings' })
+  })
 })
 
 describe('student hub appointments', () => {
