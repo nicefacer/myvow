@@ -54,6 +54,29 @@ async function makeUser(role: 'MEMBER' | 'COACH' | 'ADMIN' = 'MEMBER') {
     })
   ).id
 }
+// The wallet rail checks ownership, so its tests need a row the caller owns.
+// An events row with submittedByUserId NULL is NGO-created, not a member's.
+async function makeOwnedEvent(ownerId: string) {
+  n += 1
+  return (
+    await prisma.event.create({
+      data: {
+        title: `Event ${n}`,
+        slug: `boost-ev-${n}-${run}`,
+        description: 'd',
+        eventType: 'COMMUNITY_EVENT',
+        category: 'Community',
+        startDate: new Date(Date.now() + DAY),
+        endDate: new Date(Date.now() + 2 * DAY),
+        isFree: true,
+        gallery: '[]',
+        status: 'PUBLISHED',
+        submittedByUserId: ownerId,
+      },
+      select: { id: true },
+    })
+  ).id
+}
 async function makeCoachProfile(rating = 0) {
   const userId = await makeUser('COACH')
   const profile = await prisma.coachProfile.create({
@@ -164,10 +187,30 @@ describe('the wallet rail (/api/boost/payment)', () => {
 
   it('refuses with no active price for the pair, and for unknown content before charging', async () => {
     const user = await makeUser()
+    const eventId = await makeOwnedEvent(user)
     actAs(user)
-    expect((await walletRoute.POST(json('http://localhost/api/boost/payment', { entityId: 'x', entityType: 'EVENT', placement: 'HOMEPAGE_FEATURED' }))).status).toBe(409)
+    // Ownership is settled before the price is looked up, so the id here is
+    // the caller's own: a stranger's id answers 404 and never reaches the 409.
+    expect((await walletRoute.POST(json('http://localhost/api/boost/payment', { entityId: eventId, entityType: 'EVENT', placement: 'HOMEPAGE_FEATURED' }))).status).toBe(409)
     await price('EVENT', 'HOMEPAGE_FEATURED', 1_000, 7)
     expect((await walletRoute.POST(json('http://localhost/api/boost/payment', { entityId: 'no-such-event', entityType: 'EVENT', placement: 'HOMEPAGE_FEATURED' }))).status).toBe(404)
+  })
+
+  it('REGRESSION: a member cannot boost content that is not theirs, priced or not', async () => {
+    await price('EVENT', 'HOMEPAGE_FEATURED', 1_000, 7)
+    const owner = await makeUser()
+    const eventId = await makeOwnedEvent(owner)
+    // Funded, so what refuses the boost is the ownership rule and not an empty
+    // wallet: with the rule missing this request took the money and granted it.
+    const stranger = await makeUser()
+    await prisma.shopSellerLedgerEntry.create({
+      data: { sellerUserId: stranger, kind: 'SALE', amountCents: 5_000, walletKind: 'FIAT', availableAt: new Date(Date.now() - 1_000) },
+    })
+    actAs(stranger)
+    const res = await walletRoute.POST(json('http://localhost/api/boost/payment', { entityId: eventId, entityType: 'EVENT', placement: 'HOMEPAGE_FEATURED' }))
+    // 404, not 403: a refusal that said "not yours" would confirm the id.
+    expect(res.status).toBe(404)
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).boostedUntil).toBeNull()
   })
 })
 
