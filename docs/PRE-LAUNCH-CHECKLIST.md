@@ -72,6 +72,21 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   codes to the server log and exists for local development only. The code
   already ignores it when `NODE_ENV === 'production'`, so this is defence in
   depth, not the only guard; keep it out of the production env anyway.
+- [ ] **Decide `AUTH_TRUSTED_DEVICE_DAYS`.** It is the one lever on login
+  friction: how many days a browser the member ticked "Remember this device"
+  for may skip the emailed login code. **Unset, it defaults to 30 days of
+  trust**, so leaving it alone is a policy decision made by accident. `0`
+  switches device trust off entirely (a code on every sign-in, and the sign-in
+  form stops offering the checkbox); a malformed value or one above 3650 falls
+  back to 30 rather than to 0. The sign-in form states whatever this is set to,
+  so no copy needs editing when it changes. A remembered browser only ever
+  satisfies the login code, never the code that reopens counseling after a
+  panic or a safety lock.
+- [ ] **Do not set `SMS_PROVIDER_URL` or `SMS_PROVIDER_TOKEN` yet.** Setting the
+  URL silently switches on the SMS leg in `src/lib/auth-code-delivery.ts`, which
+  is untested against a real provider, has no timeout, and **posts the
+  plaintext verification code to that URL**. Leave both unset until the SMS leg
+  is built, reviewed and given a timeout; email is the only channel until then.
 
 ### 0.2 Legal / policy pages
 
@@ -285,6 +300,13 @@ passes.
 ---
 
 ## Known follow-ups (not launch blockers, but track them)
+
+- [ ] **No pruning job for `auth_codes` or `trusted_devices`.** Consumed and
+  expired verification codes, and expired or revoked trusted-device rows, are
+  never deleted. Correctness does not depend on it (every read filters by
+  expiry), so this is table growth, not a security gap; add a scheduled delete
+  of rows past their expiry (plus a short retention for audit) before volume
+  makes it matter.
 
 - [x] ~~STANDER/MIRACLE chat subscription is a stub.~~ **Done** — the checkout
   route now creates a real Stripe subscription session, the tier is granted only
