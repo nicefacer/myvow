@@ -34,6 +34,12 @@ describe('deliverCode', () => {
     )
   })
 
+  // A step-up code is not a sign-in code, and the mail has to know which it is.
+  it.each(['LOGIN', 'STEP_UP'] as const)('tells the mail what the %s code is for', async (purpose) => {
+    await deliverCode({ userId: 'u1', code: '123456', purpose, expiresAt: EXPIRES })
+    expect(sendVerificationCodeEmail).toHaveBeenCalledWith(expect.objectContaining({ purpose }))
+  })
+
   // Review Focus 2: a silent mail failure leaves the member watching a
   // countdown for a message that was never sent.
   it('throws when the only channel fails, rather than reporting success', async () => {

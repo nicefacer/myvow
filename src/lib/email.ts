@@ -326,16 +326,44 @@ export async function sendNotificationEmail({
  * stops a phishing success -- that nobody from MyVow will ever ask for it.
  * No link, because a code mail that contains a link teaches the member that a
  * code mail contains a link, and the next one will not be ours.
+ *
+ * The words depend on why the code was asked for. A LOGIN code finishes a
+ * sign-in. A STEP_UP code re-confirms a member who is already signed in before
+ * a closed counseling conversation reopens -- one she shut with the panic
+ * control, or the safety pipeline locked. Telling her about signing in, and to
+ * change her password, in that moment would be wrong and alarming. So her mail
+ * says only that this continues where she left off: it names neither
+ * counseling nor panic, because the preview may be read by whoever she closed
+ * the screen against.
+ *
+ * Both keep the sentence that MyVow will never ask for the code, and both keep
+ * the subject generic and the code out of it.
  */
+const CODE_EMAIL_WORDING = {
+  LOGIN: {
+    intro: 'Enter this code to finish signing in.',
+    expired: 'If it has expired, sign in again and we will send a new one.',
+    notYou: 'If you did not try to sign in, you can ignore this message -- and please change your password.',
+  },
+  STEP_UP: {
+    intro: 'Enter this code to continue where you left off.',
+    expired: 'If it has expired, go back to where you were and ask for a new one.',
+    notYou: 'If you did not ask for this code, you can ignore this message.',
+  },
+} as const
+
 export async function sendVerificationCodeEmail({
   to,
   code,
   minutes,
+  purpose = 'LOGIN',
 }: {
   to: string
   code: string
   minutes: number
+  purpose?: 'LOGIN' | 'STEP_UP'
 }) {
+  const wording = CODE_EMAIL_WORDING[purpose]
   // sendEmail returns quietly when SMTP_HOST is unset. For every other mail that
   // is a harmless dev convenience; for a code it would report a delivery that
   // never happened, so refuse here instead.
@@ -350,10 +378,10 @@ export async function sendVerificationCodeEmail({
     html: `
       <div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:24px">
         <h1 style="font-size:18px;color:#3b1f3f;margin:0 0 16px">Your verification code</h1>
-        <p style="font-size:15px;color:#444;margin:0 0 20px">Enter this code to finish signing in.</p>
+        <p style="font-size:15px;color:#444;margin:0 0 20px">${wording.intro}</p>
         <p style="font-size:34px;letter-spacing:8px;font-weight:700;color:#3b1f3f;margin:0 0 20px">${escapeHtml(code)}</p>
-        <p style="font-size:14px;color:#666;margin:0 0 16px">It expires in ${minutes} minutes. If it has expired, sign in again and we will send a new one.</p>
-        <p style="font-size:13px;color:#888;margin:0">MyVow will never ask you for this code. If you did not try to sign in, you can ignore this message -- and please change your password.</p>
+        <p style="font-size:14px;color:#666;margin:0 0 16px">It expires in ${minutes} minutes. ${wording.expired}</p>
+        <p style="font-size:13px;color:#888;margin:0">MyVow will never ask you for this code. ${wording.notYou}</p>
       </div>
     `,
   })

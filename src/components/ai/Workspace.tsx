@@ -441,7 +441,7 @@ export function Workspace({
             <p className="px-2.5 pb-2 text-xs font-medium text-[#8f8f8f]">Chats</p>
             {paused ? (
               <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">
-                Your conversations are paused. Unlock with your passkey to see them.
+                Your conversations are paused. Enter a verification code to see them.
               </p>
             ) : (
               conversations.length === 0 && (

@@ -45,13 +45,15 @@ function devEchoEnabled(): boolean {
  * message that was never sent, typing a code they never received and burning
  * attempts doing it. The error message never carries the code.
  *
- * `purpose` and `expiresAt` are part of the caller's contract but not used
- * here: the wording is the same for both purposes, and the lifetime shown to
- * the member comes from CODE_TTL_MS, the same constant the store expires by.
+ * `purpose` chooses the wording of the mail: a step-up code is not a sign-in
+ * and must not read as one. `expiresAt` is part of the caller's contract but
+ * not used here; the lifetime shown to the member comes from CODE_TTL_MS, the
+ * same constant the store expires by.
  */
 export async function deliverCode({
   userId,
   code,
+  purpose,
 }: {
   userId: string
   code: string
@@ -67,7 +69,7 @@ export async function deliverCode({
   const delivered: string[] = []
 
   try {
-    await sendVerificationCodeEmail({ to: identity.email, code, minutes })
+    await sendVerificationCodeEmail({ to: identity.email, code, minutes, purpose })
     delivered.push('email')
   } catch (err) {
     // Logged without the code and without the address. The provider's own

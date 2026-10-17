@@ -211,7 +211,7 @@ async function listThreads(email: string | null) {
 function expectClosed(result: Result) {
   expect(result.status).toBe(423)
   expect(result.body).toEqual({
-    error: 'Your conversations are paused. Unlock them with your passkey to continue.',
+    error: 'Your conversations are paused. Enter a verification code to continue.',
     code: 'CONVERSATION_CLOSED',
   })
   expectNoSecrets(result)

@@ -14,10 +14,6 @@ import { encodeNext, safeCallbackPath } from '@/lib/callback-url'
 /** The code page, in the mode that never consults a remembered browser. */
 const STEP_UP_GATE = '/auth/verify?purpose=step-up'
 
-/** The query that tells a page "a step-up just finished, reopen what it closed". */
-export const RESUME_PARAM = 'resume'
-export const RESUME_UNLOCK = 'unlock'
-
 /**
  * The step-up gate, returning to `returnTo` when the code is accepted. An
  * unsafe `returnTo` yields the gate with no marker, which falls back to the
@@ -29,12 +25,24 @@ export function stepUpUrl(returnTo: string): string {
 }
 
 /**
- * `pathname` with the marker that asks the page it names to reopen the
- * conversations a safety lock closed, once the member is back with a fresh
- * code. The page does the reopening on the server and then redirects to the
- * clean path, so the marker is spent by being read.
+ * The server-side reopening step a step-up returns through. It is an API route
+ * rather than a query on the page because the crisis screen is mounted on six
+ * different pages (the dashboards, the coach portal, the chatrestore host's
+ * workspace), and only a shared path is served the same way on every host.
+ */
+export const RESUME_ENDPOINT = '/api/chatrestore/resume'
+
+/**
+ * Where the step-up gate should send the member so that, with a fresh code in
+ * hand, the server reopens what a safety lock closed and then returns her to
+ * `pathname`.
+ *
+ * Nothing here unlocks anything: it is only an address. The route behind it
+ * decides from the stamp on the member's own row, so a hand-built or stale URL
+ * reopens nothing a code has not earned. `pathname` is validated again on the
+ * far side; an unsafe one falls back to the site root.
  */
 export function resumeUnlockPath(pathname: string): string {
   const safe = safeCallbackPath(pathname, '/')
-  return `${safe}?${RESUME_PARAM}=${RESUME_UNLOCK}`
+  return `${RESUME_ENDPOINT}?to=${encodeURIComponent(safe)}`
 }

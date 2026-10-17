@@ -52,15 +52,15 @@ describe('suspendConversations', () => {
     expect(await suspendConversations('user-1', undefined)).toBe(3)
   })
 
-  it('revokes the user passkey verification window', async () => {
+  it('revokes the user step-up window', async () => {
     await suspendConversations('user-1', undefined)
     expect(userUpdateMany()).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      data: { passkeyVerifiedAt: null },
+      data: { stepUpVerifiedAt: null },
     })
   })
 
-  it('still succeeds if clearing passkey fails', async () => {
+  it('still succeeds if clearing the step-up window fails', async () => {
     userUpdateMany().mockRejectedValue(new Error('db down'))
     await expect(suspendConversations('user-1', undefined)).resolves.toBe(1)
   })

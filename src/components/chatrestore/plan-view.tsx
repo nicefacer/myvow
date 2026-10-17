@@ -52,8 +52,8 @@ export function PlanView() {
   const [openDay, setOpenDay] = useState<number>(1)
   // Why there is no plan to show, when the server would not send one.
   // 'paused': the member's counseling is closed (a panic or a safety lock) and
-  // the plan, which is built from her case, is withheld until the passkey
-  // reopens it. 'error': anything else. Before this, an error body was stored
+  // the plan, which is built from her case, is withheld until a verification
+  // code reopens it. 'error': anything else. Before this, an error body was stored
   // as if it were a plan response and the page rendered an empty shell.
   const [unavailable, setUnavailable] = useState<'paused' | 'error' | null>(null)
 
@@ -149,7 +149,7 @@ export function PlanView() {
 
   // ---------------- PAUSED ----------------
   // One screen for a panic and a safety lock alike, naming nothing from the
-  // plan. The chat page is where the passkey step lives.
+  // plan. The chat page is where the code step lives.
   if (unavailable === 'paused') {
     return (
       <div className="max-w-2xl mx-auto text-center px-4 py-16">
@@ -160,7 +160,7 @@ export function PlanView() {
           This is paused.
         </h1>
         <p className="text-mv-ink/70 text-base sm:text-lg mt-4 leading-relaxed">
-          Unlock with your passkey to continue.
+          Enter a verification code to continue.
         </p>
         <div className="mt-8 flex justify-center">
           <Link

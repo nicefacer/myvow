@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
+import { decodeNext } from '@/lib/callback-url'
 
 describe('CrisisLock', () => {
   it('announces itself as a modal alert dialog', () => {
@@ -46,21 +47,71 @@ describe('CrisisLock', () => {
     expect(container.textContent).not.toMatch(/MyVow|ChatRestore/)
   })
 
-  // The lock is not dismissible by a button. The only way back is the passkey,
+  // The lock is not dismissible by a button. The only way back is a code,
   // so someone holding the unlocked phone cannot tap past it and read on.
   it('offers no way to dismiss without verifying', () => {
     render(<CrisisLock onUnlocked={() => {}} />)
     expect(screen.queryByRole('button', { name: /i am safe|dismiss|close|not now/i })).toBeNull()
   })
 
-  it('offers exactly one action, and it is the passkey', () => {
+  it('offers exactly one action, and it is a verification code', () => {
     render(<CrisisLock onUnlocked={() => {}} />)
     const buttons = screen.getAllByRole('button')
     expect(buttons).toHaveLength(1)
-    expect(buttons[0]).toHaveAccessibleName(/passkey/i)
+    expect(buttons[0]).toHaveAccessibleName(/verification code/i)
   })
 
-  // The hotlines must never be behind the passkey: someone in real distress
+  it('no longer speaks of a passkey anywhere a member can read', () => {
+    const { container } = render(<CrisisLock onUnlocked={() => {}} />)
+    expect(container.textContent).not.toMatch(/passkey/i)
+  })
+
+  // The ceremony is gone from this screen. Unlocking is a trip to the code
+  // page's step-up mode, which never consults a remembered browser, and back
+  // through the server route that reopens the conversation. Nothing here
+  // reopens it, so nothing here can be tricked into it.
+  describe('the unlock button', () => {
+    it('goes to the step-up gate and returns through the server resume route', () => {
+      const navigate = jest.fn()
+      render(<CrisisLock navigate={navigate} />)
+      fireEvent.click(screen.getByRole('button'))
+
+      expect(navigate).toHaveBeenCalledTimes(1)
+      const url = new URL(navigate.mock.calls[0][0], 'http://localhost')
+      expect(url.pathname).toBe('/auth/verify')
+      expect(url.searchParams.get('purpose')).toBe('step-up')
+      // Opaque on the wire, and a path on this origin once decoded.
+      const next = url.searchParams.get('next')!
+      expect(next).not.toContain('resume')
+      const back = new URL(decodeNext(next, '/fallback'), 'http://localhost')
+      expect(back.pathname).toBe('/api/chatrestore/resume')
+      // jsdom's address is '/', which is the page she is on.
+      expect(back.searchParams.get('to')).toBe('/')
+    })
+
+    it('does not call the unlock API or start any ceremony itself', () => {
+      const fetchSpy = jest.fn(() => Promise.resolve({ ok: true, json: async () => ({ contacts: [] }) }))
+      const original = global.fetch
+      global.fetch = fetchSpy as unknown as typeof fetch
+      try {
+        render(<CrisisLock navigate={() => {}} />)
+        fireEvent.click(screen.getByRole('button'))
+        const urls = fetchSpy.mock.calls.map((c) => String((c as unknown[])[0]))
+        expect(urls.some((u) => /unlock|passkey/.test(u))).toBe(false)
+      } finally {
+        global.fetch = original
+      }
+    })
+
+    it('disables itself once pressed so a second tap cannot start a second code', () => {
+      render(<CrisisLock navigate={() => {}} />)
+      const button = screen.getByRole('button')
+      fireEvent.click(button)
+      expect(button).toBeDisabled()
+    })
+  })
+
+  // The hotlines must never be behind the code: someone in real distress
   // has to be able to call for help without authenticating first.
   it('keeps the hotlines reachable without verifying', () => {
     render(<CrisisLock onUnlocked={() => {}} />)
