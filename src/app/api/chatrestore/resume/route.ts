@@ -18,11 +18,11 @@ export const dynamic = 'force-dynamic'
  *
  * It is a GET that changes state, which is only safe because the request
  * carries no claim. Whether a code was entered is read from her own row, by
- * reopenAfterStepUp, inside the same five-minute window the unlock route
- * enforces, from the step-up stamp that a remembered browser can never set. A
- * link, a stale tab or a hand-typed URL therefore reopens nothing the member
- * has not just earned, and for a member who has earned it there is nothing to
- * gain by replaying it. It acts on the caller's own session only.
+ * reopenAfterStepUp, from the step-up stamp that a remembered browser can never
+ * set, and that stamp is spent by the reopening: a second request, a replayed
+ * link or a cross-site navigation finds nothing to use. A safety lock clears the
+ * stamp too, so a code entered before a lock cannot lift it. It acts on the
+ * caller's own session only.
  *
  * Whether or not it reopened anything, it redirects: a refusal sends her back
  * to the crisis screen she came from, which is still locked and still offers

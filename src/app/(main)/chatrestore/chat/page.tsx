@@ -71,7 +71,7 @@ export default async function MyVowAISessionPage() {
   // (src/lib/closed-conversation.ts). Reopening only one would send a member
   // who has just re-authenticated straight into the crisis screen. Safety
   // locks are left alone -- this page does not gate them, so it has not
-  // earned the right to lift them; /api/chatrestore/unlock does that.
+  // earned the right to lift them; /api/chatrestore/resume does that.
   if (suspended) {
     await withRls(user.id, user.role, (tx) =>
       tx.aiConversation.updateMany({

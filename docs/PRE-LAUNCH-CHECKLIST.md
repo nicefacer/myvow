@@ -43,6 +43,20 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   dashboard. Set all of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and
   `EMAIL_FROM`, then sign in once end to end to prove a code actually arrives.
   Delivery fails loudly rather than silently when mail is not configured.
+- [ ] **Reseed the AI-companion disclosure (v3). Required, and the database
+  still says "passkey".** The text members read comes from the
+  `disclosure_documents` table, not from `src/lib/disclosure-text.ts`. v3 was
+  edited in place when the passkey was replaced by an emailed code, so the
+  source says "you confirm it is you with a verification code" but any database
+  seeded before that still tells members they will confirm with a passkey -- a
+  mechanism this release deleted. `npm run disclosures:seed` does NOT fix an
+  existing row (it only reports DRIFT and leaves it alone). For a database that
+  already has v3: confirm `engagement_consents` is empty (the foreign key is
+  `Restrict`, so the delete is refused otherwise), delete the AI_COMPANION
+  ENGAGEMENT v3 row from `disclosure_documents`, then run
+  `npm run disclosures:seed` and confirm it reports no DRIFT. A brand-new
+  production database just needs the seed run once. If consents already exist
+  against v3 by the time this is read, do not edit it: add a v4.
 - [ ] Set `AUTH_CODE_PEPPER` to its own value, **distinct from `NEXTAUTH_SECRET`**.
   The code hashes fall back to `NEXTAUTH_SECRET` (and `src/lib/auth-code.ts`
   throws in production if neither is set), but a dedicated pepper means rotating

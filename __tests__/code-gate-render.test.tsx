@@ -656,6 +656,36 @@ describe('CodeGate step-up: policy 5, where success goes', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/chatrestore/chat?thread=7'))
   })
 
+  // The crisis screen sends its members back through /api/chatrestore/resume,
+  // which is a route handler. A client transition to something that is not a
+  // page is version-dependent, and a member who has just entered the right code
+  // must not depend on it, so an API target is a full page load instead.
+  it('loads an API target with a full page load, never a client transition', async () => {
+    mockSearch = new URLSearchParams({
+      purpose: 'step-up',
+      next: tokenFor('/api/chatrestore/resume?to=%2Fchatrestore%2Fchat'),
+    }).toString()
+    stepUpFetch({ body: { verified: true } })
+    // jsdom cannot navigate; it reports the attempt, which is how a full page
+    // load shows up here.
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(<CodeGate />)
+      type(await field(), '123456')
+      confirm()
+
+      await waitFor(() => expect(update).toHaveBeenCalled())
+      await waitFor(() =>
+        expect(
+          consoleError.mock.calls.some((c) => /not implemented: navigation/i.test(String(c[0])))
+        ).toBe(true)
+      )
+      expect(replace).not.toHaveBeenCalled()
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
   it('falls back to the welcome page when there is no next', async () => {
     mockSearch = 'purpose=step-up'
     stepUpFetch({ body: { verified: true } })

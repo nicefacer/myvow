@@ -89,6 +89,20 @@ describe('CrisisLock', () => {
       expect(back.searchParams.get('to')).toBe('/')
     })
 
+    it('keeps the query string of the page she was on', () => {
+      window.history.pushState({}, '', '/client/dashboard/chatrestore?thread=7')
+      try {
+        const navigate = jest.fn()
+        render(<CrisisLock navigate={navigate} />)
+        fireEvent.click(screen.getByRole('button'))
+        const url = new URL(navigate.mock.calls[0][0], 'http://localhost')
+        const back = new URL(decodeNext(url.searchParams.get('next'), '/fallback'), 'http://localhost')
+        expect(back.searchParams.get('to')).toBe('/client/dashboard/chatrestore?thread=7')
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
+    })
+
     it('does not call the unlock API or start any ceremony itself', () => {
       const fetchSpy = jest.fn(() => Promise.resolve({ ok: true, json: async () => ({ contacts: [] }) }))
       const original = global.fetch

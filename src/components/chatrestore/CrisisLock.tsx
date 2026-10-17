@@ -83,10 +83,13 @@ export function CrisisLock({
 
   function unlock() {
     setWorking(true)
-    // Back to this same page once the conversation is reopened. Read at click
-    // time because the chatrestore host serves this screen at a different path
-    // from the main site, and the browser's own address is the one that works.
-    navigate(stepUpUrl(resumeUnlockPath(window.location.pathname)))
+    // Back to this same page once the conversation is reopened, query string
+    // included so a page that keeps its state there comes back as it was. Read
+    // at click time because the chatrestore host serves this screen at a
+    // different path from the main site, and the browser's own address is the
+    // one that works.
+    const { pathname, search } = window.location
+    navigate(stepUpUrl(resumeUnlockPath(pathname + search)))
   }
 
   return (

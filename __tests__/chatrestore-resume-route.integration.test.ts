@@ -80,6 +80,37 @@ describe('GET /api/chatrestore/resume', () => {
     expect(location(res).pathname).toBe('/client/dashboard/chatrestore')
   })
 
+  it('does nothing the second time: the code is spent by the first reopening', async () => {
+    const user = await makeUser('replay')
+    const thread = await lockedThread(user.id)
+    await prisma.user.update({ where: { id: user.id }, data: { stepUpVerifiedAt: new Date() } })
+    mockSession = { user: { email: user.email } }
+
+    await call('?to=%2Fchatrestore%2Fchat')
+    expect(await statusOf(thread.id)).toBe('ACTIVE')
+
+    // The safety pipeline locks it again by a path that leaves the stamp alone;
+    // a replayed link, a stale tab or a cross-site navigation must not lift it.
+    await prisma.aiConversation.update({ where: { id: thread.id }, data: { status: 'LOCKED_BY_SAFETY' } })
+    await call('?to=%2Fchatrestore%2Fchat')
+    expect(await statusOf(thread.id)).toBe('LOCKED_BY_SAFETY')
+  })
+
+  it('does not let a code entered before a safety lock lift that lock', async () => {
+    const { lockConversationForSafety } = require('@/lib/panic')
+    const user = await makeUser('prelock')
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { stepUpVerifiedAt: new Date(Date.now() - 2 * 60 * 1000) },
+    })
+    const thread = await prisma.aiConversation.create({ data: { userId: user.id }, select: { id: true } })
+    await lockConversationForSafety(user.id, thread.id)
+    mockSession = { user: { email: user.email } }
+
+    await call('?to=%2Fchatrestore%2Fchat')
+    expect(await statusOf(thread.id)).toBe('LOCKED_BY_SAFETY')
+  })
+
   it('leaves the thread closed when no code was entered, but still sends her back to the lock', async () => {
     const user = await makeUser('nocode')
     const thread = await lockedThread(user.id)
@@ -150,7 +181,7 @@ describe('GET /api/chatrestore/resume', () => {
       ['an off-origin URL', 'https://evil.example/x'],
       ['a protocol-relative URL', '//evil.example/x'],
       ['a backslash host', `/${String.fromCharCode(92)}evil.example`],
-      ['another API route', '/api/chatrestore/unlock'],
+      ['another API route', '/api/chatrestore/panic'],
       ['this route itself', '/api/chatrestore/resume?to=%2F'],
     ])('falls back to the site root for %s', async (_label, to) => {
       const dest = await destinationFor(to)

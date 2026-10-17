@@ -262,6 +262,15 @@ export function CodeGate() {
       // The code is already spent, so there is nothing to retry here. Move on:
       // the destination and middleware read the database, not this call.
     }
+    // A route handler, not a page: /api/chatrestore/resume reopens what a safety
+    // lock closed and then redirects. A client navigation to it would ask Next
+    // for a page payload from something that is not a page, and how that falls
+    // back is version-dependent. A member who has just entered the right code
+    // must not depend on that, so any API target is a full page load.
+    if (successUrl.startsWith('/api/')) {
+      window.location.assign(successUrl)
+      return
+    }
     router.replace(successUrl)
   }, [update, router, successUrl])
 

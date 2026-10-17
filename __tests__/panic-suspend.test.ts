@@ -88,6 +88,20 @@ describe('lockConversationForSafety', () => {
     ;(prisma.aiConversation.updateMany as jest.Mock).mockRejectedValue(new Error('db down'))
     await expect(lockConversationForSafety('user-1', 'conv-1')).resolves.toBeUndefined()
   })
+
+  // A lock must ask for a code of its own, not inherit one entered just before.
+  it('clears the step-up window, and only that', async () => {
+    await lockConversationForSafety('user-1', 'conv-1')
+    expect(userUpdateMany()).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { stepUpVerifiedAt: null },
+    })
+  })
+
+  it('never throws when clearing the step-up window fails', async () => {
+    userUpdateMany().mockRejectedValue(new Error('db down'))
+    await expect(lockConversationForSafety('user-1', 'conv-1')).resolves.toBeUndefined()
+  })
 })
 
 describe('unlockConversations', () => {

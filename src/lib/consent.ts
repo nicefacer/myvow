@@ -252,6 +252,13 @@ export async function recordPlatformConsent(
  * Keyed on the current document id, not merely on provider type: seeding a v2
  * mints a new id, so everyone is asked again when the text changes.
  *
+ * And on the text itself. A consent stores the hash of what the member read;
+ * it only counts while that is still the hash of the document's body. Matching
+ * on the id alone let a sealed body be edited in place after people had
+ * consented, silently binding them to words they never saw -- the only signal a
+ * drift report that reseeding clears. With the hash in the match, such an edit
+ * asks them again instead.
+ *
  * Returns false rather than throwing when nothing is seeded. The caller is a
  * gate, and a gate that throws fails the request with a 500 instead of showing
  * the user the document they need to read.
@@ -272,6 +279,7 @@ export async function hasActivePlatformConsent(subjectId: string): Promise<boole
     where: {
       subjectId,
       disclosureDocumentId: doc.id,
+      disclosureContentHash: hashDisclosureBody(doc.bodyMarkdown),
       providerTypeAtConsent: 'AI_COMPANION',
       disclosureKind: 'ENGAGEMENT',
     },

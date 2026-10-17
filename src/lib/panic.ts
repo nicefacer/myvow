@@ -108,6 +108,20 @@ export async function lockConversationForSafety(
   } catch (err) {
     console.error('[safety] could not lock the conversation', err)
   }
+
+  // A lock must demand a code of its own. A code entered a minute before the
+  // message that tripped the pipeline is still inside the window, and without
+  // this it would lift the lock the moment anyone asked, with no code entered
+  // for it. Cleared apart from the lock write, and fail-soft like it, so a
+  // failure here can never stop the crisis response reaching the member.
+  try {
+    await prisma.user.updateMany({
+      where: { id: userId },
+      data: { stepUpVerifiedAt: null },
+    })
+  } catch (err) {
+    console.error('[safety] could not clear the step-up window', err)
+  }
 }
 
 /**
@@ -129,18 +143,44 @@ export async function unlockConversations(userId: string): Promise<number> {
  * step-up gate, or returns null if she has not earned it.
  *
  * Reads the stamp itself, from her own row, rather than taking one from the
- * caller: nothing the request carries can claim a code was entered. The same
- * window the unlock route enforces decides, and a remembered browser never
- * sets that stamp, so it cannot satisfy this.
+ * caller: nothing the request carries can claim a code was entered. The
+ * five-minute window decides, and a remembered browser never sets that stamp,
+ * so it cannot satisfy this.
+ *
+ * One code, one reopening. The stamp is spent as it is used: claimed with an
+ * update that only matches the value just read, so two requests racing on the
+ * same code cannot both win, and cleared before the threads are lifted rather
+ * than after. Reopened threads are ACTIVE, which nothing gates, so spending it
+ * costs her nothing; what it removes is a live window for a replayed link, a
+ * stale tab or a cross-site navigation to fire into. If the reopening itself
+ * fails the claim is handed back, so her code is not wasted on our error.
  */
 export async function reopenAfterStepUp(userId: string): Promise<number | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { stepUpVerifiedAt: true },
   })
-  if (!user) return null
-  if (requiresReentry({ status: 'LOCKED_BY_SAFETY' }, user.stepUpVerifiedAt?.getTime() ?? null)) {
+  if (!user?.stepUpVerifiedAt) return null
+  if (requiresReentry({ status: 'LOCKED_BY_SAFETY' }, user.stepUpVerifiedAt.getTime())) {
     return null
   }
-  return unlockConversations(userId)
+
+  const claimed = await prisma.user.updateMany({
+    where: { id: userId, stepUpVerifiedAt: user.stepUpVerifiedAt },
+    data: { stepUpVerifiedAt: null },
+  })
+  if (claimed.count !== 1) return null
+
+  try {
+    return await unlockConversations(userId)
+  } catch (err) {
+    // Only if nothing newer was stamped in the meantime.
+    await prisma.user
+      .updateMany({
+        where: { id: userId, stepUpVerifiedAt: null },
+        data: { stepUpVerifiedAt: user.stepUpVerifiedAt },
+      })
+      .catch(() => {})
+    throw err
+  }
 }

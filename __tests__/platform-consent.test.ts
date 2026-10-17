@@ -85,6 +85,47 @@ describe('hasActivePlatformConsent', () => {
     expect(await hasActivePlatformConsent('subj-1')).toBe(false)
   })
 
+  // The stored hash is what the member read. If the document's body has been
+  // edited since, an id match alone would bind her to words she never saw.
+  it('asks for the hash of the text as it stands now, so an edited body asks again', async () => {
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue(doc)
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockResolvedValue(null)
+    await hasActivePlatformConsent('subj-1')
+    const arg = (prisma.engagementConsent.findFirst as jest.Mock).mock.calls[0][0]
+    expect(arg.where.disclosureContentHash).toBe(hashDisclosureBody(doc.bodyMarkdown))
+
+    // Same row id, body edited in place: the hash asked for moves with it.
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockClear()
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue({
+      ...doc,
+      bodyMarkdown: body + ' and one more sentence',
+    })
+    await hasActivePlatformConsent('subj-1')
+    const edited = (prisma.engagementConsent.findFirst as jest.Mock).mock.calls[0][0]
+    expect(edited.where.disclosureContentHash).not.toBe(arg.where.disclosureContentHash)
+    expect(edited.where.disclosureContentHash).toBe(hashDisclosureBody(body + ' and one more sentence'))
+  })
+
+  // The same thing, behaviourally: a consent stored against the original text
+  // stops counting the moment the body behind the same row id is edited.
+  it('stops counting a consent once the body it was given against has been edited', async () => {
+    const stored = { documentId: doc.id, hash: hashDisclosureBody(body) }
+    ;(prisma.engagementConsent.findFirst as jest.Mock).mockImplementation(async ({ where }) =>
+      where.disclosureDocumentId === stored.documentId && where.disclosureContentHash === stored.hash
+        ? { id: 'c1' }
+        : null
+    )
+
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue(doc)
+    expect(await hasActivePlatformConsent('subj-1')).toBe(true)
+
+    ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue({
+      ...doc,
+      bodyMarkdown: body + ' (edited in place)',
+    })
+    expect(await hasActivePlatformConsent('subj-1')).toBe(false)
+  })
+
   it('looks for consent against the current document, not any document', async () => {
     ;(prisma.disclosureDocument.findFirst as jest.Mock).mockResolvedValue(doc)
     ;(prisma.engagementConsent.findFirst as jest.Mock).mockResolvedValue(null)
