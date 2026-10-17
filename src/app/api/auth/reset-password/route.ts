@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { consumeToken } from '@/lib/tokens'
 import { logAudit } from '@/lib/audit'
+import { revokeTrustedDevices } from '@/lib/trusted-device'
 
 /**
  * Completes the password reset started by /api/auth/forgot-password.
@@ -46,13 +47,18 @@ export async function POST(request: NextRequest) {
     data: {
       password: hashed,
       // Any outstanding admin-issued temp password is void once self-service
-      // reset succeeds, and the step-up clock restarts.
+      // reset succeeds, and both verification clocks restart.
       tempPassword: null,
       resetToken: null,
       resetTokenExp: null,
-      passkeyVerifiedAt: null,
+      loginVerifiedAt: null,
+      stepUpVerifiedAt: null,
     },
   })
+
+  // A password reset exists because the old password may be in someone else's
+  // hands. Leaving their browser trusted would make the reset cosmetic.
+  await revokeTrustedDevices(user.id)
 
   await logAudit({
     userId: user.id,

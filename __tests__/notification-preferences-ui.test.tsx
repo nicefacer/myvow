@@ -21,7 +21,10 @@ describe('NotificationPreferences', () => {
 
     await waitFor(() => expect(screen.getByText('Chat messages')).toBeInTheDocument())
     expect(screen.getByText('Groups')).toBeInTheDocument()
-    expect(screen.getByText('Community / Forum')).toBeInTheDocument()
+    // Split in Slice 23: the global feed and a coach's own forum are two
+    // switches, because for a coach they are two different pages.
+    expect(screen.getByText('Community')).toBeInTheDocument()
+    expect(screen.getByText('My Forum')).toBeInTheDocument()
     expect(screen.getByText('Billing')).toBeInTheDocument()
     expect(screen.getByText('Announcements')).toBeInTheDocument()
     expect(screen.getByText('Enable push on this device')).toBeInTheDocument()

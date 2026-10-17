@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { notifyMany } from '@/lib/notifications/notify'
 import { ADMIN_ROLES, requireOversightUser } from '@/lib/groups/oversight'
+import { OVERSIGHT_PATHS } from '@/lib/groups/oversight-routes'
 
 const REASON_MAX = 500
 
@@ -39,7 +40,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       category: 'group',
       title: 'Group flagged for review',
       message: `"${group.name}" was flagged by a ${user.role.toLowerCase()}: ${reason}`,
-      link: '/oversight/groups',
+      // Recipients are admins, so link straight into the admin dashboard view.
+      link: OVERSIGHT_PATHS.ADMIN,
     },
   )
   return NextResponse.json({ ok: true })

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
+import { requiresReentry } from '@/lib/reentry'
 
 // ai_conversations is a Phase-1 RLS table (Slice 7). Every writer in this
 // file is a safety control (panic, a crisis-triggered lock, the reentry
@@ -18,7 +19,7 @@ import { prismaElevated } from '@/lib/db-elevated'
  *
  * Suspends rather than deletes: the point of the panic control is to get the
  * conversation off the screen, not to destroy someone's history. Re-opening it
- * costs one passkey tap.
+ * costs a fresh verification code.
  */
 export async function suspendConversations(
   userId: string,
@@ -33,15 +34,17 @@ export async function suspendConversations(
     data: { status: 'SUSPENDED_BY_USER', suspendedAt: new Date() },
   })
 
-  // Invalidate any existing passkey assertion window so returning to
-  // counseling strictly requires fresh biometric 2FA re-authentication.
+  // Invalidate any existing step-up window so returning to counseling
+  // strictly requires a fresh verification code. loginVerifiedAt is left
+  // alone deliberately: a panic must cost the member her place on screen,
+  // not her session.
   try {
     await prisma.user.updateMany({
       where: { id: userId },
-      data: { passkeyVerifiedAt: null },
+      data: { stepUpVerifiedAt: null },
     })
   } catch (err) {
-    console.error('[panic] could not clear passkey assertion', err)
+    console.error('[panic] could not clear the step-up window', err)
   }
 
   return result.count
@@ -119,4 +122,25 @@ export async function unlockConversations(userId: string): Promise<number> {
     data: { status: 'ACTIVE', suspendedAt: null },
   })
   return result.count
+}
+
+/**
+ * Reopens the closed threads for a member who has just come back from the
+ * step-up gate, or returns null if she has not earned it.
+ *
+ * Reads the stamp itself, from her own row, rather than taking one from the
+ * caller: nothing the request carries can claim a code was entered. The same
+ * window the unlock route enforces decides, and a remembered browser never
+ * sets that stamp, so it cannot satisfy this.
+ */
+export async function reopenAfterStepUp(userId: string): Promise<number | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { stepUpVerifiedAt: true },
+  })
+  if (!user) return null
+  if (requiresReentry({ status: 'LOCKED_BY_SAFETY' }, user.stepUpVerifiedAt?.getTime() ?? null)) {
+    return null
+  }
+  return unlockConversations(userId)
 }

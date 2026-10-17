@@ -8,7 +8,8 @@
  * user's next earnings repay it before anything is withdrawable; a reason is
  * required and the admin recorded; spending never goes below zero, and two
  * spends cannot both take the same money; crypto entries never touch the fiat
- * balance; and a boost paid "from wallet" draws on it.
+ * balance; and a boost paid "from wallet" draws on it, while a boost of
+ * content the member does not own draws nothing.
  * Run `npm run test:db:reset` first.
  */
 export {}
@@ -188,6 +189,10 @@ describe('paying from the wallet', () => {
         isFree: true,
         gallery: '[]',
         status: 'PUBLISHED',
+        // The boost route checks ownership, so the event has to be this
+        // member's own. An events row with submittedByUserId NULL is
+        // NGO-created and no member may boost it -- see the refusal below.
+        submittedByUserId: user,
       },
       select: { id: true },
     })
@@ -206,6 +211,37 @@ describe('paying from the wallet', () => {
     )
     expect(res.status).toBe(200)
     expect(await walletBalance(user)).toMatchObject({ availableCents: 3_800, spentCents: 1_200 })
+
+    // REGRESSION: the same request against an NGO-created event takes nothing.
+    // This route once looked the entity up by id alone, so a member with a
+    // balance could spend it on the organisation's own content.
+    n += 1
+    const ngoEvent = await prisma.event.create({
+      data: {
+        title: `Event ${n}`,
+        slug: `wal-ev-${n}-${run}`,
+        description: 'd',
+        eventType: 'COMMUNITY_EVENT',
+        category: 'Community',
+        startDate: new Date(Date.now() + 86_400_000),
+        endDate: new Date(Date.now() + 90_000_000),
+        isFree: true,
+        gallery: '[]',
+        status: 'PUBLISHED',
+      },
+      select: { id: true },
+    })
+    const refused = await boostRoute.POST(
+      new Request('http://x', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ entityId: ngoEvent.id, entityType: 'EVENT', placement: 'CATEGORY_TOP' }),
+      }) as never
+    )
+    expect(refused.status).toBe(404)
+    expect(await walletBalance(user)).toMatchObject({ availableCents: 3_800, spentCents: 1_200 })
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: ngoEvent.id } })).boostedUntil).toBeNull()
+
     await prisma.boostPricing.deleteMany({ where: { entityType: 'EVENT', placement: 'CATEGORY_TOP' } })
   })
 })

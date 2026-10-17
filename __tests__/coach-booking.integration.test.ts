@@ -118,7 +118,7 @@ describe('createBookingRequest', () => {
     const client = await makeClient()
     await createBookingRequest({ clientUserId: client.id, handle: c.handle, serviceId: c.serviceId, startAt: M0900 })
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify.mock.calls[0][0]).toMatchObject({ userId: c.userId, category: 'group' })
+    expect(notify.mock.calls[0][0]).toMatchObject({ userId: c.userId, category: 'bookings', severity: 'ACTION' })
   })
 
   it('still creates the request when notify throws', async () => {
@@ -237,7 +237,7 @@ describe('confirmBookingRequest', () => {
     expect(await prisma.coachAppointment.count({ where: { id: appointment.id } })).toBe(1)
     // Best-effort notice to the booker.
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify.mock.calls[0][0]).toMatchObject({ userId: client.id, category: 'group' })
+    expect(notify.mock.calls[0][0]).toMatchObject({ userId: client.id, category: 'bookings' })
     expect(notify.mock.calls[0][0].link).toBe(`/client/dashboard/my-coaches/${c.handle}`)
   })
 

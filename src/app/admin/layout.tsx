@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import '../globals.css'
 
 interface AdminNavItem {
@@ -73,6 +74,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/community', icon: MessagesSquare, label: 'Community' },
   { href: '/admin/community-rooms', icon: DoorOpen, label: 'Community Rooms' },
   { href: '/admin/group-applications', icon: ClipboardCheck, label: 'Group Applications' },
+  { href: '/admin/group-oversight', icon: ShieldCheck, label: 'Group Oversight' },
   { href: '/admin/content-approval', icon: ShieldCheck, label: 'Content Approval' },
   { href: '/admin/promotions', icon: ArrowUpRight, label: 'Promotion Requests' },
   { href: '/admin/community-moderation', icon: ShieldCheck, label: 'Community Moderation' },
@@ -208,6 +210,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Main content */}
       <main className="flex-1 bg-gray-50 min-h-screen">
+        {/* Notification bell (Slice 25b); left padding on mobile clears the fixed menu toggle. */}
+        <div className="flex h-14 items-center justify-end border-b border-gray-200 bg-white px-6 lg:px-8">
+          <NotificationBell centerHref="/admin/notifications" />
+        </div>
         <div className="p-6 lg:p-8">{children}</div>
       </main>
     </div>

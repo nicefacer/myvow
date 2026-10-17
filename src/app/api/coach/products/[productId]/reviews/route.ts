@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { handle, limitWrites, parseBody, requireActor, HttpError } from '@/lib/coach-products/http'
 import { submitReview } from '@/lib/coach-products/reviews'
 import { prisma } from '@/lib/prisma'
+import { coachUserIdForProfile, notifyUser } from '@/lib/notifications/emit'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,12 +33,23 @@ export async function POST(req: Request, { params }: Params) {
     // Only a published product can be reviewed, and a bogus id must not leak.
     const product = await prisma.coachProduct.findFirst({
       where: { id: productId, visibility: 'PUBLISHED' },
-      select: { id: true },
+      select: { id: true, title: true, profileId: true },
     })
     if (!product) throw new HttpError(404, 'Product not found.')
 
     const input = await parseBody(req, bodySchema)
     const review = await submitReview(productId, actor.userId, input)
+
+    // Slice 25b: the coach hears about a new review of her product. Best-effort.
+    const coachUserId = await coachUserIdForProfile(product.profileId)
+    if (coachUserId && coachUserId !== actor.userId) {
+      await notifyUser(coachUserId, {
+        category: 'reviews',
+        title: 'New review',
+        message: `Someone reviewed "${product.title}".`,
+        area: 'services',
+      })
+    }
     return NextResponse.json({ review }, { status: 201 })
   })
 }

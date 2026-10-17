@@ -33,6 +33,38 @@ process.env.BLIND_INDEX_KEY ||= '1'.repeat(64)
 process.env.PHI_KEK ||= '4'.repeat(64)
 process.env.PHI_KEK_PROVIDER ||= 'env'
 
+// Cap each suite's Prisma connection pool.
+//
+// Prisma sizes a pool at num_cpus * 2 + 1 when nothing says otherwise, so the
+// figure depends on the machine: 9 on a 4-core box, more on a bigger runner.
+// Suites share one worker (maxWorkers: 1), and each test file builds its own
+// client, so the pools of any files that do not disconnect are live at the
+// same time. Measured peak before the disconnects were added: 108 connections
+// against Postgres's default max_connections of 100 -- only just over, which
+// is why suites failed intermittently with "too many clients already" and the
+// failing set moved between runs rather than staying put.
+//
+// The suites now disconnect in afterAll, which is the actual fix. This is the
+// floor under it: one forgotten disconnect should cost a few connections, not
+// the whole run, and the budget should not depend on how many cores the
+// machine has. Appended only when absent, so an explicit setting still wins.
+//
+// The integration suites repoint DATABASE_URL at myvow_test by replacing the
+// pathname of this URL, which keeps the query string -- so setting it here
+// reaches all of them without touching a single test file.
+if (process.env.DATABASE_URL) {
+  try {
+    const url = new URL(process.env.DATABASE_URL)
+    if (!url.searchParams.has('connection_limit')) {
+      url.searchParams.set('connection_limit', '5')
+      process.env.DATABASE_URL = url.toString()
+    }
+  } catch {
+    // Not a parseable URL. Leave it exactly as given: whatever reads it next
+    // will report the problem better than a setup file can.
+  }
+}
+
 beforeAll(async () => {
   const crypto = require('crypto')
   const { EnvKekProvider } = require('@/lib/crypto/env-kek')

@@ -8,6 +8,8 @@ import { requireUser } from '@/lib/session'
 import { formatCurrency } from '@/lib/utils'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
 import { GoLiveTestimonial } from '@/components/testimonials/GoLiveTestimonial'
+import { AlertsStrip } from '@/components/notifications/AlertsStrip'
+import { loadAlerts } from '@/lib/notifications/alerts'
 
 export const dynamic = 'force-dynamic'
 
@@ -130,8 +132,11 @@ export default async function ProviderDashboardPage() {
 
   const maxBeneficiaries = Math.max(1, ...topPrograms.map((p) => p._count.beneficiaries))
 
+  const alerts = await loadAlerts(user.id)
+
   return (
     <div className="space-y-6">
+      <AlertsStrip alerts={alerts} centerHref="/coach/provider-dashboard/notifications" />
       <div className="flex justify-between items-end">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Welcome back, {user.firstName}</h1>

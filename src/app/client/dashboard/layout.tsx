@@ -71,6 +71,7 @@ export default function ClientDashboardLayout({ children }: { children: ReactNod
         roleLabel="Member"
         sections={SECTIONS}
         upgradeHref="/client/dashboard/upgrade"
+        notificationsHref="/client/dashboard/notifications"
       >
         {children}
       </PortalShell>

@@ -54,7 +54,7 @@ export default async function OnDemandPastorsPage() {
       approvedAt: true,
       createdAt: true,
       userId: true,
-      user: { select: { passkeyVerifiedAt: true } },
+      user: { select: { loginVerifiedAt: true } },
       pastoralExtension: { select: { ordinationBodyName: true } },
       _count: {
         select: { sessions: { where: { status: 'ACTIVE' } } },
@@ -123,8 +123,9 @@ export default async function OnDemandPastorsPage() {
           <CardDescription data-testid="presence-disclaimer">
             The caseload guideline of {PASTORAL_CASELOAD_GUIDELINE} active sessions is a platform
             rule of thumb, not the pastor&apos;s stated availability; no pastor has told MyVow their
-            capacity. The last passkey sign-in is when the pastor last completed a passkey check
-            on MyVow -- a past event, not a sign that they are signed in now.
+            capacity. The last verified sign-in is when the pastor last completed a verification check
+            (a code, or a recognised device) on MyVow -- a past event, not a sign that they are
+            signed in now.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -135,7 +136,7 @@ export default async function OnDemandPastorsPage() {
                   <th className="px-4 py-3 font-medium">Pastoral coach</th>
                   <th className="px-4 py-3 font-medium">Caseload</th>
                   <th className="px-4 py-3 font-medium">Active sessions</th>
-                  <th className="px-4 py-3 font-medium">Last passkey sign-in</th>
+                  <th className="px-4 py-3 font-medium">Last verified sign-in</th>
                   <th className="px-4 py-3 font-medium">Ordination</th>
                   <th className="px-4 py-3 font-medium">Approved</th>
                 </tr>
@@ -143,7 +144,7 @@ export default async function OnDemandPastorsPage() {
               <tbody className="divide-y divide-slate-100">
                 {counselors.map((counselor) => {
                   const standing = caseloadStanding(counselor._count.sessions)
-                  const lastCheck = counselor.user?.passkeyVerifiedAt ?? null
+                  const lastCheck = counselor.user?.loginVerifiedAt ?? null
                   return (
                     <tr
                       key={counselor.id}

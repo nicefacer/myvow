@@ -23,6 +23,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import type { ContactMessageInput } from '@/lib/contact/contact-message-schema'
+import { notifyAdmins } from '@/lib/notifications/emit'
 
 export {
   contactMessageSchema,
@@ -82,6 +83,14 @@ export async function recordContactMessage(
       privacyNoticeVersion: input.privacyNoticeVersion,
     },
     select: { id: true },
+  })
+  // Slice 25b: nothing else surfaces these (see the admin nav note), so the
+  // admins are told. Sender details and the message stay out of the notice.
+  await notifyAdmins({
+    severity: 'ACTION',
+    title: 'New contact message',
+    message: 'A message arrived through the contact form.',
+    link: '/admin/contact-messages',
   })
   return { ok: true, id: row.id }
 }

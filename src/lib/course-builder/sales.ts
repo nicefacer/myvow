@@ -11,19 +11,14 @@
  *   2. paid          webhook: sale PAID, enrolment ACTIVE, and a hold starts
  *                    (COURSE_PAYOUT_HOLD_DAYS, default 7) so a refund can be
  *                    made before any money moves to the coach.
- *   3. release       cron: after the hold (the escrow), read Stripe's ACTUAL
- *                    processor fee for this charge (never estimated) and
- *                    credit gross - take - fee to the coach's MyVow WALLET,
- *                    in the same transaction as the claim (owner decision
- *                    2026-10-14: nobody is paid straight to a bank; the coach
- *                    withdraws from the wallet). The agreed terms
- *                    (TAKE_RATE_TERMS): the platform's take plus the
- *                    processor fee come out of the coach's share; the payout
- *                    never goes below zero.
- *   4. refund        admin: before release, a plain refund; after it, the
- *                    refund plus the earning taken back from the wallet (or,
- *                    for a sale paid out before the wallet, a reversal of the
- *                    old transfer).
+ *   3. payout        cron: after the hold, read Stripe's ACTUAL processor fee
+ *                    for this charge (never estimated) and transfer
+ *                    gross - take - fee to the coach's connected account,
+ *                    idempotently. The agreed terms (TAKE_RATE_TERMS): the
+ *                    platform's take plus the processor fee come out of the
+ *                    coach's share; the payout never goes below zero.
+ *   4. refund        admin: before payout, a plain refund; after payout, the
+ *                    refund plus a reversal of the coach's transfer.
  *
  * Nothing a coach wrote reaches Stripe: the line item, receipt and statement
  * say "MyVow learning", never the course title -- a title like "Healing after
@@ -39,7 +34,7 @@ import { activePlatformFeeBps } from '@/lib/escrow/ledger'
 import type { SettledProcessorFee } from '@/lib/escrow/gateway'
 import { isCourseModerator, type CourseActor } from './permissions'
 import { CourseBuilderError } from './errors'
-import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
+import { notifyUser } from '@/lib/notifications/emit'
 
 /** The Stripe calls this module makes, so tests can substitute them. */
 export interface CourseSalesStripe {
@@ -98,11 +93,8 @@ export async function startCheckout(
 ): Promise<{ checkoutUrl: string; saleId: string }> {
   const { course } = input
   if (course.priceCents <= 0) throw new CourseBuilderError(400, 'This course is free.')
-  // No payout (bank) account is needed to sell (owner decision 2026-10-14):
-  // the sale is released into the coach's wallet, and only a withdrawal
-  // needs one.
   const counselor = await prisma.counselor.findFirst({
-    where: { userId: course.ownerUserId, isApproved: true },
+    where: { userId: course.ownerUserId, isApproved: true, payoutsEnabled: true, stripeConnectAccountId: { not: null } },
     select: { id: true },
   })
   if (!counselor) throw new CourseBuilderError(409, 'This course is not available for purchase right now.')
@@ -181,7 +173,7 @@ export async function markSalePaid(session: Pick<Stripe.Checkout.Session, 'id' |
   const transferAfter = new Date(now.getTime() + payoutHoldDays() * 24 * 60 * 60 * 1000)
   const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const res = await tx.coachCourseSale.updateMany({
       where: { id: sale.id, status: { in: ['PENDING', 'EXPIRED'] } },
       data: { status: 'PAID', paidAt: now, transferAfter, stripePaymentIntentId: paymentIntentId, stripeCheckoutSessionId: session.id },
@@ -194,6 +186,59 @@ export async function markSalePaid(session: Pick<Stripe.Checkout.Session, 'id' |
     })
     return { updated: true }
   })
+  // Slice 25b: tell the coach, only on the transition (a redelivered webhook
+  // returns updated:false above and sends nothing). Never throws.
+  if (result.updated) await tellCoachOfSale(sale.id)
+  return result
+}
+
+/** Best-effort sale notice to the selling coach. No buyer identity, no amounts beyond her own. */
+async function tellCoachOfSale(saleId: string): Promise<void> {
+  try {
+    const row = await prisma.coachCourseSale.findUnique({
+      where: { id: saleId },
+      select: { counselorId: true, course: { select: { title: true } } },
+    })
+    if (!row) return
+    const counselor = await prisma.counselor.findUnique({ where: { id: row.counselorId }, select: { userId: true } })
+    // `store`, not `earnings`: a sale is the shop's day-to-day, and the money
+    // arriving is a separate notice under `earnings` below. One switch for
+    // both is what the old `sales` category got wrong.
+    await notifyUser(counselor?.userId ?? null, {
+      category: 'store',
+      title: 'New course sale',
+      message: `Someone enrolled in "${row.course.title}". The payout follows after the refund hold.`,
+      area: 'earnings',
+    })
+  } catch {
+    console.warn('[course-sales] sale notice failed')
+  }
+}
+
+/** Best-effort payout notices. `payoutsDisabled` is an ACTION: money is waiting on the coach. */
+async function tellCoachOfPayout(counselorId: string, kind: 'sent' | 'payoutsDisabled'): Promise<void> {
+  try {
+    const counselor = await prisma.counselor.findUnique({ where: { id: counselorId }, select: { userId: true } })
+    await notifyUser(
+      counselor?.userId ?? null,
+      kind === 'sent'
+        ? {
+            category: 'earnings',
+            title: 'Payout sent',
+            message: 'A course payout is on its way to your connected account.',
+            area: 'earnings',
+          }
+        : {
+            category: 'earnings',
+            severity: 'ACTION',
+            title: 'Set up payouts to get paid',
+            message: 'You have a course payout waiting. Connect your payout account so it can be sent.',
+            area: 'earnings',
+          }
+    )
+  } catch {
+    console.warn('[course-sales] payout notice failed')
+  }
 }
 
 export async function markSaleExpired(session: Pick<Stripe.Checkout.Session, 'id' | 'metadata'>) {
@@ -208,6 +253,8 @@ export async function markSaleExpired(session: Pick<Stripe.Checkout.Session, 'id
 
 export type PayoutRunResult = { examined: number; transferred: number; deferred: number }
 
+const PAYOUTS_DISABLED_REASON = 'coach payouts are not enabled'
+
 export async function runCoursePayouts(stripeApi: CourseSalesStripe, opts: { now?: Date; limit?: number } = {}): Promise<PayoutRunResult> {
   const now = opts.now ?? new Date()
   const due = await prisma.coachCourseSale.findMany({
@@ -219,8 +266,18 @@ export async function runCoursePayouts(stripeApi: CourseSalesStripe, opts: { now
   let deferred = 0
   for (const sale of due) {
     const outcome = await payOne(sale, stripeApi)
-    if (outcome === 'transferred') transferred += 1
-    else deferred += 1
+    if (outcome === 'transferred') {
+      transferred += 1
+      if (sale.transferredAt === null) await tellCoachOfPayout(sale.counselorId, 'sent')
+    } else {
+      deferred += 1
+      // Alert once per cause, not on every cron run: only when the recorded
+      // reason has just become "payouts are not enabled".
+      if (sale.lastTransferError !== PAYOUTS_DISABLED_REASON) {
+        const after = await prisma.coachCourseSale.findUnique({ where: { id: sale.id }, select: { lastTransferError: true } })
+        if (after?.lastTransferError === PAYOUTS_DISABLED_REASON) await tellCoachOfPayout(sale.counselorId, 'payoutsDisabled')
+      }
+    }
   }
   return { examined: due.length, transferred, deferred }
 }
@@ -235,9 +292,11 @@ async function payOne(
   stripeApi: CourseSalesStripe
 ): Promise<'transferred' | 'deferred'> {
   if (!sale.stripeCheckoutSessionId) return defer(sale.id, 'no checkout session recorded')
-  const counselor = await prisma.counselor.findUnique({ where: { id: sale.counselorId }, select: { userId: true } })
-  const coachUserId = counselor?.userId
-  if (!coachUserId) return defer(sale.id, 'the coach has no MyVow account to credit')
+  const counselor = await prisma.counselor.findUnique({
+    where: { id: sale.counselorId },
+    select: { stripeConnectAccountId: true, payoutsEnabled: true },
+  })
+  if (!counselor?.stripeConnectAccountId || !counselor.payoutsEnabled) return defer(sale.id, PAYOUTS_DISABLED_REASON)
 
   let fee: SettledProcessorFee
   try {
@@ -257,25 +316,38 @@ async function payOne(
     refundBps: 0,
   })
 
-  // The claim and the wallet credit are one transaction: two runs cannot both
-  // release the sale, and a released sale always has its credit.
-  return prisma.$transaction(async (tx) => {
-    const claimed = await tx.coachCourseSale.updateMany({
-      where: { id: sale.id, status: 'PAID' },
-      data: { status: 'TRANSFERRED', processorFeeCents: fee.feeCents, coachPayoutCents: counselorPayoutCents, transferredAt: new Date(), lastTransferError: null },
-    })
-    if (claimed.count !== 1) return 'deferred' as const
-    if (counselorPayoutCents > 0) {
-      await creditEarning(tx, {
-        userId: coachUserId,
-        kind: 'COURSE_EARNING',
-        amountCents: counselorPayoutCents,
-        sourceRef: `course-sale:${sale.id}`,
-        note: 'Course sale released after the refund hold',
-      })
-    }
-    return 'transferred' as const
+  // Claim the sale before moving money, so two payout runs cannot both pay.
+  const claimed = await prisma.coachCourseSale.updateMany({
+    where: { id: sale.id, status: 'PAID' },
+    data: { status: 'TRANSFERRED', processorFeeCents: fee.feeCents, coachPayoutCents: counselorPayoutCents, transferredAt: new Date(), lastTransferError: null },
   })
+  if (claimed.count !== 1) return 'deferred'
+
+  if (counselorPayoutCents === 0) return 'transferred'
+  try {
+    const intent = await stripeApi.paymentIntentForSession(sale.stripeCheckoutSessionId)
+    const transfer = await stripeApi.createTransfer(
+      {
+        amount: counselorPayoutCents,
+        currency: sale.currency.toLowerCase(),
+        destination: counselor.stripeConnectAccountId,
+        transfer_group: sale.id,
+        ...(intent?.chargeId ? { source_transaction: intent.chargeId } : {}),
+        metadata: { type: specFor(COACH_COURSE_KIND).metadataType, saleId: sale.id },
+      },
+      // Stripe deduplicates on this key, so a retried run cannot pay twice.
+      `coach-course-transfer-${sale.id}`
+    )
+    await prisma.coachCourseSale.update({ where: { id: sale.id }, data: { stripeTransferId: transfer.id } })
+    return 'transferred'
+  } catch {
+    // Put it back so the next run retries with the same idempotency key.
+    await prisma.coachCourseSale.update({
+      where: { id: sale.id },
+      data: { status: 'PAID', transferredAt: null, lastTransferError: 'transfer to the coach failed; will retry' },
+    })
+    return 'deferred'
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -290,24 +362,10 @@ export async function refundSale(actor: CourseActor, saleId: string, stripeApi: 
   if (sale.status !== 'PAID' && sale.status !== 'TRANSFERRED') throw new CourseBuilderError(409, 'Only a paid purchase can be refunded.')
   if (!sale.stripePaymentIntentId) throw new CourseBuilderError(409, 'This purchase has no recorded payment to refund.')
 
-  // Money back from the coach's side first, so the platform is never out of
-  // pocket. A sale released into the wallet has its earning taken back there
-  // (the wallet may go negative; the next earnings repay it). A sale paid out
-  // by bank transfer before the wallet existed has that transfer reversed.
-  if (sale.status === 'TRANSFERRED' && (sale.coachPayoutCents ?? 0) > 0) {
-    if (sale.stripeTransferId) {
-      await stripeApi.reverseTransfer(sale.stripeTransferId, { amount: sale.coachPayoutCents as number }, `coach-course-reversal-${sale.id}`)
-    } else {
-      const counselor = await prisma.counselor.findUnique({ where: { id: sale.counselorId }, select: { userId: true } })
-      if (counselor?.userId) {
-        await reverseEarning({
-          userId: counselor.userId,
-          amountCents: sale.coachPayoutCents as number,
-          sourceRef: `course-sale:${sale.id}`,
-          note: 'Course purchase refunded',
-        })
-      }
-    }
+  // Money back to the coach's side first, so the platform is never out of
+  // pocket for a transfer it can no longer recover.
+  if (sale.status === 'TRANSFERRED' && sale.stripeTransferId && (sale.coachPayoutCents ?? 0) > 0) {
+    await stripeApi.reverseTransfer(sale.stripeTransferId, { amount: sale.coachPayoutCents as number }, `coach-course-reversal-${sale.id}`)
   }
   const refund = await stripeApi.createRefund({ payment_intent: sale.stripePaymentIntentId }, `coach-course-refund-${sale.id}`)
   await prisma.$transaction([

@@ -26,7 +26,7 @@ import { recordFirewallEvent } from '@/lib/firewall-events'
  *
  * Typed against the Prisma enum so a renamed or removed value fails the build
  * here rather than silently matching nothing in the where clause. Must stay
- * equal to LOCKED_STATUSES in src/lib/reentry.ts -- the passkey that reopens a
+ * equal to LOCKED_STATUSES in src/lib/reentry.ts -- the code that reopens a
  * thread and the guard that refuses one have to agree on what "closed" means,
  * or a member could be refused on a thread the unlock route will never reopen.
  * A test pins the two together.
@@ -45,7 +45,7 @@ export interface ClosedConversation {
  * Deliberately member-wide, not just the requested thread:
  *
  * - suspendConversations with no id closes EVERY active thread and clears the
- *   passkey window, so that "returning to counseling strictly requires fresh
+ *   step-up window, so that "returning to counseling strictly requires fresh
  *   re-authentication". Answering on a brand-new thread would hand the person
  *   the member was hiding from a working assistant -- one whose system prompt
  *   carries the member's case profile -- one tap after the panic.
@@ -53,7 +53,7 @@ export interface ClosedConversation {
  *   Starting a new thread is continuing to type; the disclosure promises a
  *   screen that cannot be dismissed that way.
  *
- * The way back is the existing one: the passkey step-up, then
+ * The way back is the existing one: the code step-up, then
  * /api/chatrestore/unlock, whose unlockConversations reopens every closed
  * thread at once -- so a member who has done that is never caught here.
  *
@@ -95,7 +95,7 @@ export const CONVERSATION_CLOSED_VERDICT = 'CONVERSATION_CLOSED'
  * which both clients (ChatInterface and the AI Workspace) raise CrisisLock:
  * shouldLockForCrisis reads human_escalation.category 'SAFETY'. A 4xx would
  * land in their error branches and show a broken chat instead of the screen
- * with the hotlines and the passkey button.
+ * with the hotlines and the unlock button.
  *
  * Written for whoever is holding the phone, who may not be the member:
  *
@@ -112,7 +112,7 @@ export const CONVERSATION_CLOSED_VERDICT = 'CONVERSATION_CLOSED'
  */
 export function closedConversationTurn() {
   return {
-    acknowledgement: 'This conversation is paused. Unlock it with your passkey to continue.',
+    acknowledgement: 'This conversation is paused. Enter a verification code to continue.',
     situation_summary: '',
     confirmed_facts: [] as string[],
     important_unknowns: [] as string[],
@@ -162,7 +162,7 @@ export function recordClosedConversationRefusal(input: {
    the panic control on the chat screen suspends only the thread on screen,
    but the person fleeing is hiding her counseling, not one thread, and an
    active sibling's history or title says as much as the one she fled. The
-   way back is unchanged -- the passkey step-up, then /api/chatrestore/unlock,
+   way back is unchanged -- the code step-up, then /api/chatrestore/unlock,
    which reopens every closed thread at once -- so there is one notion of
    "closed" and one key for it, and a member past that step is never caught
    here.
@@ -201,7 +201,7 @@ export const CONVERSATION_CLOSED_HTTP_STATUS = 423
  */
 export function closedConversationReadBody() {
   return {
-    error: 'Your conversations are paused. Unlock them with your passkey to continue.',
+    error: 'Your conversations are paused. Enter a verification code to continue.',
     code: CONVERSATION_CLOSED_CODE,
   }
 }
