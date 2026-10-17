@@ -91,17 +91,53 @@ describe('deliverCode details', () => {
     expect(sendVerificationCodeEmail).toHaveBeenCalledWith(expect.objectContaining({ minutes: 5 }))
   })
 
+  // The mocked error must NAME the address, as a real SMTP rejection does
+  // ("550 ... <addr> unknown"). A message that never contained it would make the
+  // not.toContain below pass against code that logged the address verbatim.
   it('logs a delivery failure without the code or the address', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
-    sendVerificationCodeEmail.mockRejectedValue(new Error('SMTP_HOST is not set'))
+    sendVerificationCodeEmail.mockRejectedValue(
+      new Error('550 5.1.1 <member@example.test> unknown user, rejected 123456')
+    )
     await expect(
       deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
     ).rejects.toThrow()
     const logged = JSON.stringify(spy.mock.calls)
-    expect(logged).toContain('SMTP_HOST is not set')
+    // The provider's text survives, so whoever is on call can still act on it.
+    expect(logged).toContain('550 5.1.1')
+    expect(logged).toContain('unknown user')
     expect(logged).not.toContain('123456')
     expect(logged).not.toContain('member@example.test')
     spy.mockRestore()
+  })
+
+  it('redacts the address however the provider cases it', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    sendVerificationCodeEmail.mockRejectedValue(new Error('550 <MEMBER@Example.Test> unknown'))
+    await expect(
+      deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
+    ).rejects.toThrow()
+    expect(JSON.stringify(spy.mock.calls).toLowerCase()).not.toContain('member@example.test')
+    spy.mockRestore()
+  })
+
+  it('redacts the phone number from an sms provider error', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    process.env.SMS_PROVIDER_URL = 'https://sms.example.test/send'
+    const realFetch = global.fetch
+    global.fetch = jest
+      .fn()
+      .mockRejectedValue(new Error('provider refused to +15551230000: 123456')) as unknown as typeof fetch
+    try {
+      await deliverCode({ userId: 'u1', code: '123456', purpose: 'LOGIN', expiresAt: EXPIRES })
+      const logged = JSON.stringify(spy.mock.calls)
+      expect(logged).toContain('provider refused')
+      expect(logged).not.toContain('+15551230000')
+      expect(logged).not.toContain('123456')
+    } finally {
+      global.fetch = realFetch
+      spy.mockRestore()
+    }
   })
 
   // A provider (SMTP or HTTP) that rejects a message can quote it back in the

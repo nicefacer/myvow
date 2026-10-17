@@ -16,6 +16,35 @@ import { getIdentity } from '@/lib/identity'
 import { sendVerificationCodeEmail } from '@/lib/email'
 import { CODE_TTL_MS, redactCode } from '@/lib/auth-code'
 
+/**
+ * A provider's error text, safe to log: the code and the member's own contact
+ * details removed, everything else kept.
+ *
+ * The code is scrubbed because a provider that rejects a message can quote the
+ * body back. The address and phone are scrubbed because a rejection routinely
+ * names the recipient ("550 ... <member@example.test> unknown"), and a log line
+ * is the wrong place for the contact details of someone using a counseling
+ * product. The rest of the provider's text stays, so whoever is on call can
+ * still act on it. Matched case-insensitively, since providers re-case
+ * addresses; compared as literals, never as patterns.
+ */
+function scrubForLog(err: unknown, code: string, ...contacts: Array<string | null | undefined>): string {
+  let out = redactCode(err instanceof Error ? err.message : err, code)
+  for (const contact of contacts) {
+    if (!contact) continue
+    const needle = contact.toLowerCase()
+    const lower = out.toLowerCase()
+    let result = ''
+    let from = 0
+    for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, from)) {
+      result += out.slice(from, at) + '[redacted]'
+      from = at + needle.length
+    }
+    out = result + out.slice(from)
+  }
+  return out
+}
+
 /** Whether a phone leg exists in this deployment. */
 export function smsConfigured(): boolean {
   return Boolean(process.env.SMS_PROVIDER_URL?.trim())
@@ -73,8 +102,8 @@ export async function deliverCode({
     delivered.push('email')
   } catch (err) {
     // Logged without the code and without the address. The provider's own
-    // text is kept, minus any echo of the code it was asked to send.
-    console.error('[auth-code] email delivery failed', redactCode(err instanceof Error ? err.message : err, code))
+    // text is kept, minus any echo of either.
+    console.error('[auth-code] email delivery failed', scrubForLog(err, code, identity.email, identity.phone))
   }
 
   if (smsConfigured() && identity.phone) {
@@ -82,7 +111,7 @@ export async function deliverCode({
       await sendCodeBySms(identity.phone, code, minutes)
       delivered.push('sms')
     } catch (err) {
-      console.error('[auth-code] sms delivery failed', redactCode(err instanceof Error ? err.message : err, code))
+      console.error('[auth-code] sms delivery failed', scrubForLog(err, code, identity.email, identity.phone))
     }
   }
 
