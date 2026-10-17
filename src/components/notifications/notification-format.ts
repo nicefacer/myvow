@@ -17,16 +17,20 @@ export interface NotificationItem {
 
 export const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   group: 'Groups',
-  community: 'Community / Forum',
+  community: 'Community',
+  forum: 'My Forum',
   friends: 'Friends',
   chat: 'Chat messages',
   courses: 'Courses',
   billing: 'Billing',
   announcements: 'Announcements',
   bookings: 'Bookings',
-  sales: 'Sales & earnings',
-  reviews: 'Reviews & testimonials',
+  schedule: 'Schedule',
+  store: 'Store and orders',
+  earnings: 'Earnings',
+  reviews: 'Reviews and testimonials',
   approvals: 'Approvals',
+  support: 'Support',
   admin: 'Admin queues',
 }
 

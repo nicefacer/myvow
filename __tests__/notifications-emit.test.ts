@@ -60,7 +60,7 @@ describe('notifyUsers', () => {
 
   it('an explicit link wins over the area', async () => {
     users().mockResolvedValue([{ id: 'u', role: 'COACH' }])
-    await notifyUser('u', { category: 'sales', title: 't', message: 'm', area: 'earnings', link: '/meet-your-coach/x' })
+    await notifyUser('u', { category: 'earnings', title: 't', message: 'm', area: 'earnings', link: '/meet-your-coach/x' })
     expect(sent()[0].link).toBe('/meet-your-coach/x')
   })
 

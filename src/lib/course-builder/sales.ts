@@ -201,8 +201,11 @@ async function tellCoachOfSale(saleId: string): Promise<void> {
     })
     if (!row) return
     const counselor = await prisma.counselor.findUnique({ where: { id: row.counselorId }, select: { userId: true } })
+    // `store`, not `earnings`: a sale is the shop's day-to-day, and the money
+    // arriving is a separate notice under `earnings` below. One switch for
+    // both is what the old `sales` category got wrong.
     await notifyUser(counselor?.userId ?? null, {
-      category: 'sales',
+      category: 'store',
       title: 'New course sale',
       message: `Someone enrolled in "${row.course.title}". The payout follows after the refund hold.`,
       area: 'earnings',
@@ -220,13 +223,13 @@ async function tellCoachOfPayout(counselorId: string, kind: 'sent' | 'payoutsDis
       counselor?.userId ?? null,
       kind === 'sent'
         ? {
-            category: 'sales',
+            category: 'earnings',
             title: 'Payout sent',
             message: 'A course payout is on its way to your connected account.',
             area: 'earnings',
           }
         : {
-            category: 'sales',
+            category: 'earnings',
             severity: 'ACTION',
             title: 'Set up payouts to get paid',
             message: 'You have a course payout waiting. Connect your payout account so it can be sent.',

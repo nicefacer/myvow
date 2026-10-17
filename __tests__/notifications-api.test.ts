@@ -73,8 +73,8 @@ describe('PUT /api/notifications (Slice 25b)', () => {
   })
 
   it('marks all, optionally within one category', async () => {
-    await put({ markAllRead: true, category: 'sales' })
-    expect(n.updateMany.mock.calls[0][0].where).toEqual({ userId: 'me', isRead: false, category: 'sales' })
+    await put({ markAllRead: true, category: 'store' })
+    expect(n.updateMany.mock.calls[0][0].where).toEqual({ userId: 'me', isRead: false, category: 'store' })
   })
 
   it('rejects a malformed body', async () => {
