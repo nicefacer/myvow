@@ -33,6 +33,8 @@ import { payFromWallet } from '@/lib/wallet/wallet'
 import { authOptions } from '@/lib/auth'
 import { activeBoostPrice, isBoostPlacement } from '@/lib/pricing/boost-pricing'
 import { canBoost, isWalletBoostType, type WalletBoostType } from '@/lib/boost/ownership'
+import { notify } from '@/lib/notifications/notify'
+import { dashboardLink } from '@/lib/notifications/links'
 
 // The payable set lives in lib/boost/ownership.ts, next to the rule about who
 // may boost each one, rather than being spelled a second time here.
@@ -116,13 +118,18 @@ export async function POST(request: NextRequest) {
     const boostedUntil = new Date(Date.now() + price.durationDays * 86_400_000)
     await applyBoost(type, entityId, boostedUntil)
 
-    await prisma.notification.create({
-      data: {
-        userId,
-        type: 'system',
-        title: 'Content Boost Activated!',
-        message: `Your content "${title}" has been boosted for ${price.durationDays} days.`,
-      },
+    // Through notify(), so the notice carries the `billing` category that the
+    // boost.activated alert is catalogued under (lib/notifications/events.ts)
+    // and links the buyer to where the boost can be seen. A bare
+    // notification.create row had neither: it could not be filtered in the
+    // notification centre, and had nowhere to click through to. The role for
+    // the link is the one already read from the database above.
+    await notify({
+      userId,
+      category: 'billing',
+      title: 'Content Boost Activated!',
+      message: `Your content "${title}" has been boosted for ${price.durationDays} days.`,
+      link: dashboardLink(viewer.role, 'boosting'),
     })
 
     return NextResponse.json({ success: true, boostedUntil, placement: price.placement, priceCents: price.priceCents })
