@@ -171,27 +171,6 @@ export function Workspace({
     setCrisisReason('')
   }, [])
 
-  // After the code unlock the server lists threads again. Fetched here
-  // because the page rendered without them.
-  const leaveClosed = useCallback(async () => {
-    setCrisisReason(null)
-    if (!paused) return
-    try {
-      const res = await fetch('/api/chatrestore/conversations', { cache: 'no-store' })
-      const payload = await res.json().catch(() => null)
-      if (isClosedRefusal(res, payload)) {
-        enterClosed()
-        return
-      }
-      if (!res.ok) throw new Error(`conversations: ${res.status}`)
-      setConversations(payload.conversations ?? [])
-      setPaused(false)
-    } catch (err) {
-      console.error(err)
-      setError('Your conversations could not be loaded. Please refresh the page.')
-    }
-  }, [paused, enterClosed])
-
   const openThread = useCallback(async (id: string) => {
     setActiveId(id)
     setLoadingThread(true)
@@ -400,7 +379,7 @@ export function Workspace({
         verification code is the only way through.
       */}
       {crisisReason !== null && (
-        <CrisisLock reason={crisisReason} onUnlocked={() => void leaveClosed()} />
+        <CrisisLock reason={crisisReason} />
       )}
     <div className="flex h-full">
       {/* ------------------------------------------------------- Sidebar */}

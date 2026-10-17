@@ -53,12 +53,6 @@ export function CrisisLock({
    * conversation has been reopened. Replaceable so a test can observe it.
    */
   navigate?: (url: string) => void
-  /**
-   * No longer called. Reopening now happens on the server when she returns from
-   * the code page, so there is no in-page moment for a caller to react to.
-   * Accepted so existing callers keep compiling.
-   */
-  onUnlocked?: () => void
 }) {
   const [working, setWorking] = useState(false)
 

@@ -215,17 +215,7 @@ export function ChatInterface({
   return (
     <>
       {crisisReason !== null && (
-        <CrisisLock
-          reason={crisisReason}
-          onUnlocked={() => {
-            setCrisisReason(null)
-            // Opened closed, so this screen holds no history yet. The refresh
-            // re-runs the server page, which now resumes the reopened thread;
-            // the caller keys this component on the thread id, so it remounts
-            // with that history instead of keeping this empty state.
-            if (locked) router.refresh()
-          }}
-        />
+        <CrisisLock reason={crisisReason} />
       )}
       <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">
