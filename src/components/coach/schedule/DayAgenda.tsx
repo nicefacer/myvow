@@ -38,10 +38,11 @@ export function DayAgenda({
           {items.map((a) => {
             const link = safeHttpUrl(a.meetingLink)
             const cancelled = a.status === 'CANCELLED'
+            const delivered = a.status === 'COMPLETED'
             return (
               <li
                 key={a.id}
-                className={`rounded-xl border border-slate-100 p-3 text-sm ${cancelled ? 'opacity-60' : ''}`}
+                className={`rounded-xl border border-slate-100 p-3 text-sm ${cancelled || delivered ? 'opacity-60' : ''}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <button
@@ -58,6 +59,7 @@ export function DayAgenda({
                 <div className="text-slate-500">
                   {a.title}
                   {cancelled ? ' (cancelled)' : ''}
+                  {delivered ? ' (delivered)' : ''}
                 </div>
                 {link ? (
                   <a

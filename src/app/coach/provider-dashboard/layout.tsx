@@ -31,12 +31,14 @@ import {
   GraduationCap,
   ShieldCheck,
   ClipboardList,
+  Quote,
 } from 'lucide-react'
 
 const navigation = [
   { name: 'Overview', href: '/coach/provider-dashboard', icon: LayoutDashboard },
   { name: 'My Schedule', href: '/coach/provider-dashboard/schedule', icon: Calendar },
   { name: 'My Bookings', href: '/coach/provider-dashboard/bookings', icon: ClipboardList },
+  { name: 'Testimonials', href: '/coach/provider-dashboard/testimonials', icon: Quote },
   { name: 'My Courses', href: '/coach/provider-dashboard/courses', icon: BookOpen },
   { name: 'My Trainings', href: '/coach/provider-dashboard/training', icon: GraduationCap },
   { name: 'My Forum', href: '/coach/provider-dashboard/community', icon: Users },
