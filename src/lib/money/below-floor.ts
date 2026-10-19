@@ -90,9 +90,12 @@ export interface AdminInitiatedPayoutInput {
 /**
  * An administrator queues a seller's entire available balance for payout,
  * whatever its size and whatever day it is. The payout lands REQUESTED, exactly
- * as a seller's own request does: it still needs the Stripe check and a second
- * named administrator (authorisePayout refuses the seller, and the initiator
- * is refused here, so nobody moves their own money past the floor).
+ * as a seller's own request does: it still needs the Stripe check and a named
+ * administrator's authorisation. The only separation enforced is against
+ * self-benefit: authorisePayout refuses the seller, and the initiator is
+ * refused here when they are the seller, so nobody moves their own money past
+ * the floor. It does not require a different administrator to authorise than
+ * initiated (the owner asked for a human gate, not for two people).
  */
 export async function adminInitiatedPayout(input: AdminInitiatedPayoutInput): Promise<{ payoutId: string }> {
   const reason = input.reason.trim()

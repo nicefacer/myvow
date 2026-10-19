@@ -19,8 +19,8 @@ const bodySchema = z.object({
  * A named administrator queues a seller's whole available balance for payout,
  * below the withdrawal minimum and outside the weekly window (account closure,
  * or help for a seller who cannot reach their own money). The payout is
- * REQUESTED: it still needs the automatic Stripe check and a second named
- * administrator before the Friday run can pay it. The initiating user comes
+ * REQUESTED: it still needs the automatic Stripe check and a named
+ * administrator's authorisation before the Friday run can pay it. The initiating user comes
  * from the session, never the request body.
  */
 export async function POST(req: Request) {

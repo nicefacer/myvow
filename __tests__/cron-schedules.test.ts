@@ -143,6 +143,8 @@ describe('cron schedules', () => {
     expect(directive(read('myvow-cron-friday-settlement.timer'), 'OnCalendar')).toEqual([
       'Fri *-*-* 13:30:00 UTC',
     ])
+    // Daily and off-peak: dormancy is measured in days, and the run is idempotent.
+    expect(directive(read('myvow-cron-dormant-balances.timer'), 'OnCalendar')).toEqual(['*-*-* 04:20:00 UTC'])
   })
 
   it('keeps the secret off the command line in the helper', () => {

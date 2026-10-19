@@ -7,7 +7,7 @@
  * against a real database. Pins: the $100 floor governs the seller's own
  * control and not whether their money is reachable; an admin can initiate a
  * payout below it; that payout lands REQUESTED and still needs the Stripe check
- * and a second named administrator; the reason is validated (10 to 300, never
+ * and a named administrator; the reason is validated (10 to 300, never
  * cut short) and recorded on the ledger entry; a dormant balance is given
  * notice before it is queued, only once the notice period has elapsed, only
  * once per period, and any activity resets it. Every payout is produced the
@@ -144,7 +144,7 @@ describe('an admin-initiated payout', () => {
     expect((await prisma.shopPayout.findUnique({ where: { id: payoutId } }))?.status).toBe('REQUESTED')
     // It cannot be authorised before Stripe has checked it.
     await expect(authorisePayout(payoutId, otherAdminUserId, INSIDE)).rejects.toMatchObject({ status: 409 })
-    // It goes through the same two steps as any other: the check, then a second named administrator.
+    // It goes through the same two steps as any other: the check, then a named administrator's authorisation.
     await expect(verifyPayoutRequest(payoutId, okStripe, INSIDE)).resolves.toEqual({ ok: true })
     await authorisePayout(payoutId, otherAdminUserId, INSIDE)
     const after = await prisma.shopPayout.findUniqueOrThrow({ where: { id: payoutId } })
@@ -318,7 +318,8 @@ describe('the dormancy sweep', () => {
   })
 
   it('does not record a notice the seller was never sent', async () => {
-    // A seller row that notify cannot write a notice for: the user does not exist as a notification target.
+    // The in-app notice cannot be stored (notification.create rejects and notify swallows it), so the
+    // seller was never actually told: no notice may be recorded and nothing may be swept on the strength of it.
     const spy = jest.spyOn(prisma.notification, 'create').mockRejectedValue(new Error('notification table down'))
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
