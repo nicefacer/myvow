@@ -30,6 +30,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
+import { clearsAt } from '@/lib/money/clearing'
 import { sellerBalance, type SellerBalance } from '@/lib/shop/ledger'
 import { walletLockKey } from './lock'
 
@@ -130,8 +131,10 @@ export async function walletHistory(userId: string, take = 50) {
 export type EarningKind = 'SESSION_EARNING' | 'COURSE_EARNING' | 'SERVICE_EARNING'
 
 /**
- * Credits a released earning to the user's wallet, available at once (the
- * escrow or hold that preceded it was the waiting period). Runs inside the
+ * Credits a released earning to the user's wallet. It clears for withdrawal
+ * 3 days after the credit (decision D2, the service clearing window in
+ * src/lib/money/clearing.ts), not at once. `input.now` is the credit instant,
+ * not the availability instant. Runs inside the
  * caller's transaction, beside the claim that released the money, so a
  * release and its credit happen together or not at all. One per (sourceRef,
  * kind): a second call for the same source returns the first entry's id.
@@ -155,7 +158,7 @@ export async function creditEarning(
       walletKind: 'FIAT',
       sourceRef: input.sourceRef,
       note: input.note.slice(0, 300),
-      availableAt: input.now ?? new Date(),
+      availableAt: clearsAt('SERVICE', input.now ?? new Date()),
     },
     select: { id: true },
   })

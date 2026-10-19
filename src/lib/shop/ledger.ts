@@ -15,13 +15,28 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { prisma } from '@/lib/prisma'
+import { clearsAt, digitalClearingDays } from '@/lib/money/clearing'
 
-const DAY_MS = 86_400_000
+/**
+ * The environment the digital-sale clearing window is read from. An operator
+ * who set the older SHOP_EARNING_HOLD_DAYS keeps that window; MONEY_DIGITAL_CLEARING_DAYS
+ * wins when both are set.
+ */
+function digitalClearingEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env.MONEY_DIGITAL_CLEARING_DAYS === undefined && env.SHOP_EARNING_HOLD_DAYS !== undefined) {
+    return { ...env, MONEY_DIGITAL_CLEARING_DAYS: env.SHOP_EARNING_HOLD_DAYS }
+  }
+  return env
+}
 
-/** Days after payment before a sale can be withdrawn, so a refund is still possible. */
+/**
+ * Days after payment before a sale can be withdrawn. The hold used to be 7
+ * days so a refund was still possible; decision D7 now closes the refund
+ * window after 7 hours, so a digital sale clears the same day (default 0, see
+ * src/lib/money/clearing.ts). SHOP_EARNING_HOLD_DAYS is still honoured.
+ */
 export function shopEarningHoldDays(env: NodeJS.ProcessEnv = process.env): number {
-  const v = Number.parseInt(env.SHOP_EARNING_HOLD_DAYS ?? '', 10)
-  return Number.isInteger(v) && v >= 0 && v <= 90 ? v : 7
+  return digitalClearingDays(digitalClearingEnv(env))
 }
 
 /**
@@ -36,7 +51,7 @@ export async function creditSales(orderId: string, paidAt: Date = new Date()): P
     select: { id: true, sellerUserId: true, unitPriceCents: true, quantity: true },
   })
   if (items.length === 0) return 0
-  const availableAt = new Date(paidAt.getTime() + shopEarningHoldDays() * DAY_MS)
+  const availableAt = clearsAt('DIGITAL_SALE', paidAt, digitalClearingEnv(process.env))
   const res = await prisma.shopSellerLedgerEntry.createMany({
     data: items.map((i) => ({
       sellerUserId: i.sellerUserId as string,

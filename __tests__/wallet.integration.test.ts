@@ -37,7 +37,7 @@ const boostRoute = require('@/app/api/boost/payment/route') as typeof import('@/
 const adminRoute = require('@/app/api/admin/wallets/route') as typeof import('@/app/api/admin/wallets/route')
 const walletRoute = require('@/app/api/wallet/route') as typeof import('@/app/api/wallet/route')
 /* eslint-enable @typescript-eslint/no-require-imports */
-const { adjustWallet, payFromWallet, walletBalance } = wallet
+const { adjustWallet, creditEarning, payFromWallet, walletBalance } = wallet
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 let n = 0
@@ -146,6 +146,19 @@ describe('the Earnings page wallet route', () => {
   it('refuses a signed-out caller', async () => {
     getServerSession.mockResolvedValue(null)
     expect((await walletRoute.GET()).status).toBe(401)
+  })
+})
+
+describe('clearing', () => {
+  it('a session earning is not available until 3 days on', async () => {
+    const userId = await makeUser()
+    const now = new Date('2026-10-18T12:00:00.000Z')
+    await prisma.$transaction((tx) =>
+      creditEarning(tx, { userId, kind: 'SESSION_EARNING', amountCents: 5000, sourceRef: `escrow:t2a-${run}`, note: 'test', now })
+    )
+    expect((await walletBalance(userId, now)).availableCents).toBe(0)
+    expect((await walletBalance(userId, new Date('2026-10-21T11:59:59.000Z'))).availableCents).toBe(0)
+    expect((await walletBalance(userId, new Date('2026-10-21T12:00:00.000Z'))).availableCents).toBe(5000)
   })
 })
 

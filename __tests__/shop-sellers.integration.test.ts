@@ -122,11 +122,27 @@ describe('earnings', () => {
     expect(await prisma.shopSellerLedgerEntry.count({ where: { sellerUserId: seller } })).toBe(1)
   })
 
-  it('a sale is pending through the refund hold, then available', async () => {
+  it('a digital sale is available the moment it is credited', async () => {
     const buyer = await makeUser()
     const seller = await makeUser('STAFF')
     const p = await makeProduct(seller, 15)
     await paidOrder(buyer, [{ productId: p.id, quantity: 1 }])
+    const balance = await ledger.sellerBalance(seller, new Date())
+    expect(balance).toMatchObject({ availableCents: 1_500, pendingCents: 0, lifetimeSalesCents: 1_500 })
+  })
+
+  it('an operator-set SHOP_EARNING_HOLD_DAYS still holds a sale, then releases it', async () => {
+    const buyer = await makeUser()
+    const seller = await makeUser('STAFF')
+    const p = await makeProduct(seller, 15)
+    const prior = process.env.SHOP_EARNING_HOLD_DAYS
+    process.env.SHOP_EARNING_HOLD_DAYS = '7'
+    try {
+      await paidOrder(buyer, [{ productId: p.id, quantity: 1 }])
+    } finally {
+      if (prior === undefined) delete process.env.SHOP_EARNING_HOLD_DAYS
+      else process.env.SHOP_EARNING_HOLD_DAYS = prior
+    }
     const now = await ledger.sellerBalance(seller)
     expect(now).toMatchObject({ availableCents: 0, pendingCents: 1_500, lifetimeSalesCents: 1_500 })
     const later = await ledger.sellerBalance(seller, new Date(Date.now() + 8 * DAY))
