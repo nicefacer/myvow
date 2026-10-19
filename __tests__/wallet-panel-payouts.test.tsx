@@ -59,6 +59,20 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
+/**
+ * Make the browser's own zone Tokyo: any DateTimeFormat built without an explicit
+ * timeZone formats in Tokyo. Assigning process.env.TZ does not do this under jest
+ * (the test's process.env is a copy, and the machine's zone is whatever it is), so
+ * the default zone is injected instead. Undone by jest.restoreAllMocks() in afterEach.
+ */
+function browserZoneIsTokyo() {
+  const Real = Intl.DateTimeFormat
+  jest
+    .spyOn(Intl, 'DateTimeFormat')
+    .mockImplementation(((locales?: string | string[], options?: Intl.DateTimeFormatOptions) =>
+      new Real(locales, { timeZone: 'Asia/Tokyo', ...options })) as unknown as typeof Intl.DateTimeFormat)
+}
+
 describe('the withdraw control and the window', () => {
   it('is enabled when the window is open and the balance clears the minimum', async () => {
     mockWallet({ windowOpen: true, nextWindowOpensAt: null })
@@ -68,11 +82,16 @@ describe('the withdraw control and the window', () => {
   })
 
   it('is disabled when the window is shut, and names the next opening', async () => {
+    // A browser 13 hours ahead of Eastern, so the wall clock below can only come out as
+    // 4:00 PM EDT if the formatter honours the withdrawal zone. In an Eastern browser the
+    // browser's zone would give the same answer and prove nothing.
+    browserZoneIsTokyo()
     mockWallet({ windowOpen: false, nextWindowOpensAt: NEXT_OPENING })
     const button = await withdrawButton()
     expect(button.disabled).toBe(true)
-    // 4:00 PM Eastern, in the withdrawal zone and not the browser's.
+    // Tokyo would read this instant as Friday, October 23 at 5:00 AM JST.
     expect(screen.getByText(/Withdrawals open Thursday, October 22 at 4:00\s*PM EDT/)).toBeTruthy()
+    expect(screen.queryByText(/October 23|JST/)).toBeNull()
   })
 
   it('says why as well when the window is shut and the balance is short', async () => {
@@ -154,6 +173,8 @@ describe('the six payout statuses', () => {
   it('does not blank a status it does not know', async () => {
     mockWallet({ history: [{ id: 'x', amountCents: 10_000, status: 'SOMETHING_NEW', createdAt: '2026-10-01T12:00:00.000Z' }] })
     await withdrawButton()
-    await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent).not.toContain('SOMETHING_NEW'))
+    // The positive: the fallback words are there, not merely the enum absent.
+    await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent).toMatch(/in progress/))
+    expect(screen.getAllByRole('listitem')[0].textContent).not.toContain('SOMETHING_NEW')
   })
 })
