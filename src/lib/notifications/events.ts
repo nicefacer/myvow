@@ -233,6 +233,14 @@ export const ALERTS: readonly AlertDefinition[] = [
     area: 'earnings',
   },
   {
+    key: 'earnings.dormant_notice',
+    category: 'earnings',
+    severity: 'ACTION',
+    purpose: 'A balance has sat untouched; it will be queued for payout to the seller after the notice period unless they act.',
+    audiences: ['COACH', 'VOLUNTEER'],
+    area: 'earnings',
+  },
+  {
     key: 'earnings.payout_failed',
     category: 'earnings',
     severity: 'URGENT',

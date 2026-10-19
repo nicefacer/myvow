@@ -29,6 +29,7 @@ import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { walletLockKey } from '@/lib/wallet/lock'
 import { minWithdrawalCents, payoutDestination } from '@/lib/shop/payouts'
 import { WITHDRAWAL_ZONE, nextWindowOpensAt, windowOpen } from './window'
+import { REJECTION_REASON_MAX } from './authorise'
 
 export interface ClaimWithdrawalInput {
   userId: string
@@ -41,7 +42,7 @@ export interface ClaimWithdrawalInput {
   enforceFloor: boolean
   /** The admin who initiated this claim, recorded on the ledger entry. */
   initiatedByUserId?: string
-  /** Why it was initiated, recorded on the ledger entry (300 characters at most). */
+  /** Why it was initiated, recorded on the ledger entry (REJECTION_REASON_MAX characters at most; longer is refused). */
   reason?: string
 }
 
@@ -66,6 +67,13 @@ function describeInstant(at: Date): string {
 
 export async function claimWithdrawal(input: ClaimWithdrawalInput): Promise<QueuedWithdrawal> {
   const { userId, requestedCents, now } = input
+
+  // The reason is stored whole in the ledger note (a 300-character column) or
+  // not at all: a longer one is refused here, before anything is claimed, and
+  // never cut short.
+  if (input.reason !== undefined && input.reason.length > REJECTION_REASON_MAX) {
+    throw new HttpError(400, `The reason can be at most ${REJECTION_REASON_MAX} characters.`)
+  }
 
   // Asked only when the window is shut: nextWindowOpensAt is strictly after
   // `now`, so inside an open window it would name next week's opening.
@@ -105,7 +113,7 @@ export async function claimWithdrawal(input: ClaimWithdrawalInput): Promise<Queu
         amountCents: -amount,
         payoutId: payout.id,
         availableAt: now,
-        note: input.reason === undefined ? null : input.reason.slice(0, 300),
+        note: input.reason ?? null,
         createdByUserId: input.initiatedByUserId ?? null,
       },
     })
