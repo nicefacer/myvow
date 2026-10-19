@@ -81,34 +81,34 @@ it('REGRESSION: no payout account, no withdrawal -- and nothing is debited', asy
 it('withdraws everything available, transfers it idempotently, and debits the ledger', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
-  await credit(seller, 5_000)
+  await credit(seller, 15_000)
   const stripe = fakeStripe()
   const res = await withdraw(seller, null, stripe)
-  expect(res).toMatchObject({ amountCents: 5_000, status: 'PAID' })
+  expect(res).toMatchObject({ amountCents: 15_000, status: 'PAID' })
   const [params, key] = stripe.createTransfer.mock.calls[0]
-  expect(params).toMatchObject({ amount: 5_000, currency: 'usd' })
+  expect(params).toMatchObject({ amount: 15_000, currency: 'usd' })
   expect(key).toBe(`shop-withdrawal-${res.payoutId}`)
-  expect(await sellerBalance(seller)).toMatchObject({ availableCents: 0, withdrawnCents: 5_000 })
+  expect(await sellerBalance(seller)).toMatchObject({ availableCents: 0, withdrawnCents: 15_000 })
   expect((await prisma.shopPayout.findUniqueOrThrow({ where: { id: res.payoutId } })).status).toBe('PAID')
 })
 
 it('REGRESSION: never more than the available balance, and pending sales are not withdrawable', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
-  await credit(seller, 1_000)
+  await credit(seller, 10_000)
   await prisma.shopSellerLedgerEntry.create({
-    data: { sellerUserId: seller, kind: 'SALE', amountCents: 9_000, availableAt: new Date(Date.now() + 86_400_000) },
+    data: { sellerUserId: seller, kind: 'SALE', amountCents: 90_000, availableAt: new Date(Date.now() + 86_400_000) },
   })
-  await expect(withdraw(seller, 2_000, fakeStripe())).rejects.toMatchObject({ status: 409 })
-  expect((await withdraw(seller, null, fakeStripe())).amountCents).toBe(1_000)
+  await expect(withdraw(seller, 20_000, fakeStripe())).rejects.toMatchObject({ status: 409 })
+  expect((await withdraw(seller, null, fakeStripe())).amountCents).toBe(10_000)
 })
 
 it('REGRESSION: two simultaneous withdrawals cannot both spend the same money', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
-  await credit(seller, 3_000)
+  await credit(seller, 30_000)
   const stripe = fakeStripe()
-  const results = await Promise.allSettled([withdraw(seller, 3_000, stripe), withdraw(seller, 3_000, stripe)])
+  const results = await Promise.allSettled([withdraw(seller, 30_000, stripe), withdraw(seller, 30_000, stripe)])
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
   expect(stripe.createTransfer).toHaveBeenCalledTimes(1)
   expect((await sellerBalance(seller)).availableCents).toBe(0)
@@ -117,10 +117,10 @@ it('REGRESSION: two simultaneous withdrawals cannot both spend the same money', 
 it('a failed transfer returns the money as a new entry, and the payout is FAILED', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
-  await credit(seller, 2_500)
+  await credit(seller, 12_500)
   const res = await withdraw(seller, null, fakeStripe({ createTransfer: jest.fn(async () => { throw new Error('insufficient platform balance') }) }))
   expect(res.status).toBe('FAILED')
-  expect((await sellerBalance(seller)).availableCents).toBe(2_500)
+  expect((await sellerBalance(seller)).availableCents).toBe(12_500)
   const kinds = (await prisma.shopSellerLedgerEntry.findMany({ where: { sellerUserId: seller }, orderBy: { createdAt: 'asc' } })).map((e) => e.kind)
   expect(kinds).toEqual(['SALE', 'WITHDRAWAL', 'WITHDRAWAL_RETURN'])
 })
@@ -130,6 +130,27 @@ it('refuses below the minimum', async () => {
   await readyAccount(seller)
   await credit(seller, 50)
   await expect(withdraw(seller, null, fakeStripe())).rejects.toMatchObject({ status: 409 })
+})
+
+it('the smallest withdrawal is $100', () => {
+  expect(payouts.minWithdrawalCents({} as NodeJS.ProcessEnv)).toBe(10_000)
+})
+
+it('refuses a balance below the floor', async () => {
+  const seller = await makeUser()
+  await readyAccount(seller)
+  await credit(seller, 9_999)
+  await expect(withdraw(seller, null, fakeStripe())).rejects.toThrow(/smallest withdrawal/)
+})
+
+// A refund past zero leaves the seller owing money. Pins an existing guard in
+// withdraw() so a rewrite of that function cannot silently drop it.
+it('refuses a request when the balance is negative', async () => {
+  const seller = await makeUser()
+  await readyAccount(seller)
+  await credit(seller, -5_000)
+  await expect(withdraw(seller, null, fakeStripe())).rejects.toThrow(/nothing available/)
+  await expect(withdraw(seller, 1_000, fakeStripe())).rejects.toThrow(/more than your available balance/)
 })
 
 describe('onboarding', () => {

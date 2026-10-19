@@ -51,10 +51,14 @@ export async function livePayoutStripe(): Promise<PayoutStripe> {
   }
 }
 
-/** The smallest withdrawal, so a transfer is never mostly fees. */
+/**
+ * The smallest withdrawal: the owner's $100 threshold (D3), which also keeps a
+ * transfer from ever being mostly fees. SHOP_MIN_WITHDRAWAL_CENTS overrides it
+ * with any whole number of cents >= 1; anything else falls back to 10000.
+ */
 export function minWithdrawalCents(env: NodeJS.ProcessEnv = process.env): number {
   const v = Number.parseInt(env.SHOP_MIN_WITHDRAWAL_CENTS ?? '', 10)
-  return Number.isInteger(v) && v >= 1 ? v : 100
+  return Number.isInteger(v) && v >= 1 ? v : 10_000
 }
 
 export type PayoutDestination =
