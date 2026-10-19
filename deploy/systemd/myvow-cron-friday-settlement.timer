@@ -1,0 +1,18 @@
+[Unit]
+Description=MyVow cron: the Friday settlement run, weekly
+
+[Timer]
+# The weekly withdrawal window closes Friday 08:00 US Eastern (see
+# src/lib/money/window.ts). 13:30 UTC is 08:30 in winter (EST) and 09:30 in
+# summer (EDT), so the run always starts after the window has closed and the
+# queue is complete, in either season, without relying on a named time zone.
+# Refunds settle first, then every authorised withdrawal is paid in the order it
+# was requested. Transfers carry idempotency keys, so a repeat run pays nobody
+# twice; a missed run is caught up on boot.
+OnCalendar=Fri *-*-* 13:30:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-friday-settlement.service
+
+[Install]
+WantedBy=timers.target

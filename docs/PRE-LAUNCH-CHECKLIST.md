@@ -135,6 +135,9 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     course build or review interrupted by a restart never finishes.
   - `POST /api/cron/course-payouts`: hourly at :20. If it never runs, coaches
     are never paid for course sales.
+  - `POST /api/cron/friday-settlement`: weekly, Friday 13:30 UTC. If it never
+    runs, authorised seller withdrawals are never transferred and no seller is
+    paid.
   - `POST /api/cron/coach-product-payouts`: hourly at :40. If it never runs,
     unanswered deliveries are never accepted and coaches are never paid for
     product sales.

@@ -139,6 +139,10 @@ describe('cron schedules', () => {
     expect(directive(read('myvow-cron-church-metrics.timer'), 'OnCalendar')).toEqual([
       '*-*-* 00:30:00 UTC',
     ])
+    // After the withdrawal window closes Friday 08:00 Eastern, in winter and summer.
+    expect(directive(read('myvow-cron-friday-settlement.timer'), 'OnCalendar')).toEqual([
+      'Fri *-*-* 13:30:00 UTC',
+    ])
   })
 
   it('keeps the secret off the command line in the helper', () => {
