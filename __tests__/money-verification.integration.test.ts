@@ -141,11 +141,38 @@ describe('verifyPayoutRequest', () => {
     const { payoutId } = await queueRequest(sellerUserId, 20000)
     const stripeApi = stub({ payoutsEnabled: true, availableCents: 50000 })
     stripeApi.retrieveBalance.mockRejectedValue(new Error('socket hang up'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await verifyPayoutRequest(payoutId, stripeApi)
+      expect(res).toEqual({ ok: false, reason: expect.stringMatching(/stripe/i) })
+      const payout = await payoutOf(payoutId)
+      expect(payout?.status).toBe('REQUESTED')
+      expect(payout?.verificationFailureReason).toMatch(/stripe/i)
+      // The cause is never lost: a permanent fault must not look like a transient outage.
+      expect(logged).toHaveBeenCalledTimes(1)
+      const [prefix, loggedError] = logged.mock.calls[0]
+      expect(String(prefix)).toMatch(/verif/i)
+      expect(String(prefix)).toContain(payoutId)
+      expect(loggedError).toMatchObject({ message: 'socket hang up' })
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  it('refuses when the seller changed their payout account after the request was made', async () => {
+    const { payoutId } = await queueRequest(sellerUserId, 20000)
+    await prisma.shopPayoutAccount.update({ where: { userId: sellerUserId }, data: { stripeConnectAccountId: `acct_ver_changed_${run}` } })
+    const stripeApi = stub({ payoutsEnabled: true, availableCents: 50000 })
     const res = await verifyPayoutRequest(payoutId, stripeApi)
-    expect(res).toEqual({ ok: false, reason: expect.stringMatching(/stripe/i) })
+    expect(res).toEqual({ ok: false, reason: expect.stringMatching(/changed/i) })
+    // Its own reason: not the generic "payouts not enabled" one.
+    expect(res.ok === false && res.reason).not.toMatch(/not enabled/i)
+    expect(stripeApi.retrieveAccountFlags).not.toHaveBeenCalled()
+    expect(stripeApi.retrieveBalance).not.toHaveBeenCalled()
     const payout = await payoutOf(payoutId)
     expect(payout?.status).toBe('REQUESTED')
-    expect(payout?.verificationFailureReason).toMatch(/stripe/i)
+    expect(payout?.verifiedAt).toBeNull()
+    expect(payout?.verificationFailureReason).toMatch(/changed/i)
   })
 
   it('does not verify a request that is not awaiting verification', async () => {
