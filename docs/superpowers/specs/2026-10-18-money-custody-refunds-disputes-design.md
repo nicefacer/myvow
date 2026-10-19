@@ -624,3 +624,82 @@ filled in.
   means a seller holding $40 of cleared digital sales -- withdrawable today --
   can no longer reach it, possibly ever. Account closure, a dormancy sweep and
   an admin-initiated payout are the candidate escape hatches.
+
+## Owner answers (2026-10-18)
+
+### A1. All fees come from the buyer, on every surface (resolves O1)
+
+The owner's answer to O1 is the third reading: "No, all comes from buyer."
+
+So counseling, courses and coach products gain a buyer-side transaction fee,
+matching the shop's existing model. The buyer pays price plus transaction fee;
+a full refund returns the price and retains the fee (D6).
+
+This is a repricing, and the plan must treat it as one. It touches:
+
+- `settleProcessorFee` in `src/lib/escrow/money.ts`, which currently deducts
+  the processor fee from the seller.
+- `splitRefund`, whose invariant that `platformTake + counselorPayout ===
+  gross` no longer describes what the buyer paid.
+- `TAKE_RATE_TERMS` in `src/lib/coach-marketplace.ts`, which is an accepted
+  seller term stating the coach bears the processor fee and bears none of it on
+  a full refund. Both halves change, so this falls under R7's versioning and
+  re-acceptance.
+- Every price display and checkout total on counseling, courses and coach
+  products.
+
+This is large enough that it belongs in its own phase, ahead of the dispute
+work, because the dispute bands are percentages of a figure this changes.
+
+### A2. A chargeback is borne by whoever the money came from (resolves O3)
+
+"If it comes from seller, seller bear it, if it comes from admin, admin bears."
+
+So a chargeback against a seller's sale lands on that seller's wallet as a
+negative balance, repaid from future earnings in the same way `reverseEarning`
+already works. A chargeback against a MyVow sale -- physical goods,
+subscriptions, passes -- is borne by MyVow.
+
+This is consistent with the owner's general rule that the source of the money
+is responsible for the refund. `charge.dispute.created` in
+`src/app/api/webhooks/stripe/route.ts` must be extended from escrow-only to
+every surface, and must write a ledger row in every case, so money never
+leaves without an entry explaining it.
+
+### A3. No automated money penalties, confirmed (resolves D13)
+
+The owner's answer on the abuse list was "fix it then", confirming R-style
+treatment: detection flags for human review, and a named admin applies any
+forfeiture or block. No money moves on an automated reading of "lying",
+"accusing" or "provoking".
+
+### A4. Disputes extend to every surface, confirmed (confirms D11)
+
+"Build it anyway." The cost of extending the pipeline to shop, courses and
+coach products is accepted. R4 still stands within that: the shop's disputes
+are admin-only, because buyer anonymity to sellers is a deliberate existing
+decision and MyVow is the only seller of physical goods.
+
+### A5. US-only, confirmed (confirms D7)
+
+No EU or UK statutory withdrawal right is modelled.
+
+## Still open after the owner's answers
+
+- **O4** is unanswered: whether a cleared balance below $100 has any route out.
+- **O5. "Admin will enter into any dispute to ensure buyer always win."** This
+  contradicts D8, D9, D10 and D14, all of which the owner set. If a buyer
+  always wins, the 40-80% seller band never applies, D9's floor protects
+  nothing, admin becomes the entry point rather than the escalation the owner
+  chose, and a buyer can take delivery of digital work, complain, be refunded
+  in full and keep the work. The narrower reading -- that admin concedes in the
+  buyer's favour once a chargeback is filed or credibly threatened, rather than
+  contesting it -- is both standard practice and compatible with the bands.
+  Which one is meant decides whether D8 and D9 survive at all.
+- **O6. The dispute window for gigs.** The owner's answer to O2 was "dispute
+  starts immediately after buying to after 7hrs". That works for a course,
+  which is digital and available at once. It cannot work for a gig or task:
+  delivery takes days, so a window closing 7 hours after purchase would expire
+  before there is anything to dispute, and D8's entire structure concerns work
+  that was attended with evidence. A window measured from delivery rather than
+  purchase is the only reading under which D8 functions.
