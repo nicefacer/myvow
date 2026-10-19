@@ -66,6 +66,7 @@ function stub(opts: { payoutsEnabled: boolean; availableCents: number }) {
     retrieveAccountFlags: jest.fn().mockResolvedValue({ chargesEnabled: true, payoutsEnabled: opts.payoutsEnabled }),
     retrieveBalance: jest.fn().mockResolvedValue({ availableCents: opts.availableCents }),
     createTransfer: jest.fn(),
+    listTransfersFor: jest.fn(),
   } satisfies Record<keyof PayoutStripe, jest.Mock>
 }
 

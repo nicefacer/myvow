@@ -17,11 +17,19 @@
  *     an outcome we cannot read (Stripe unreachable) is NOT a refusal;
  *   - the idempotency key, the PAID row, a replayed run, and two simultaneous
  *     runs each pay exactly once.
+ *   - a transfer Stripe already made for a payout (its response was lost, and the
+ *     24 hour idempotency key has expired by the next weekly run) is recorded,
+ *     never sent again;
  * Every payout is produced the real way: queued through requestWithdrawal,
  * verified through verifyPayoutRequest, authorised through authorisePayout.
  * Stripe is a stub. Run `npm run test:db:reset` first.
  */
 export {}
+
+// The first hook of the first suite to load pays Next's cold-start cost (the
+// route suite before this one takes over 20 seconds doing the same), which
+// exceeds jest's 5000 ms default. A hook timeout here reads like a money bug.
+jest.setTimeout(30_000)
 
 const TEST_DB = 'myvow_test'
 function testDatabaseUrl(): string {
@@ -58,6 +66,7 @@ const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const { requestWithdrawal } = require('@/lib/money/requests') as typeof import('@/lib/money/requests')
 const { verifyPayoutRequest } = require('@/lib/money/verification') as typeof import('@/lib/money/verification')
 const { authorisePayout } = require('@/lib/money/authorise') as typeof import('@/lib/money/authorise')
+const { sourcesFor } = require('@/lib/money/payout-state') as typeof import('@/lib/money/payout-state')
 const { runFridaySettlement, fridayRunLimit } = require('@/lib/money/friday-run') as typeof import('@/lib/money/friday-run')
 const { sellerBalance } = require('@/lib/shop/ledger') as typeof import('@/lib/shop/ledger')
 const { reverseEarning } = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wallet')
@@ -105,6 +114,8 @@ function makeStripe(platformCents = 10_000_000) {
       transferSeq += 1
       return { id: `tr_${run}_${transferSeq}` }
     }),
+    // Stripe has no transfer for a payout unless a test says it made one.
+    listTransfersFor: jest.fn().mockResolvedValue([]),
   }
   return { stripe, state }
 }
@@ -142,12 +153,45 @@ beforeAll(async () => {
   if (current_database !== TEST_DB) throw new Error(`Refusing to run against ${current_database}`)
 })
 
+/**
+ * The run pays EVERY authorised payout and has no seller filter (nor should it),
+ * so an aggregate assertion (the limit, the counters) needs an empty queue.
+ * Payouts other suites, or an earlier run of this one, left AUTHORISED are
+ * therefore taken out of it -- by the one legal way out the state machine has
+ * besides PAID, and exactly as the run itself records a refusal: AUTHORISED ->
+ * FAILED (the WHERE names sourcesFor, never a literal) with the money returned as
+ * a new WITHDRAWAL_RETURN entry. Writing REJECTED would be an edge that does not
+ * exist, and FAILED without the return would be a FAILED payout whose money never
+ * came back.
+ */
+async function emptyTheQueue() {
+  const waiting = await prisma.shopPayout.findMany({
+    where: { status: { in: sourcesFor('PAID', 'SYSTEM') } },
+    select: { id: true, sellerUserId: true, amountCents: true },
+  })
+  for (const payout of waiting) {
+    await prisma.$transaction(async (tx) => {
+      const moved = await tx.shopPayout.updateMany({
+        where: { id: payout.id, status: { in: sourcesFor('FAILED', 'SYSTEM') } },
+        data: { status: 'FAILED', failureReason: 'Retired by the Friday run test suite.' },
+      })
+      if (moved.count === 0) return
+      await tx.shopSellerLedgerEntry.create({
+        data: {
+          sellerUserId: payout.sellerUserId,
+          kind: 'WITHDRAWAL_RETURN',
+          amountCents: payout.amountCents,
+          payoutId: payout.id,
+          availableAt: CREDITED,
+          note: 'Retired by the Friday run test suite.',
+        },
+      })
+    })
+  }
+}
+
 beforeEach(async () => {
-  // The database is shared and never cleaned (the ledger is append-only), and
-  // the run pays EVERY authorised payout. Payouts other suites, or an earlier
-  // run of this one, left AUTHORISED would be paid here and pollute the calls
-  // and counts, so they are retired first. This only touches shop_payouts.
-  await prisma.shopPayout.updateMany({ where: { status: 'AUTHORISED' }, data: { status: 'REJECTED' } })
+  await emptyTheQueue()
   mockPhaseLog.length = 0
   mockRefundPhase.fail = false
   n += 1
@@ -521,6 +565,170 @@ describe('when Stripe refuses the transfer', () => {
     const keys = stripe.createTransfer.mock.calls.map((c) => c[1])
     expect(keys).toEqual([`shop-withdrawal-${payoutId}`, `shop-withdrawal-${payoutId}`])
     log.mockRestore()
+  })
+})
+
+describe('a refusal that carries no HTTP status', () => {
+  // A request the Stripe client rejects before sending (a validation error) has
+  // type StripeInvalidRequestError and no statusCode. It is a refusal: left
+  // AUTHORISED it would be deferred, logged and retried every Friday for ever.
+  it('is a refusal: marks FAILED and returns the money', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe()
+    stripe.createTransfer.mockRejectedValue(Object.assign(new Error('Invalid destination'), { type: 'StripeInvalidRequestError' }))
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const result = await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(result).toMatchObject({ payoutsPaid: 0, payoutsFailed: 1, payoutsDeferred: 0 })
+    const payout = await payoutOf(payoutId)
+    expect(payout?.status).toBe('FAILED')
+    expect(payout?.failureReason).toBe('Invalid destination')
+    expect(await returnsOf(payoutId)).toHaveLength(1)
+    expect((await sellerBalance(seller, FRIDAY)).availableCents).toBe(20000)
+    log.mockRestore()
+  })
+
+  it('is still not a refusal when an HTTP status says the outcome is unknown', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe()
+    stripe.createTransfer.mockRejectedValue(Object.assign(new Error('bad gateway'), { type: 'StripeInvalidRequestError', statusCode: 502 }))
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const result = await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(result).toMatchObject({ payoutsFailed: 0, payoutsDeferred: 1 })
+    expect((await payoutOf(payoutId))?.status).toBe('AUTHORISED')
+    expect(await returnsOf(payoutId)).toHaveLength(0)
+    log.mockRestore()
+  })
+})
+
+// Stripe forgets an idempotency key after 24 hours and this run is weekly. A
+// transfer Stripe made whose answer we never recorded would, a week later, be a
+// brand new transfer: the seller paid twice. So Stripe is asked, per payout,
+// before anything is sent.
+describe('a transfer Stripe already made', () => {
+  it('is recorded, never sent again', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe()
+    stripe.listTransfersFor.mockResolvedValue([{ id: `tr_${run}_already` }])
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    const result = await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ payoutsPaid: 1, payoutsFailed: 0, payoutsDeferred: 0 })
+    const after = await payoutOf(payoutId)
+    expect(after?.status).toBe('PAID')
+    expect(after?.stripeTransferId).toBe(`tr_${run}_already`)
+    expect(after?.paidAt?.toISOString()).toBe(FRIDAY.toISOString())
+    expect(await returnsOf(payoutId)).toHaveLength(0)
+    // It is surfaced for the operator, with the transfer's id.
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`tr_${run}_already`))
+    warn.mockRestore()
+  })
+
+  it('is looked up by payout id, for the payout destination, from the time of the request', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const before = await payoutOf(payoutId)
+    const { stripe } = makeStripe()
+
+    await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(stripe.listTransfersFor).toHaveBeenCalledTimes(1)
+    expect(stripe.listTransfersFor).toHaveBeenCalledWith({
+      payoutId,
+      destinationAccountId: before?.destinationAccountId,
+      createdAfter: before?.queuedAt,
+    })
+  })
+
+  it('is looked up before the platform balance, because money already sent needs no cover', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe(0)
+    stripe.listTransfersFor.mockResolvedValue([{ id: `tr_${run}_already_poor` }])
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    const result = await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(result).toMatchObject({ payoutsPaid: 1, payoutsDeferred: 0 })
+    expect((await payoutOf(payoutId))?.status).toBe('PAID')
+    warn.mockRestore()
+  })
+
+  it('survives the real failure: Stripe pays, the answer is lost, and the key has expired by the next run', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe()
+    const made: Array<{ id: string; payoutId: string }> = []
+    stripe.createTransfer.mockImplementationOnce(async (params: { metadata: { payoutId: string } }) => {
+      transferSeq += 1
+      made.push({ id: `tr_${run}_lost_${transferSeq}`, payoutId: params.metadata.payoutId })
+      throw Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' })
+    })
+    stripe.listTransfersFor.mockImplementation(async (q: { payoutId: string }) =>
+      made.filter((t) => t.payoutId === q.payoutId).map((t) => ({ id: t.id }))
+    )
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    const first = await runFridaySettlement(stripe, { now: FRIDAY })
+    expect(first).toMatchObject({ payoutsPaid: 0, payoutsDeferred: 1 })
+    expect((await payoutOf(payoutId))?.status).toBe('AUTHORISED')
+    expect(made).toHaveLength(1)
+
+    // A week later Stripe has forgotten the key, so a second createTransfer
+    // would be a second payment. The run must find the first instead.
+    const second = await runFridaySettlement(stripe, { now: new Date('2026-10-30T14:00:00Z') })
+
+    expect(second.payoutsPaid).toBe(1)
+    expect(made).toHaveLength(1)
+    expect(stripe.createTransfer).toHaveBeenCalledTimes(1)
+    const after = await payoutOf(payoutId)
+    expect(after?.status).toBe('PAID')
+    expect(after?.stripeTransferId).toBe(made[0].id)
+    error.mockRestore()
+    warn.mockRestore()
+  })
+
+  it('defers, and sends nothing, when Stripe cannot be asked', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe()
+    stripe.listTransfersFor.mockRejectedValue(new Error('stripe is down'))
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const result = await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(result).toMatchObject({ payoutsPaid: 0, payoutsFailed: 0, payoutsDeferred: 1 })
+    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect((await payoutOf(payoutId))?.status).toBe('AUTHORISED')
+    expect(await returnsOf(payoutId)).toHaveLength(0)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(payoutId), expect.objectContaining({ message: 'stripe is down' }))
+    log.mockRestore()
+  })
+
+  it('records the first and shouts when Stripe has already paid the payout more than once', async () => {
+    const seller = await makeSeller()
+    const { payoutId } = await authorisedRequest(seller, 20000)
+    const { stripe } = makeStripe()
+    stripe.listTransfersFor.mockResolvedValue([{ id: `tr_${run}_dup1` }, { id: `tr_${run}_dup2` }])
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await runFridaySettlement(stripe, { now: FRIDAY })
+
+    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    expect((await payoutOf(payoutId))?.stripeTransferId).toBe(`tr_${run}_dup1`)
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(`tr_${run}_dup2`))
+    error.mockRestore()
+    warn.mockRestore()
   })
 })
 

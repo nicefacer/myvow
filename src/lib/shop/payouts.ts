@@ -27,6 +27,16 @@ export interface PayoutStripe {
   /** The platform's own USD balance available to transfer (cents), not the seller's. */
   retrieveBalance(): Promise<{ availableCents: number }>
   createTransfer(params: Stripe.TransferCreateParams, idempotencyKey: string): Promise<{ id: string }>
+  /**
+   * The transfers Stripe has already made for this payout (matched on
+   * metadata.payoutId), oldest first. Stripe forgets an idempotency key after 24
+   * hours and the Friday run is weekly, so this is the only thing that stops a
+   * transfer whose answer was lost from being sent a second time. Stripe cannot
+   * filter transfers by metadata, so the implementation lists the destination
+   * account's transfers since `createdAfter` (the payout cannot have been paid
+   * before it was requested) and matches in code.
+   */
+  listTransfersFor(query: { payoutId: string; destinationAccountId: string; createdAfter: Date }): Promise<Array<{ id: string }>>
 }
 
 export async function livePayoutStripe(): Promise<PayoutStripe> {
@@ -50,6 +60,16 @@ export async function livePayoutStripe(): Promise<PayoutStripe> {
       return { availableCents }
     },
     createTransfer: (params, key) => stripe.transfers.create(params, { idempotencyKey: key }),
+    async listTransfersFor({ payoutId, destinationAccountId, createdAfter }) {
+      // Whole seconds, rounded down, so a transfer made a moment after the
+      // request can never fall outside the window.
+      const gte = Math.floor(createdAfter.getTime() / 1000)
+      const found: Array<{ id: string; created: number }> = []
+      for await (const transfer of stripe.transfers.list({ destination: destinationAccountId, created: { gte }, limit: 100 })) {
+        if (transfer.metadata?.payoutId === payoutId) found.push({ id: transfer.id, created: transfer.created })
+      }
+      return found.sort((a, b) => a.created - b.created).map(({ id }) => ({ id }))
+    },
   }
 }
 

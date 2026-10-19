@@ -65,6 +65,7 @@ function fakeStripe(over: Partial<Record<string, jest.Mock>> = {}) {
     retrieveAccountFlags: jest.fn(async (_a: string) => ({ chargesEnabled: true, payoutsEnabled: true })),
     retrieveBalance: jest.fn(async () => ({ availableCents: 0 })),
     createTransfer: jest.fn(async (_p: unknown, _k: string) => ({ id: `tr_${run}_${++n}` })),
+    listTransfersFor: jest.fn(async () => []),
     ...over,
   }
 }

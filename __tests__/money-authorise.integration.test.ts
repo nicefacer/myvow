@@ -73,6 +73,7 @@ const okStripe: PayoutStripe = {
   retrieveAccountFlags: jest.fn().mockResolvedValue({ chargesEnabled: true, payoutsEnabled: true }),
   retrieveBalance: jest.fn().mockResolvedValue({ availableCents: 10_000_000 }),
   createTransfer: jest.fn(),
+  listTransfersFor: jest.fn(),
 }
 
 /** A real VERIFIED request: queued, then verified by the real check against a stub. */

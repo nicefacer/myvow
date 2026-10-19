@@ -28,10 +28,15 @@
  * that is not a conflict or a rate limit). An outcome we could not read (a
  * timeout, a dropped connection, a 5xx) does not say whether the money moved,
  * and returning it to the seller's balance might pay them twice. That payout is
- * left AUTHORISED (payoutsDeferred), the cause is logged, and the next run
- * retries it under the same idempotency key. Operators should reconcile such a
- * payout against Stripe (the transfer carries metadata.payoutId) before the
- * next run: Stripe forgets an idempotency key after 24 hours.
+ * left AUTHORISED (payoutsDeferred) and the cause is logged. Because the claim
+ * rolls back, the row keeps no trace that a transfer may have been made, and
+ * Stripe forgets an idempotency key after 24 hours while this run is weekly: a
+ * retry a week later would be a brand new transfer and the seller would be paid
+ * twice. So before anything is sent, Stripe is asked for the transfers it has
+ * already made for this payout (metadata.payoutId; PayoutStripe.listTransfersFor).
+ * One found is recorded as the payout's own and PAID, and nothing is sent. If
+ * Stripe cannot be asked, nothing is sent either: the payout is deferred. The
+ * idempotency key stays as the second line of defence for a retry within a day.
  *
  * Concurrency. One transaction per payout. It takes the seller's wallet lock
  * (the same pg_advisory_xact_lock key every wallet movement takes), claims
@@ -89,6 +94,7 @@ const REASON_MAX = 300
 export interface FridayRunResult {
   /** Always 0 until queued refunds exist; see refund-settlement.ts. */
   refundsSettled: number
+  /** Includes a payout Stripe had already transferred, recorded without sending again (logged). */
   payoutsPaid: number
   /** Stripe refused the transfer: marked FAILED and the money returned. */
   payoutsFailed: number
@@ -120,18 +126,22 @@ class TransferRefused extends Error {
  * of ours) is not a refusal.
  */
 function isDefiniteRefusal(error: unknown): boolean {
-  const status = (error as { statusCode?: unknown } | null)?.statusCode
-  return typeof status === 'number' && status >= 400 && status < 500 && status !== 409 && status !== 429
+  const { statusCode, type } = (error ?? {}) as { statusCode?: unknown; type?: unknown }
+  if (typeof statusCode === 'number') return statusCode >= 400 && statusCode < 500 && statusCode !== 409 && statusCode !== 429
+  // The Stripe client rejects some requests before sending them (a validation
+  // error): a StripeInvalidRequestError with no HTTP status. Nothing was sent,
+  // so it is a refusal; left AUTHORISED it would be deferred every week for ever.
+  return type === 'StripeInvalidRequestError'
 }
 
-type Candidate = { id: string; sellerUserId: string; amountCents: number; destinationAccountId: string }
+type Candidate = { id: string; sellerUserId: string; amountCents: number; destinationAccountId: string; queuedAt: Date }
 
 async function lockWallet(tx: Pick<typeof prisma, '$executeRaw'>, userId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
 }
 
 async function attemptTransfer(candidate: Candidate, stripeApi: PayoutStripe, now: Date): Promise<Outcome> {
-  const { id, sellerUserId, amountCents, destinationAccountId } = candidate
+  const { id, sellerUserId, amountCents, destinationAccountId, queuedAt } = candidate
 
   try {
     return await prisma.$transaction(
@@ -143,6 +153,18 @@ async function attemptTransfer(candidate: Candidate, stripeApi: PayoutStripe, no
         // there is nothing for this run to do.
         const current = await tx.shopPayout.findUnique({ where: { id }, select: { status: true } })
         if (!current || !sourcesFor('PAID', 'SYSTEM').includes(current.status)) return 'skipped'
+
+        // Has Stripe already paid this? Asked before the re-checks below: money
+        // that has already left needs no cover and no balance. If Stripe cannot
+        // be asked, nothing is sent -- it might be a second payment.
+        let already: Array<{ id: string }>
+        try {
+          already = await stripeApi.listTransfersFor({ payoutId: id, destinationAccountId, createdAfter: queuedAt })
+        } catch (error) {
+          console.error(`[money] friday run could not ask Stripe whether payout ${id} was already transferred`, error)
+          return 'deferred'
+        }
+        if (already.length > 0) return recordExistingTransfer(tx, id, already, now)
 
         // Re-check 1: the seller's balance. The withdrawal's own debit is
         // already in it, so below zero means money has gone since verification.
@@ -222,6 +244,35 @@ async function attemptTransfer(candidate: Candidate, stripeApi: PayoutStripe, no
 }
 
 /**
+ * Stripe has already transferred this payout (an earlier run's answer was lost):
+ * record that transfer as the payout's own, AUTHORISED -> PAID, and send nothing.
+ * Runs inside the seller's wallet lock, with the same conditional claim as a
+ * normal payment. More than one transfer means the seller has already been paid
+ * twice; the first is recorded and all are logged at error level, for a person
+ * to recover.
+ */
+async function recordExistingTransfer(
+  tx: Pick<typeof prisma, 'shopPayout'>,
+  payoutId: string,
+  transfers: Array<{ id: string }>,
+  now: Date
+): Promise<Outcome> {
+  const [first] = transfers
+  const claim = await tx.shopPayout.updateMany({
+    where: { id: payoutId, status: { in: sourcesFor('PAID', 'SYSTEM') } },
+    data: { status: 'PAID', paidAt: now, stripeTransferId: first.id },
+  })
+  if (claim.count === 0) return 'skipped'
+  console.warn(`[money] friday run: payout ${payoutId} was already transferred by Stripe (${first.id}); recorded as paid, nothing sent`)
+  if (transfers.length > 1) {
+    console.error(
+      `[money] friday run: payout ${payoutId} was transferred more than once by Stripe (${transfers.map((t) => t.id).join(', ')}); the seller has been overpaid`
+    )
+  }
+  return 'paid'
+}
+
+/**
  * Records a refused transfer: AUTHORISED -> FAILED and the money back to the
  * seller as a new WITHDRAWAL_RETURN entry, in one transaction. The conditional
  * claim is what keeps a repeated or raced run from returning the money twice.
@@ -272,7 +323,7 @@ export async function runFridaySettlement(
     where: { status: { in: sourcesFor('PAID', 'SYSTEM') } },
     orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }],
     take: limit,
-    select: { id: true, sellerUserId: true, amountCents: true, destinationAccountId: true },
+    select: { id: true, sellerUserId: true, amountCents: true, destinationAccountId: true, queuedAt: true },
   })
 
   const result: FridayRunResult = { refundsSettled, payoutsPaid: 0, payoutsFailed: 0, payoutsStale: 0, payoutsDeferred: 0 }
