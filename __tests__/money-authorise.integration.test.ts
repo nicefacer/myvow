@@ -215,6 +215,24 @@ describe('rejectPayout', () => {
     expect((await sellerBalance(seller2, DECIDE_AT)).availableCents).toBe(20000)
   })
 
+  // The ledger note holds 300 characters and there is no other home for the
+  // reason, so a longer one is refused outright rather than cut short.
+  it('refuses a reason longer than 300 characters and changes nothing', async () => {
+    const { payoutId } = await verifiedRequest(sellerUserId, 20000)
+    await expect(rejectPayout(payoutId, adminUserId, 'x'.repeat(301), DECIDE_AT)).rejects.toThrow(/300/)
+    expect((await payoutOf(payoutId))?.status).toBe('VERIFIED')
+    const entries = await prisma.shopSellerLedgerEntry.findMany({ where: { payoutId } })
+    expect(entries.map((e) => e.kind)).toEqual(['WITHDRAWAL'])
+  })
+
+  it('accepts a reason of exactly 300 characters and keeps all of it', async () => {
+    const { payoutId } = await verifiedRequest(sellerUserId, 20000)
+    const reason = 'y'.repeat(300)
+    await rejectPayout(payoutId, adminUserId, reason, DECIDE_AT)
+    const returned = await prisma.shopSellerLedgerEntry.findFirst({ where: { payoutId, kind: 'WITHDRAWAL_RETURN' } })
+    expect(returned?.note).toBe(reason)
+  })
+
   it('refuses an unknown payout', async () => {
     await expect(rejectPayout('00000000-0000-4000-8000-000000000000', adminUserId, 'balance disputed')).rejects.toThrow(/not found/i)
   })

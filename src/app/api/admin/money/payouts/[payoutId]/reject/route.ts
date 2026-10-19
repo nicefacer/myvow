@@ -4,10 +4,10 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { CourseBuilderError } from '@/lib/course-builder/errors'
-import { rejectPayout } from '@/lib/money/authorise'
+import { rejectPayout, REJECTION_REASON_MAX } from '@/lib/money/authorise'
 
 const bodySchema = z.object({
-  reason: z.string().min(10).max(2000),
+  reason: z.string().min(10).max(REJECTION_REASON_MAX),
 })
 
 /**
@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ payoutI
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {
-    return NextResponse.json({ error: 'A rejection needs a reason of 10 to 2000 characters.' }, { status: 400 })
+    return NextResponse.json({ error: `A rejection needs a reason of 10 to ${REJECTION_REASON_MAX} characters.` }, { status: 400 })
   }
 
   try {

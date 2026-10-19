@@ -33,8 +33,13 @@ import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { sourcesFor } from './payout-state'
 
-/** ShopSellerLedgerEntry.note is capped at 300 characters. */
-const NOTE_MAX = 300
+/**
+ * The rejection reason is stored in ShopSellerLedgerEntry.note, a 300-character
+ * column, and nowhere else. A longer reason is refused rather than cut short:
+ * the written reason a named person refused a withdrawal must never be silently
+ * lost. The route validates against this same limit.
+ */
+export const REJECTION_REASON_MAX = 300
 
 export async function authorisePayout(payoutId: string, adminUserId: string, now: Date = new Date()): Promise<void> {
   const payout = await prisma.shopPayout.findUnique({ where: { id: payoutId }, select: { sellerUserId: true } })
@@ -54,7 +59,15 @@ export async function authorisePayout(payoutId: string, adminUserId: string, now
   if (moved.count === 0) throw new HttpError(409, 'This payout is no longer awaiting authorisation.')
 }
 
+/**
+ * Deliberately no self-rejection rule: rejecting your own request only returns
+ * your own money, so it needs no second person (unlike authorising it).
+ */
 export async function rejectPayout(payoutId: string, adminUserId: string, reason: string, now: Date = new Date()): Promise<void> {
+  // Checked here, not only in the route, so a direct caller cannot lose data either.
+  if (reason.length > REJECTION_REASON_MAX) {
+    throw new HttpError(400, `A rejection reason can be at most ${REJECTION_REASON_MAX} characters.`)
+  }
   const payout = await prisma.shopPayout.findUnique({ where: { id: payoutId }, select: { sellerUserId: true, amountCents: true } })
   if (!payout) throw new HttpError(404, 'Payout not found.')
 
@@ -74,7 +87,7 @@ export async function rejectPayout(payoutId: string, adminUserId: string, reason
         amountCents: payout.amountCents,
         payoutId,
         availableAt: now,
-        note: reason.slice(0, NOTE_MAX),
+        note: reason,
         createdByUserId: adminUserId,
       },
     })
