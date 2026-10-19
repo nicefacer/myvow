@@ -519,36 +519,105 @@ export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe
   if (!order.stripePaymentIntentId) throw new HttpError(409, 'This order has no recorded payment to refund.')
 
   // Money back from the coach's side first, so the platform is never out of
-  // pocket. An order released into the wallet has its earning taken back
-  // there (the wallet may go negative; the next earnings repay it); one paid
-  // by bank transfer before the wallet existed has that transfer reversed.
-  if (order.transferredAt && (order.coachPayoutCents ?? 0) > 0) {
-    if (order.stripeTransferId) {
-      await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
-    } else {
-      const counselor = await prisma.counselor.findUnique({ where: { id: order.counselorId }, select: { userId: true } })
-      if (counselor?.userId) {
-        await reverseEarning({
-          userId: counselor.userId,
-          amountCents: order.coachPayoutCents as number,
-          sourceRef: `coach-order:${order.id}`,
-          note: 'Service order refunded',
-          now,
-        })
-      }
-    }
-  }
+  // pocket.
+  await takeBackCoachShare(order, stripeApi, now)
   // The whole charge, tax included: the buyer gets back what they paid.
   const refund = await stripeApi.createRefund({ payment_intent: order.stripePaymentIntentId }, `coach-product-refund-${order.id}`)
-  await prisma.coachProductOrder.updateMany({
-    where: { id: order.id, status: { in: sources } },
-    data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
+
+  // Record the refund only if the order is still as it was read. The hourly
+  // sweep can release it between the read above and this write, and releasing
+  // does NOT change the status -- payOne claims on (ACCEPTED, transferredAt
+  // null) and only sets transferredAt -- so a WHERE naming the status alone
+  // would still match, the order would end REFUNDED, and the coach would keep
+  // an unreversed SERVICE_EARNING credit: buyer refunded and coach paid.
+  // transferredAt is therefore part of the claim. It relies on READ COMMITTED,
+  // under which the WHERE is re-evaluated against the committed row, so an
+  // order that moved gives count 0. This mirrors refundSale in
+  // src/lib/course-builder/sales.ts, where the same race is claimed on status.
+  const recordRefund = (transferredAt: Date | null) =>
+    prisma.coachProductOrder
+      .updateMany({
+        where: { id: order.id, status: { in: sources }, transferredAt },
+        data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
+      })
+      .then((r) => r.count === 1)
+
+  if (await recordRefund(order.transferredAt)) {
+    await finishRefund(order, now)
+    return { status: 'REFUNDED' as const }
+  }
+
+  // The buyer has already been refunded, so this cannot be aborted: either the
+  // order is finished off correctly or it is flagged loudly.
+  const current = await prisma.coachProductOrder.findUnique({ where: { id: order.id } })
+  if (current?.status === 'REFUNDED') return { status: 'REFUNDED' as const } // a concurrent refund finished first
+  if (current && current.transferredAt && !order.transferredAt && sources.includes(current.status)) {
+    // Released underneath us: take the share back now, then claim against what
+    // the order actually is.
+    await takeBackCoachShare(current, stripeApi, now)
+    if (await recordRefund(current.transferredAt)) {
+      await finishRefund(current, now)
+      return { status: 'REFUNDED' as const }
+    }
+  }
+  console.error('[coach-products] order changed underneath a refund after Stripe refunded the buyer', {
+    orderId: order.id,
+    readAs: order.status,
+    readTransferred: order.transferredAt !== null,
+    nowStatus: current?.status ?? null,
+    nowTransferred: current?.transferredAt !== null && current !== null,
   })
-  // An order that was never released was never credited to the coach, so a card
-  // dispute that already took its share from the wallet has nothing left to be
-  // repaid by: give it back. (A released order's debit and reversal were netted
-  // by reverseEarning above.) The refund is done, so a failure here is logged
-  // with its cause for a person to finish rather than failing it.
+  throw new HttpError(409, 'The buyer was refunded, but the order changed while it was being refunded and needs manual review.')
+}
+
+/**
+ * The coach's side of a refund. An order released into the wallet has its
+ * earning taken back there (the wallet may go negative; the next earnings repay
+ * it); one paid by bank transfer before the wallet existed has that transfer
+ * reversed. An order that was never released owes nothing yet.
+ *
+ * Idempotent: reverseEarning is one per source, and the Stripe reversal carries
+ * a fixed idempotency key, so the recovery branch above can call this a second
+ * time safely.
+ */
+async function takeBackCoachShare(
+  order: { id: string; counselorId: string; transferredAt: Date | null; coachPayoutCents: number | null; stripeTransferId: string | null },
+  stripeApi: ProductSalesStripe,
+  now: Date
+): Promise<void> {
+  if (!order.transferredAt || (order.coachPayoutCents ?? 0) <= 0) return
+  if (order.stripeTransferId) {
+    await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
+    return
+  }
+  const counselor = await prisma.counselor.findUnique({ where: { id: order.counselorId }, select: { userId: true } })
+  if (!counselor?.userId) {
+    // Released, but there is no wallet the credit can have gone to. Loud rather
+    // than silent: this is money the coach was paid that nothing is taking back.
+    console.error('[coach-products] a released order is being refunded but the coach has no MyVow account to take the earning back from; needs manual review', { orderId: order.id })
+    return
+  }
+  await reverseEarning({
+    userId: counselor.userId,
+    amountCents: order.coachPayoutCents as number,
+    sourceRef: `coach-order:${order.id}`,
+    note: 'Service order refunded',
+    now,
+  })
+}
+
+/**
+ * After the refund is recorded: give back a card-dispute debit the coach can no
+ * longer be repaid by, and tell the buyer.
+ *
+ * The giveback is for an order that was never released, so it is decided by the
+ * order the claim actually matched, never the stale read: an order released
+ * during the refund had its debit and reversal netted by reverseEarning, and
+ * handing the debit back as well would pay the coach for a sale that was both
+ * disputed and refunded. The refund is done and cannot be undone, so a failure
+ * here is logged with its cause for a person to finish rather than failing it.
+ */
+async function finishRefund(order: { id: string; transferredAt: Date | null; buyerUserId: string }, now: Date): Promise<void> {
   if (!order.transferredAt) {
     try {
       await returnChargebackOfUnreleasedSale(`coach-order:${order.id}`, now)
@@ -557,7 +626,6 @@ export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe
     }
   }
   await tell(order.buyerUserId, 'Your order was refunded', 'A refund for your service order is on its way.', BUYER_ORDERS)
-  return { status: 'REFUNDED' as const }
 }
 
 // ---------------------------------------------------------------------------

@@ -452,6 +452,80 @@ describe('refundOrder', () => {
     const { orderId } = await checkout(f)
     await expect(refundOrder(orderId, fakeStripe())).rejects.toMatchObject({ status: 409 })
   })
+
+  /**
+   * The race a status-only WHERE cannot catch, and the mirror of the one
+   * refundSale already recovers from (src/lib/course-builder/sales.ts).
+   *
+   * Releasing a coach-product order does not change its status: payOne claims
+   * on (ACCEPTED, transferredAt null) and only sets transferredAt. So if the
+   * hourly sweep releases the order between the refund's read and its write, a
+   * WHERE naming the status alone still matches, the order ends REFUNDED, and
+   * the coach keeps an unreversed SERVICE_EARNING credit: buyer refunded and
+   * coach paid, silently. The sweep is run here from inside the Stripe refund
+   * call, which is exactly where it would land.
+   */
+  it('recovers when the sweep releases the order between the refund read and the write', async () => {
+    const id = await deliveredOrder(f)
+    await buyerMove(id, f.buyerId, 'accept')
+    const released = new Date(Date.now() + 8 * DAY)
+    const stripe = fakeStripe({
+      createRefund: jest.fn(async () => {
+        await runProductOrderSweep(fakeStripe(), { now: released })
+        return { id: `re_race_${run}` }
+      }),
+    })
+
+    expect(await refundOrder(id, stripe)).toEqual({ status: 'REFUNDED' })
+
+    const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id } })
+    expect(row.status).toBe('REFUNDED')
+    expect(row.transferredAt).not.toBeNull()
+    const entries = await prisma.shopSellerLedgerEntry.findMany({
+      where: { sourceRef: `coach-order:${id}` },
+      orderBy: { createdAt: 'asc' },
+    })
+    // The credit the race created is taken back: the coach keeps nothing.
+    expect(entries.map((e) => [e.kind, e.amountCents])).toEqual([
+      ['SERVICE_EARNING', row.coachPayoutCents],
+      ['EARNING_REVERSAL', -(row.coachPayoutCents as number)],
+    ])
+  })
+
+  /**
+   * The second half of the same stale read: returnChargebackOfUnreleasedSale is
+   * only honest for an order that was never credited. On an order released
+   * during the race the debit must be kept -- reverseEarning has already netted
+   * it against the credit, and giving it back as well would hand the coach
+   * money for a sale that was both disputed and refunded.
+   */
+  it('keeps a card-dispute debit on an order the race released', async () => {
+    const id = await deliveredOrder(f)
+    await buyerMove(id, f.buyerId, 'accept')
+    await prisma.shopSellerLedgerEntry.create({
+      data: {
+        sellerUserId: f.coachUserId,
+        kind: 'CHARGEBACK',
+        amountCents: -5_000,
+        sourceRef: `chargeback:dp_race_${run}`,
+        disputedSaleRef: `coach-order:${id}`,
+        availableAt: new Date(Date.now() - DAY),
+      },
+    })
+    const stripe = fakeStripe({
+      createRefund: jest.fn(async () => {
+        await runProductOrderSweep(fakeStripe(), { now: new Date(Date.now() + 8 * DAY) })
+        return { id: `re_race2_${run}` }
+      }),
+    })
+
+    await refundOrder(id, stripe)
+
+    const reversals = await prisma.shopSellerLedgerEntry.findMany({
+      where: { kind: 'CHARGEBACK_REVERSAL', disputedSaleRef: `coach-order:${id}` },
+    })
+    expect(reversals).toEqual([])
+  })
 })
 
 describe('the product repository after a sale', () => {
