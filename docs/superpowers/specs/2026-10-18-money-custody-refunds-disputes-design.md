@@ -477,15 +477,22 @@ together, because the dispute and add-on work emerged during the same
 conversation. A plan should phase it:
 
 1. Custody confirmation, clearing changes, the withdrawal window, the admin
-   gate, and the restricted directory. This is the money-safety core.
-2. The buyer-to-seller dispute path on counseling, where the pipeline already
+   gate, the course migration to the wallet (R1), the balance-floor escape
+   routes (A6), chargeback handling on every surface (A2), and the restricted
+   directory. This is the money-safety core.
+2. The fee repricing (A1): all transaction fees from the buyer on every
+   surface, with the seller terms versioned and re-accepted (R7). This comes
+   before the dispute work because the refund bands are percentages of a figure
+   it changes.
+3. The buyer-to-seller dispute path on counseling, where the pipeline already
    exists.
-3. Disputes extended to shop, courses and coach products.
-4. Add-ons.
-5. The refund policy page, the abuse ladder, and the ranking link.
+4. Disputes extended to courses and coach products, and admin-only disputes on
+   the shop (R4).
+5. Add-ons.
+6. The refund policy page, the abuse ladder, and the ranking link.
 
-Phases 2 and 3 are the ones that reduce chargeback risk, so they should not
-drift far behind phase 1.
+Phases 3 and 4 are the ones that reduce chargeback risk, so they should not
+drift far behind the first two.
 
 ## Builder check resolutions (2026-10-18)
 
@@ -684,22 +691,54 @@ decision and MyVow is the only seller of physical goods.
 
 No EU or UK statutory withdrawal right is modelled.
 
-## Still open after the owner's answers
+### A6. A balance below the floor has three routes out (resolves O4)
 
-- **O4** is unanswered: whether a cleared balance below $100 has any route out.
-- **O5. "Admin will enter into any dispute to ensure buyer always win."** This
-  contradicts D8, D9, D10 and D14, all of which the owner set. If a buyer
-  always wins, the 40-80% seller band never applies, D9's floor protects
-  nothing, admin becomes the entry point rather than the escalation the owner
-  chose, and a buyer can take delivery of digital work, complain, be refunded
-  in full and keep the work. The narrower reading -- that admin concedes in the
-  buyer's favour once a chargeback is filed or credibly threatened, rather than
-  contesting it -- is both standard practice and compatible with the bands.
-  Which one is meant decides whether D8 and D9 survive at all.
-- **O6. The dispute window for gigs.** The owner's answer to O2 was "dispute
-  starts immediately after buying to after 7hrs". That works for a course,
-  which is digital and available at once. It cannot work for a gig or task:
-  delivery takes days, so a window closing 7 hours after purchase would expire
-  before there is anything to dispute, and D8's entire structure concerns work
-  that was attended with evidence. A window measured from delivery rather than
-  purchase is the only reading under which D8 functions.
+The owner approved all three: account closure, a dormancy sweep, and an
+admin-initiated payout. So the $100 threshold governs the seller's own
+withdraw control, not whether their money is reachable at all.
+
+The dormancy sweep is the one with a policy edge the builder should not invent:
+it needs a dormancy period, a notice to the seller before it runs, and the same
+Stripe verification and named-admin authorisation as any other outbound
+movement (D4). It is not a path around the human gate.
+
+### A7. The buyer wins only once a chargeback is in play (resolves O5)
+
+"Only chargebacks." Admin concedes in the buyer's favour when a chargeback is
+filed or credibly threatened, rather than contesting it -- contesting usually
+loses, costs the fee regardless, and the loss still counts against the Stripe
+account.
+
+Everything else is unchanged: D8's 40-80% band stays in force, D9's floor keeps
+binding a mutual settlement, and D10's order stands, with the parties first and
+admin as the escalation rather than the entry point.
+
+A conceded chargeback is not an adjudicated loss. Under R6 it is its own
+resolution route, and the builder should not let it weigh on the seller's
+ranking as though an admin had upheld a claim against them. The money still
+lands on the seller under A2 where the sale was theirs.
+
+### A8. Three days from delivery, and counseling is a gig (resolves O6)
+
+Work is finalised 3 days after delivery, after which the buyer's window to ask
+for a revisit is gone. Counseling is a form of gig and takes the same bands and
+the same dispute rules -- but it has **no revisit**, because a session cannot
+be re-performed.
+
+This requires no change to either window, which is worth stating plainly so
+nobody "fixes" them:
+
+- `CLIENT_WINDOW_HOURS = 72` in `src/lib/escrow/ledger.ts` is already exactly
+  3 days, set from `markCounselorComplete`, which is delivery.
+- `acceptanceDays` in `order-state.ts` already defaults to 3, from delivery.
+
+What does differ, and must be preserved rather than unified away: the gig state
+table has `DELIVERED -> DELIVERING` by the buyer, once, which is the revisit.
+Counseling escrow has no equivalent edge and must not gain one. "Counseling is
+a form of gig" means it shares the bands and the pipeline, not that it shares
+the revision step.
+
+## Nothing open
+
+Every question raised by the builder check or by this design has an answer
+above. The document is ready to plan from once the owner approves it.
