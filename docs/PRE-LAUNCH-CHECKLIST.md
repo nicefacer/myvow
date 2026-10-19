@@ -140,6 +140,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     dormant seller balances are never noticed or queued, so a balance below
     the withdrawal minimum that nobody asks for stays unreachable (the other
     two routes out, account closure and an admin-initiated payout, still work).
+  - `POST /api/cron/payout-verification`: hourly at :10. Re-runs the automatic
+    Stripe check on every withdrawal still waiting for it. If it never runs, a
+    request whose check hit a Stripe outage stays unverified, so no
+    administrator can authorise it and the seller's debited balance waits a
+    week; a payout queued by the dormancy sweep is never checked at all.
   - `POST /api/cron/coach-product-payouts`: hourly at :40. If it never runs,
     unanswered deliveries are never accepted and coaches are never paid for
     product sales or course sales (it credits the wallet for both).

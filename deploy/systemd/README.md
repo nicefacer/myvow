@@ -14,6 +14,7 @@ Nothing schedules the cron routes on the Contabo host except these units.
 | `POST /api/cron/course-ai-jobs` | `myvow-cron-course-ai-jobs.timer` | every minute | Resumes AI course builds and reviews that the queuing request did not finish (restart, deploy, a long course). Jobs are leased, so overlapping runs are harmless. If it never runs, a build interrupted by a restart stays stuck at its last step. |
 | `POST /api/cron/friday-settlement` | `myvow-cron-friday-settlement.timer` | weekly, Friday 13:30 UTC | The Friday run: settles refunds, then transfers every authorised seller withdrawal in the order it was requested (08:30 Eastern in winter, 09:30 in summer, after the withdrawal window closes at 08:00). Up to `MONEY_FRIDAY_RUN_LIMIT` payouts per run, default 100. If it never runs, sellers are not paid. |
 | `POST /api/cron/dormant-balances` | `myvow-cron-dormant-balances.timer` | daily, 04:20 UTC | The dormancy sweep: a seller whose wallet has had no activity for `MONEY_DORMANT_DAYS` (default 365) is sent a notice, and once the recorded notice is `MONEY_DORMANT_NOTICE_DAYS` old (default 30) the balance is queued as an ordinary REQUESTED payout, which still needs the Stripe check and a named administrator. Up to 100 sellers per run. Idempotent. If it never runs, a balance below the withdrawal minimum that nobody asks for is never queued. |
+| `POST /api/cron/payout-verification` | `myvow-cron-payout-verification.timer` | hourly, at :10 | Re-runs the automatic Stripe check on every withdrawal still waiting for it (a request runs its own on the way in, but by then the balance is already debited, so an outage leaves the payout REQUESTED with nothing else to move it). Hourly because the withdrawal window is open Thursday 16:00 to Friday 08:00 Eastern and the Friday run follows at 13:30 UTC. Up to 200 payouts per run. Idempotent. If it never runs, a request whose check hit an outage is never authorisable and the seller waits a week, and a payout queued by the dormancy sweep is never checked at all. |
 | `POST /api/cron/media-cleanup` | `myvow-cron-media-cleanup.timer` | daily, 03:15 UTC | Deletes course-media uploads that were started but never completed, or were rejected, more than 24 hours ago. If it never runs, abandoned objects accumulate in storage. |
 
 Each service runs `myvow-cron-call`, which POSTs to the route with
@@ -48,6 +49,11 @@ fails with a message saying so.
 
 ## Enable
 
+Every timer in the table above, and nothing omitted: a timer left out of this
+list is a feature that silently never runs. The money ones are the easiest to
+miss and the most expensive -- without `friday-settlement` no seller is ever
+paid, and without `payout-verification` no withdrawal is ever authorisable.
+
 ```sh
 sudo systemctl enable --now \
   myvow-cron-release-escrow.timer \
@@ -55,7 +61,10 @@ sudo systemctl enable --now \
   myvow-cron-church-metrics.timer \
   myvow-cron-media-cleanup.timer \
   myvow-cron-course-ai-jobs.timer \
-  myvow-cron-coach-product-payouts.timer
+  myvow-cron-coach-product-payouts.timer \
+  myvow-cron-payout-verification.timer \
+  myvow-cron-friday-settlement.timer \
+  myvow-cron-dormant-balances.timer
 ```
 
 ## Verify
@@ -71,6 +80,12 @@ sudo systemctl start myvow-cron-church-metrics.service
 sudo systemctl start myvow-cron-media-cleanup.service
 sudo systemctl start myvow-cron-course-ai-jobs.service
 sudo systemctl start myvow-cron-coach-product-payouts.service
+sudo systemctl start myvow-cron-payout-verification.service
+sudo systemctl start myvow-cron-friday-settlement.service
+sudo systemctl start myvow-cron-dormant-balances.service
+# friday-settlement actually transfers money to sellers. On a host that is
+# already live, start it by hand only when you mean to pay the authorised
+# queue now; before launch there is nothing authorised and it is a safe 200.
 
 # Each run ends with the route's JSON and "HTTP 200 in ...s"
 journalctl -u 'myvow-cron-*' -n 50 --no-pager
@@ -113,3 +128,11 @@ Edit the `.timer` in this directory, reinstall it, then run
 Add `myvow-cron-<name>.service` and `myvow-cron-<name>.timer` here. Copy an
 existing service unchanged apart from the description, route, and timeouts.
 Add a row to the table above and to `docs/PRE-LAUNCH-CHECKLIST.md`.
+
+Then add the timer to the **Enable** block and the service to the **Verify**
+block. `cron-schedules.test.ts` cannot catch an omission there -- it checks
+that unit files exist, not that this file tells anyone to switch them on -- so
+an owner following these instructions would install the unit and never enable
+it. That has happened: `friday-settlement` and `dormant-balances` were added to
+the table and to the checklist and left out of both blocks, which would have
+meant no seller was ever paid.
