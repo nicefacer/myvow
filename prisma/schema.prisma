@@ -6688,9 +6688,12 @@ model ShopPayoutAccount {
 }
 
 enum ShopPayoutStatus {
-  REQUESTED // ledger debited, transfer not yet confirmed
-  PAID      // transfer created
-  FAILED    // transfer refused; the amount was returned to the balance
+  REQUESTED  // ledger debited, transfer not yet confirmed
+  VERIFIED   // Stripe confirmed the destination account can receive the transfer
+  AUTHORISED // a named administrator approved it for the next Friday run
+  PAID       // transfer created
+  FAILED     // transfer refused; the amount was returned to the balance
+  REJECTED   // an administrator refused it; the amount was returned to the balance
 }
 
 model ShopPayout {
@@ -6705,6 +6708,21 @@ model ShopPayout {
   createdAt            DateTime         @default(now()) @db.Timestamptz(6)
   paidAt               DateTime?        @db.Timestamptz(6)
 
+  /// When the seller's request entered the queue. Timestamptz(6) on purpose:
+  /// the first-come-first-served payout queue is ordered by it, and a
+  /// millisecond createdAt can tie.
+  queuedAt                  DateTime  @default(now()) @db.Timestamptz(6)
+  verifiedAt                DateTime? @db.Timestamptz(6)
+  verificationFailureReason String?   @db.VarChar(300)
+  /// Real user ids, deliberately and with no relation, as
+  /// DisputeClaim.resolvedByUserId: accountability for a money decision has to
+  /// name a person.
+  authorisedByUserId        String?
+  authorisedAt              DateTime? @db.Timestamptz(6)
+  rejectedByUserId          String?
+  rejectedAt                DateTime? @db.Timestamptz(6)
+
   @@index([sellerUserId, createdAt])
+  @@index([status, queuedAt])
   @@map("shop_payouts")
 }
