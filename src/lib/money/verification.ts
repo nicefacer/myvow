@@ -26,13 +26,34 @@
  * refusal, so a race can cost one redundant Stripe read; it can never verify
  * twice or overwrite a later state.
  *
+ * WHO CALLS THIS. Two callers, and between them nothing queued can be missed:
+ *   - checkQueuedPayout, from the request path, immediately after the claim
+ *     commits. That is the ordering D4 step 2 asks for: the check happens
+ *     before any human sees the payout. It never throws, because the money is
+ *     already claimed by then and the seller must not be told their request
+ *     failed when it did not.
+ *   - retryQueuedVerifications, from the hourly payout-verification cron, for
+ *     every payout still REQUESTED. A Stripe outage during the request, and a
+ *     payout queued by a path with no request behind it (the dormancy sweep),
+ *     both land here. Without it a transient failure would strand a seller
+ *     whose balance is already debited until somebody read the admin queue:
+ *     the Friday run only ever looks at AUTHORISED payouts.
+ *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { prisma } from '@/lib/prisma'
-import { payoutDestination, type PayoutStripe } from '@/lib/shop/payouts'
+import { livePayoutStripe, payoutDestination, type PayoutStripe } from '@/lib/shop/payouts'
 import { sourcesFor, type PayoutStatus } from './payout-state'
 
 export type VerificationResult = { ok: true } | { ok: false; reason: string }
+
+/**
+ * What the seller is told when Stripe could not be consulted at all. Worded for
+ * the seller (it is stored on the payout and the admin queue shows it) and the
+ * same sentence verifyPayoutRequest uses for a Stripe call that threw, because
+ * from the seller's side the two are the same thing.
+ */
+const UNREACHABLE = 'Stripe could not be reached to verify this payout. It will be checked again.'
 
 /** verificationFailureReason is VarChar(300). */
 const REASON_MAX = 300
@@ -90,7 +111,7 @@ export async function verifyPayoutRequest(payoutId: string, stripeApi: PayoutStr
     // reason stays generic (the seller may see it); the log carries the error and
     // the payout id only, no account id or amount.
     console.error(`[money] verification of payout ${payoutId} failed calling Stripe`, error)
-    return refuse(payoutId, 'Stripe could not be reached to verify this payout. It will be checked again.')
+    return refuse(payoutId, UNREACHABLE)
   }
   if (balance.availableCents < payout.amountCents) {
     return refuse(payoutId, 'The platform Stripe balance does not cover this payout.')
@@ -103,4 +124,95 @@ export async function verifyPayoutRequest(payoutId: string, stripeApi: PayoutStr
   // count 0: a raced verification or a rejection got there first; nothing changed.
   if (moved.count === 0) return { ok: false, reason: 'This payout is no longer awaiting verification.' }
   return { ok: true }
+}
+
+/**
+ * The automatic check as a request path runs it: resolve the live Stripe client
+ * and verify, best-effort.
+ *
+ * NEVER THROWS, and that is the point. By the time this runs, claimWithdrawal
+ * has committed: the ledger is debited and the payout exists REQUESTED. A
+ * failure here must not turn into an error answer that tells the seller their
+ * withdrawal did not happen, and must not be a 500 that hides a claimed
+ * balance. So every failure is logged with its cause and recorded on the payout
+ * as a verification failure, which leaves it exactly where refuse() means it to
+ * be: REQUESTED, with a reason, for the retry sweep and for the admin queue.
+ *
+ * The last resort is a log and nothing else: if even recording the reason
+ * fails, the payout is still REQUESTED and the sweep will reach it.
+ */
+export async function checkQueuedPayout(payoutId: string, now: Date = new Date()): Promise<VerificationResult> {
+  try {
+    return await verifyPayoutRequest(payoutId, await livePayoutStripe(), now)
+  } catch (error) {
+    console.error(`[money] the automatic check of payout ${payoutId} could not run; it stays REQUESTED`, error)
+    try {
+      return await refuse(payoutId, UNREACHABLE)
+    } catch (inner) {
+      console.error(`[money] the automatic check of payout ${payoutId} could not even record why it did not run`, inner)
+      return { ok: false, reason: UNREACHABLE }
+    }
+  }
+}
+
+/** Default number of queued payouts one sweep checks. */
+const DEFAULT_RETRY_LIMIT = 200
+
+export interface RetryVerificationOptions {
+  now?: Date
+  /** The most payouts one run checks, oldest request first. Default 200. */
+  limit?: number
+  /** Restrict the run to these sellers. An empty list checks nobody. Omitted means every seller. */
+  sellerUserIds?: readonly string[]
+}
+
+export interface RetryVerificationResult {
+  examined: number
+  verified: number
+  /** Still REQUESTED afterwards: the reason is on the payout and the next run tries again. */
+  stillUnverified: number
+}
+
+/**
+ * One pass of the retry sweep: every payout still awaiting verification is
+ * checked again, oldest request first so the seller who asked earliest is
+ * cleared earliest (the same order the Friday run pays in).
+ *
+ * The source statuses come from sourcesFor, never a literal, so a payout that
+ * has moved on since the select is simply refused by verifyPayoutRequest's own
+ * conditional claim rather than being dragged backwards. A failure on one
+ * payout is logged with its cause and does not stop the rest -- one seller's
+ * broken connected account must not cost every other seller their check.
+ */
+export async function retryQueuedVerifications(
+  stripeApi: PayoutStripe,
+  opts: RetryVerificationOptions = {}
+): Promise<RetryVerificationResult> {
+  const now = opts.now ?? new Date()
+  const limit = opts.limit ?? DEFAULT_RETRY_LIMIT
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError('The verification retry limit must be a whole number of at least 1.')
+  const result: RetryVerificationResult = { examined: 0, verified: 0, stillUnverified: 0 }
+  if (opts.sellerUserIds && opts.sellerUserIds.length === 0) return result
+
+  const queued = await prisma.shopPayout.findMany({
+    where: {
+      status: { in: sourcesFor('VERIFIED', 'SYSTEM') },
+      ...(opts.sellerUserIds ? { sellerUserId: { in: [...opts.sellerUserIds] } } : {}),
+    },
+    orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }],
+    take: limit,
+    select: { id: true },
+  })
+  result.examined = queued.length
+
+  for (const { id } of queued) {
+    try {
+      if ((await verifyPayoutRequest(id, stripeApi, now)).ok) result.verified += 1
+      else result.stillUnverified += 1
+    } catch (error) {
+      console.error(`[money] the retry sweep could not check payout ${id}; it stays REQUESTED`, error)
+      result.stillUnverified += 1
+    }
+  }
+  return result
 }

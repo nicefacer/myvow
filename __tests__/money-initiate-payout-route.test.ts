@@ -22,6 +22,8 @@ jest.mock('@/lib/money/below-floor', () => ({
   INITIATION_REASON_MIN: 10,
   adminInitiatedPayout: (...a: unknown[]) => mockInitiate(...a),
 }))
+const mockCheck = jest.fn()
+jest.mock('@/lib/money/verification', () => ({ checkQueuedPayout: (...a: unknown[]) => mockCheck(...a) }))
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const route = require('@/app/api/admin/money/payouts/initiate/route') as typeof import('@/app/api/admin/money/payouts/initiate/route')
@@ -38,6 +40,7 @@ beforeEach(() => {
   mockSession.mockReset().mockResolvedValue({ user: { email: 'admin@example.test' } })
   mockFindUser.mockReset().mockResolvedValue({ id: 'admin-1', role: 'ADMIN' })
   mockInitiate.mockReset().mockResolvedValue({ payoutId: 'payout-1' })
+  mockCheck.mockReset().mockResolvedValue({ ok: true })
 })
 
 describe('POST /api/admin/money/payouts/initiate', () => {
@@ -68,6 +71,39 @@ describe('POST /api/admin/money/payouts/initiate', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, payoutId: 'payout-1' })
     expect(mockInitiate).toHaveBeenCalledWith({ sellerUserId: 'seller-1', adminUserId: 'admin-1', reason: GOOD.reason })
+  })
+
+  /**
+   * D4 step 2: the administrator who authorises this payout must be approving a
+   * figure the system has already checked, so the check runs on the way in,
+   * after the claim and before anybody sees the queue.
+   */
+  it('runs the automatic Stripe check on the payout it just queued', async () => {
+    const order: string[] = []
+    mockInitiate.mockImplementation(async () => {
+      order.push('claim')
+      return { payoutId: 'payout-1' }
+    })
+    mockCheck.mockImplementation(async () => {
+      order.push('check')
+      return { ok: true }
+    })
+    expect((await call(GOOD)).status).toBe(200)
+    expect(order).toEqual(['claim', 'check'])
+    expect(mockCheck).toHaveBeenCalledWith('payout-1')
+  })
+
+  it('still reports the queued payout when the check refuses, because the money is already claimed', async () => {
+    mockCheck.mockResolvedValue({ ok: false, reason: 'Stripe could not be reached to verify this payout.' })
+    const res = await call(GOOD)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, payoutId: 'payout-1' })
+  })
+
+  it('runs no check when the claim itself was refused', async () => {
+    mockInitiate.mockRejectedValue(new CourseBuilderError(409, 'There is nothing available to withdraw yet.'))
+    expect((await call(GOOD)).status).toBe(409)
+    expect(mockCheck).not.toHaveBeenCalled()
   })
 
   it('passes a library refusal through with its status', async () => {

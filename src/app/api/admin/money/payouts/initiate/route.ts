@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth'
 import { CourseBuilderError } from '@/lib/course-builder/errors'
 import { REJECTION_REASON_MAX } from '@/lib/money/authorise'
 import { INITIATION_REASON_MIN, adminInitiatedPayout } from '@/lib/money/below-floor'
+import { checkQueuedPayout } from '@/lib/money/verification'
 
 // The reason is stored in the ledger's note column (300 characters), so the
 // contract matches the storage. The library checks the same limits, so a direct
@@ -19,9 +20,16 @@ const bodySchema = z.object({
  * A named administrator queues a seller's whole available balance for payout,
  * below the withdrawal minimum and outside the weekly window (account closure,
  * or help for a seller who cannot reach their own money). The payout is
- * REQUESTED: it still needs the automatic Stripe check and a named
- * administrator's authorisation before the Friday run can pay it. The initiating user comes
- * from the session, never the request body.
+ * REQUESTED: it still needs a named administrator's authorisation before the
+ * Friday run can pay it. The initiating user comes from the session, never the
+ * request body.
+ *
+ * The automatic Stripe check runs here, right after the claim commits, so the
+ * administrator who authorises it is approving a figure the system has already
+ * checked (decision D4 step 2). Best-effort, as on the seller's own request
+ * path: the balance is claimed by then, so a Stripe outage leaves the payout
+ * REQUESTED with its reason recorded for the hourly retry sweep, and the
+ * initiating administrator is still told the payout was queued.
  */
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions)
@@ -50,6 +58,7 @@ export async function POST(req: Request) {
       adminUserId: user.id,
       reason: parsed.data.reason,
     })
+    await checkQueuedPayout(payoutId)
     return NextResponse.json({ ok: true, payoutId })
   } catch (err) {
     if (err instanceof CourseBuilderError) return NextResponse.json({ error: err.message }, { status: err.status })

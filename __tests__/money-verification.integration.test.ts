@@ -25,12 +25,13 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const { requestWithdrawal } = require('@/lib/money/requests') as typeof import('@/lib/money/requests')
-const { verifyPayoutRequest } = require('@/lib/money/verification') as typeof import('@/lib/money/verification')
+const { verifyPayoutRequest, retryQueuedVerifications } = require('@/lib/money/verification') as typeof import('@/lib/money/verification')
 /* eslint-enable @typescript-eslint/no-require-imports */
 import type { PayoutStripe } from '@/lib/shop/payouts'
 
 const INSIDE = new Date('2026-10-22T20:30:00Z') // Thursday 16:30 Eastern, window open
 const VERIFY_AT = new Date('2026-10-23T09:00:00Z')
+const SWEEP_AT = new Date('2026-10-23T10:00:00Z')
 /** Every test credit is dated here: a fixed past instant, so no assertion depends on the real clock. */
 const CREDITED = new Date('2026-01-01T00:00:00Z')
 
@@ -191,5 +192,106 @@ describe('verifyPayoutRequest', () => {
     const res = await verifyPayoutRequest('00000000-0000-4000-8000-000000000000', stripeApi)
     expect(res.ok).toBe(false)
     expect(stripeApi.retrieveBalance).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * The retry sweep. A transient Stripe failure leaves a payout REQUESTED with
+ * its reason recorded, and the request path has gone. Without a sweep the
+ * seller's balance stays debited and nobody notices until a human reads the
+ * admin queue: the Friday run only ever looks at AUTHORISED payouts. Every
+ * case restricts the sweep to its own seller, so a shared test database cannot
+ * make one depend on another.
+ */
+describe('retryQueuedVerifications', () => {
+  it('verifies a payout a failed check left REQUESTED', async () => {
+    const { payoutId } = await queueRequest(sellerUserId, 20000)
+    const failing = stub({ payoutsEnabled: true, availableCents: 50000 })
+    failing.retrieveBalance.mockRejectedValue(new Error('stripe is down'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    await verifyPayoutRequest(payoutId, failing, VERIFY_AT)
+    logged.mockRestore()
+    const stranded = await payoutOf(payoutId)
+    expect(stranded?.status).toBe('REQUESTED')
+    expect(stranded?.verificationFailureReason).toMatch(/could not be reached/i)
+
+    const result = await retryQueuedVerifications(stub({ payoutsEnabled: true, availableCents: 50000 }), {
+      now: SWEEP_AT,
+      sellerUserIds: [sellerUserId],
+    })
+
+    expect(result).toEqual({ examined: 1, verified: 1, stillUnverified: 0 })
+    const payout = await payoutOf(payoutId)
+    expect(payout?.status).toBe('VERIFIED')
+    expect(payout?.verifiedAt?.toISOString()).toBe(SWEEP_AT.toISOString())
+    expect(payout?.verificationFailureReason).toBeNull()
+  })
+
+  it('leaves a payout that still cannot pass REQUESTED, with its reason', async () => {
+    const { payoutId } = await queueRequest(sellerUserId, 20000)
+    const result = await retryQueuedVerifications(stub({ payoutsEnabled: true, availableCents: 100 }), {
+      now: SWEEP_AT,
+      sellerUserIds: [sellerUserId],
+    })
+    expect(result).toEqual({ examined: 1, verified: 0, stillUnverified: 1 })
+    const payout = await payoutOf(payoutId)
+    expect(payout?.status).toBe('REQUESTED')
+    expect(payout?.verificationFailureReason).toMatch(/balance does not cover/i)
+  })
+
+  it('touches no payout that is past verification', async () => {
+    const verified = await queueRequest(sellerUserId, 10000)
+    await verifyPayoutRequest(verified.payoutId, stub({ payoutsEnabled: true, availableCents: 50000 }), VERIFY_AT)
+    const rejected = await queueRequest(sellerUserId, 10000)
+    await prisma.shopPayout.update({ where: { id: rejected.payoutId }, data: { status: 'REJECTED' } })
+
+    const stripeApi = stub({ payoutsEnabled: true, availableCents: 50000 })
+    const result = await retryQueuedVerifications(stripeApi, { now: SWEEP_AT, sellerUserIds: [sellerUserId] })
+
+    expect(result).toEqual({ examined: 0, verified: 0, stillUnverified: 0 })
+    expect(stripeApi.retrieveAccountFlags).not.toHaveBeenCalled()
+    expect((await payoutOf(verified.payoutId))?.verifiedAt?.toISOString()).toBe(VERIFY_AT.toISOString())
+    expect((await payoutOf(rejected.payoutId))?.status).toBe('REJECTED')
+  })
+
+  /**
+   * One payout that cannot be checked must not cost the others their sweep.
+   * The stub can only produce a Stripe failure, which verifyPayoutRequest
+   * records itself; the per-payout catch in the sweep is the backstop for the
+   * kind it cannot (a database error), and is why nothing below depends on
+   * which of the two the sweep reaches first.
+   */
+  it('carries on after one payout cannot be checked, and the cause is logged', async () => {
+    const first = await queueRequest(sellerUserId, 10000)
+    const second = await queueRequest(sellerUserId, 10000)
+    const stripeApi = stub({ payoutsEnabled: true, availableCents: 50000 })
+    stripeApi.retrieveAccountFlags.mockRejectedValueOnce(new Error('stripe is down'))
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const result = await retryQueuedVerifications(stripeApi, { now: SWEEP_AT, sellerUserIds: [sellerUserId] })
+
+    expect(logged).toHaveBeenCalled()
+    logged.mockRestore()
+    expect(result).toEqual({ examined: 2, verified: 1, stillUnverified: 1 })
+    const statuses = [(await payoutOf(first.payoutId))?.status, (await payoutOf(second.payoutId))?.status]
+    expect(statuses.sort()).toEqual(['REQUESTED', 'VERIFIED'])
+  })
+
+  it('refuses a limit that is not a whole number of at least one', async () => {
+    const stripeApi = stub({ payoutsEnabled: true, availableCents: 50000 })
+    await expect(retryQueuedVerifications(stripeApi, { limit: 0 })).rejects.toThrow(/whole number/)
+    await expect(retryQueuedVerifications(stripeApi, { limit: 1.5 })).rejects.toThrow(/whole number/)
+    expect(stripeApi.retrieveAccountFlags).not.toHaveBeenCalled()
+  })
+
+  it('sweeps nobody when the seller list is empty', async () => {
+    await queueRequest(sellerUserId, 20000)
+    const stripeApi = stub({ payoutsEnabled: true, availableCents: 50000 })
+    expect(await retryQueuedVerifications(stripeApi, { now: SWEEP_AT, sellerUserIds: [] })).toEqual({
+      examined: 0,
+      verified: 0,
+      stillUnverified: 0,
+    })
+    expect(stripeApi.retrieveAccountFlags).not.toHaveBeenCalled()
   })
 })

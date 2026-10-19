@@ -1,0 +1,16 @@
+[Unit]
+Description=MyVow cron: re-check queued withdrawals with Stripe, hourly
+
+[Timer]
+# Hourly, offset from release-escrow on the hour. The withdrawal window is open
+# Thursday 16:00 to Friday 08:00 Eastern and the Friday run pays at 13:30 UTC,
+# so a daily sweep would miss most of the window and cost a seller whose check
+# hit a Stripe outage a whole week. Idempotent, and a missed run is caught up
+# on boot.
+OnCalendar=*-*-* *:10:00
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-payout-verification.service
+
+[Install]
+WantedBy=timers.target
