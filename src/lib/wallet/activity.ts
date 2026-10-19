@@ -52,6 +52,7 @@ const WALLET_LABEL: Record<string, { label: string; category: ActivityCategory; 
   SERVICE_EARNING: { label: 'Service order released', category: 'earning', via: 'wallet' },
   REFUND: { label: 'Shop sale refunded', category: 'refund', via: 'wallet' },
   EARNING_REVERSAL: { label: 'Earning refunded after release', category: 'refund', via: 'wallet' },
+  CHARGEBACK: { label: 'Card dispute on a sale (chargeback)', category: 'refund', via: 'wallet' },
   WITHDRAWAL: { label: 'Withdrawal to your bank', category: 'withdrawal', via: 'bank' },
   WITHDRAWAL_RETURN: { label: 'Withdrawal returned to wallet', category: 'withdrawal', via: 'wallet' },
   ADMIN_DEBIT: { label: 'Debited by MyVow', category: 'adjustment', via: 'wallet' },

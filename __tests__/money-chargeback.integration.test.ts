@@ -1,0 +1,566 @@
+/**
+ * @jest-environment node
+ */
+
+/**
+ * Chargebacks on every surface against a real database (spec A2, Review Focus
+ * 4): whoever the money came from bears the chargeback. A seller's sale debits
+ * that seller's wallet, past zero if need be, and future earnings repay it; a
+ * MyVow sale is MyVow's and writes no seller entry; a replayed dispute webhook
+ * debits exactly once; a sale that was already refunded is not debited a
+ * second time. Run `npm run test:db:reset` first.
+ *
+ * Every credit is dated at the fixed CREDITED instant and every assertion at
+ * another fixed instant, so nothing here depends on the real clock.
+ */
+export {}
+
+jest.setTimeout(30_000)
+
+const TEST_DB = 'myvow_test'
+function testDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is not set; cannot derive the test database URL.')
+  const url = new URL(raw)
+  url.pathname = `/${TEST_DB}`
+  return url.toString()
+}
+process.env.DATABASE_URL = testDatabaseUrl()
+process.env.NEXT_PUBLIC_APP_URL = 'https://myvow.test'
+
+jest.mock('@/lib/notifications/notify', () => ({ notify: jest.fn() }))
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
+const { recordChargeback } = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
+const shop = require('@/lib/shop/orders') as typeof import('@/lib/shop/orders')
+const admin = require('@/lib/shop/admin-orders') as typeof import('@/lib/shop/admin-orders')
+const sales = require('@/lib/course-builder/sales') as typeof import('@/lib/course-builder/sales')
+const orders = require('@/lib/coach-products/orders') as typeof import('@/lib/coach-products/orders')
+const { activePlatformFeeBps } = require('@/lib/escrow/ledger') as typeof import('@/lib/escrow/ledger')
+const { walletBalance, payFromWallet, creditEarning } = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wallet')
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+const CREDITED = new Date('2026-01-01T00:00:00Z')
+const DISPUTED_AT = new Date('2026-01-10T00:00:00Z')
+const INSIDE_WINDOW = new Date('2026-01-02T00:00:00Z')
+const AFTER = new Date('2026-02-01T00:00:00Z')
+const LATER = new Date('2026-03-01T00:00:00Z')
+const DAY = 86_400_000
+
+const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+let n = 0
+
+async function makeUser(role: 'MEMBER' | 'COACH' = 'MEMBER') {
+  n += 1
+  return (
+    await prisma.user.create({
+      data: { email: `cb-${n}-${run}@example.test`, firstName: 'U', lastName: `N${n}`, role },
+      select: { id: true },
+    })
+  ).id
+}
+
+const dispute = (tag: string) => `dp_${tag}_${run}`
+const chargebackRows = (disputeId: string) =>
+  prisma.shopSellerLedgerEntry.findMany({
+    where: { kind: 'CHARGEBACK', sourceRef: { startsWith: `chargeback:${disputeId}` } },
+    orderBy: { sourceRef: 'asc' },
+  })
+const available = async (userId: string, at: Date = AFTER) => (await walletBalance(userId, at)).availableCents
+
+beforeAll(async () => {
+  const [{ current_database }] = await prisma.$queryRaw<{ current_database: string }[]>`SELECT current_database()`
+  if (current_database !== TEST_DB) throw new Error(`Refusing to run against ${current_database}`)
+})
+
+afterAll(async () => {
+  await prisma.$disconnect()
+})
+
+// ---------------------------------------------------------------------------
+// Shop
+// ---------------------------------------------------------------------------
+
+async function makeProduct(opts: { sellerUserId?: string | null; price?: number } = {}) {
+  n += 1
+  return prisma.product.create({
+    data: {
+      name: `P ${n}`,
+      slug: `cb-${n}-${run}`,
+      description: 'd',
+      category: 'Books',
+      tags: '',
+      images: '[]',
+      price: opts.price ?? 50,
+      status: 'PUBLISHED',
+      sellerUserId: opts.sellerUserId ?? null,
+      isPhysical: false,
+      inventory: 0,
+    },
+    select: { id: true },
+  })
+}
+
+async function paidShopOrder(lines: { productId: string; quantity?: number }[]) {
+  const buyer = await makeUser()
+  const { orderId } = await shop.startShopCheckout(
+    {
+      items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity ?? 1 })),
+      ownerUserId: buyer,
+      paidByUserId: null,
+      customerEmail: null,
+      guestEmail: null,
+      baseUrl: 'https://x.test',
+      successPath: '/s',
+      cancelPath: '/c',
+    },
+    { createCheckoutSession: jest.fn(async () => ({ id: `cs_${run}_${++n}`, url: 'https://x.test' })) }
+  )
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
+  await shop.markShopOrderPaid(
+    {
+      id: order.stripeCheckoutSessionId,
+      metadata: { orderId },
+      amount_subtotal: order.totalCents,
+      amount_total: order.totalCents,
+      total_details: { amount_tax: 0 },
+      currency: 'usd',
+      payment_status: 'paid',
+      payment_intent: `pi_${orderId}`,
+    } as never,
+    CREDITED
+  )
+  return { orderId, paymentIntentId: `pi_${orderId}`, totalCents: order.totalCents as number }
+}
+
+describe('a shop sale', () => {
+  it('debits the seller who sold it, past zero once they have spent the money', async () => {
+    const seller = await makeUser('COACH')
+    const product = await makeProduct({ sellerUserId: seller })
+    const sale = await paidShopOrder([{ productId: product.id }])
+    expect(await available(seller)).toBe(5000)
+    // The seller already used the money, so the debit has nothing left to take.
+    expect(await payFromWallet(seller, 5000, 'Spent before the dispute', CREDITED)).toBe(true)
+
+    const res = await recordChargeback(
+      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('a') },
+      DISPUTED_AT
+    )
+
+    expect(res.matched).toBe('shop')
+    expect(await available(seller)).toBe(-5000)
+    const [entry] = await chargebackRows(dispute('a'))
+    expect(entry).toMatchObject({ sellerUserId: seller, amountCents: -5000, sourceRef: `chargeback:${dispute('a')}`, availableAt: DISPUTED_AT })
+  })
+
+  it('makes a seller who still holds the money whole, not negative', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('b') }, DISPUTED_AT)
+    expect(await available(seller)).toBe(0)
+  })
+
+  it('debits once when the dispute webhook is replayed', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    const input = { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('c') }
+    await recordChargeback(input, DISPUTED_AT)
+    const again = await recordChargeback(input, DISPUTED_AT)
+    expect(again.matched).toBe('shop')
+    expect(await prisma.shopSellerLedgerEntry.count({ where: { sourceRef: `chargeback:${dispute('c')}` } })).toBe(1)
+    expect(await available(seller)).toBe(0)
+  })
+
+  it('debits once when the same dispute is delivered twice at the same moment', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    const input = { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('d') }
+    await Promise.all([recordChargeback(input, DISPUTED_AT), recordChargeback(input, DISPUTED_AT)])
+    expect(await chargebackRows(dispute('d'))).toHaveLength(1)
+  })
+
+  it('writes no seller entry for a MyVow sale', async () => {
+    const sale = await paidShopOrder([{ productId: (await makeProduct()).id }])
+    const res = await recordChargeback(
+      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('e') },
+      DISPUTED_AT
+    )
+    expect(res.matched).toBe('platform')
+    expect(await chargebackRows(dispute('e'))).toHaveLength(0)
+  })
+
+  it('takes nothing for a line that was already refunded, so the seller does not pay twice', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId: sale.orderId } })
+    await admin.refundLine(item.id, { createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })) }, CREDITED)
+    expect(await available(seller)).toBe(0)
+
+    const res = await recordChargeback(
+      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('f') },
+      DISPUTED_AT
+    )
+
+    expect(res.matched).toBe('shop')
+    expect(await chargebackRows(dispute('f'))).toHaveLength(0)
+    expect(await available(seller)).toBe(0)
+  })
+
+  it('debits each seller in a mixed cart for their own lines only, once each', async () => {
+    const sellerA = await makeUser('COACH')
+    const sellerB = await makeUser('COACH')
+    const sale = await paidShopOrder([
+      { productId: (await makeProduct({ sellerUserId: sellerA, price: 20 })).id },
+      { productId: (await makeProduct({ sellerUserId: sellerB, price: 30 })).id, quantity: 2 },
+      { productId: (await makeProduct({ price: 10 })).id },
+    ])
+    expect(await available(sellerA)).toBe(2000)
+    expect(await available(sellerB)).toBe(6000)
+    const input = { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('g') }
+    await recordChargeback(input, DISPUTED_AT)
+    await recordChargeback(input, DISPUTED_AT)
+
+    const rows = await chargebackRows(dispute('g'))
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => `${r.sellerUserId}:${r.amountCents}`).sort()).toEqual([`${sellerA}:-2000`, `${sellerB}:-6000`].sort())
+    expect(await available(sellerA)).toBe(0)
+    expect(await available(sellerB)).toBe(0)
+  })
+
+  it('never takes more from the seller than the dispute is for', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: 1200, disputeId: dispute('h') }, DISPUTED_AT)
+    const [entry] = await chargebackRows(dispute('h'))
+    expect(entry.amountCents).toBe(-1200)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Courses
+// ---------------------------------------------------------------------------
+
+const GROSS = 10_000
+const TAKE = 1_700
+const FEE = 300 // 10000 - 1700 - 300 = 8000 to the coach
+
+function courseStripe() {
+  return {
+    createCheckoutSession: jest.fn(),
+    settledProcessorFee: jest.fn(async () => ({
+      status: 'settled',
+      feeCents: FEE,
+      feeCurrency: 'usd',
+      chargeAmountCents: GROSS,
+      chargeCurrency: 'usd',
+      feeRef: 'txn_1',
+    })),
+    createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })),
+    reverseTransfer: jest.fn(),
+  } as unknown as import('@/lib/course-builder/sales').CourseSalesStripe
+}
+
+async function makeCourseSale(status: 'PAID' | 'TRANSFERRED' | 'REFUNDED' = 'PAID') {
+  const coachUserId = await makeUser('COACH')
+  n += 1
+  const counselor = await prisma.counselor.create({
+    data: {
+      userId: coachUserId,
+      providerType: 'PASTORAL_COACH',
+      firstName: 'C',
+      lastName: `N${n}`,
+      emailAddress: `cb-c-${n}-${run}@test.invalid`,
+      hourlyRateCents: 10_000,
+      isApproved: true,
+      approvedAt: CREDITED,
+      payoutsEnabled: false,
+    },
+    select: { id: true },
+  })
+  const course = await prisma.coachCourse.create({
+    data: { ownerUserId: coachUserId, slug: `cb-${n}-${run}`, title: 'A course', priceCents: GROSS, currency: 'USD' },
+    select: { id: true },
+  })
+  const buyerUserId = await makeUser()
+  const enrollment = await prisma.coachCourseEnrollment.create({
+    data: { courseId: course.id, userId: buyerUserId, status: 'ACTIVE', enrolledAt: CREDITED },
+    select: { id: true },
+  })
+  const sale = await prisma.coachCourseSale.create({
+    data: {
+      courseId: course.id,
+      enrollmentId: enrollment.id,
+      buyerUserId,
+      counselorId: counselor.id,
+      grossCents: GROSS,
+      currency: 'USD',
+      platformFeeBps: 1700,
+      platformTakeCents: TAKE,
+      status: 'PAID',
+      paidAt: CREDITED,
+      stripeCheckoutSessionId: `cs_sale_${n}_${run}`,
+      stripePaymentIntentId: `pi_sale_${n}_${run}`,
+    },
+  })
+  if (status !== 'PAID') await sales.settleCourseSale(sale.id, CREDITED, courseStripe())
+  if (status === 'REFUNDED') {
+    await sales.refundSale({ userId: 'admin-actor', role: 'ADMIN' } as never, sale.id, courseStripe(), CREDITED)
+  }
+  return { coachUserId, saleId: sale.id, paymentIntentId: sale.stripePaymentIntentId as string }
+}
+
+describe('a course sale', () => {
+  it('debits the coach the share the wallet credited, and matches by payment intent', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    expect(await available(s.coachUserId)).toBe(8000)
+    const res = await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('i') }, INSIDE_WINDOW)
+    expect(res.matched).toBe('course')
+    const [entry] = await chargebackRows(dispute('i'))
+    expect(entry).toMatchObject({ sellerUserId: s.coachUserId, amountCents: -8000, sourceRef: `chargeback:${dispute('i')}` })
+    // Still inside the clearing window, the debit matures with the credit it cancels.
+    expect(entry.availableAt).toEqual(new Date(CREDITED.getTime() + 3 * DAY))
+    expect(await available(s.coachUserId)).toBe(0)
+  })
+
+  it('goes negative when the coach has spent the money, and the next earning repays it', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    expect(await payFromWallet(s.coachUserId, 8000, 'Spent', AFTER)).toBe(true)
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('j') }, AFTER)
+    expect(await available(s.coachUserId)).toBe(-8000)
+
+    // The next earning, once it clears, pays the debt before anything is withdrawable.
+    await prisma.$transaction((tx) =>
+      creditEarning(tx, { userId: s.coachUserId, kind: 'SESSION_EARNING', amountCents: 5000, sourceRef: `cb-next-${run}-j`, note: 'Next earning', now: AFTER })
+    )
+    expect(await available(s.coachUserId, LATER)).toBe(-3000)
+  })
+
+  it('debits the expected share of a sale not yet released, so its later credit nets out', async () => {
+    const s = await makeCourseSale('PAID')
+    const res = await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('k') }, DISPUTED_AT)
+    expect(res.matched).toBe('course')
+    const [entry] = await chargebackRows(dispute('k'))
+    expect(entry.amountCents).toBe(-(GROSS - TAKE))
+    expect(entry.availableAt).toEqual(DISPUTED_AT)
+  })
+
+  it('takes nothing from a sale that was already refunded', async () => {
+    const s = await makeCourseSale('REFUNDED')
+    const res = await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('l') }, DISPUTED_AT)
+    expect(res.matched).toBe('course')
+    expect(await chargebackRows(dispute('l'))).toHaveLength(0)
+  })
+
+  it('debits once when the dispute is replayed', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    const input = { paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('m') }
+    await recordChargeback(input, DISPUTED_AT)
+    await recordChargeback(input, DISPUTED_AT)
+    expect(await chargebackRows(dispute('m'))).toHaveLength(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Coach product orders
+// ---------------------------------------------------------------------------
+
+const PRICE = 30_000
+const ORDER_FEE = 900
+
+function productStripe() {
+  return {
+    createCheckoutSession: jest.fn(async () => ({ id: `cs_${run}_${++n}`, url: 'https://checkout.stripe.test/c' })),
+    settledProcessorFee: jest.fn(async () => ({
+      status: 'settled',
+      feeCents: ORDER_FEE,
+      feeCurrency: 'usd',
+      chargeAmountCents: PRICE,
+      chargeCurrency: 'usd',
+      feeRef: 'txn_1',
+    })),
+    createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })),
+    reverseTransfer: jest.fn(),
+  } as unknown as import('@/lib/coach-products/orders').ProductSalesStripe
+}
+
+async function makeProductFixture() {
+  const coachUserId = await makeUser('COACH')
+  n += 1
+  const counselor = await prisma.counselor.create({
+    data: {
+      userId: coachUserId,
+      providerType: 'PASTORAL_COACH',
+      firstName: 'C',
+      lastName: `N${n}`,
+      emailAddress: `cb-p-${n}-${run}@test.invalid`,
+      hourlyRateCents: 10_000,
+      isApproved: true,
+      approvedAt: CREDITED,
+      payoutsEnabled: true,
+      stripeConnectAccountId: `acct_${run}_${n}`,
+    },
+    select: { id: true },
+  })
+  const profile = await prisma.coachProfile.create({
+    data: { userId: coachUserId, handle: `cb-${n}-${run}`, displayName: 'Coach', title: 'T', about: 'a', isPublished: true, counselorId: counselor.id },
+    select: { id: true },
+  })
+  const product = await prisma.coachProduct.create({
+    data: {
+      profileId: profile.id,
+      slug: `cb-p-${n}-${run}`,
+      productType: 'ONE_ON_ONE',
+      title: 'An intensive',
+      description: 'd',
+      visibility: 'PUBLISHED',
+      packages: { create: [{ tier: 'BASIC', name: 'Basic', priceCents: PRICE, currency: 'USD', deliveryDays: 5 }] },
+    },
+    select: { id: true, packages: { select: { id: true } } },
+  })
+  const buyerId = await makeUser()
+  return { coachUserId, counselorId: counselor.id, productId: product.id, packageId: product.packages[0].id, buyerId }
+}
+
+async function paidProductOrder(stage: 'PAID' | 'RELEASED') {
+  const f = await makeProductFixture()
+  const purchasable = await orders.resolvePurchasable(f.productId, f.packageId, f.buyerId)
+  const { orderId } = await orders.startProductCheckout({ purchasable, buyerUserId: f.buyerId, buyerEmail: 'b@example.test' }, productStripe())
+  const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: orderId } })
+  await orders.markOrderPaid({
+    id: row.stripeCheckoutSessionId,
+    metadata: { type: 'coach_product', orderId },
+    amount_subtotal: PRICE,
+    amount_total: PRICE,
+    total_details: { amount_tax: 0, amount_discount: 0, amount_shipping: 0 },
+    currency: 'usd',
+    payment_status: 'paid',
+    payment_intent: `pi_${orderId}`,
+  } as never)
+  if (stage === 'RELEASED') {
+    expect(await orders.coachMove(orderId, f.coachUserId, 'start')).toBe('ok')
+    expect(await orders.coachMove(orderId, f.coachUserId, 'deliver')).toBe('ok')
+    expect(await orders.buyerMove(orderId, f.buyerId, 'accept', CREDITED)).toBe('ok')
+    await orders.runProductOrderSweep(productStripe(), { now: new Date(CREDITED.getTime() + 8 * DAY) })
+  }
+  return { ...f, orderId, paymentIntentId: `pi_${orderId}` }
+}
+
+describe('a coach product order', () => {
+  it('debits the coach the share the wallet credited, and matches by payment intent', async () => {
+    const o = await paidProductOrder('RELEASED')
+    const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: o.orderId } })
+    const payout = PRICE - Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000) - ORDER_FEE
+    expect(row.coachPayoutCents).toBe(payout)
+    expect(await available(o.coachUserId, LATER)).toBe(payout)
+
+    const res = await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('n') }, LATER)
+    expect(res.matched).toBe('coach-product')
+    const [entry] = await chargebackRows(dispute('n'))
+    expect(entry).toMatchObject({ sellerUserId: o.coachUserId, amountCents: -payout, sourceRef: `chargeback:${dispute('n')}` })
+    expect(await available(o.coachUserId, LATER)).toBe(0)
+  })
+
+  it('debits the expected share of an order not yet released', async () => {
+    const o = await paidProductOrder('PAID')
+    const take = Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000)
+    const res = await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('o') }, DISPUTED_AT)
+    expect(res.matched).toBe('coach-product')
+    const [entry] = await chargebackRows(dispute('o'))
+    expect(entry.amountCents).toBe(-(PRICE - take))
+  })
+
+  it('debits once when the dispute is replayed', async () => {
+    const o = await paidProductOrder('RELEASED')
+    const input = { paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('p') }
+    await recordChargeback(input, LATER)
+    await recordChargeback(input, LATER)
+    expect(await chargebackRows(dispute('p'))).toHaveLength(1)
+  })
+
+  it('takes nothing from an order that was already refunded', async () => {
+    const o = await paidProductOrder('PAID')
+    await orders.refundOrder(o.orderId, productStripe(), CREDITED)
+    const res = await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('q') }, DISPUTED_AT)
+    expect(res.matched).toBe('coach-product')
+    expect(await chargebackRows(dispute('q'))).toHaveLength(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Escrow and no match
+// ---------------------------------------------------------------------------
+
+describe('counseling escrow and unknown payments', () => {
+  async function releasedEscrow(ref: string) {
+    const subject = await prisma.user.create({
+      data: { email: `cb-esc-${++n}-${run}@example.test`, firstName: 'U', lastName: `N${n}`, role: 'MEMBER' },
+      select: { subjectId: true },
+    })
+    const coachUserId = await makeUser('COACH')
+    const counselor = await prisma.counselor.create({
+      data: {
+        userId: coachUserId,
+        providerType: 'PASTORAL_COACH',
+        firstName: 'C',
+        lastName: `N${n}`,
+        emailAddress: `cb-e-${n}-${run}@test.invalid`,
+        hourlyRateCents: 10_000,
+        isApproved: true,
+        payoutsEnabled: true,
+      },
+      select: { id: true },
+    })
+    return prisma.escrowTransaction.create({
+      data: {
+        subjectId: subject.subjectId,
+        counselorId: counselor.id,
+        sourceCurrency: 'USD',
+        targetCurrency: 'USD',
+        grossAmountSourceCents: 10000,
+        grossAmountTargetCents: 10000,
+        platformFeeBps: 1700,
+        platformTakeCents: 1700,
+        counselorPayoutCents: 8300,
+        gatewayPaymentRef: ref,
+        status: 'RELEASED',
+      },
+      select: { id: true },
+    })
+  }
+
+  it('still moves a released escrow to CHARGED_BACK, whether matched by payment intent or charge, and writes no seller entry', async () => {
+    const byIntent = await releasedEscrow(`pi_esc_${run}`)
+    const byCharge = await releasedEscrow(`ch_esc_${run}`)
+
+    expect((await recordChargeback({ paymentIntentId: `pi_esc_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('r') }, DISPUTED_AT)).matched).toBe('escrow')
+    expect((await recordChargeback({ paymentIntentId: null, chargeId: `ch_esc_${run}`, amountCents: 10000, disputeId: dispute('s') }, DISPUTED_AT)).matched).toBe('escrow')
+
+    expect((await prisma.escrowTransaction.findUniqueOrThrow({ where: { id: byIntent.id } })).status).toBe('CHARGED_BACK')
+    expect((await prisma.escrowTransaction.findUniqueOrThrow({ where: { id: byCharge.id } })).status).toBe('CHARGED_BACK')
+    expect(await chargebackRows(dispute('r'))).toHaveLength(0)
+  })
+
+  it('reports an escrow match again on a replay instead of calling it unknown', async () => {
+    await releasedEscrow(`pi_esc2_${run}`)
+    const input = { paymentIntentId: `pi_esc2_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('t') }
+    expect((await recordChargeback(input, DISPUTED_AT)).matched).toBe('escrow')
+    expect((await recordChargeback(input, DISPUTED_AT)).matched).toBe('escrow')
+  })
+
+  it('reports no match for a payment that is not ours', async () => {
+    const res = await recordChargeback({ paymentIntentId: `pi_none_${run}`, chargeId: `ch_none_${run}`, amountCents: 5000, disputeId: dispute('u') }, DISPUTED_AT)
+    expect(res.matched).toBeNull()
+    expect(await chargebackRows(dispute('u'))).toHaveLength(0)
+  })
+
+  it('reports no match when the dispute carries no payment reference at all', async () => {
+    const res = await recordChargeback({ paymentIntentId: null, chargeId: null, amountCents: 5000, disputeId: dispute('v') }, DISPUTED_AT)
+    expect(res.matched).toBeNull()
+  })
+
+  it('refuses an amount that is not a positive whole number of cents', async () => {
+    await expect(recordChargeback({ paymentIntentId: 'pi_x', chargeId: null, amountCents: 0, disputeId: dispute('w') })).rejects.toThrow(/amount/i)
+    await expect(recordChargeback({ paymentIntentId: 'pi_x', chargeId: null, amountCents: 12.5, disputeId: dispute('w') })).rejects.toThrow(/amount/i)
+  })
+})

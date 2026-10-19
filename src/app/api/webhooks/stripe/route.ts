@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
-import { transitionEscrow } from '@/lib/escrow/ledger'
+import { recordChargeback } from '@/lib/money/chargeback'
 import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
@@ -126,28 +126,19 @@ export async function POST(request: NextRequest) {
           ? dispute.payment_intent
           : dispute.payment_intent?.id
 
-      const escrow = await prisma.escrowTransaction.findFirst({
-        where: {
-          status: { in: ['RELEASED', 'PARTIALLY_REFUNDED'] },
-          OR: [
-            { gatewayPaymentRef: paymentIntent ?? '__none__' },
-            { gatewayPaymentRef: charge ?? '__none__' },
-          ],
-        },
-        select: { id: true },
+      // Whoever the money came from bears it: a seller's sale lands on that
+      // seller's wallet, a MyVow sale is MyVow's, a counseling escrow moves to
+      // CHARGED_BACK. Replay-safe: a redelivered dispute debits once.
+      const { matched } = await recordChargeback({
+        paymentIntentId: paymentIntent ?? null,
+        chargeId: charge ?? null,
+        amountCents: dispute.amount,
+        disputeId: dispute.id,
       })
-
-      if (escrow) {
-        await transitionEscrow({
-          escrowId: escrow.id,
-          to: 'CHARGED_BACK',
-          action: 'CHARGEBACK_RECEIVED',
-          actorClass: 'SYSTEM',
-        })
-      } else {
+      if (matched === null) {
         // Worth knowing about even when it is not one of ours: an unmatched
         // chargeback is money leaving with no ledger row to explain it.
-        console.warn('[webhook] chargeback with no matching escrow', dispute.id)
+        console.warn('[webhook] chargeback with no matching sale', dispute.id)
       }
       break
     }

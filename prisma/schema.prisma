@@ -6624,6 +6624,10 @@ enum ShopLedgerKind {
   SERVICE_EARNING
   /// A refund of something already released: the earning taken back.
   EARNING_REVERSAL
+  /// A card dispute on a sale this wallet was credited for. Whoever the money
+  /// came from bears it: applied in full even past zero, repaid by the next
+  /// earnings, one per dispute (sourceRef "chargeback:<disputeId>").
+  CHARGEBACK
 }
 
 /// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
