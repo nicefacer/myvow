@@ -2,28 +2,23 @@
  * Withdrawals from the seller balance (Slice 23c).
  *
  * Owner decision: selling needs no payout account, withdrawing does, and a
- * seller withdraws whenever they choose. The destination is a Stripe Connect
+ * seller asks to withdraw during the weekly window. The destination is a Stripe Connect
  * Express account -- Stripe holds the seller's identity and bank details, MyVow
  * never sees them. A coach who already onboarded as a counselor withdraws to
  * that account, so nobody onboards twice.
  *
- * A withdrawal, in order:
- *   1. under a per-seller advisory lock, read the AVAILABLE balance and refuse
- *      anything above it -- so two clicks cannot both spend the same money;
- *   2. in the same transaction, write the ShopPayout (REQUESTED) and a
- *      WITHDRAWAL ledger debit;
- *   3. create the Stripe transfer, keyed by the payout id so a retry can never
- *      pay twice; on success the payout is PAID;
- *   4. if Stripe refuses, the payout is FAILED and a WITHDRAWAL_RETURN entry
- *      puts the money back -- the ledger is append-only, so nothing is edited.
+ * A withdrawal is a request (money-safety core): src/lib/money/requests.ts
+ * claims the balance and queues a REQUESTED ShopPayout, inside the weekly
+ * window. This file holds the destination and onboarding. The Stripe transfer
+ * (keyed by the payout id so a retry can never pay twice) and the return of a
+ * failed one as a WITHDRAWAL_RETURN entry belong to the Friday run, never to
+ * the request.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import type Stripe from 'stripe'
 import { prisma } from '@/lib/prisma'
-import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { sellerBalance } from './ledger'
-import { walletLockKey } from '@/lib/wallet/lock'
 
 export interface PayoutStripe {
   createExpressAccount(email: string): Promise<{ id: string }>
@@ -111,71 +106,6 @@ export async function startPayoutOnboarding(
     }
   }
   return stripeApi.createOnboardingLink(accountId, input.returnUrl, input.refreshUrl)
-}
-
-export async function withdraw(
-  userId: string,
-  requestedCents: number | null,
-  stripeApi: PayoutStripe,
-  now: Date = new Date()
-): Promise<{ payoutId: string; amountCents: number; status: 'PAID' | 'FAILED' }> {
-  const destination = await payoutDestination(userId)
-  if (!destination.ready) throw new HttpError(409, 'Set up your payout account before withdrawing.')
-
-  const claim = await prisma.$transaction(async (tx) => {
-    // One withdrawal at a time per seller: the balance read and the debit are
-    // atomic against a double-click.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
-    const entries = await tx.shopSellerLedgerEntry.findMany({
-      where: { sellerUserId: userId, walletKind: 'FIAT', availableAt: { lte: now } },
-      select: { amountCents: true },
-    })
-    const available = entries.reduce((sum, e) => sum + e.amountCents, 0)
-    const amount = requestedCents ?? available
-    if (!Number.isInteger(amount) || amount <= 0) throw new HttpError(409, 'There is nothing available to withdraw yet.')
-    if (amount > available) throw new HttpError(409, 'That is more than your available balance.')
-    if (amount < minWithdrawalCents()) throw new HttpError(409, `The smallest withdrawal is $${(minWithdrawalCents() / 100).toFixed(2)}.`)
-
-    const payout = await tx.shopPayout.create({
-      data: { sellerUserId: userId, amountCents: amount, destinationAccountId: destination.accountId },
-      select: { id: true },
-    })
-    await tx.shopSellerLedgerEntry.create({
-      data: { sellerUserId: userId, kind: 'WITHDRAWAL', amountCents: -amount, payoutId: payout.id, availableAt: now },
-    })
-    return { payoutId: payout.id, amount }
-  })
-
-  try {
-    const transfer = await stripeApi.createTransfer(
-      {
-        amount: claim.amount,
-        currency: 'usd',
-        destination: destination.accountId,
-        metadata: { type: 'shop_withdrawal', payoutId: claim.payoutId },
-      },
-      // Stripe deduplicates on this key, so a retry cannot pay twice.
-      `shop-withdrawal-${claim.payoutId}`
-    )
-    await prisma.shopPayout.update({
-      where: { id: claim.payoutId },
-      data: { status: 'PAID', stripeTransferId: transfer.id, paidAt: new Date() },
-    })
-    return { payoutId: claim.payoutId, amountCents: claim.amount, status: 'PAID' }
-  } catch (err) {
-    // Money back to the balance, as a new entry: the ledger is append-only.
-    await prisma.$transaction([
-      prisma.shopPayout.update({
-        where: { id: claim.payoutId },
-        data: { status: 'FAILED', failureReason: (err instanceof Error ? err.message : 'transfer failed').slice(0, 300) },
-      }),
-      prisma.shopSellerLedgerEntry.create({
-        data: { sellerUserId: userId, kind: 'WITHDRAWAL_RETURN', amountCents: claim.amount, payoutId: claim.payoutId, availableAt: new Date() },
-      }),
-    ])
-    console.error('[shop-payouts] transfer failed', { payoutId: claim.payoutId })
-    return { payoutId: claim.payoutId, amountCents: claim.amount, status: 'FAILED' }
-  }
 }
 
 /** A seller's own withdrawals, newest first. */

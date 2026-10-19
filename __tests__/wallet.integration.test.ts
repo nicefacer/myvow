@@ -32,7 +32,7 @@ jest.mock('@/lib/notifications/notify', () => ({ notify: jest.fn() }))
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const wallet = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wallet')
-const payouts = require('@/lib/shop/payouts') as typeof import('@/lib/shop/payouts')
+const { requestWithdrawal } = require('@/lib/money/requests') as typeof import('@/lib/money/requests')
 const boostRoute = require('@/app/api/boost/payment/route') as typeof import('@/app/api/boost/payment/route')
 const adminRoute = require('@/app/api/admin/wallets/route') as typeof import('@/app/api/admin/wallets/route')
 const walletRoute = require('@/app/api/wallet/route') as typeof import('@/app/api/wallet/route')
@@ -82,8 +82,8 @@ describe('admin adjustments', () => {
 
     // Nothing is withdrawable while the wallet is negative.
     await prisma.shopPayoutAccount.create({ data: { userId: user, stripeConnectAccountId: `acct_w_${run}_${n}`, payoutsEnabled: true } })
-    const stripe = { createExpressAccount: jest.fn(), createOnboardingLink: jest.fn(), retrieveAccountFlags: jest.fn(), createTransfer: jest.fn() }
-    await expect(payouts.withdraw(user, null, stripe)).rejects.toMatchObject({ status: 409 })
+    // Thursday 16:30 Eastern, so the window is open and the refusal is the balance.
+    await expect(requestWithdrawal(user, null, new Date('2026-10-22T20:30:00Z'))).rejects.toMatchObject({ status: 409 })
 
     // The next sale repays the debt before anything is withdrawable.
     await earn(user, 2_000)

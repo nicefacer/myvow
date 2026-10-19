@@ -6,9 +6,9 @@
  * Seller withdrawals (Slice 23c) against a real database, Stripe faked.
  * Pins: no payout account, no withdrawal (selling still works); never more
  * than the available balance; two simultaneous withdrawals cannot both spend
- * the same money; a failed transfer returns the money as a new entry; a coach
- * reuses her counselor account; the shared Connect sync keeps shop accounts
- * current. Run `npm run test:db:reset` first.
+ * the same money; a withdrawal is a queued request that pays nothing (the
+ * Friday run transfers it); a coach reuses her counselor account; the shared
+ * Connect sync keeps shop accounts current. Run `npm run test:db:reset` first.
  */
 export {}
 
@@ -25,10 +25,14 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const payouts = require('@/lib/shop/payouts') as typeof import('@/lib/shop/payouts')
+const { requestWithdrawal } = require('@/lib/money/requests') as typeof import('@/lib/money/requests')
 const { sellerBalance } = require('@/lib/shop/ledger') as typeof import('@/lib/shop/ledger')
 const { syncConnectAccountState } = require('@/lib/escrow/connect-sync') as typeof import('@/lib/escrow/connect-sync')
 /* eslint-enable @typescript-eslint/no-require-imports */
-const { withdraw, startPayoutOnboarding, payoutDestination } = payouts
+const { startPayoutOnboarding, payoutDestination } = payouts
+
+/** Thursday 16:30 Eastern: the weekly withdrawal window is open. */
+const INSIDE = new Date('2026-10-22T20:30:00Z')
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 let n = 0
@@ -74,22 +78,20 @@ afterAll(async () => {
 it('REGRESSION: no payout account, no withdrawal -- and nothing is debited', async () => {
   const seller = await makeUser()
   await credit(seller, 5_000)
-  await expect(withdraw(seller, null, fakeStripe())).rejects.toMatchObject({ status: 409 })
-  expect((await sellerBalance(seller)).availableCents).toBe(5_000)
+  await expect(requestWithdrawal(seller, null, INSIDE)).rejects.toMatchObject({ status: 409 })
+  expect((await sellerBalance(seller, INSIDE)).availableCents).toBe(5_000)
 })
 
-it('withdraws everything available, transfers it idempotently, and debits the ledger', async () => {
+it('queues everything available as a REQUESTED payout, pays nothing, and debits the ledger', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
   await credit(seller, 15_000)
-  const stripe = fakeStripe()
-  const res = await withdraw(seller, null, stripe)
-  expect(res).toMatchObject({ amountCents: 15_000, status: 'PAID' })
-  const [params, key] = stripe.createTransfer.mock.calls[0]
-  expect(params).toMatchObject({ amount: 15_000, currency: 'usd' })
-  expect(key).toBe(`shop-withdrawal-${res.payoutId}`)
-  expect(await sellerBalance(seller)).toMatchObject({ availableCents: 0, withdrawnCents: 15_000 })
-  expect((await prisma.shopPayout.findUniqueOrThrow({ where: { id: res.payoutId } })).status).toBe('PAID')
+  const res = await requestWithdrawal(seller, null, INSIDE)
+  expect(res.amountCents).toBe(15_000)
+  expect(await sellerBalance(seller, INSIDE)).toMatchObject({ availableCents: 0, withdrawnCents: 15_000 })
+  const payout = await prisma.shopPayout.findUniqueOrThrow({ where: { id: res.payoutId } })
+  // Queued, not paid: the transfer belongs to the Friday run.
+  expect(payout).toMatchObject({ status: 'REQUESTED', amountCents: 15_000, stripeTransferId: null, paidAt: null })
 })
 
 it('REGRESSION: never more than the available balance, and pending sales are not withdrawable', async () => {
@@ -97,39 +99,41 @@ it('REGRESSION: never more than the available balance, and pending sales are not
   await readyAccount(seller)
   await credit(seller, 10_000)
   await prisma.shopSellerLedgerEntry.create({
-    data: { sellerUserId: seller, kind: 'SALE', amountCents: 90_000, availableAt: new Date(Date.now() + 86_400_000) },
+    data: { sellerUserId: seller, kind: 'SALE', amountCents: 90_000, availableAt: new Date(INSIDE.getTime() + 86_400_000) },
   })
-  await expect(withdraw(seller, 20_000, fakeStripe())).rejects.toMatchObject({ status: 409 })
-  expect((await withdraw(seller, null, fakeStripe())).amountCents).toBe(10_000)
+  await expect(requestWithdrawal(seller, 20_000, INSIDE)).rejects.toMatchObject({ status: 409 })
+  expect((await requestWithdrawal(seller, null, INSIDE)).amountCents).toBe(10_000)
 })
 
 it('REGRESSION: two simultaneous withdrawals cannot both spend the same money', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
   await credit(seller, 30_000)
-  const stripe = fakeStripe()
-  const results = await Promise.allSettled([withdraw(seller, 30_000, stripe), withdraw(seller, 30_000, stripe)])
+  const results = await Promise.allSettled([requestWithdrawal(seller, 30_000, INSIDE), requestWithdrawal(seller, 30_000, INSIDE)])
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-  expect(stripe.createTransfer).toHaveBeenCalledTimes(1)
-  expect((await sellerBalance(seller)).availableCents).toBe(0)
+  expect(await prisma.shopPayout.count({ where: { sellerUserId: seller } })).toBe(1)
+  expect((await sellerBalance(seller, INSIDE)).availableCents).toBe(0)
 })
 
-it('a failed transfer returns the money as a new entry, and the payout is FAILED', async () => {
+// The old test here pinned the failed-transfer return. A request makes no
+// transfer, so it can neither fail nor return; the return belongs to the
+// Friday run. What a request must leave is exactly one debit and no return.
+it('a request writes one WITHDRAWAL debit and no WITHDRAWAL_RETURN', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
   await credit(seller, 12_500)
-  const res = await withdraw(seller, null, fakeStripe({ createTransfer: jest.fn(async () => { throw new Error('insufficient platform balance') }) }))
-  expect(res.status).toBe('FAILED')
-  expect((await sellerBalance(seller)).availableCents).toBe(12_500)
+  const res = await requestWithdrawal(seller, null, INSIDE)
+  expect((await prisma.shopPayout.findUniqueOrThrow({ where: { id: res.payoutId } })).status).toBe('REQUESTED')
+  expect((await sellerBalance(seller, INSIDE)).availableCents).toBe(0)
   const kinds = (await prisma.shopSellerLedgerEntry.findMany({ where: { sellerUserId: seller }, orderBy: { createdAt: 'asc' } })).map((e) => e.kind)
-  expect(kinds).toEqual(['SALE', 'WITHDRAWAL', 'WITHDRAWAL_RETURN'])
+  expect(kinds).toEqual(['SALE', 'WITHDRAWAL'])
 })
 
 it('refuses below the minimum', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
   await credit(seller, 50)
-  await expect(withdraw(seller, null, fakeStripe())).rejects.toMatchObject({ status: 409 })
+  await expect(requestWithdrawal(seller, null, INSIDE)).rejects.toMatchObject({ status: 409 })
 })
 
 it('the smallest withdrawal is $100', () => {
@@ -140,17 +144,17 @@ it('refuses a balance below the floor', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
   await credit(seller, 9_999)
-  await expect(withdraw(seller, null, fakeStripe())).rejects.toThrow(/smallest withdrawal/)
+  await expect(requestWithdrawal(seller, null, INSIDE)).rejects.toThrow(/smallest withdrawal/)
 })
 
 // A refund past zero leaves the seller owing money. Pins an existing guard in
-// withdraw() so a rewrite of that function cannot silently drop it.
+// the withdrawal claim so a rewrite of it cannot silently drop it.
 it('refuses a request when the balance is negative', async () => {
   const seller = await makeUser()
   await readyAccount(seller)
   await credit(seller, -5_000)
-  await expect(withdraw(seller, null, fakeStripe())).rejects.toThrow(/nothing available/)
-  await expect(withdraw(seller, 1_000, fakeStripe())).rejects.toThrow(/more than your available balance/)
+  await expect(requestWithdrawal(seller, null, INSIDE)).rejects.toThrow(/nothing available/)
+  await expect(requestWithdrawal(seller, 1_000, INSIDE)).rejects.toThrow(/more than your available balance/)
 })
 
 describe('onboarding', () => {
