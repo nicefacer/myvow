@@ -17,6 +17,9 @@
  *     so a balance below zero now means a refund landed since and the money is
  *     no longer there. The payout is left AUTHORISED and counted payoutsStale,
  *     for a person to decide (reject it, or wait for earnings); it is not paid.
+ *     That decision is reachable: AUTHORISED -> REJECTED is an ADMIN edge in
+ *     payout-state.ts and rejectPayout returns the money, so a payout this run
+ *     can never pay is not stranded for ever.
  *   - the PLATFORM's Stripe balance. Verification compared it with ONE payout;
  *     several authorised payouts can together exceed it. When it cannot cover
  *     this payout the payout is left AUTHORISED and counted payoutsDeferred. It

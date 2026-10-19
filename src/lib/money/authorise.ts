@@ -8,7 +8,16 @@
  * transfer itself is made later, in the weekly run.
  *
  *   authorisePayout  VERIFIED -> AUTHORISED   names the administrator and the time
- *   rejectPayout     REQUESTED or VERIFIED -> REJECTED, and the money comes back
+ *   rejectPayout     REQUESTED, VERIFIED or AUTHORISED -> REJECTED, and the
+ *                    money comes back
+ *
+ * AUTHORISED is rejectable because the Friday run can refuse an authorised
+ * payout week after week: a refund landing after the request leaves the
+ * seller's balance short, and the run then counts it payoutsStale and leaves it
+ * alone for a person to decide. This is that decision. The run's own claim is
+ * conditional on AUTHORISED under the seller's wallet lock, so a rejection
+ * racing a transfer either waits and finds the payout PAID (and refuses with
+ * 409, returning nothing) or wins and the run's claim matches no row.
  *
  * No administrator may authorise their own withdrawal (the owner's call, D4):
  * accountability for a money decision has to name someone other than the

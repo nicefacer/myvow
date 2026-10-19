@@ -201,12 +201,40 @@ describe('rejectPayout', () => {
     expect((await sellerBalance(sellerUserId, DECIDE_AT)).availableCents).toBe(20000)
   })
 
-  it('cannot reject an authorised payout, and cannot authorise a rejected one', async () => {
+  /**
+   * The route back for a payout the Friday run can never pay: a refund landing
+   * after the request leaves the seller's balance short, the run counts it
+   * payoutsStale week after week, and only a rejection returns the money. The
+   * edge is AUTHORISED -> REJECTED (ADMIN) in payout-state.ts.
+   */
+  it('can reject an authorised payout and return the money', async () => {
     const authorised = await verifiedRequest(sellerUserId, 20000)
     await authorisePayout(authorised.payoutId, adminUserId, DECIDE_AT)
-    await expect(rejectPayout(authorised.payoutId, otherAdminUserId, 'changed my mind', DECIDE_AT)).rejects.toThrow()
-    expect((await payoutOf(authorised.payoutId))?.status).toBe('AUTHORISED')
+    expect((await sellerBalance(sellerUserId, DECIDE_AT)).availableCents).toBe(0)
 
+    await rejectPayout(authorised.payoutId, otherAdminUserId, 'the balance no longer covers it', DECIDE_AT)
+
+    expect((await payoutOf(authorised.payoutId))?.status).toBe('REJECTED')
+    expect((await sellerBalance(sellerUserId, DECIDE_AT)).availableCents).toBe(20000)
+    const entries = await prisma.shopSellerLedgerEntry.findMany({ where: { payoutId: authorised.payoutId }, orderBy: { createdAt: 'asc' } })
+    expect(entries.map((e) => [e.kind, e.amountCents])).toEqual([
+      ['WITHDRAWAL', -20000],
+      ['WITHDRAWAL_RETURN', 20000],
+    ])
+  })
+
+  it('returns the money once under two simultaneous rejections of an authorised payout', async () => {
+    const authorised = await verifiedRequest(sellerUserId, 20000)
+    await authorisePayout(authorised.payoutId, adminUserId, DECIDE_AT)
+    const results = await Promise.allSettled([
+      rejectPayout(authorised.payoutId, adminUserId, 'the balance no longer covers it', DECIDE_AT),
+      rejectPayout(authorised.payoutId, otherAdminUserId, 'the balance no longer covers it', DECIDE_AT),
+    ])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect((await sellerBalance(sellerUserId, DECIDE_AT)).availableCents).toBe(20000)
+  })
+
+  it('cannot authorise a rejected payout', async () => {
     const seller2 = await makeUser('STAFF')
     const rejected = await verifiedRequest(seller2, 20000)
     await rejectPayout(rejected.payoutId, adminUserId, 'balance disputed', DECIDE_AT)
