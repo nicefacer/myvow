@@ -39,6 +39,10 @@ const walletRoute = require('@/app/api/wallet/route') as typeof import('@/app/ap
 /* eslint-enable @typescript-eslint/no-require-imports */
 const { adjustWallet, creditEarning, payFromWallet, reverseEarning, walletBalance } = wallet
 
+/** Credits and the admin debit are dated at fixed past instants, so the withdrawal assertion at a fixed instant never depends on the real clock. */
+const CREDITED = new Date('2026-01-01T00:00:00Z')
+const DEBITED = new Date('2026-01-02T00:00:00Z')
+
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 let n = 0
 
@@ -59,7 +63,7 @@ function adjustRequest(body: unknown) {
 }
 async function earn(userId: string, cents: number, walletKind: 'FIAT' | 'CRYPTO' = 'FIAT') {
   await prisma.shopSellerLedgerEntry.create({
-    data: { sellerUserId: userId, kind: 'SALE', amountCents: cents, walletKind, availableAt: new Date(Date.now() - 1000) },
+    data: { sellerUserId: userId, kind: 'SALE', amountCents: cents, walletKind, availableAt: CREDITED },
   })
 }
 
@@ -77,13 +81,15 @@ describe('admin adjustments', () => {
     const admin = await makeUser('ADMIN')
     const user = await makeUser('COACH')
     await earn(user, 1_000)
-    const { balance } = await adjustWallet({ adminUserId: admin, userId: user, direction: 'DEBIT', amountCents: 2_500, note: 'Chargeback on order ORD-1' })
+    const { balance } = await adjustWallet({ adminUserId: admin, userId: user, direction: 'DEBIT', amountCents: 2_500, note: 'Chargeback on order ORD-1', now: DEBITED })
     expect(balance).toMatchObject({ availableCents: -1_500, adjustedCents: 2_500 })
 
     // Nothing is withdrawable while the wallet is negative.
     await prisma.shopPayoutAccount.create({ data: { userId: user, stripeConnectAccountId: `acct_w_${run}_${n}`, payoutsEnabled: true } })
     // Thursday 16:30 Eastern, so the window is open and the refusal is the balance.
-    await expect(requestWithdrawal(user, null, new Date('2026-10-22T20:30:00Z'))).rejects.toMatchObject({ status: 409 })
+    const inside = new Date('2026-10-22T20:30:00Z')
+    await expect(requestWithdrawal(user, null, inside)).rejects.toThrow(/nothing available/)
+    await expect(requestWithdrawal(user, 1_000, inside)).rejects.toThrow(/more than your available balance/)
 
     // The next sale repays the debt before anything is withdrawable.
     await earn(user, 2_000)

@@ -33,6 +33,8 @@ const { startPayoutOnboarding, payoutDestination } = payouts
 
 /** Thursday 16:30 Eastern: the weekly withdrawal window is open. */
 const INSIDE = new Date('2026-10-22T20:30:00Z')
+/** Every test credit is dated here: a fixed past instant, earlier than OUTSIDE and INSIDE, so no assertion depends on the real clock. */
+const CREDITED = new Date('2026-01-01T00:00:00Z')
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 let n = 0
@@ -49,7 +51,7 @@ async function makeUser(role: 'STAFF' | 'COACH' = 'STAFF') {
 /** An available SALE credit, as if a paid order's hold had passed. */
 async function credit(userId: string, cents: number) {
   await prisma.shopSellerLedgerEntry.create({
-    data: { sellerUserId: userId, kind: 'SALE', amountCents: cents, availableAt: new Date(Date.now() - 1000) },
+    data: { sellerUserId: userId, kind: 'SALE', amountCents: cents, availableAt: CREDITED },
   })
 }
 async function readyAccount(userId: string) {
