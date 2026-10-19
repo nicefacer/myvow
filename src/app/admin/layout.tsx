@@ -86,6 +86,10 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/products', icon: ShoppingBag, label: 'Products' },
   { href: '/admin/shop-fee', icon: Wallet, label: 'Shop Fee' },
   { href: '/admin/wallets', icon: Wallet, label: 'Wallets' },
+  // No money leaves MyVow without a named person approving it here (D4), so
+  // this row is the only route to the payout queue: nothing else in the app
+  // shows a payoutId, which the authorise and reject routes both need.
+  { href: '/admin/payouts', icon: ArrowUpRight, label: 'Withdrawals' },
   { href: '/admin/events', icon: Calendar, label: 'Events' },
   { href: '/admin/blog', icon: BookOpen, label: 'Blog' },
   { href: '/admin/volunteers', icon: HeartHandshake, label: 'Volunteers' },
