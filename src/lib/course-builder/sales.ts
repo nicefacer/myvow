@@ -43,12 +43,15 @@ import { CourseBuilderError } from './errors'
 import { notifyUser } from '@/lib/notifications/emit'
 import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
 
-/** The Stripe calls this module makes, so tests can substitute them. */
+/**
+ * The Stripe calls this module makes, so tests can substitute them. There is
+ * deliberately no way to create a transfer: course money reaches a coach only
+ * through the wallet and the Friday run. reverseTransfer exists for sales that
+ * were transferred before the wallet took over.
+ */
 export interface CourseSalesStripe {
   createCheckoutSession(params: Stripe.Checkout.SessionCreateParams): Promise<{ id: string; url: string | null }>
   settledProcessorFee(checkoutSessionId: string): Promise<SettledProcessorFee>
-  paymentIntentForSession(checkoutSessionId: string): Promise<{ paymentIntentId: string; chargeId: string | null } | null>
-  createTransfer(params: Stripe.TransferCreateParams, idempotencyKey: string): Promise<{ id: string }>
   createRefund(params: Stripe.RefundCreateParams, idempotencyKey: string): Promise<{ id: string }>
   reverseTransfer(transferId: string, params: Stripe.TransferCreateReversalParams, idempotencyKey: string): Promise<{ id: string }>
 }
@@ -58,15 +61,6 @@ export async function liveStripe(): Promise<CourseSalesStripe> {
   return {
     createCheckoutSession: (p) => stripe.checkout.sessions.create(p),
     settledProcessorFee: (id) => stripeGateway.settledProcessorFee(id),
-    async paymentIntentForSession(id) {
-      const session = await stripe.checkout.sessions.retrieve(id, { expand: ['payment_intent'] })
-      const pi = session.payment_intent
-      if (!pi) return null
-      if (typeof pi === 'string') return { paymentIntentId: pi, chargeId: null }
-      const charge = typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id ?? null
-      return { paymentIntentId: pi.id, chargeId: charge }
-    },
-    createTransfer: (p, key) => stripe.transfers.create(p, { idempotencyKey: key }),
     createRefund: (p, key) => stripe.refunds.create(p, { idempotencyKey: key }),
     reverseTransfer: (id, p, key) => stripe.transfers.createReversal(id, p, { idempotencyKey: key }),
   }
@@ -370,30 +364,65 @@ export async function refundSale(actor: CourseActor, saleId: string, stripeApi: 
   if (!sale.stripePaymentIntentId) throw new CourseBuilderError(409, 'This purchase has no recorded payment to refund.')
 
   // Money back from the coach's side first, so the platform is never out of
-  // pocket for a transfer it can no longer recover. A sale transferred to the
-  // coach's bank before the wallet took over has that transfer reversed,
-  // because that money genuinely left. A sale released into the wallet has its
-  // earning taken back there (the wallet may go negative; the next earnings
-  // repay it). A sale still PAID owes the coach nothing yet.
-  if (sale.status === 'TRANSFERRED' && (sale.coachPayoutCents ?? 0) > 0) {
-    if (sale.stripeTransferId) {
-      await stripeApi.reverseTransfer(sale.stripeTransferId, { amount: sale.coachPayoutCents as number }, `coach-course-reversal-${sale.id}`)
-    } else {
-      const sourceRef = courseSaleRef(sale.id)
-      const credit = await prisma.shopSellerLedgerEntry.findUnique({
-        where: { sourceRef_kind: { sourceRef, kind: 'COURSE_EARNING' } },
-        select: { sellerUserId: true, amountCents: true },
-      })
-      // Neither a transfer nor a wallet credit: how this sale was paid out is
-      // unknown, so reversing anything would be a guess about money.
-      if (!credit) throw new CourseBuilderError(409, 'This sale has no recorded transfer or wallet credit to take back; it needs manual review.')
-      await reverseEarning({ userId: credit.sellerUserId, amountCents: credit.amountCents, sourceRef, note: 'Course purchase refunded', now })
-    }
-  }
+  // pocket for a transfer it can no longer recover.
+  await takeBackCoachShare(sale, stripeApi, now)
   const refund = await stripeApi.createRefund({ payment_intent: sale.stripePaymentIntentId }, `coach-course-refund-${sale.id}`)
-  await prisma.$transaction([
-    prisma.coachCourseSale.update({ where: { id: sale.id }, data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id } }),
-    prisma.coachCourseEnrollment.update({ where: { id: sale.enrollmentId }, data: { status: 'REFUNDED' } }),
-  ])
-  return { status: 'REFUNDED' as const }
+
+  // Record the refund only if the sale is still in the status it was read in.
+  // A settlement can commit between the read above and this write (the sale
+  // moves PAID -> TRANSFERRED and the coach is credited); an unconditional
+  // write would mark the sale REFUNDED while the coach keeps that credit.
+  // Conditional claim: it relies on READ COMMITTED, under which the WHERE is
+  // re-evaluated against the committed row, so a sale that moved gives count 0.
+  const recordRefund = (from: 'PAID' | 'TRANSFERRED') =>
+    prisma.$transaction(async (tx) => {
+      const moved = await tx.coachCourseSale.updateMany({
+        where: { id: sale.id, status: from },
+        data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
+      })
+      if (moved.count !== 1) return false
+      await tx.coachCourseEnrollment.update({ where: { id: sale.enrollmentId }, data: { status: 'REFUNDED' } })
+      return true
+    })
+  if (await recordRefund(sale.status)) return { status: 'REFUNDED' as const }
+
+  // The buyer has already been refunded, so this cannot be aborted: either the
+  // sale is finished off correctly or it is flagged loudly.
+  const current = await prisma.coachCourseSale.findUnique({ where: { id: sale.id } })
+  if (current?.status === 'REFUNDED') return { status: 'REFUNDED' as const } // a concurrent refund finished first
+  if (current?.status === 'TRANSFERRED' && sale.status === 'PAID') {
+    await takeBackCoachShare(current, stripeApi, now)
+    if (await recordRefund('TRANSFERRED')) return { status: 'REFUNDED' as const }
+  }
+  console.error('[course-sales] sale changed underneath a refund after Stripe refunded the buyer', { saleId: sale.id, readAs: sale.status, nowStatus: current?.status ?? null })
+  throw new CourseBuilderError(409, 'The buyer was refunded, but the sale changed while it was being refunded and needs manual review.')
+}
+
+/**
+ * A sale transferred to the coach's bank before the wallet took over has that
+ * transfer reversed, because that money genuinely left. A sale released into
+ * the wallet has its earning taken back there (the wallet may go negative; the
+ * next earnings repay it). A sale still PAID owes the coach nothing yet.
+ * Idempotent: reverseEarning is one per source, and a Stripe reversal carries a
+ * fixed idempotency key.
+ */
+async function takeBackCoachShare(
+  sale: { id: string; status: string; stripeTransferId: string | null; coachPayoutCents: number | null },
+  stripeApi: CourseSalesStripe,
+  now: Date
+): Promise<void> {
+  if (sale.status !== 'TRANSFERRED' || (sale.coachPayoutCents ?? 0) <= 0) return
+  if (sale.stripeTransferId) {
+    await stripeApi.reverseTransfer(sale.stripeTransferId, { amount: sale.coachPayoutCents as number }, `coach-course-reversal-${sale.id}`)
+    return
+  }
+  const sourceRef = courseSaleRef(sale.id)
+  const credit = await prisma.shopSellerLedgerEntry.findUnique({
+    where: { sourceRef_kind: { sourceRef, kind: 'COURSE_EARNING' } },
+    select: { sellerUserId: true, amountCents: true },
+  })
+  // Neither a transfer nor a wallet credit: how this sale was paid out is
+  // unknown, so reversing anything would be a guess about money.
+  if (!credit) throw new CourseBuilderError(409, 'This sale has no recorded transfer or wallet credit to take back; it needs manual review.')
+  await reverseEarning({ userId: credit.sellerUserId, amountCents: credit.amountCents, sourceRef, note: 'Course purchase refunded', now })
 }

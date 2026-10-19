@@ -62,8 +62,6 @@ function fakeStripe(over: Partial<Record<string, jest.Mock>> = {}): FakeStripe {
       chargeCurrency: 'usd',
       feeRef: 'txn_1',
     })),
-    paymentIntentForSession: jest.fn(async () => ({ paymentIntentId: 'pi_1', chargeId: 'ch_1' })),
-    createTransfer: jest.fn(async () => ({ id: `tr_${run}_${++n}` })),
     createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })),
     reverseTransfer: jest.fn(async () => ({ id: `trr_${run}_${++n}` })),
     ...over,
@@ -145,7 +143,6 @@ describe('a course sale is released into the wallet', () => {
     const sale = await makeSale()
     const stripe = fakeStripe()
     await settleCourseSale(sale.id, CREDITED, stripe)
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
     const entry = await prisma.shopSellerLedgerEntry.findUnique({
       where: { sourceRef_kind: { sourceRef: `course-sale:${sale.id}`, kind: 'COURSE_EARNING' } },
     })
@@ -288,6 +285,25 @@ describe('refunds', () => {
     expect(credited.amountCents + reversal.amountCents).toBe(0)
     expect(reversal.availableAt).toEqual(credited.availableAt)
     // Net of the credit and its reversal the wallet holds nothing.
+    expect((await walletBalance(own.coachUserId, AFTER_CLEARING)).availableCents).toBe(0)
+  })
+
+  it('reverses the earning when a settlement lands between the refund read and the refund write', async () => {
+    const own = await makeFixture()
+    const sale = await makeSale({}, own)
+    const stripe = fakeStripe()
+    // refundSale has read the sale as PAID; Stripe refunds the buyer, and the
+    // settlement commits during that call. Without a conditional write the
+    // sale would end REFUNDED with the coach keeping a credit nobody reverses.
+    stripe.createRefund.mockImplementation(async () => {
+      await settleCourseSale(sale.id, CREDITED, fakeStripe())
+      return { id: `re_${run}_${++n}` }
+    })
+    await expect(refundSale(adminActor, sale.id, stripe, CREDITED)).resolves.toEqual({ status: 'REFUNDED' })
+    expect(await prisma.coachCourseSale.findUniqueOrThrow({ where: { id: sale.id } })).toMatchObject({ status: 'REFUNDED', stripeRefundId: expect.any(String) })
+    expect((await prisma.coachCourseEnrollment.findUniqueOrThrow({ where: { id: sale.enrollmentId } })).status).toBe('REFUNDED')
+    expect((await entriesFor(sale.id)).map((e) => e.amountCents)).toEqual([8000])
+    expect((await entriesFor(sale.id, 'EARNING_REVERSAL')).map((e) => e.amountCents)).toEqual([-8000])
     expect((await walletBalance(own.coachUserId, AFTER_CLEARING)).availableCents).toBe(0)
   })
 

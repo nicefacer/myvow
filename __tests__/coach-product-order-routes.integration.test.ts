@@ -43,8 +43,6 @@ jest.mock('@/lib/course-builder/sales', () => ({
     createCheckoutSession: (...a: unknown[]) => createCheckoutSession(...a),
     createRefund: (...a: unknown[]) => createRefund(...a),
     settledProcessorFee: jest.fn(async () => ({ status: 'pending', reason: 'test' })),
-    paymentIntentForSession: jest.fn(async () => null),
-    createTransfer: jest.fn(),
     reverseTransfer: jest.fn(),
   }),
 }))

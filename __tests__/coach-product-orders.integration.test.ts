@@ -64,8 +64,6 @@ function fakeStripe(over: Partial<Record<string, jest.Mock>> = {}): FakeStripe {
       chargeCurrency: 'usd',
       feeRef: 'txn_1',
     })),
-    paymentIntentForSession: jest.fn(async () => ({ paymentIntentId: 'pi_1', chargeId: 'ch_1' })),
-    createTransfer: jest.fn(async () => ({ id: `tr_${run}_${++n}` })),
     createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })),
     reverseTransfer: jest.fn(async () => ({ id: `trr_${run}_${++n}` })),
     ...over,
@@ -373,7 +371,6 @@ describe('runProductOrderSweep', () => {
     expect(row.transferredAt).not.toBeNull()
     // Never straight to a bank (owner decision 2026-10-14).
     expect(row.stripeTransferId).toBeNull()
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
     const credits = () => prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `coach-order:${id}` } })
     expect(await credits()).toEqual([
       expect.objectContaining({ sellerUserId: f.coachUserId, kind: 'SERVICE_EARNING', amountCents: row.coachPayoutCents, walletKind: 'FIAT' }),

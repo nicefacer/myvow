@@ -61,7 +61,7 @@ export default async function CourseStudentsPage({ params }: { params: Promise<{
           ) : (
             data.revenue.map((r) => (
               <p key={`${r.status}-${r.currency}`} className="text-sm text-slate-700">
-                <span className="font-bold">{r.sales}</span> {r.status === 'TRANSFERRED' ? 'paid out' : 'awaiting payout'}: {formatCurrency(r.grossCents / 100, r.currency)} gross
+                <span className="font-bold">{r.sales}</span> {r.status === 'TRANSFERRED' ? 'added to your wallet' : 'awaiting settlement'}: {formatCurrency(r.grossCents / 100, r.currency)} gross
                 {r.coachPayoutCents != null && r.status === 'TRANSFERRED' ? `, ${formatCurrency(r.coachPayoutCents / 100, r.currency)} to you` : ''}
               </p>
             ))

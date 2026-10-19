@@ -22,8 +22,6 @@ function fakeStripe(over: Partial<CourseSalesStripe> = {}): CourseSalesStripe & 
   return {
     createCheckoutSession: jest.fn(async () => ({ id: 'cs_1', url: 'https://checkout.stripe.com/c/cs_1' })),
     settledProcessorFee: jest.fn(async () => ({ status: 'settled', feeCents: 320, feeCurrency: 'usd', chargeAmountCents: 10_000, chargeCurrency: 'usd', feeRef: 'txn_1' })),
-    paymentIntentForSession: jest.fn(async () => ({ paymentIntentId: 'pi_1', chargeId: 'ch_1' })),
-    createTransfer: jest.fn(async () => ({ id: 'tr_1' })),
     createRefund: jest.fn(async () => ({ id: 're_1' })),
     reverseTransfer: jest.fn(async () => ({ id: 'trr_1' })),
     ...over,
@@ -123,7 +121,6 @@ describe('settleCourseSale', () => {
     expect(credit.mock.calls[0][1]).toMatchObject({ userId: 'coach-user', kind: 'COURSE_EARNING', amountCents: 7980, sourceRef: `course-sale:${SALE}`, now: NOW })
     // Clearing is applied once, by creditEarning: this call must not add a window.
     expect(credit.mock.calls[0][1]).not.toHaveProperty('availableAt')
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
     expect(p.$transaction).toHaveBeenCalledTimes(1)
   })
 
@@ -237,6 +234,10 @@ describe('settleDueCourseSales', () => {
 
 describe('refundSale', () => {
   const admin = { userId: 'a', role: 'ADMIN' as const }
+  beforeEach(() => {
+    // The refund is recorded with a conditional claim on the status it read.
+    p.coachCourseSale.updateMany.mockResolvedValue({ count: 1 })
+  })
 
   it('is for administrators only', async () => {
     await expect(refundSale({ userId: 'c', role: 'COACH' }, SALE, fakeStripe())).rejects.toMatchObject({ status: 403 })
@@ -277,6 +278,48 @@ describe('refundSale', () => {
     await refundSale(admin, SALE, stripe)
     expect(stripe.reverseTransfer).toHaveBeenCalledWith('tr_1', { amount: 7980 }, `coach-course-reversal-${SALE}`)
     expect(stripe.reverseTransfer.mock.invocationCallOrder[0]).toBeLessThan(stripe.createRefund.mock.invocationCallOrder[0])
+  })
+
+  describe('when the sale moves between the read and the refund write', () => {
+    const paid = { id: SALE, status: 'PAID', counselorId: 'k1', stripePaymentIntentId: 'pi_1', stripeTransferId: null, coachPayoutCents: null, enrollmentId: 'e1' }
+    const settled = { ...paid, status: 'TRANSFERRED', coachPayoutCents: 7980 }
+    const at = new Date('2026-01-01T00:00:00Z')
+
+    it('records the refund with a claim keyed on the status it read', async () => {
+      p.coachCourseSale.findUnique.mockResolvedValue(paid)
+      await refundSale(admin, SALE, fakeStripe(), at)
+      expect(p.coachCourseSale.updateMany).toHaveBeenCalledWith({
+        where: { id: SALE, status: 'PAID' },
+        data: { status: 'REFUNDED', refundedAt: at, stripeRefundId: 're_1' },
+      })
+    })
+
+    it('takes the earning back and still records the refund when it was settled in between', async () => {
+      p.coachCourseSale.findUnique.mockResolvedValueOnce(paid).mockResolvedValueOnce(settled)
+      p.coachCourseSale.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 })
+      p.shopSellerLedgerEntry.findUnique.mockResolvedValue({ sellerUserId: 'coach-user', amountCents: 7980 })
+      const stripe = fakeStripe()
+      await expect(refundSale(admin, SALE, stripe, at)).resolves.toEqual({ status: 'REFUNDED' })
+      expect(reverseEarning).toHaveBeenCalledWith(expect.objectContaining({ userId: 'coach-user', amountCents: 7980, sourceRef: `course-sale:${SALE}`, now: at }))
+      expect(p.coachCourseSale.updateMany.mock.calls[1][0].where).toEqual({ id: SALE, status: 'TRANSFERRED' })
+      expect(stripe.createRefund).toHaveBeenCalledTimes(1)
+    })
+
+    it('accepts a concurrent refund that finished first', async () => {
+      p.coachCourseSale.findUnique.mockResolvedValueOnce(paid).mockResolvedValueOnce({ ...paid, status: 'REFUNDED' })
+      p.coachCourseSale.updateMany.mockResolvedValue({ count: 0 })
+      await expect(refundSale(admin, SALE, fakeStripe(), at)).resolves.toEqual({ status: 'REFUNDED' })
+      expect(reverseEarning).not.toHaveBeenCalled()
+    })
+
+    it('fails loudly, never silent, when the sale is somewhere it cannot reconcile', async () => {
+      const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      p.coachCourseSale.findUnique.mockResolvedValueOnce(paid).mockResolvedValueOnce({ ...paid, status: 'EXPIRED' })
+      p.coachCourseSale.updateMany.mockResolvedValue({ count: 0 })
+      await expect(refundSale(admin, SALE, fakeStripe(), at)).rejects.toMatchObject({ status: 409 })
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining('changed underneath a refund'), expect.objectContaining({ saleId: SALE, nowStatus: 'EXPIRED' }))
+      spy.mockRestore()
+    })
   })
 
   it('refuses an unpaid sale', async () => {
