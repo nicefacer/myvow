@@ -133,14 +133,12 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     abandoned course-media uploads accumulate in object storage.
   - `POST /api/cron/course-ai-jobs`: every minute. If it never runs, an AI
     course build or review interrupted by a restart never finishes.
-  - `POST /api/cron/course-payouts`: hourly at :20. If it never runs, coaches
-    are never paid for course sales.
   - `POST /api/cron/friday-settlement`: weekly, Friday 13:30 UTC. If it never
     runs, authorised seller withdrawals are never transferred and no seller is
     paid.
   - `POST /api/cron/coach-product-payouts`: hourly at :40. If it never runs,
     unanswered deliveries are never accepted and coaches are never paid for
-    product sales.
+    product sales or course sales (it credits the wallet for both).
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
   `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
   it is empty every route answers 401. Then check with
@@ -166,9 +164,13 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   `COURSE_READING_GRADE_GENERAL` (8), `COURSE_READING_GRADE_PROFESSIONAL` (14).
 - [ ] Coach course sales (Slice 11): add `checkout.session.async_payment_succeeded`
   and `checkout.session.expired` to the Stripe webhook's events (alongside
-  `checkout.session.completed`). Optional: `COURSE_PAYOUT_HOLD_DAYS` (7).
-  Run a test-mode purchase, wait out (or shorten) the hold, and confirm the
-  transfer lands in a test connected account and a refund reverses it.
+  `checkout.session.completed`). `COURSE_PAYOUT_HOLD_DAYS` is retired: a new
+  sale has no hold on it and its wallet entry clears after
+  `MONEY_SERVICE_CLEARING_DAYS` (3); only a sale made before the wallet took
+  over still waits out the hold it was sold under. Run a test-mode purchase,
+  run `coach-product-payouts` once, and confirm a `COURSE_EARNING` entry lands
+  in the coach's wallet (no transfer to a connected account) and that a refund
+  takes it back.
 - [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
   operative pinning control).
 

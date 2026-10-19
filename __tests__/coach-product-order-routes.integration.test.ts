@@ -270,6 +270,7 @@ describe('refund and cron', () => {
     expect((await cronRoute.POST(post())).status).toBe(401)
     const ok = await cronRoute.POST(post(undefined, { authorization: 'Bearer test-secret' }))
     expect(ok.status).toBe(200)
-    expect(await ok.json()).toEqual(expect.objectContaining({ examined: expect.any(Number) }))
+    // It also releases paid course sales into the wallet; the course cron is gone.
+    expect(await ok.json()).toEqual(expect.objectContaining({ examined: expect.any(Number), courses: expect.objectContaining({ examined: expect.any(Number) }) }))
   })
 })

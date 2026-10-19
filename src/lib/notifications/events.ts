@@ -202,7 +202,7 @@ export const ALERTS: readonly AlertDefinition[] = [
     key: 'course.sold',
     category: 'store',
     severity: 'INFO',
-    purpose: 'Somebody bought a paid course; the payout follows the refund hold.',
+    purpose: 'Somebody bought a paid course; the coach share is credited to the wallet once the sale settles.',
     audiences: ['COACH'],
     area: 'earnings',
   },

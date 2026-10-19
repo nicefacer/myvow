@@ -10,8 +10,7 @@ Nothing schedules the cron routes on the Contabo host except these units.
 | `POST /api/cron/release-escrow` | `myvow-cron-release-escrow.timer` | hourly, on the hour | The old Vercel schedule. `ledger.ts` assumes hourly batches of up to 200. If this never runs, funds stay held and counselors go unpaid. |
 | `POST /api/cron/sermon-jobs` | `myvow-cron-sermon-jobs.timer` | every 2 minutes | `docs/sermon-ingestion.md`: "every minute or two". Takes up to 10 jobs per run. |
 | `POST /api/cron/church-metrics` | `myvow-cron-church-metrics.timer` | daily, 00:30 UTC | Writes *yesterday* in UTC, so it must run after UTC midnight. |
-| `POST /api/cron/course-payouts` | `myvow-cron-course-payouts.timer` | hourly, at :20 | Transfers each coach's share of a course sale once the refund hold (`COURSE_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. If it never runs, coaches are not paid for course sales. |
-| `POST /api/cron/coach-product-payouts` | `myvow-cron-coach-product-payouts.timer` | hourly, at :40 | Accepts coach-product deliveries the buyer never answered (`COACH_PRODUCT_ACCEPTANCE_DAYS`, default 3), then transfers each coach's share once the refund hold (`COACH_PRODUCT_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. If it never runs, coaches are not paid for product sales. |
+| `POST /api/cron/coach-product-payouts` | `myvow-cron-coach-product-payouts.timer` | hourly, at :40 | Accepts coach-product deliveries the buyer never answered (`COACH_PRODUCT_ACCEPTANCE_DAYS`, default 3), then credits each coach's wallet with their share once the refund hold (`COACH_PRODUCT_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. It also credits the wallet for every paid course sale (and for older course sales once their original hold has passed). If it never runs, coaches are not paid for product or course sales. |
 | `POST /api/cron/course-ai-jobs` | `myvow-cron-course-ai-jobs.timer` | every minute | Resumes AI course builds and reviews that the queuing request did not finish (restart, deploy, a long course). Jobs are leased, so overlapping runs are harmless. If it never runs, a build interrupted by a restart stays stuck at its last step. |
 | `POST /api/cron/friday-settlement` | `myvow-cron-friday-settlement.timer` | weekly, Friday 13:30 UTC | The Friday run: settles refunds, then transfers every authorised seller withdrawal in the order it was requested (08:30 Eastern in winter, 09:30 in summer, after the withdrawal window closes at 08:00). Up to `MONEY_FRIDAY_RUN_LIMIT` payouts per run, default 100. If it never runs, sellers are not paid. |
 | `POST /api/cron/media-cleanup` | `myvow-cron-media-cleanup.timer` | daily, 03:15 UTC | Deletes course-media uploads that were started but never completed, or were rejected, more than 24 hours ago. If it never runs, abandoned objects accumulate in storage. |
@@ -55,7 +54,7 @@ sudo systemctl enable --now \
   myvow-cron-church-metrics.timer \
   myvow-cron-media-cleanup.timer \
   myvow-cron-course-ai-jobs.timer \
-  myvow-cron-course-payouts.timer \n  myvow-cron-coach-product-payouts.timer
+  myvow-cron-coach-product-payouts.timer
 ```
 
 ## Verify
@@ -70,7 +69,6 @@ sudo systemctl start myvow-cron-sermon-jobs.service
 sudo systemctl start myvow-cron-church-metrics.service
 sudo systemctl start myvow-cron-media-cleanup.service
 sudo systemctl start myvow-cron-course-ai-jobs.service
-sudo systemctl start myvow-cron-course-payouts.service
 sudo systemctl start myvow-cron-coach-product-payouts.service
 
 # Each run ends with the route's JSON and "HTTP 200 in ...s"

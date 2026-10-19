@@ -110,8 +110,8 @@ export const PAYMENT_KINDS = {
     settlement: 'PLATFORM',
   },
   // Slice 11: a coach-authored course. The coach's money, less the platform's
-  // take and the processor fee, transferred after a refund hold -- see
-  // src/lib/course-builder/sales.ts. The label never names the course.
+  // take and the processor fee, credited to the coach's wallet when the sale
+  // settles -- see src/lib/course-builder/sales.ts. The label never names the course.
   coach_course: {
     metadataType: 'coach_course',
     label: 'MyVow learning',

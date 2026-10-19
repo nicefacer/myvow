@@ -66,7 +66,7 @@ export default async function CourseStudentsPage({ params }: { params: Promise<{
               </p>
             ))
           )}
-          <p className="text-xs text-slate-500 mt-1">Sales. Payouts arrive after the refund hold, less the platform fee and card processing.</p>
+          <p className="text-xs text-slate-500 mt-1">Sales. Your share is added to your wallet, less the platform fee and card processing, and can be withdrawn after the clearing period.</p>
         </div>
       </section>
 
