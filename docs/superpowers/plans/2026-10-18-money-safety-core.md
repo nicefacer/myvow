@@ -604,7 +604,9 @@ Both move state with a conditional claim over `sourcesFor(...)` and check `count
 
 - [ ] **Step 4: Add the two admin routes**
 
-Both follow the authorisation shape of `src/app/api/admin/disputes/[claimId]/resolve/route.ts`: session, then `role !== 'ADMIN' && role !== 'SUPER_ADMIN'` gives 403. Reject takes a reason of 10 to 2000 characters, as the resolve route does.
+Both follow the authorisation shape of `src/app/api/admin/disputes/[claimId]/resolve/route.ts`: session, then `role !== 'ADMIN' && role !== 'SUPER_ADMIN'` gives 403. Reject takes a reason of **10 to 300 characters**, validated in `rejectPayout` as well as in the route.
+
+Amended during execution (Ruling 16). An earlier draft said 10 to 2000, copied from the resolve route, but that route writes to an unbounded encrypted column whereas the rejection reason lands in the ledger's `note`, a `VarChar(300)`. Promising 2000 meant silently truncating an admin's written justification for refusing someone's withdrawal. The contract now matches the storage, and the length is checked in the library too so a direct caller cannot lose data.
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
@@ -853,7 +855,7 @@ Expected: FAIL, cannot resolve `@/lib/money/below-floor`.
 
 - [ ] **Step 4: Add the admin route**
 
-Same admin guard as Task 8's routes. Reason of 10 to 2000 characters.
+Same admin guard as Task 8's routes. Reason of 10 to 300 characters, matching Ruling 16: the reason is stored in the ledger's `note` column, so the contract matches the storage and the length is validated in the library as well as the route.
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
