@@ -72,6 +72,7 @@ export type SellerBalance = {
   pendingCents: number
   /** Everything earned (shop sales, released sessions, courses, services), before refunds. */
   lifetimeSalesCents: number
+  /** Refunds, earnings taken back after release, and card-dispute chargebacks (net of any won). */
   refundedCents: number
   withdrawnCents: number
   /** Taken by an admin for money owed to MyVow, less admin credits. */
@@ -105,7 +106,12 @@ export async function sellerBalance(sellerUserId: string, now: Date = new Date()
     if (e.kind === 'SALE' || e.kind === 'SESSION_EARNING' || e.kind === 'COURSE_EARNING' || e.kind === 'SERVICE_EARNING') {
       lifetimeSalesCents += e.amountCents
     }
-    if (e.kind === 'REFUND' || e.kind === 'EARNING_REVERSAL') refundedCents += -e.amountCents
+    // A chargeback is money taken back like a refund, and a won dispute gives it
+    // back (positive), so both sit with refunds and the identity
+    // available + pending = lifetime - refunded - withdrawn - adjusted - spent holds.
+    if (e.kind === 'REFUND' || e.kind === 'EARNING_REVERSAL' || e.kind === 'CHARGEBACK' || e.kind === 'CHARGEBACK_REVERSAL') {
+      refundedCents += -e.amountCents
+    }
     if (e.kind === 'WITHDRAWAL') withdrawnCents += -e.amountCents
     if (e.kind === 'WITHDRAWAL_RETURN') withdrawnCents -= e.amountCents
     if (e.kind === 'ADMIN_DEBIT' || e.kind === 'ADMIN_CREDIT') adjustedCents += -e.amountCents

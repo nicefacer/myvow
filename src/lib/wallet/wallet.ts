@@ -32,7 +32,7 @@ import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
 import { clearsAt } from '@/lib/money/clearing'
 import { sellerBalance, type SellerBalance } from '@/lib/shop/ledger'
-import { walletLockKey } from './lock'
+import { lockWallets, walletLockKey } from './lock'
 
 export type WalletBalance = SellerBalance
 
@@ -178,14 +178,37 @@ export async function creditEarning(
  */
 export async function reverseEarning(
   input: { userId: string; amountCents: number; sourceRef: string; note: string; now?: Date },
-  tx: Prisma.TransactionClient = prisma
+  tx?: Prisma.TransactionClient
 ): Promise<void> {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) return
+  if (tx) return reverseEarningIn(tx, input)
+  await prisma.$transaction((inner) => reverseEarningIn(inner, input), { maxWait: 10_000, timeout: 20_000 })
+}
+
+/**
+ * A card dispute on this sale may already have taken the money back from the
+ * wallet (src/lib/money/chargeback.ts, linked by disputedSaleRef); only what it
+ * has not is reversed here, so one transaction is never debited twice. The
+ * check and the write are under the wallet lock a chargeback takes too, so the
+ * two cannot both read "not yet taken".
+ */
+async function reverseEarningIn(
+  tx: Prisma.TransactionClient,
+  input: { userId: string; amountCents: number; sourceRef: string; note: string; now?: Date }
+): Promise<void> {
+  await lockWallets(tx, [input.userId])
   const existing = await tx.shopSellerLedgerEntry.findUnique({
     where: { sourceRef_kind: { sourceRef: input.sourceRef, kind: 'EARNING_REVERSAL' } },
     select: { id: true },
   })
   if (existing) return
+  const disputed = await tx.shopSellerLedgerEntry.aggregate({
+    where: { disputedSaleRef: input.sourceRef, kind: { in: ['CHARGEBACK', 'CHARGEBACK_REVERSAL'] } },
+    _sum: { amountCents: true },
+  })
+  const alreadyTaken = Math.max(0, -(disputed._sum.amountCents ?? 0))
+  const amountCents = input.amountCents - alreadyTaken
+  if (amountCents <= 0) return
   const now = input.now ?? new Date()
   const credit = await tx.shopSellerLedgerEntry.findFirst({
     where: { sourceRef: input.sourceRef, kind: { in: ['SESSION_EARNING', 'COURSE_EARNING', 'SERVICE_EARNING'] }, walletKind: 'FIAT' },
@@ -196,7 +219,7 @@ export async function reverseEarning(
     data: {
       sellerUserId: input.userId,
       kind: 'EARNING_REVERSAL',
-      amountCents: -input.amountCents,
+      amountCents: -amountCents,
       walletKind: 'FIAT',
       sourceRef: input.sourceRef,
       note: input.note.slice(0, 300),

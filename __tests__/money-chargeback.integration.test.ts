@@ -28,17 +28,19 @@ function testDatabaseUrl(): string {
 process.env.DATABASE_URL = testDatabaseUrl()
 process.env.NEXT_PUBLIC_APP_URL = 'https://myvow.test'
 
-jest.mock('@/lib/notifications/notify', () => ({ notify: jest.fn() }))
+const notify = jest.fn()
+jest.mock('@/lib/notifications/notify', () => ({ notify: (...a: unknown[]) => notify(...a) }))
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
-const { recordChargeback } = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
+const { recordChargeback, reverseChargeback } = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
+const { sellerBalance } = require('@/lib/shop/ledger') as typeof import('@/lib/shop/ledger')
 const shop = require('@/lib/shop/orders') as typeof import('@/lib/shop/orders')
 const admin = require('@/lib/shop/admin-orders') as typeof import('@/lib/shop/admin-orders')
 const sales = require('@/lib/course-builder/sales') as typeof import('@/lib/course-builder/sales')
 const orders = require('@/lib/coach-products/orders') as typeof import('@/lib/coach-products/orders')
 const { activePlatformFeeBps } = require('@/lib/escrow/ledger') as typeof import('@/lib/escrow/ledger')
-const { walletBalance, payFromWallet, creditEarning } = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wallet')
+const { walletBalance, payFromWallet, creditEarning, reverseEarning } = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wallet')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const CREDITED = new Date('2026-01-01T00:00:00Z')
@@ -68,6 +70,10 @@ const chargebackRows = (disputeId: string) =>
     orderBy: { sourceRef: 'asc' },
   })
 const available = async (userId: string, at: Date = AFTER) => (await walletBalance(userId, at)).availableCents
+
+beforeEach(() => {
+  notify.mockReset()
+})
 
 beforeAll(async () => {
   const [{ current_database }] = await prisma.$queryRaw<{ current_database: string }[]>`SELECT current_database()`
@@ -562,5 +568,263 @@ describe('counseling escrow and unknown payments', () => {
   it('refuses an amount that is not a positive whole number of cents', async () => {
     await expect(recordChargeback({ paymentIntentId: 'pi_x', chargeId: null, amountCents: 0, disputeId: dispute('w') })).rejects.toThrow(/amount/i)
     await expect(recordChargeback({ paymentIntentId: 'pi_x', chargeId: null, amountCents: 12.5, disputeId: dispute('w') })).rejects.toThrow(/amount/i)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// A refund and a chargeback on the same sale are one transaction, debited once
+// ---------------------------------------------------------------------------
+
+const adminActor = { userId: 'admin-actor', role: 'ADMIN' as const }
+const sumFor = async (userId: string, kinds: string[]) =>
+  (
+    await prisma.shopSellerLedgerEntry.aggregate({
+      where: { sellerUserId: userId, kind: { in: kinds as never } },
+      _sum: { amountCents: true },
+    })
+  )._sum.amountCents ?? 0
+
+describe('a refund and a chargeback on the same sale', () => {
+  it('a refund after the chargeback does not debit the coach a second time (course)', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('r1') }, DISPUTED_AT)
+    expect(await available(s.coachUserId)).toBe(0)
+
+    await sales.refundSale(adminActor as never, s.saleId, courseStripe(), DISPUTED_AT)
+
+    expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL'])).toBe(0)
+    expect(await available(s.coachUserId)).toBe(0)
+  })
+
+  it('a refund after the chargeback does not debit the coach a second time (coach product)', async () => {
+    const o = await paidProductOrder('RELEASED')
+    await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('r2') }, LATER)
+    expect(await available(o.coachUserId, LATER)).toBe(0)
+
+    await orders.refundOrder(o.orderId, productStripe(), LATER)
+
+    expect(await sumFor(o.coachUserId, ['EARNING_REVERSAL'])).toBe(0)
+    expect(await available(o.coachUserId, LATER)).toBe(0)
+  })
+
+  it('a refund after the chargeback does not debit the seller a second time (shop line)', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('r3') }, DISPUTED_AT)
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId: sale.orderId } })
+
+    await admin.refundLine(item.id, { createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })) }, DISPUTED_AT)
+
+    expect(await sumFor(seller, ['REFUND'])).toBe(0)
+    expect(await available(seller)).toBe(0)
+    // The line is still recorded as refunded.
+    expect((await prisma.orderItem.findUniqueOrThrow({ where: { id: item.id } })).refundedAt).not.toBeNull()
+  })
+
+  it('a chargeback sees a refund whose reversal is written but whose sale has not flipped yet', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    // refundSale reverses the coach first and flips the sale afterwards; stop in between.
+    await reverseEarning({ userId: s.coachUserId, amountCents: 8000, sourceRef: `course-sale:${s.saleId}`, note: 'Course purchase refunded', now: CREDITED })
+    expect((await prisma.coachCourseSale.findUniqueOrThrow({ where: { id: s.saleId } })).status).toBe('TRANSFERRED')
+
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('r4') }, DISPUTED_AT)
+
+    expect(await chargebackRows(dispute('r4'))).toHaveLength(0)
+    expect(await available(s.coachUserId)).toBe(0)
+  })
+
+  it('debits a released course sale exactly once when the refund and the dispute arrive together', async () => {
+    for (let i = 0; i < 6; i += 1) {
+      const s = await makeCourseSale('TRANSFERRED')
+      const results = await Promise.allSettled([
+        sales.refundSale(adminActor as never, s.saleId, courseStripe(), DISPUTED_AT),
+        recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute(`race${i}`) }, DISPUTED_AT),
+      ])
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+      // Whichever got there first, the coach lost the 8000 once, never 16000.
+      expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL', 'CHARGEBACK'])).toBe(-8000)
+      expect(await available(s.coachUserId)).toBe(0)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// A won dispute gives the debit back
+// ---------------------------------------------------------------------------
+
+describe('a dispute the platform wins', () => {
+  it('returns exactly what was debited, once, on the same terms (course)', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('w1') }, DISPUTED_AT)
+    expect(await available(s.coachUserId)).toBe(0)
+
+    const res = await reverseChargeback({ disputeId: dispute('w1') }, AFTER)
+    await reverseChargeback({ disputeId: dispute('w1') }, AFTER)
+
+    expect(res.reversed).toBe(1)
+    const rows = await prisma.shopSellerLedgerEntry.findMany({ where: { kind: 'CHARGEBACK_REVERSAL', sourceRef: `chargeback-reversal:${dispute('w1')}` } })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ sellerUserId: s.coachUserId, amountCents: 8000, availableAt: AFTER })
+    expect(await available(s.coachUserId)).toBe(8000)
+  })
+
+  it('returns each seller in a mixed cart their own amount, once', async () => {
+    const sellerA = await makeUser('COACH')
+    const sellerB = await makeUser('COACH')
+    const sale = await paidShopOrder([
+      { productId: (await makeProduct({ sellerUserId: sellerA, price: 20 })).id },
+      { productId: (await makeProduct({ sellerUserId: sellerB, price: 30 })).id, quantity: 2 },
+    ])
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('w2') }, DISPUTED_AT)
+    expect(await available(sellerA)).toBe(0)
+    expect(await available(sellerB)).toBe(0)
+
+    await reverseChargeback({ disputeId: dispute('w2') }, AFTER)
+    await reverseChargeback({ disputeId: dispute('w2') }, AFTER)
+
+    expect(await available(sellerA)).toBe(2000)
+    expect(await available(sellerB)).toBe(6000)
+  })
+
+  it('returns a coach product debit too, and tells the seller', async () => {
+    const o = await paidProductOrder('RELEASED')
+    await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('w3') }, LATER)
+    notify.mockClear()
+    await reverseChargeback({ disputeId: dispute('w3') }, LATER)
+    expect(await available(o.coachUserId, LATER)).toBeGreaterThan(0)
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userId: o.coachUserId, category: 'earnings' }))
+  })
+
+  it('does nothing for a dispute that never debited anyone', async () => {
+    const sale = await paidShopOrder([{ productId: (await makeProduct()).id }])
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('w4') }, DISPUTED_AT)
+    expect((await reverseChargeback({ disputeId: dispute('w4') }, AFTER)).reversed).toBe(0)
+    expect((await reverseChargeback({ disputeId: dispute('w-unknown') }, AFTER)).reversed).toBe(0)
+  })
+
+  it('does not mistake one dispute for another whose id starts the same way', async () => {
+    const a = await makeCourseSale('TRANSFERRED')
+    const b = await makeCourseSale('TRANSFERRED')
+    await recordChargeback({ paymentIntentId: a.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('w5') }, DISPUTED_AT)
+    await recordChargeback({ paymentIntentId: b.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: `${dispute('w5')}9` }, DISPUTED_AT)
+    await reverseChargeback({ disputeId: dispute('w5') }, AFTER)
+    expect(await available(a.coachUserId)).toBe(8000)
+    expect(await available(b.coachUserId)).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The balance breakdown accounts for chargebacks
+// ---------------------------------------------------------------------------
+
+describe('the seller balance breakdown', () => {
+  const identityHolds = (b: Awaited<ReturnType<typeof sellerBalance>>) =>
+    b.availableCents + b.pendingCents === b.lifetimeSalesCents - b.refundedCents - b.withdrawnCents - b.adjustedCents - b.spentCents
+
+  it('counts a chargeback with refunds, and a won dispute takes it back out', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
+    expect(identityHolds(await sellerBalance(seller, AFTER))).toBe(true)
+
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('b1') }, DISPUTED_AT)
+    const after = await sellerBalance(seller, AFTER)
+    expect(after).toMatchObject({ availableCents: 0, lifetimeSalesCents: 5000, refundedCents: 5000 })
+    expect(identityHolds(after)).toBe(true)
+
+    await reverseChargeback({ disputeId: dispute('b1') }, AFTER)
+    const won = await sellerBalance(seller, AFTER)
+    expect(won).toMatchObject({ availableCents: 5000, refundedCents: 0 })
+    expect(identityHolds(won)).toBe(true)
+  })
+
+  it('holds when the chargeback takes the wallet below zero', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    await payFromWallet(s.coachUserId, 8000, 'Spent', AFTER)
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('b2') }, AFTER)
+    const b = await sellerBalance(s.coachUserId, AFTER)
+    expect(b.availableCents).toBe(-8000)
+    expect(identityHolds(b)).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// A dispute for less than the sale takes proportionally less
+// ---------------------------------------------------------------------------
+
+describe('a partial dispute', () => {
+  it('takes the coach share in proportion on a course sale', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: 5000, disputeId: dispute('p1') }, DISPUTED_AT)
+    const [entry] = await chargebackRows(dispute('p1'))
+    // Half the 10000 sale is disputed: half of the 8000 share, not 5000.
+    expect(entry.amountCents).toBe(-4000)
+  })
+
+  it('takes it in proportion on a sale not yet released', async () => {
+    const s = await makeCourseSale('PAID')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: 5000, disputeId: dispute('p2') }, DISPUTED_AT)
+    const [entry] = await chargebackRows(dispute('p2'))
+    expect(entry.amountCents).toBe(-Math.floor((GROSS - TAKE) / 2))
+  })
+
+  it('takes it in proportion on a coach product order', async () => {
+    const o = await paidProductOrder('RELEASED')
+    const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: o.orderId } })
+    await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE / 2, disputeId: dispute('p3') }, LATER)
+    const [entry] = await chargebackRows(dispute('p3'))
+    expect(entry.amountCents).toBe(-Math.floor((row.coachPayoutCents as number) / 2))
+  })
+
+  it('never takes more than the share when the dispute is for more than the sale', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS * 3, disputeId: dispute('p4') }, DISPUTED_AT)
+    expect((await chargebackRows(dispute('p4')))[0].amountCents).toBe(-8000)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The seller is told
+// ---------------------------------------------------------------------------
+
+describe('telling the seller', () => {
+  it('notifies the debited seller once, not again on a replay, and never for a MyVow sale', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    const input = { paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('n1') }
+    notify.mockClear()
+    await recordChargeback(input, DISPUTED_AT)
+    await recordChargeback(input, DISPUTED_AT)
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userId: s.coachUserId, category: 'earnings', severity: 'ACTION' }))
+
+    notify.mockClear()
+    const mine = await paidShopOrder([{ productId: (await makeProduct()).id }])
+    await recordChargeback({ paymentIntentId: mine.paymentIntentId, chargeId: null, amountCents: mine.totalCents, disputeId: dispute('n2') }, DISPUTED_AT)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('keeps the amount out of the log', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      const s = await makeCourseSale('TRANSFERRED')
+      await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('n3') }, DISPUTED_AT)
+      expect(info).toHaveBeenCalled()
+      expect(JSON.stringify(info.mock.calls)).not.toMatch(/8000|10000|80\.00/)
+    } finally {
+      info.mockRestore()
+    }
+  })
+
+  it('a failed notice never fails the debit', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    notify.mockRejectedValueOnce(new Error('mail down'))
+    try {
+      const s = await makeCourseSale('TRANSFERRED')
+      const res = await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('n4') }, DISPUTED_AT)
+      expect(res.matched).toBe('course')
+      expect(await chargebackRows(dispute('n4'))).toHaveLength(1)
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

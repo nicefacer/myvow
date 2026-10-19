@@ -12,10 +12,14 @@
 export {}
 
 const recordChargeback = jest.fn()
+const reverseChargeback = jest.fn()
 const constructEvent = jest.fn()
 
 jest.mock('stripe', () => jest.fn().mockImplementation(() => ({ webhooks: { constructEvent: (...a: unknown[]) => constructEvent(...a) } })))
-jest.mock('@/lib/money/chargeback', () => ({ recordChargeback: (...a: unknown[]) => recordChargeback(...a) }))
+jest.mock('@/lib/money/chargeback', () => ({
+  recordChargeback: (...a: unknown[]) => recordChargeback(...a),
+  reverseChargeback: (...a: unknown[]) => reverseChargeback(...a),
+}))
 jest.mock('@/lib/prisma', () => ({ prisma: {} }))
 jest.mock('@/lib/escrow/ledger', () => ({ transitionEscrow: jest.fn() }))
 jest.mock('@/lib/escrow/connect-sync', () => ({ syncConnectAccountState: jest.fn() }))
@@ -41,6 +45,7 @@ function disputeEvent(dispute: Record<string, unknown>) {
 
 beforeEach(() => {
   recordChargeback.mockReset()
+  reverseChargeback.mockReset()
   constructEvent.mockReset()
 })
 
@@ -76,5 +81,26 @@ describe('charge.dispute.created', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('charge.dispute.closed', () => {
+  function closedEvent(dispute: Record<string, unknown>) {
+    constructEvent.mockReturnValue({ type: 'charge.dispute.closed', data: { object: dispute } })
+  }
+
+  it('gives the debit back when the platform won', async () => {
+    reverseChargeback.mockResolvedValue({ reversed: 1 })
+    closedEvent({ id: 'dp_won', status: 'won', amount: 5000, charge: 'ch_1', payment_intent: 'pi_1' })
+    const res = await post()
+    expect(res.status).toBe(200)
+    expect(reverseChargeback).toHaveBeenCalledWith({ disputeId: 'dp_won' })
+  })
+
+  it.each(['lost', 'warning_closed', 'charge_refunded'])('changes no money when the dispute closed as %s', async (status) => {
+    closedEvent({ id: 'dp_x', status, amount: 5000, charge: 'ch_1', payment_intent: 'pi_1' })
+    const res = await post()
+    expect(res.status).toBe(200)
+    expect(reverseChargeback).not.toHaveBeenCalled()
   })
 })

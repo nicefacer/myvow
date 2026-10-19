@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
-import { recordChargeback } from '@/lib/money/chargeback'
+import { recordChargeback, reverseChargeback } from '@/lib/money/chargeback'
 import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
@@ -139,6 +139,23 @@ export async function POST(request: NextRequest) {
         // Worth knowing about even when it is not one of ours: an unmatched
         // chargeback is money leaving with no ledger row to explain it.
         console.warn('[webhook] chargeback with no matching sale', dispute.id)
+      }
+      break
+    }
+
+    case 'charge.dispute.closed': {
+      const dispute = event.data.object as Stripe.Dispute
+      if (dispute.status === 'won') {
+        // The card network returned the money: give back what the dispute took
+        // from each seller. Replay-safe, and a no-op for a dispute that debited
+        // nobody (a MyVow sale, an escrow, one that matched nothing).
+        const { reversed } = await reverseChargeback({ disputeId: dispute.id })
+        console.info('[webhook] dispute won', dispute.id, { reversed })
+      } else {
+        // A lost dispute needs nothing: the debit already stands. Any other
+        // closing status (an inquiry closed, a charge refunded) is recorded but
+        // changes no money, so it is visible if one ever needs a decision.
+        console.info('[webhook] dispute closed without a reversal', dispute.id, dispute.status)
       }
       break
     }

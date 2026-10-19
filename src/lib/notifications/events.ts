@@ -241,6 +241,22 @@ export const ALERTS: readonly AlertDefinition[] = [
     area: 'earnings',
   },
   {
+    key: 'earnings.chargeback_debited',
+    category: 'earnings',
+    severity: 'ACTION',
+    purpose: 'A card dispute on one of your sales took money from your wallet; if it went below zero, your next earnings repay it.',
+    audiences: ['COACH', 'VOLUNTEER'],
+    area: 'earnings',
+  },
+  {
+    key: 'earnings.chargeback_reversed',
+    category: 'earnings',
+    severity: 'INFO',
+    purpose: 'A card dispute on one of your sales was won, and the money taken for it was returned to your wallet.',
+    audiences: ['COACH', 'VOLUNTEER'],
+    area: 'earnings',
+  },
+  {
     key: 'earnings.payout_failed',
     category: 'earnings',
     severity: 'URGENT',

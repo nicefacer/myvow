@@ -13,29 +13,43 @@
  *
  * What a seller bears is what they were credited for the sale:
  *   - shop: the product price of each of their lines, less what was already
- *     refunded on the line, so a refunded sale is never charged twice;
- *   - course / coach product: the share the wallet was credited (or, for a
- *     sale not yet released, the share it is going to be credited, so the later
- *     release nets to nothing instead of paying out a disputed sale). A refunded
- *     sale owes nothing more.
- * and never more than the dispute is for.
+ *     refunded on the line;
+ *   - course / coach product: the share the wallet was credited, less any
+ *     refund reversal already taken (or, for a sale not yet released, the share
+ *     it is going to be credited, so the later release nets to nothing instead
+ *     of paying out a disputed sale). A refunded sale owes nothing more.
+ * and, when the dispute is for less than the charge, in the same proportion.
+ *
+ * A refund and a chargeback are one transaction and are debited ONCE, whichever
+ * comes first. Everything that decides the amount is read inside the
+ * transaction that takes the wallet lock and writes, so a refund committing in
+ * between is seen; and the refund paths (reverseEarning, refundLine) look at
+ * the disputedSaleRef this writes under the same lock, so a refund after the
+ * chargeback takes only what the chargeback has not.
  *
  * Idempotent per dispute, by the ledger's unique index on (sourceRef, kind)
  * with sourceRef "chargeback:<disputeId>" -- nothing here guards a replay by
- * hand. A shop order with several sellers needs one entry per seller, so those
- * (and only those) append ":<sellerUserId>"; that is decided by the order's
+ * hand. A shop order with several sold lines needs one entry per line, so those
+ * (and only those) append ":<orderItemId>"; that is decided by the order's
  * lines, which never change after payment, so a replay always derives the same
  * references.
+ *
+ * When the platform WINS the dispute the card network returns the money, so
+ * reverseChargeback gives each debit back as a CHARGEBACK_REVERSAL keyed
+ * "chargeback-reversal:..." on the same index. A lost dispute needs nothing: the
+ * debit stands.
  *
  * Counseling escrow keeps its own state machine: a released or partially
  * refunded escrow moves to CHARGED_BACK, exactly as before.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { transitionEscrow } from '@/lib/escrow/ledger'
 import { productPayoutCents } from '@/lib/coach-products/orders'
-import { walletLockKey } from '@/lib/wallet/lock'
+import { notifyUser } from '@/lib/notifications/emit'
+import { lockWallets } from '@/lib/wallet/lock'
 
 export type ChargebackInput = {
   paymentIntentId: string | null
@@ -46,23 +60,42 @@ export type ChargebackInput = {
 
 export type ChargebackSurface = 'escrow' | 'shop' | 'course' | 'coach-product' | 'platform'
 
-/** What a seller is debited, and the credit it cancels. */
+/** What a seller is debited, and the sale and credit it is against. */
 type Debit = {
   sellerUserId: string
   amountCents: number
   sourceRef: string
+  /** The sale this is against: lets a refund of it see this debit. */
+  disputedSaleRef: string
   /** The credit this cancels, if known: while it is still pending the debit matures with it. */
   maturesWith: Date | null
   note: string
 }
 
-type Found = { surface: Exclude<ChargebackSurface, 'escrow'>; debits: Debit[] }
+/**
+ * Which surface a payment belongs to, who must be locked, and how to work out
+ * the debits. `plan` runs INSIDE the locking transaction.
+ */
+type Target = {
+  surface: Exclude<ChargebackSurface, 'escrow'>
+  lockUserIds: string[]
+  plan: (tx: Prisma.TransactionClient) => Promise<Debit[]>
+}
 
 /** Escrow states a chargeback can arrive in: money released, partly returned, or already recorded as charged back. */
 const ESCROW_STATES = ['RELEASED', 'PARTIALLY_REFUNDED', 'CHARGED_BACK'] as const
 
+/** A wallet lock can queue behind a withdrawal or a refund; the default 5 s transaction timeout is tight under load. */
+const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 }
+
+const REFUNDED_OR_UNPAID = ['REFUNDED', 'CANCELLED', 'PENDING', 'EXPIRED']
+
 function chargebackRef(disputeId: string): string {
   return `chargeback:${disputeId}`
+}
+
+function reversalRef(chargebackSourceRef: string): string {
+  return chargebackSourceRef.replace(/^chargeback:/, 'chargeback-reversal:')
 }
 
 /** Scales shares down, never up, so together they do not exceed what the dispute is for. */
@@ -71,6 +104,14 @@ function capToDispute(shares: number[], disputeCents: number): number[] {
   if (total <= disputeCents) return shares
   return shares.map((s) => Math.floor((s * disputeCents) / total))
 }
+
+/** The part of `shareCents` a dispute for `disputeCents` of a `chargedCents` charge covers. */
+function proportion(shareCents: number, disputeCents: number, chargedCents: number): number {
+  if (chargedCents <= 0 || disputeCents >= chargedCents) return shareCents
+  return Math.floor((shareCents * disputeCents) / chargedCents)
+}
+
+const dollars = (cents: number) => `$${(Math.abs(cents) / 100).toFixed(2)}`
 
 export async function recordChargeback(
   input: ChargebackInput,
@@ -99,70 +140,197 @@ export async function recordChargeback(
   const paymentIntentId = input.paymentIntentId
   if (!paymentIntentId) return { matched: null }
 
-  const found =
-    (await shopOrderChargeback(paymentIntentId, input.amountCents, input.disputeId)) ??
-    (await courseSaleChargeback(paymentIntentId, input.amountCents, input.disputeId)) ??
-    (await coachProductChargeback(paymentIntentId, input.amountCents, input.disputeId))
-  if (!found) return { matched: null }
+  const target =
+    (await shopTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
+    (await courseTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
+    (await coachProductTarget(paymentIntentId, input.amountCents, input.disputeId))
+  if (!target) return { matched: null }
 
-  await debitSellers(found.debits, now)
-  console.info('[chargeback] recorded', { surface: found.surface, disputeId: input.disputeId, sellersOwing: found.debits.filter((d) => d.amountCents > 0).length })
-  return { matched: found.surface }
+  const debited = await prisma.$transaction(async (tx) => {
+    await lockWallets(tx, target.lockUserIds)
+    const planned = (await target.plan(tx)).filter((d) => d.amountCents > 0)
+    if (planned.length === 0) return []
+    // A replayed or concurrent delivery finds its own entries here (the lock
+    // serialises them) and writes, and tells, nobody twice. The unique index on
+    // (sourceRef, kind) is the backstop for anything this does not see.
+    const have = await tx.shopSellerLedgerEntry.findMany({
+      where: { kind: 'CHARGEBACK', sourceRef: { in: planned.map((d) => d.sourceRef) } },
+      select: { sourceRef: true },
+    })
+    const done = new Set(have.map((h) => h.sourceRef))
+    const fresh = planned.filter((d) => !done.has(d.sourceRef))
+    if (fresh.length === 0) return []
+    await tx.shopSellerLedgerEntry.createMany({
+      data: fresh.map((d) => ({
+        sellerUserId: d.sellerUserId,
+        kind: 'CHARGEBACK' as const,
+        amountCents: -d.amountCents,
+        walletKind: 'FIAT' as const,
+        sourceRef: d.sourceRef,
+        disputedSaleRef: d.disputedSaleRef,
+        note: d.note.slice(0, 300),
+        // A debit of money still inside its clearing window matures with the
+        // credit it cancels, so the two net to zero at once instead of leaving
+        // a phantom negative balance beside a pending credit.
+        availableAt: d.maturesWith && d.maturesWith > now ? d.maturesWith : now,
+      })),
+      skipDuplicates: true,
+    })
+    return fresh
+  }, TX_OPTIONS)
+
+  console.info('[chargeback] recorded', {
+    surface: target.surface,
+    disputeId: input.disputeId,
+    newDebits: debited.length,
+  })
+  await tellSellers(debited, 'debited')
+  return { matched: target.surface }
+}
+
+/**
+ * The platform won the dispute: the card network returned the money, so each
+ * debit this dispute made is given back, to the same seller and for the same
+ * amount, once. Safe to call for a dispute that debited nobody (a MyVow sale,
+ * an escrow, one we never matched) and safe to replay.
+ */
+export async function reverseChargeback(
+  input: { disputeId: string },
+  now: Date = new Date()
+): Promise<{ reversed: number }> {
+  if (!input.disputeId) throw new Error('A chargeback reversal needs the dispute it belongs to.')
+  const plainRef = chargebackRef(input.disputeId)
+  // Exact, or this dispute's own ":<orderItemId>" suffix -- never a startsWith
+  // on the bare id, which would also match "dp_10" when asked for "dp_1".
+  const originalsWhere = {
+    kind: 'CHARGEBACK' as const,
+    OR: [{ sourceRef: plainRef }, { sourceRef: { startsWith: `${plainRef}:` } }],
+  }
+  const candidates = await prisma.shopSellerLedgerEntry.findMany({ where: originalsWhere, select: { sellerUserId: true } })
+  if (candidates.length === 0) return { reversed: 0 }
+
+  const returned = await prisma.$transaction(async (tx) => {
+    await lockWallets(tx, candidates.map((c) => c.sellerUserId))
+    const originals = await tx.shopSellerLedgerEntry.findMany({
+      where: originalsWhere,
+      select: { sellerUserId: true, amountCents: true, sourceRef: true, disputedSaleRef: true },
+    })
+    const refs = originals.map((o) => reversalRef(o.sourceRef as string))
+    const have = await tx.shopSellerLedgerEntry.findMany({
+      where: { kind: 'CHARGEBACK_REVERSAL', sourceRef: { in: refs } },
+      select: { sourceRef: true },
+    })
+    const done = new Set(have.map((h) => h.sourceRef))
+    const fresh = originals.filter((o) => !done.has(reversalRef(o.sourceRef as string)))
+    if (fresh.length === 0) return []
+    await tx.shopSellerLedgerEntry.createMany({
+      data: fresh.map((o) => ({
+        sellerUserId: o.sellerUserId,
+        kind: 'CHARGEBACK_REVERSAL' as const,
+        amountCents: -o.amountCents,
+        walletKind: 'FIAT' as const,
+        sourceRef: reversalRef(o.sourceRef as string),
+        disputedSaleRef: o.disputedSaleRef,
+        note: 'Card dispute won; the money taken for it is returned',
+        // Money the card network has already returned: usable at once.
+        availableAt: now,
+      })),
+      skipDuplicates: true,
+    })
+    return fresh.map((o) => ({ sellerUserId: o.sellerUserId, amountCents: -o.amountCents }))
+  }, TX_OPTIONS)
+
+  console.info('[chargeback] reversed after a won dispute', { disputeId: input.disputeId, newReversals: returned.length })
+  await tellSellers(returned, 'returned')
+  return { reversed: returned.length }
+}
+
+/**
+ * Tell each seller what happened to their wallet. Best-effort and never
+ * throws (notifyUser guarantees it): the ledger entry is already written. The
+ * amount is in the notice to the seller and nowhere in a log line.
+ */
+async function tellSellers(entries: { sellerUserId: string; amountCents: number }[], what: 'debited' | 'returned'): Promise<void> {
+  const bySeller = new Map<string, number>()
+  for (const e of entries) bySeller.set(e.sellerUserId, (bySeller.get(e.sellerUserId) ?? 0) + e.amountCents)
+  for (const [sellerUserId, cents] of bySeller) {
+    if (what === 'debited') {
+      await notifyUser(sellerUserId, {
+        category: 'earnings',
+        severity: 'ACTION',
+        title: 'A card dispute took money from your wallet',
+        message:
+          `A buyer disputed a card payment for one of your sales, and ${dollars(cents)} was taken from your MyVow wallet. ` +
+          'If that put your balance below zero, your next earnings repay it before anything can be withdrawn. ' +
+          'If the dispute is decided in our favour, the money is returned to you.',
+        area: 'earnings',
+      })
+    } else {
+      await notifyUser(sellerUserId, {
+        category: 'earnings',
+        severity: 'INFO',
+        title: 'A card dispute was decided in your favour',
+        message: `The dispute on one of your sales was won, and ${dollars(cents)} was returned to your MyVow wallet.`,
+        area: 'earnings',
+      })
+    }
+  }
 }
 
 /**
  * A shop order: each seller's lines are debited their unrefunded product
  * price. An order with no seller line is MyVow's own sale ('platform').
  */
-async function shopOrderChargeback(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Found | null> {
+async function shopTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
   const order = await prisma.order.findFirst({
     where: { transactionId: paymentIntentId },
-    select: { items: { select: { id: true, sellerUserId: true, unitPriceCents: true, quantity: true, refundedCents: true } } },
+    select: { items: { select: { id: true, sellerUserId: true, unitPriceCents: true } } },
   })
   if (!order) return null
 
   // Lines that were ever credited to a seller (the same test creditSales uses).
   const sold = order.items.filter((i) => i.sellerUserId !== null && i.unitPriceCents !== null)
-  const sellers = [...new Set(sold.map((i) => i.sellerUserId as string))].sort()
-  if (sellers.length === 0) return { surface: 'platform', debits: [] }
+  if (sold.length === 0) return { surface: 'platform', lockUserIds: [], plan: async () => [] }
+  const lineIds = sold.map((i) => i.id)
+  // One sold line keeps the plain reference. Several need one each; the lines
+  // that decide this never change after payment, so a replay agrees.
+  const refFor = (itemId: string) => (sold.length === 1 ? chargebackRef(disputeId) : `${chargebackRef(disputeId)}:${itemId}`)
 
-  const credits = await prisma.shopSellerLedgerEntry.findMany({
-    where: { kind: 'SALE', orderItemId: { in: sold.map((i) => i.id) } },
-    select: { orderItemId: true, availableAt: true },
-  })
-  const availableAtOf = new Map(credits.map((c) => [c.orderItemId, c.availableAt]))
-
-  const owed = sellers.map((sellerUserId) => {
-    const lines = sold.filter((i) => i.sellerUserId === sellerUserId)
-    const cents = lines.reduce((sum, i) => sum + Math.max(0, (i.unitPriceCents as number) * i.quantity - i.refundedCents), 0)
-    const dates = lines.map((i) => availableAtOf.get(i.id)).filter((d): d is Date => d instanceof Date)
-    const maturesWith = dates.length > 0 ? new Date(Math.max(...dates.map((d) => d.getTime()))) : null
-    return { sellerUserId, cents, maturesWith }
-  })
-  const capped = capToDispute(
-    owed.map((o) => o.cents),
-    disputeCents
-  )
   return {
     surface: 'shop',
-    debits: owed.map((o, k) => ({
-      sellerUserId: o.sellerUserId,
-      amountCents: capped[k],
-      // One seller keeps the plain reference. Several need one each; the lines
-      // that decide this never change after payment, so a replay agrees.
-      sourceRef: sellers.length === 1 ? chargebackRef(disputeId) : `${chargebackRef(disputeId)}:${o.sellerUserId}`,
-      maturesWith: o.maturesWith,
-      note: 'Card dispute on a shop sale',
-    })),
+    lockUserIds: sold.map((i) => i.sellerUserId as string),
+    plan: async (tx) => {
+      // Re-read under the lock: a refund of a line commits its refundedCents.
+      const lines = await tx.orderItem.findMany({
+        where: { id: { in: lineIds } },
+        select: { id: true, sellerUserId: true, unitPriceCents: true, quantity: true, refundedCents: true },
+      })
+      const credits = await tx.shopSellerLedgerEntry.findMany({
+        where: { kind: 'SALE', orderItemId: { in: lineIds } },
+        select: { orderItemId: true, availableAt: true },
+      })
+      const availableAtOf = new Map(credits.map((c) => [c.orderItemId, c.availableAt]))
+      const owed = lines.map((l) => Math.max(0, (l.unitPriceCents as number) * l.quantity - l.refundedCents))
+      const capped = capToDispute(owed, disputeCents)
+      return lines.map((l, k) => ({
+        sellerUserId: l.sellerUserId as string,
+        amountCents: capped[k],
+        sourceRef: refFor(l.id),
+        disputedSaleRef: `shop-item:${l.id}`,
+        maturesWith: availableAtOf.get(l.id) ?? null,
+        note: 'Card dispute on a shop sale',
+      }))
+    },
   }
 }
 
 /**
  * A course sale. What the coach bears is the share the wallet was credited
- * (paid out by bank transfer before the wallet existed, that same amount left
- * their account, so it is debited the same way), or for a sale still waiting
- * for its release the share it will be credited, so that release nets out. A
- * refunded sale already had its share taken back.
+ * less any refund reversal already taken (paid out by bank transfer before the
+ * wallet existed, that same amount left their account, so it is debited the
+ * same way), or for a sale still waiting for its release the share it will be
+ * credited, so that release nets out. A refunded sale already had its share
+ * taken back.
  *
  * This does not reuse takeBackCoachShare (src/lib/course-builder/sales.ts),
  * which is a refund's reversal: it is private, writes EARNING_REVERSAL keyed by
@@ -170,120 +338,96 @@ async function shopOrderChargeback(paymentIntentId: string, disputeCents: number
  * transfer, and does nothing for a sale that is not released yet. None of that
  * is what a chargeback wants.
  */
-async function courseSaleChargeback(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Found | null> {
-  const sale = await prisma.coachCourseSale.findUnique({
+async function courseTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
+  const found = await prisma.coachCourseSale.findUnique({
     where: { stripePaymentIntentId: paymentIntentId },
-    select: { id: true, status: true, counselorId: true, grossCents: true, platformTakeCents: true, coachPayoutCents: true },
+    select: { id: true, counselorId: true },
   })
-  if (!sale) return null
-  let owedCents = 0
-  if (sale.status === 'TRANSFERRED') owedCents = sale.coachPayoutCents ?? 0
-  else if (sale.status === 'PAID') owedCents = sale.grossCents - sale.platformTakeCents
-  return sellerSaleChargeback({
+  if (!found) return null
+  const coachUserId = await coachUserOf(found.counselorId, `course-sale:${found.id}`, disputeId)
+  if (!coachUserId) return { surface: 'course', lockUserIds: [], plan: async () => [] }
+  const saleRef = `course-sale:${found.id}`
+
+  return {
     surface: 'course',
-    saleRef: `course-sale:${sale.id}`,
-    creditKind: 'COURSE_EARNING',
-    counselorId: sale.counselorId,
-    owedCents,
-    disputeCents,
-    disputeId,
-    note: 'Card dispute on a course sale',
-  })
+    lockUserIds: [coachUserId],
+    plan: async (tx) => {
+      const sale = await tx.coachCourseSale.findUniqueOrThrow({
+        where: { id: found.id },
+        select: { status: true, grossCents: true, platformTakeCents: true, coachPayoutCents: true },
+      })
+      const expected = sale.status === 'PAID' ? sale.grossCents - sale.platformTakeCents : sale.coachPayoutCents ?? 0
+      const owed = await owedShare(tx, saleRef, 'COURSE_EARNING', sale.status, expected)
+      return debitFor(coachUserId, saleRef, proportion(owed.cents, disputeCents, sale.grossCents), owed.maturesWith, disputeId, 'Card dispute on a course sale')
+    },
+  }
 }
 
 /** A coach product order, on the same terms as a course sale. */
-async function coachProductChargeback(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Found | null> {
-  const order = await prisma.coachProductOrder.findUnique({
+async function coachProductTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
+  const found = await prisma.coachProductOrder.findUnique({
     where: { stripePaymentIntentId: paymentIntentId },
-    select: { id: true, status: true, counselorId: true, grossCents: true, platformTakeCents: true, coachPayoutCents: true, transferredAt: true },
+    select: { id: true, counselorId: true },
   })
-  if (!order) return null
-  let owedCents = 0
-  if (order.status !== 'REFUNDED' && order.status !== 'CANCELLED' && order.status !== 'PENDING') {
-    // Released: what the wallet was credited. Not yet: the share before the
-    // processor fee, which is the most the release can credit.
-    owedCents = order.transferredAt ? order.coachPayoutCents ?? 0 : productPayoutCents(order, 0)
-  }
-  return sellerSaleChargeback({
+  if (!found) return null
+  const saleRef = `coach-order:${found.id}`
+  const coachUserId = await coachUserOf(found.counselorId, saleRef, disputeId)
+  if (!coachUserId) return { surface: 'coach-product', lockUserIds: [], plan: async () => [] }
+
+  return {
     surface: 'coach-product',
-    saleRef: `coach-order:${order.id}`,
-    creditKind: 'SERVICE_EARNING',
-    counselorId: order.counselorId,
-    owedCents,
-    disputeCents,
-    disputeId,
-    note: 'Card dispute on a service order',
-  })
+    lockUserIds: [coachUserId],
+    plan: async (tx) => {
+      const order = await tx.coachProductOrder.findUniqueOrThrow({
+        where: { id: found.id },
+        select: { status: true, grossCents: true, taxCents: true, platformTakeCents: true, coachPayoutCents: true, transferredAt: true },
+      })
+      // Released: what the wallet was credited. Not yet: the share before the
+      // processor fee, which is the most the release can credit.
+      const expected = order.transferredAt ? order.coachPayoutCents ?? 0 : productPayoutCents(order, 0)
+      const owed = await owedShare(tx, saleRef, 'SERVICE_EARNING', order.status, expected)
+      // The buyer paid the price plus any tax, and the dispute is for that.
+      return debitFor(coachUserId, saleRef, proportion(owed.cents, disputeCents, order.grossCents + order.taxCents), owed.maturesWith, disputeId, 'Card dispute on a service order')
+    },
+  }
 }
 
-async function sellerSaleChargeback(args: {
-  surface: 'course' | 'coach-product'
-  saleRef: string
-  creditKind: 'COURSE_EARNING' | 'SERVICE_EARNING'
-  counselorId: string
-  owedCents: number
-  disputeCents: number
-  disputeId: string
-  note: string
-}): Promise<Found> {
-  if (args.owedCents <= 0) return { surface: args.surface, debits: [] }
-  const counselor = await prisma.counselor.findUnique({ where: { id: args.counselorId }, select: { userId: true } })
-  if (!counselor?.userId) {
-    // The sale is matched but there is no wallet to take it from. Loud, because
-    // this is money MyVow is bearing that the owner's rule says is the coach's.
-    console.error('[chargeback] the selling coach has no MyVow account to debit', {
-      surface: args.surface,
-      saleRef: args.saleRef,
-      disputeId: args.disputeId,
-    })
-    return { surface: args.surface, debits: [] }
-  }
-  const credit = await prisma.shopSellerLedgerEntry.findUnique({
-    where: { sourceRef_kind: { sourceRef: args.saleRef, kind: args.creditKind } },
-    select: { availableAt: true },
-  })
-  return {
-    surface: args.surface,
-    debits: [
-      {
-        sellerUserId: counselor.userId,
-        amountCents: Math.min(args.owedCents, args.disputeCents),
-        sourceRef: chargebackRef(args.disputeId),
-        maturesWith: credit?.availableAt ?? null,
-        note: args.note,
-      },
-    ],
-  }
+async function coachUserOf(counselorId: string, saleRef: string, disputeId: string): Promise<string | null> {
+  const counselor = await prisma.counselor.findUnique({ where: { id: counselorId }, select: { userId: true } })
+  if (counselor?.userId) return counselor.userId
+  // The sale is matched but there is no wallet to take it from. Loud, because
+  // this is money MyVow is bearing that the owner's rule says is the coach's.
+  console.error('[chargeback] the selling coach has no MyVow account to debit', { saleRef, disputeId })
+  return null
 }
 
 /**
- * Appends the debits. A debit is applied in full even past zero, like an admin
- * debit: the wallet goes negative and the next earnings repay it. Replay-safe by
- * the unique index on (sourceRef, kind): a second delivery inserts nothing, and
- * neither does a concurrent one. A debit of money still inside its clearing
- * window matures with the credit it cancels, so the two net to zero at once
- * instead of leaving a phantom negative balance beside a pending credit.
+ * What the coach still owes back on a course or service sale, read from the
+ * ledger under the lock: the credit the wallet holds less a refund reversal
+ * already taken, so a refund that has half-run is seen whatever the sale's
+ * status says. A sale paid by transfer before the wallet existed has no credit
+ * and owes what was transferred; one not yet released owes the expected share.
  */
-async function debitSellers(debits: Debit[], now: Date): Promise<void> {
-  const owing = debits.filter((d) => d.amountCents > 0)
-  if (owing.length === 0) return
-  await prisma.$transaction(async (tx) => {
-    // The one lock every movement of a wallet takes, in a fixed order so two
-    // disputes touching the same sellers cannot deadlock.
-    for (const userId of [...new Set(owing.map((d) => d.sellerUserId))].sort()) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
-    }
-    await tx.shopSellerLedgerEntry.createMany({
-      data: owing.map((d) => ({
-        sellerUserId: d.sellerUserId,
-        kind: 'CHARGEBACK' as const,
-        amountCents: -d.amountCents,
-        walletKind: 'FIAT' as const,
-        sourceRef: d.sourceRef,
-        note: d.note.slice(0, 300),
-        availableAt: d.maturesWith && d.maturesWith > now ? d.maturesWith : now,
-      })),
-      skipDuplicates: true,
-    })
+async function owedShare(
+  tx: Prisma.TransactionClient,
+  saleRef: string,
+  creditKind: 'COURSE_EARNING' | 'SERVICE_EARNING',
+  status: string,
+  expectedCents: number
+): Promise<{ cents: number; maturesWith: Date | null }> {
+  if (REFUNDED_OR_UNPAID.includes(status)) return { cents: 0, maturesWith: null }
+  const credit = await tx.shopSellerLedgerEntry.findUnique({
+    where: { sourceRef_kind: { sourceRef: saleRef, kind: creditKind } },
+    select: { amountCents: true, availableAt: true },
   })
+  const reversal = await tx.shopSellerLedgerEntry.findUnique({
+    where: { sourceRef_kind: { sourceRef: saleRef, kind: 'EARNING_REVERSAL' } },
+    select: { amountCents: true },
+  })
+  const base = credit ? credit.amountCents : expectedCents
+  return { cents: Math.max(0, base + (reversal?.amountCents ?? 0)), maturesWith: credit?.availableAt ?? null }
+}
+
+function debitFor(sellerUserId: string, saleRef: string, amountCents: number, maturesWith: Date | null, disputeId: string, note: string): Debit[] {
+  return [{ sellerUserId, amountCents, sourceRef: chargebackRef(disputeId), disputedSaleRef: saleRef, maturesWith, note }]
 }

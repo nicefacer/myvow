@@ -6628,6 +6628,9 @@ enum ShopLedgerKind {
   /// came from bears it: applied in full even past zero, repaid by the next
   /// earnings, one per dispute (sourceRef "chargeback:<disputeId>").
   CHARGEBACK
+  /// The platform won the dispute: the card network returned the money, so the
+  /// debit is given back (sourceRef "chargeback-reversal:<disputeId>").
+  CHARGEBACK_REVERSAL
 }
 
 /// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
@@ -6659,12 +6662,18 @@ model ShopSellerLedgerEntry {
   /// "coach-order:<id>"). One of each kind per source, so a retried release
   /// cannot credit twice.
   sourceRef    String?        @db.VarChar(100)
+  /// The sale a CHARGEBACK or CHARGEBACK_REVERSAL is against ("course-sale:<id>",
+  /// "coach-order:<id>", "shop-item:<orderItemId>"). Lets a refund of that sale
+  /// see the dispute that already took the money back, and the other way round,
+  /// so one transaction is never debited twice.
+  disputedSaleRef String?     @db.VarChar(100)
   availableAt  DateTime       @db.Timestamptz(6)
   createdAt    DateTime       @default(now()) @db.Timestamptz(6)
 
   @@unique([orderItemId, kind])
   @@unique([sourceRef, kind])
   @@index([sellerUserId, availableAt])
+  @@index([disputedSaleRef])
   @@map("shop_seller_ledger")
 }
 

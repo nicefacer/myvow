@@ -25,6 +25,7 @@ import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { getIdentities } from '@/lib/identity'
 import { notify } from '@/lib/notifications/notify'
+import { lockWallets } from '@/lib/wallet/lock'
 import { refundableCents } from './pricing'
 
 export interface RefundStripe {
@@ -184,20 +185,32 @@ export async function refundLine(orderItemId: string, stripeApi: RefundStripe, n
     })
     if (marked.count === 0) return
     if (item.sellerUserId) {
-      const sale = await tx.shopSellerLedgerEntry.findUnique({
-        where: { orderItemId_kind: { orderItemId: item.id, kind: 'SALE' } },
-        select: { availableAt: true },
+      // A card dispute on this line may already have taken the money back from
+      // the seller (src/lib/money/chargeback.ts); only what it has not is taken
+      // here, so one transaction is never debited twice. Under the wallet lock
+      // a chargeback takes too, so the two cannot both read "not yet taken".
+      await lockWallets(tx, [item.sellerUserId])
+      const disputed = await tx.shopSellerLedgerEntry.aggregate({
+        where: { disputedSaleRef: `shop-item:${item.id}`, kind: { in: ['CHARGEBACK', 'CHARGEBACK_REVERSAL'] } },
+        _sum: { amountCents: true },
       })
-      await tx.shopSellerLedgerEntry.create({
-        data: {
-          sellerUserId: item.sellerUserId,
-          kind: 'REFUND',
-          amountCents: -amount,
-          orderItemId: item.id,
-          // Inside the hold, the debit matures with the sale it cancels.
-          availableAt: sale && sale.availableAt > now ? sale.availableAt : now,
-        },
-      })
+      const debit = amount - Math.min(amount, Math.max(0, -(disputed._sum.amountCents ?? 0)))
+      if (debit > 0) {
+        const sale = await tx.shopSellerLedgerEntry.findUnique({
+          where: { orderItemId_kind: { orderItemId: item.id, kind: 'SALE' } },
+          select: { availableAt: true },
+        })
+        await tx.shopSellerLedgerEntry.create({
+          data: {
+            sellerUserId: item.sellerUserId,
+            kind: 'REFUND',
+            amountCents: -debit,
+            orderItemId: item.id,
+            // Inside the hold, the debit matures with the sale it cancels.
+            availableAt: sale && sale.availableAt > now ? sale.availableAt : now,
+          },
+        })
+      }
     }
     const open = await tx.orderItem.count({ where: { orderId: item.order.id, refundedAt: null } })
     if (open === 0) await tx.order.update({ where: { id: item.order.id }, data: { paymentStatus: 'REFUNDED' } })
