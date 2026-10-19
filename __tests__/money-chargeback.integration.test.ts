@@ -33,7 +33,7 @@ jest.mock('@/lib/notifications/notify', () => ({ notify: (...a: unknown[]) => no
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
-const { recordChargeback, reverseChargeback } = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
+const { recordChargeback, reverseChargeback, recordEscrowChargeback } = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
 const { sellerBalance } = require('@/lib/shop/ledger') as typeof import('@/lib/shop/ledger')
 const shop = require('@/lib/shop/orders') as typeof import('@/lib/shop/orders')
 const admin = require('@/lib/shop/admin-orders') as typeof import('@/lib/shop/admin-orders')
@@ -826,5 +826,81 @@ describe('telling the seller', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Round 2: a refund of a sale that was never released gives the debit back
+// ---------------------------------------------------------------------------
+
+describe('a refund after a chargeback on a sale that was not released', () => {
+  it('returns the coach the share the chargeback took, since the sale will never credit it (course)', async () => {
+    const s = await makeCourseSale('PAID')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('o1') }, DISPUTED_AT)
+    expect(await available(s.coachUserId)).toBe(-(GROSS - TAKE))
+
+    await sales.refundSale(adminActor as never, s.saleId, courseStripe(), AFTER)
+
+    expect(await available(s.coachUserId)).toBe(0)
+    const back = await prisma.shopSellerLedgerEntry.findMany({ where: { kind: 'CHARGEBACK_REVERSAL', sellerUserId: s.coachUserId } })
+    expect(back).toHaveLength(1)
+    expect(back[0]).toMatchObject({ amountCents: GROSS - TAKE, sourceRef: `chargeback-reversal:${dispute('o1')}`, availableAt: AFTER })
+    // The dispute being won afterwards cannot return it a second time.
+    expect((await reverseChargeback({ disputeId: dispute('o1') }, AFTER)).reversed).toBe(0)
+    expect(await available(s.coachUserId)).toBe(0)
+  })
+
+  it('returns it for a coach product order too', async () => {
+    const o = await paidProductOrder('PAID')
+    const take = Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000)
+    await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('o2') }, DISPUTED_AT)
+    expect(await available(o.coachUserId)).toBe(-(PRICE - take))
+
+    await orders.refundOrder(o.orderId, productStripe(), AFTER)
+
+    expect(await available(o.coachUserId)).toBe(0)
+    expect(await prisma.shopSellerLedgerEntry.count({ where: { kind: 'CHARGEBACK_REVERSAL', sellerUserId: o.coachUserId } })).toBe(1)
+  })
+
+  it('does not return anything when the sale had been released: the coach lost that money once', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('o3') }, DISPUTED_AT)
+    await sales.refundSale(adminActor as never, s.saleId, courseStripe(), AFTER)
+    expect(await prisma.shopSellerLedgerEntry.count({ where: { kind: 'CHARGEBACK_REVERSAL', sellerUserId: s.coachUserId } })).toBe(0)
+    expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL', 'CHARGEBACK'])).toBe(-8000)
+  })
+
+  it('does nothing extra when an unreleased sale with no dispute is refunded', async () => {
+    const s = await makeCourseSale('PAID')
+    await sales.refundSale(adminActor as never, s.saleId, courseStripe(), AFTER)
+    expect(await prisma.shopSellerLedgerEntry.count({ where: { sellerUserId: s.coachUserId } })).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Round 2: what recordChargeback reports, so a missed event is visible
+// ---------------------------------------------------------------------------
+
+describe('what a delivery reports', () => {
+  it('says how many debits it wrote: one the first time, none on a replay', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    const input = { paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('d1') }
+    expect(await recordChargeback(input, DISPUTED_AT)).toEqual({ matched: 'course', debited: 1 })
+    expect(await recordChargeback(input, DISPUTED_AT)).toEqual({ matched: 'course', debited: 0 })
+  })
+
+  it('writes none for a MyVow sale, an unknown payment, or an escrow', async () => {
+    const mine = await paidShopOrder([{ productId: (await makeProduct()).id }])
+    expect((await recordChargeback({ paymentIntentId: mine.paymentIntentId, chargeId: null, amountCents: mine.totalCents, disputeId: dispute('d2') }, DISPUTED_AT)).debited).toBe(0)
+    expect((await recordChargeback({ paymentIntentId: `pi_unknown_${run}`, chargeId: null, amountCents: 100, disputeId: dispute('d3') }, DISPUTED_AT)).debited).toBe(0)
+  })
+})
+
+describe('recordEscrowChargeback', () => {
+  it('moves only a counseling escrow, and never debits a seller wallet', async () => {
+    const s = await makeCourseSale('TRANSFERRED')
+    // A course sale is not an escrow: nothing matches and nothing is debited.
+    expect(await recordEscrowChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null })).toEqual({ matched: null })
+    expect(await prisma.shopSellerLedgerEntry.count({ where: { sellerUserId: s.coachUserId, kind: 'CHARGEBACK' } })).toBe(0)
   })
 })

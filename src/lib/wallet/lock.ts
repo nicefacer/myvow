@@ -23,3 +23,10 @@ export async function lockWallets(tx: Prisma.TransactionClient, userIds: readonl
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
   }
 }
+
+/**
+ * Options for a transaction that takes the wallet lock. The lock can queue
+ * behind a slow withdrawal or refund, and Prisma's default 5 second transaction
+ * timeout is tight under load.
+ */
+export const WALLET_TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 }

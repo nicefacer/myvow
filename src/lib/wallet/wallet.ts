@@ -32,7 +32,8 @@ import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
 import { clearsAt } from '@/lib/money/clearing'
 import { sellerBalance, type SellerBalance } from '@/lib/shop/ledger'
-import { lockWallets, walletLockKey } from './lock'
+import { giveBackChargebackDebits } from './chargeback-reversal'
+import { lockWallets, walletLockKey, WALLET_TX_OPTIONS } from './lock'
 
 export type WalletBalance = SellerBalance
 
@@ -182,7 +183,7 @@ export async function reverseEarning(
 ): Promise<void> {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) return
   if (tx) return reverseEarningIn(tx, input)
-  await prisma.$transaction((inner) => reverseEarningIn(inner, input), { maxWait: 10_000, timeout: 20_000 })
+  await prisma.$transaction((inner) => reverseEarningIn(inner, input), WALLET_TX_OPTIONS)
 }
 
 /**
@@ -226,4 +227,21 @@ async function reverseEarningIn(
       availableAt,
     },
   })
+}
+
+/**
+ * A sale was refunded before it was ever released, so the seller will never be
+ * credited the share a card dispute on it already took from their wallet. Give
+ * that debit back. A released sale is different: its debit and its refund
+ * reversal were netted against each other by reverseEarning, and the seller
+ * does owe it, so callers use this only for a sale that was never credited.
+ * Once per debit, and a later "dispute won" cannot give it back again.
+ */
+export async function returnChargebackOfUnreleasedSale(saleRef: string, now: Date = new Date()): Promise<number> {
+  const returned = await giveBackChargebackDebits(
+    { disputedSaleRef: saleRef },
+    now,
+    'Sale refunded before it was released; the card-dispute debit is returned'
+  )
+  return returned.length
 }

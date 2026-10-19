@@ -39,6 +39,13 @@
  * "chargeback-reversal:..." on the same index. A lost dispute needs nothing: the
  * debit stands.
  *
+ * WHEN: recordChargeback runs on charge.dispute.funds_withdrawn (money has left)
+ * and reverseChargeback on charge.dispute.funds_reinstated / closed when won --
+ * not on "created", which moves no money (an inquiry never does, and one that
+ * escalates keeps its dispute id and sends funds_withdrawn). A sale refunded
+ * before it was released also gives its debit back (wallet.ts), through the
+ * same one-reversal-per-debit key, so no combination of those reverses twice.
+ *
  * Counseling escrow keeps its own state machine: a released or partially
  * refunded escrow moves to CHARGED_BACK, exactly as before.
  *
@@ -49,7 +56,8 @@ import { prisma } from '@/lib/prisma'
 import { transitionEscrow } from '@/lib/escrow/ledger'
 import { productPayoutCents } from '@/lib/coach-products/orders'
 import { notifyUser } from '@/lib/notifications/emit'
-import { lockWallets } from '@/lib/wallet/lock'
+import { giveBackChargebackDebits } from '@/lib/wallet/chargeback-reversal'
+import { lockWallets, WALLET_TX_OPTIONS } from '@/lib/wallet/lock'
 
 export type ChargebackInput = {
   paymentIntentId: string | null
@@ -85,17 +93,10 @@ type Target = {
 /** Escrow states a chargeback can arrive in: money released, partly returned, or already recorded as charged back. */
 const ESCROW_STATES = ['RELEASED', 'PARTIALLY_REFUNDED', 'CHARGED_BACK'] as const
 
-/** A wallet lock can queue behind a withdrawal or a refund; the default 5 s transaction timeout is tight under load. */
-const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 }
-
 const REFUNDED_OR_UNPAID = ['REFUNDED', 'CANCELLED', 'PENDING', 'EXPIRED']
 
 function chargebackRef(disputeId: string): string {
   return `chargeback:${disputeId}`
-}
-
-function reversalRef(chargebackSourceRef: string): string {
-  return chargebackSourceRef.replace(/^chargeback:/, 'chargeback-reversal:')
 }
 
 /** Scales shares down, never up, so together they do not exceed what the dispute is for. */
@@ -113,38 +114,58 @@ function proportion(shareCents: number, disputeCents: number, chargedCents: numb
 
 const dollars = (cents: number) => `$${(Math.abs(cents) / 100).toFixed(2)}`
 
+/**
+ * Counseling escrow only: a released or partially refunded escrow moves to
+ * CHARGED_BACK, exactly as it always has. This writes no seller entry, so it is
+ * safe on charge.dispute.created, which moves no money by itself. The status
+ * transition is a no-op when it already happened, so a replay changes nothing
+ * and still reports the match.
+ */
+export async function recordEscrowChargeback(input: {
+  paymentIntentId: string | null
+  chargeId: string | null
+}): Promise<{ matched: 'escrow' | null }> {
+  const refs = [input.paymentIntentId, input.chargeId].filter((r): r is string => typeof r === 'string' && r.length > 0)
+  if (refs.length === 0) return { matched: null }
+  const escrow = await prisma.escrowTransaction.findFirst({
+    where: { status: { in: [...ESCROW_STATES] }, gatewayPaymentRef: { in: refs } },
+    select: { id: true },
+  })
+  if (!escrow) return { matched: null }
+  await transitionEscrow({ escrowId: escrow.id, to: 'CHARGED_BACK', action: 'CHARGEBACK_RECEIVED', actorClass: 'SYSTEM' })
+  return { matched: 'escrow' }
+}
+
+/**
+ * Money has left because of a dispute (charge.dispute.funds_withdrawn): put it
+ * on whoever the money came from. `debited` is how many seller entries THIS
+ * call wrote, so a caller can tell a first delivery from a replay.
+ */
 export async function recordChargeback(
   input: ChargebackInput,
   now: Date = new Date()
-): Promise<{ matched: ChargebackSurface | null }> {
+): Promise<{ matched: ChargebackSurface | null; debited: number }> {
   if (!input.disputeId) throw new Error('A chargeback needs the dispute it belongs to.')
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new Error(`A chargeback amount must be a positive whole number of cents (dispute ${input.disputeId}).`)
   }
   const refs = [input.paymentIntentId, input.chargeId].filter((r): r is string => typeof r === 'string' && r.length > 0)
-  if (refs.length === 0) return { matched: null }
+  if (refs.length === 0) return { matched: null, debited: 0 }
 
-  // 1. Counseling escrow. The status transition is a no-op when it already
-  // happened, so a replay changes nothing and still reports the match.
-  const escrow = await prisma.escrowTransaction.findFirst({
-    where: { status: { in: [...ESCROW_STATES] }, gatewayPaymentRef: { in: refs } },
-    select: { id: true },
-  })
-  if (escrow) {
-    await transitionEscrow({ escrowId: escrow.id, to: 'CHARGED_BACK', action: 'CHARGEBACK_RECEIVED', actorClass: 'SYSTEM' })
-    return { matched: 'escrow' }
-  }
+  // 1. Counseling escrow.
+  const escrow = await recordEscrowChargeback(input)
+  if (escrow.matched) return { matched: 'escrow', debited: 0 }
 
   // Shop orders, course sales and coach product orders are all keyed by the
   // payment intent only.
   const paymentIntentId = input.paymentIntentId
-  if (!paymentIntentId) return { matched: null }
+  if (!paymentIntentId) return { matched: null, debited: 0 }
 
   const target =
     (await shopTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
     (await courseTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
     (await coachProductTarget(paymentIntentId, input.amountCents, input.disputeId))
-  if (!target) return { matched: null }
+  if (!target) return { matched: null, debited: 0 }
 
   const debited = await prisma.$transaction(async (tx) => {
     await lockWallets(tx, target.lockUserIds)
@@ -177,7 +198,7 @@ export async function recordChargeback(
       skipDuplicates: true,
     })
     return fresh
-  }, TX_OPTIONS)
+  }, WALLET_TX_OPTIONS)
 
   console.info('[chargeback] recorded', {
     surface: target.surface,
@@ -185,7 +206,7 @@ export async function recordChargeback(
     newDebits: debited.length,
   })
   await tellSellers(debited, 'debited')
-  return { matched: target.surface }
+  return { matched: target.surface, debited: debited.length }
 }
 
 /**
@@ -202,44 +223,11 @@ export async function reverseChargeback(
   const plainRef = chargebackRef(input.disputeId)
   // Exact, or this dispute's own ":<orderItemId>" suffix -- never a startsWith
   // on the bare id, which would also match "dp_10" when asked for "dp_1".
-  const originalsWhere = {
-    kind: 'CHARGEBACK' as const,
-    OR: [{ sourceRef: plainRef }, { sourceRef: { startsWith: `${plainRef}:` } }],
-  }
-  const candidates = await prisma.shopSellerLedgerEntry.findMany({ where: originalsWhere, select: { sellerUserId: true } })
-  if (candidates.length === 0) return { reversed: 0 }
-
-  const returned = await prisma.$transaction(async (tx) => {
-    await lockWallets(tx, candidates.map((c) => c.sellerUserId))
-    const originals = await tx.shopSellerLedgerEntry.findMany({
-      where: originalsWhere,
-      select: { sellerUserId: true, amountCents: true, sourceRef: true, disputedSaleRef: true },
-    })
-    const refs = originals.map((o) => reversalRef(o.sourceRef as string))
-    const have = await tx.shopSellerLedgerEntry.findMany({
-      where: { kind: 'CHARGEBACK_REVERSAL', sourceRef: { in: refs } },
-      select: { sourceRef: true },
-    })
-    const done = new Set(have.map((h) => h.sourceRef))
-    const fresh = originals.filter((o) => !done.has(reversalRef(o.sourceRef as string)))
-    if (fresh.length === 0) return []
-    await tx.shopSellerLedgerEntry.createMany({
-      data: fresh.map((o) => ({
-        sellerUserId: o.sellerUserId,
-        kind: 'CHARGEBACK_REVERSAL' as const,
-        amountCents: -o.amountCents,
-        walletKind: 'FIAT' as const,
-        sourceRef: reversalRef(o.sourceRef as string),
-        disputedSaleRef: o.disputedSaleRef,
-        note: 'Card dispute won; the money taken for it is returned',
-        // Money the card network has already returned: usable at once.
-        availableAt: now,
-      })),
-      skipDuplicates: true,
-    })
-    return fresh.map((o) => ({ sellerUserId: o.sellerUserId, amountCents: -o.amountCents }))
-  }, TX_OPTIONS)
-
+  const returned = await giveBackChargebackDebits(
+    { OR: [{ sourceRef: plainRef }, { sourceRef: { startsWith: `${plainRef}:` } }] },
+    now,
+    'Card dispute won; the money taken for it is returned'
+  )
   console.info('[chargeback] reversed after a won dispute', { disputeId: input.disputeId, newReversals: returned.length })
   await tellSellers(returned, 'returned')
   return { reversed: returned.length }

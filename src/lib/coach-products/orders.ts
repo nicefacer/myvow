@@ -50,7 +50,7 @@ import type { CourseSalesStripe } from '@/lib/course-builder/sales'
 // module pulls next-auth into the Stripe webhook's import graph.
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
-import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
+import { creditEarning, returnChargebackOfUnreleasedSale, reverseEarning } from '@/lib/wallet/wallet'
 import { recordEvent } from '@/lib/coach-storefront/events'
 import { acceptanceDays, payoutHoldDays, sourcesFor, type OrderStatus } from './order-state'
 
@@ -544,6 +544,18 @@ export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe
     where: { id: order.id, status: { in: sources } },
     data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
   })
+  // An order that was never released was never credited to the coach, so a card
+  // dispute that already took its share from the wallet has nothing left to be
+  // repaid by: give it back. (A released order's debit and reversal were netted
+  // by reverseEarning above.) The refund is done, so a failure here is logged
+  // with its cause for a person to finish rather than failing it.
+  if (!order.transferredAt) {
+    try {
+      await returnChargebackOfUnreleasedSale(`coach-order:${order.id}`, now)
+    } catch (err) {
+      console.error('[coach-products] the refund is recorded but the card-dispute debit on this order was not returned to the coach; needs manual review', { orderId: order.id }, err)
+    }
+  }
   await tell(order.buyerUserId, 'Your order was refunded', 'A refund for your service order is on its way.', BUYER_ORDERS)
   return { status: 'REFUNDED' as const }
 }

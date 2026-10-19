@@ -25,7 +25,7 @@ import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { getIdentities } from '@/lib/identity'
 import { notify } from '@/lib/notifications/notify'
-import { lockWallets } from '@/lib/wallet/lock'
+import { lockWallets, WALLET_TX_OPTIONS } from '@/lib/wallet/lock'
 import { refundableCents } from './pricing'
 
 export interface RefundStripe {
@@ -214,7 +214,7 @@ export async function refundLine(orderItemId: string, stripeApi: RefundStripe, n
     }
     const open = await tx.orderItem.count({ where: { orderId: item.order.id, refundedAt: null } })
     if (open === 0) await tx.order.update({ where: { id: item.order.id }, data: { paymentStatus: 'REFUNDED' } })
-  })
+  }, WALLET_TX_OPTIONS)
 
   if (item.order.userId) {
     try {

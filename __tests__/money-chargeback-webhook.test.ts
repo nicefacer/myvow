@@ -3,22 +3,32 @@
  */
 
 /**
- * The Stripe webhook is the only caller of recordChargeback, so this pins the
- * path that matters: a charge.dispute.created event reaches it with the
- * payment intent, charge, amount and dispute id Stripe sent (whether Stripe
- * expanded those objects or sent bare ids), and an unmatched dispute is still
- * loud. Nothing else in the route handles disputes.
+ * The Stripe webhook is the only caller of the chargeback code, so this pins
+ * the path that matters. Money moves on the events that say money moved:
+ *
+ *   charge.dispute.funds_withdrawn  debits the seller (recordChargeback)
+ *   charge.dispute.funds_reinstated gives it back, when the dispute was won
+ *   charge.dispute.created          debits nobody: an inquiry (warning_*)
+ *                                   moves no money, and an inquiry that
+ *                                   escalates keeps its dispute id and sends
+ *                                   funds_withdrawn, not a second created
+ *   charge.dispute.closed           bookkeeping; won is a backstop reversal
+ *
+ * An event the endpoint is not subscribed to is never sent, so created logs
+ * that a debit is expected to follow.
  */
 export {}
 
 const recordChargeback = jest.fn()
 const reverseChargeback = jest.fn()
+const recordEscrowChargeback = jest.fn()
 const constructEvent = jest.fn()
 
 jest.mock('stripe', () => jest.fn().mockImplementation(() => ({ webhooks: { constructEvent: (...a: unknown[]) => constructEvent(...a) } })))
 jest.mock('@/lib/money/chargeback', () => ({
   recordChargeback: (...a: unknown[]) => recordChargeback(...a),
   reverseChargeback: (...a: unknown[]) => reverseChargeback(...a),
+  recordEscrowChargeback: (...a: unknown[]) => recordEscrowChargeback(...a),
 }))
 jest.mock('@/lib/prisma', () => ({ prisma: {} }))
 jest.mock('@/lib/escrow/ledger', () => ({ transitionEscrow: jest.fn() }))
@@ -39,68 +49,165 @@ function post() {
   return POST({ text: async () => '{}', headers: { get: () => 'sig' } } as never)
 }
 
-function disputeEvent(dispute: Record<string, unknown>) {
-  constructEvent.mockReturnValue({ type: 'charge.dispute.created', data: { object: dispute } })
+function send(type: string, dispute: Record<string, unknown>) {
+  constructEvent.mockReturnValue({ type, data: { object: dispute } })
 }
 
-beforeEach(() => {
-  recordChargeback.mockReset()
-  reverseChargeback.mockReset()
-  constructEvent.mockReset()
+const sent = (status: string, over: Record<string, unknown> = {}) => ({
+  id: 'dp_1',
+  status,
+  amount: 5000,
+  charge: 'ch_1',
+  payment_intent: 'pi_1',
+  ...over,
 })
 
+let info: jest.SpyInstance
+let warn: jest.SpyInstance
+
+beforeEach(() => {
+  recordChargeback.mockReset().mockResolvedValue({ matched: 'shop', debited: 1 })
+  reverseChargeback.mockReset().mockResolvedValue({ reversed: 1 })
+  recordEscrowChargeback.mockReset().mockResolvedValue({ matched: null })
+  constructEvent.mockReset()
+  info = jest.spyOn(console, 'info').mockImplementation(() => {})
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  info.mockRestore()
+  warn.mockRestore()
+})
+
+const logged = (spy: jest.SpyInstance) => JSON.stringify(spy.mock.calls)
+
 describe('charge.dispute.created', () => {
-  it('hands the dispute to recordChargeback with bare ids', async () => {
-    recordChargeback.mockResolvedValue({ matched: 'shop' })
-    disputeEvent({ id: 'dp_1', amount: 5000, charge: 'ch_1', payment_intent: 'pi_1' })
+  it('debits nobody, whether it is a dispute or an inquiry', async () => {
+    for (const status of ['needs_response', 'warning_needs_response']) {
+      send('charge.dispute.created', sent(status))
+      expect((await post()).status).toBe(200)
+    }
+    expect(recordChargeback).not.toHaveBeenCalled()
+    expect(reverseChargeback).not.toHaveBeenCalled()
+  })
+
+  it('still moves a counseling escrow, exactly as before, with the ids Stripe sent', async () => {
+    send('charge.dispute.created', sent('needs_response'))
+    await post()
+    expect(recordEscrowChargeback).toHaveBeenCalledWith({ paymentIntentId: 'pi_1', chargeId: 'ch_1' })
+
+    recordEscrowChargeback.mockClear()
+    send('charge.dispute.created', sent('needs_response', { charge: { id: 'ch_2' }, payment_intent: null }))
+    await post()
+    expect(recordEscrowChargeback).toHaveBeenCalledWith({ paymentIntentId: null, chargeId: 'ch_2' })
+  })
+
+  it('says a debit is expected from funds_withdrawn, so a missing subscription shows, with no amount', async () => {
+    send('charge.dispute.created', sent('needs_response', { amount: 123456 }))
+    await post()
+    expect(logged(info)).toContain('charge.dispute.funds_withdrawn')
+    expect(logged(info)).toContain('dp_1')
+    expect(logged(info)).not.toMatch(/123456|1234\.56/)
+  })
+})
+
+describe('charge.dispute.funds_withdrawn', () => {
+  it('debits through recordChargeback with the ids, amount and dispute Stripe sent', async () => {
+    send('charge.dispute.funds_withdrawn', sent('needs_response'))
     const res = await post()
     expect(res.status).toBe(200)
     expect(recordChargeback).toHaveBeenCalledWith({ paymentIntentId: 'pi_1', chargeId: 'ch_1', amountCents: 5000, disputeId: 'dp_1' })
   })
 
   it('reads the ids out of expanded objects too, and a missing payment intent as null', async () => {
-    recordChargeback.mockResolvedValue({ matched: 'escrow' })
-    disputeEvent({ id: 'dp_2', amount: 1200, charge: { id: 'ch_2' }, payment_intent: null })
+    send('charge.dispute.funds_withdrawn', sent('needs_response', { id: 'dp_2', amount: 1200, charge: { id: 'ch_2' }, payment_intent: null }))
     await post()
     expect(recordChargeback).toHaveBeenCalledWith({ paymentIntentId: null, chargeId: 'ch_2', amountCents: 1200, disputeId: 'dp_2' })
   })
 
-  it('warns about a dispute that matches nothing, and stays quiet when it matches', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      recordChargeback.mockResolvedValue({ matched: null })
-      disputeEvent({ id: 'dp_3', amount: 100, charge: 'ch_3', payment_intent: 'pi_3' })
-      await post()
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('chargeback with no matching'), 'dp_3')
+  it('debits an inquiry that escalated exactly once: same dispute id, no second created', async () => {
+    // The sequence Stripe sends: created as an inquiry (no money), then the
+    // same dispute turns into a chargeback in place and funds are withdrawn.
+    send('charge.dispute.created', sent('warning_needs_response'))
+    await post()
+    expect(recordChargeback).not.toHaveBeenCalled()
 
-      warn.mockClear()
-      recordChargeback.mockResolvedValue({ matched: 'platform' })
-      disputeEvent({ id: 'dp_4', amount: 100, charge: 'ch_4', payment_intent: 'pi_4' })
-      await post()
-      expect(warn).not.toHaveBeenCalled()
-    } finally {
-      warn.mockRestore()
-    }
+    send('charge.dispute.funds_withdrawn', sent('needs_response'))
+    await post()
+    expect(recordChargeback).toHaveBeenCalledTimes(1)
+    expect(recordChargeback).toHaveBeenCalledWith(expect.objectContaining({ disputeId: 'dp_1' }))
+  })
+
+  it('warns about money that left with no sale to explain it, and stays quiet for a match', async () => {
+    recordChargeback.mockResolvedValue({ matched: null, debited: 0 })
+    send('charge.dispute.funds_withdrawn', sent('needs_response', { id: 'dp_3' }))
+    await post()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('chargeback with no matching'), 'dp_3')
+
+    warn.mockClear()
+    recordChargeback.mockResolvedValue({ matched: 'platform', debited: 0 })
+    send('charge.dispute.funds_withdrawn', sent('needs_response', { id: 'dp_4' }))
+    await post()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('keeps the amount out of the log', async () => {
+    send('charge.dispute.funds_withdrawn', sent('needs_response', { amount: 987654 }))
+    await post()
+    expect(logged(info) + logged(warn)).not.toMatch(/987654|9876\.54/)
+  })
+})
+
+describe('charge.dispute.funds_reinstated', () => {
+  it('gives the debit back when the dispute was won', async () => {
+    send('charge.dispute.funds_reinstated', sent('won'))
+    const res = await post()
+    expect(res.status).toBe(200)
+    expect(reverseChargeback).toHaveBeenCalledWith({ disputeId: 'dp_1' })
+  })
+
+  it('does not give it back when the dispute was lost: funds reinstated on a partly refunded charge are not a win', async () => {
+    send('charge.dispute.funds_reinstated', sent('lost'))
+    await post()
+    expect(reverseChargeback).not.toHaveBeenCalled()
   })
 })
 
 describe('charge.dispute.closed', () => {
-  function closedEvent(dispute: Record<string, unknown>) {
-    constructEvent.mockReturnValue({ type: 'charge.dispute.closed', data: { object: dispute } })
-  }
-
-  it('gives the debit back when the platform won', async () => {
-    reverseChargeback.mockResolvedValue({ reversed: 1 })
-    closedEvent({ id: 'dp_won', status: 'won', amount: 5000, charge: 'ch_1', payment_intent: 'pi_1' })
-    const res = await post()
-    expect(res.status).toBe(200)
-    expect(reverseChargeback).toHaveBeenCalledWith({ disputeId: 'dp_won' })
+  it('backs up funds_reinstated for a won dispute with the same reversal', async () => {
+    send('charge.dispute.closed', sent('won'))
+    await post()
+    expect(reverseChargeback).toHaveBeenCalledWith({ disputeId: 'dp_1' })
   })
 
-  it.each(['lost', 'warning_closed', 'charge_refunded'])('changes no money when the dispute closed as %s', async (status) => {
-    closedEvent({ id: 'dp_x', status, amount: 5000, charge: 'ch_1', payment_intent: 'pi_1' })
+  it('is safe to run after funds_reinstated: both ask for the same reversal, which the ledger applies once', async () => {
+    send('charge.dispute.funds_reinstated', sent('won'))
+    await post()
+    send('charge.dispute.closed', sent('won'))
+    await post()
+    expect(reverseChargeback.mock.calls).toEqual([[{ disputeId: 'dp_1' }], [{ disputeId: 'dp_1' }]])
+  })
+
+  it('records the debit when a lost dispute closes and funds_withdrawn was never seen, and says so', async () => {
+    recordChargeback.mockResolvedValue({ matched: 'course', debited: 1 })
+    send('charge.dispute.closed', sent('lost'))
+    await post()
+    expect(recordChargeback).toHaveBeenCalledWith({ paymentIntentId: 'pi_1', chargeId: 'ch_1', amountCents: 5000, disputeId: 'dp_1' })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('funds_withdrawn'), 'dp_1')
+  })
+
+  it('is quiet when a lost dispute closes and the debit was already recorded', async () => {
+    recordChargeback.mockResolvedValue({ matched: 'course', debited: 0 })
+    send('charge.dispute.closed', sent('lost'))
+    await post()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each(['warning_closed', 'charge_refunded', 'prevented'])('changes no money when the dispute closed as %s', async (status) => {
+    send('charge.dispute.closed', sent(status))
     const res = await post()
     expect(res.status).toBe(200)
     expect(reverseChargeback).not.toHaveBeenCalled()
+    expect(recordChargeback).not.toHaveBeenCalled()
   })
 })

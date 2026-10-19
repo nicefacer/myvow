@@ -41,7 +41,7 @@ import type { SettledProcessorFee } from '@/lib/escrow/gateway'
 import { isCourseModerator, type CourseActor } from './permissions'
 import { CourseBuilderError } from './errors'
 import { notifyUser } from '@/lib/notifications/emit'
-import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
+import { creditEarning, returnChargebackOfUnreleasedSale, reverseEarning } from '@/lib/wallet/wallet'
 
 /**
  * The Stripe calls this module makes, so tests can substitute them. There is
@@ -384,7 +384,14 @@ export async function refundSale(actor: CourseActor, saleId: string, stripeApi: 
       await tx.coachCourseEnrollment.update({ where: { id: sale.enrollmentId }, data: { status: 'REFUNDED' } })
       return true
     })
-  if (await recordRefund(sale.status)) return { status: 'REFUNDED' as const }
+  if (await recordRefund(sale.status)) {
+    // A sale that was never released was never credited to the coach, so a card
+    // dispute that already took its share from the wallet has nothing left to
+    // be repaid by: give it back. (A released sale's debit and reversal were
+    // netted by reverseEarning above.)
+    if (sale.status === 'PAID') await giveBackDisputeDebit(sale.id, now)
+    return { status: 'REFUNDED' as const }
+  }
 
   // The buyer has already been refunded, so this cannot be aborted: either the
   // sale is finished off correctly or it is flagged loudly.
@@ -425,4 +432,16 @@ async function takeBackCoachShare(
   // unknown, so reversing anything would be a guess about money.
   if (!credit) throw new CourseBuilderError(409, 'This sale has no recorded transfer or wallet credit to take back; it needs manual review.')
   await reverseEarning({ userId: credit.sellerUserId, amountCents: credit.amountCents, sourceRef, note: 'Course purchase refunded', now })
+}
+
+/**
+ * The refund is done and cannot be undone, so a failure here must not fail it;
+ * it is logged with its cause and the sale for a person to finish, never lost.
+ */
+async function giveBackDisputeDebit(saleId: string, now: Date): Promise<void> {
+  try {
+    await returnChargebackOfUnreleasedSale(courseSaleRef(saleId), now)
+  } catch (err) {
+    console.error('[course-sales] the refund is recorded but the card-dispute debit on this sale was not returned to the coach; needs manual review', { saleId }, err)
+  }
 }

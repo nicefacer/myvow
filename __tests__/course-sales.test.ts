@@ -8,7 +8,7 @@ jest.mock('@/lib/prisma', () => {
   return { prisma }
 })
 jest.mock('@/lib/escrow/ledger', () => ({ activePlatformFeeBps: jest.fn(async () => 1700) }))
-jest.mock('@/lib/wallet/wallet', () => ({ creditEarning: jest.fn(async () => 'entry-1'), reverseEarning: jest.fn(async () => undefined) }))
+jest.mock('@/lib/wallet/wallet', () => ({ creditEarning: jest.fn(async () => 'entry-1'), reverseEarning: jest.fn(async () => undefined), returnChargebackOfUnreleasedSale: jest.fn(async () => 0) }))
 
 import { prisma } from '@/lib/prisma'
 import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
