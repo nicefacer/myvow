@@ -169,6 +169,12 @@ export async function creditEarning(
  * Takes back an earning that was already released, for a refund. Applied in
  * full even past zero, like an admin debit: the next earnings repay it. One
  * per source, so a repeated refund cannot debit twice.
+ *
+ * A reversal of money still inside its clearing window is itself held until
+ * that credit clears, so the two net to zero at once and again when they
+ * clear, instead of leaving a phantom negative available balance beside a
+ * pending credit. A reversal of money that has already cleared is available
+ * immediately, which is what drives the balance negative.
  */
 export async function reverseEarning(
   input: { userId: string; amountCents: number; sourceRef: string; note: string; now?: Date },
@@ -180,6 +186,12 @@ export async function reverseEarning(
     select: { id: true },
   })
   if (existing) return
+  const now = input.now ?? new Date()
+  const credit = await tx.shopSellerLedgerEntry.findFirst({
+    where: { sourceRef: input.sourceRef, kind: { in: ['SESSION_EARNING', 'COURSE_EARNING', 'SERVICE_EARNING'] }, walletKind: 'FIAT' },
+    select: { availableAt: true },
+  })
+  const availableAt = credit && credit.availableAt > now ? credit.availableAt : now
   await tx.shopSellerLedgerEntry.create({
     data: {
       sellerUserId: input.userId,
@@ -188,7 +200,7 @@ export async function reverseEarning(
       walletKind: 'FIAT',
       sourceRef: input.sourceRef,
       note: input.note.slice(0, 300),
-      availableAt: input.now ?? new Date(),
+      availableAt,
     },
   })
 }

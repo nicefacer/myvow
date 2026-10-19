@@ -37,7 +37,7 @@ const boostRoute = require('@/app/api/boost/payment/route') as typeof import('@/
 const adminRoute = require('@/app/api/admin/wallets/route') as typeof import('@/app/api/admin/wallets/route')
 const walletRoute = require('@/app/api/wallet/route') as typeof import('@/app/api/wallet/route')
 /* eslint-enable @typescript-eslint/no-require-imports */
-const { adjustWallet, creditEarning, payFromWallet, walletBalance } = wallet
+const { adjustWallet, creditEarning, payFromWallet, reverseEarning, walletBalance } = wallet
 
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 let n = 0
@@ -159,6 +159,59 @@ describe('clearing', () => {
     expect((await walletBalance(userId, now)).availableCents).toBe(0)
     expect((await walletBalance(userId, new Date('2026-10-21T11:59:59.000Z'))).availableCents).toBe(0)
     expect((await walletBalance(userId, new Date('2026-10-21T12:00:00.000Z'))).availableCents).toBe(5000)
+  })
+})
+
+describe('reversing an earning against the clearing window', () => {
+  const credited = new Date('2026-10-18T12:00:00.000Z')
+  async function credit(userId: string, ref: string) {
+    await prisma.$transaction((tx) =>
+      creditEarning(tx, { userId, kind: 'SERVICE_EARNING', amountCents: 5000, sourceRef: ref, note: 'test', now: credited })
+    )
+  }
+
+  it('a reversal inside the window is pending with its credit: nothing available, nothing pending', async () => {
+    const userId = await makeUser()
+    const ref = `order:t2r1-${run}`
+    await credit(userId, ref)
+    const refundedAt = new Date('2026-10-19T12:00:00.000Z')
+    await reverseEarning({ userId, amountCents: 5000, sourceRef: ref, note: 'refund', now: refundedAt })
+    expect(await walletBalance(userId, refundedAt)).toMatchObject({ availableCents: 0, pendingCents: 0 })
+    expect(await walletBalance(userId, new Date('2026-10-21T12:00:00.000Z'))).toMatchObject({ availableCents: 0, pendingCents: 0 })
+  })
+
+  it('a reversal inside the window does not hide other money the user holds', async () => {
+    const userId = await makeUser()
+    await earn(userId, 3000)
+    const ref = `order:t2r2-${run}`
+    await credit(userId, ref)
+    const refundedAt = new Date('2026-10-19T12:00:00.000Z')
+    await reverseEarning({ userId, amountCents: 5000, sourceRef: ref, note: 'refund', now: refundedAt })
+    expect((await walletBalance(userId, refundedAt)).availableCents).toBe(3000)
+  })
+
+  it('a reversal after the credit has cleared is available at once and goes negative', async () => {
+    const userId = await makeUser()
+    const ref = `order:t2r3-${run}`
+    await credit(userId, ref)
+    const refundedAt = new Date('2026-10-22T12:00:00.000Z')
+    await reverseEarning({ userId, amountCents: 5000, sourceRef: ref, note: 'refund', now: refundedAt })
+    expect((await walletBalance(userId, refundedAt)).availableCents).toBe(0)
+    const after = await prisma.shopSellerLedgerEntry.findFirstOrThrow({ where: { sourceRef: ref, kind: 'EARNING_REVERSAL' } })
+    expect(after.availableAt.toISOString()).toBe(refundedAt.toISOString())
+  })
+
+  it('a reversal after clearing, with no other money, shows the debt as a negative available balance', async () => {
+    const userId = await makeUser()
+    const ref = `order:t2r4-${run}`
+    await credit(userId, ref)
+    // The user withdrew or spent the cleared 5000 elsewhere before the refund.
+    await prisma.shopSellerLedgerEntry.create({
+      data: { sellerUserId: userId, kind: 'WITHDRAWAL', amountCents: -5000, walletKind: 'FIAT', availableAt: new Date('2026-10-21T12:00:00.000Z') },
+    })
+    const refundedAt = new Date('2026-10-22T12:00:00.000Z')
+    await reverseEarning({ userId, amountCents: 5000, sourceRef: ref, note: 'refund', now: refundedAt })
+    expect((await walletBalance(userId, refundedAt)).availableCents).toBe(-5000)
   })
 })
 
