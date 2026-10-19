@@ -24,6 +24,8 @@ export interface PayoutStripe {
   createExpressAccount(email: string): Promise<{ id: string }>
   createOnboardingLink(accountId: string, returnUrl: string, refreshUrl: string): Promise<{ url: string }>
   retrieveAccountFlags(accountId: string): Promise<{ chargesEnabled: boolean; payoutsEnabled: boolean }>
+  /** The platform's own USD balance available to transfer (cents), not the seller's. */
+  retrieveBalance(): Promise<{ availableCents: number }>
   createTransfer(params: Stripe.TransferCreateParams, idempotencyKey: string): Promise<{ id: string }>
 }
 
@@ -41,6 +43,11 @@ export async function livePayoutStripe(): Promise<PayoutStripe> {
     async retrieveAccountFlags(accountId) {
       const a = await stripe.accounts.retrieve(accountId)
       return { chargesEnabled: a.charges_enabled === true, payoutsEnabled: a.payouts_enabled === true }
+    },
+    async retrieveBalance() {
+      const balance = await stripe.balance.retrieve()
+      const availableCents = balance.available.filter((b) => b.currency === 'usd').reduce((sum, b) => sum + b.amount, 0)
+      return { availableCents }
     },
     createTransfer: (params, key) => stripe.transfers.create(params, { idempotencyKey: key }),
   }

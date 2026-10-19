@@ -63,6 +63,7 @@ function fakeStripe(over: Partial<Record<string, jest.Mock>> = {}) {
     createExpressAccount: jest.fn(async (_email: string) => ({ id: `acct_new_${run}_${++n}` })),
     createOnboardingLink: jest.fn(async (_a: string, _r: string, _f: string) => ({ url: 'https://connect.stripe.test/onboard' })),
     retrieveAccountFlags: jest.fn(async (_a: string) => ({ chargesEnabled: true, payoutsEnabled: true })),
+    retrieveBalance: jest.fn(async () => ({ availableCents: 0 })),
     createTransfer: jest.fn(async (_p: unknown, _k: string) => ({ id: `tr_${run}_${++n}` })),
     ...over,
   }
