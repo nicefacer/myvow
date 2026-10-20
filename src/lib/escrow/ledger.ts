@@ -127,6 +127,61 @@ export class ProcessorFeeNotRecordedError extends Error {
 }
 
 /**
+ * Raised when a money-mover is asked to pay out or refund an escrow a card
+ * dispute has already taken the money out of.
+ *
+ * This is the whole reason the freeze is safe. recordChargeback freezes a HELD
+ * or DISPUTED escrow at DISPUTED with autoReleaseAt cleared, which stops every
+ * AUTOMATIC release -- but DISPUTED's other exits are RELEASED,
+ * PARTIALLY_REFUNDED and REFUNDED, and an administrator resolving the claim
+ * could take any of them. The sharpest one is the likeliest: a dispute
+ * resolved at no refund routes to releaseEscrow and credits the counselor's
+ * wallet for a charge the card network has already taken back, with MyVow
+ * bearing the whole loss. A full refund issues a second real refund from
+ * MyVow's balance on top of the chargeback.
+ *
+ * The refusal lives here, in the two functions that move the money, and not in
+ * the admin route, because both have other callers -- the release-escrow cron
+ * and refundUnusedSessions for packages -- that a route-level check would leave
+ * open and that would each have to repeat it.
+ *
+ * A RELEASED escrow is a different case and is not frozen at all: the
+ * counselor WAS credited, so recordChargeback debits their wallet and moves
+ * the escrow to CHARGED_BACK, which is terminal and refuses both movers
+ * through the state machine.
+ */
+export class EscrowChargedBackError extends Error {
+  readonly escrowId: string
+  readonly disputeId: string | null
+
+  constructor(escrowId: string, disputeId: string | null) {
+    super(
+      `Escrow ${escrowId} was charged back by card dispute ${disputeId ?? '(not recorded)'} and is ` +
+        'frozen: the buyer already has their money from the card network and nothing was credited to ' +
+        'the counselor, so nobody is paid from here -- neither a release nor a refund. The outcome ' +
+        'follows the card network and not an administrative decision: a dispute MyVow wins returns ' +
+        'the escrow to the ordinary release path, and one it loses closes it as charged back.'
+    )
+    this.name = 'EscrowChargedBackError'
+    this.escrowId = escrowId
+    this.disputeId = disputeId
+  }
+}
+
+/**
+ * Refuses to move the money of an escrow a card dispute has already emptied.
+ * Read from the row, so it holds for every caller of either mover.
+ */
+function assertNotChargedBack(escrow: {
+  id: string
+  chargebackAt: Date | null
+  chargebackDisputeId: string | null
+}): void {
+  if (escrow.chargebackAt === null) return
+  throw new EscrowChargedBackError(escrow.id, escrow.chargebackDisputeId)
+}
+
+/**
  * What the counselor is paid from what they retain, net of the processor fee.
  *
  * Reads the recorded fee, fetching it from the gateway if the settlement
@@ -362,10 +417,18 @@ export async function releaseEscrow(input: {
       targetCurrency: true,
       processorFeeCents: true,
       processorFeeCurrency: true,
+      chargebackAt: true,
+      chargebackDisputeId: true,
       counselor: { select: { userId: true } },
     },
   })
   if (!escrow) throw new Error(`Unknown escrow ${input.escrowId}`)
+
+  // Before anything else, and before the state machine, because the state
+  // machine cannot see this: a frozen escrow is DISPUTED, and DISPUTED ->
+  // RELEASED is a legal edge. Nobody is paid for a charge the card network has
+  // already taken back.
+  assertNotChargedBack(escrow)
 
   // Reject an illegal transition early, for the clear error message: an
   // unfunded or already-released escrow is named as such, before any fee
@@ -444,7 +507,9 @@ async function creditCounselorWallet(
  * Only reachable from HELD or DISPUTED; the state machine rejects a refund on
  * a released escrow, where the remedy is a chargeback or an admin clawback.
  * The edge is checked BEFORE the refund is issued, so an illegal request moves
- * no money.
+ * no money. An escrow a card dispute already emptied is refused outright
+ * (EscrowChargedBackError), ahead of the edge check: it is DISPUTED, so the
+ * edge is legal, but the client has already been refunded by the network.
  *
  * The client's refund and the two givebacks come from `splitRefund`. The
  * processor keeps its fee on a refunded charge, and who bears it follows
@@ -484,10 +549,17 @@ export async function refundEscrow(input: {
       processorFeeCurrency: true,
       gatewayPaymentRef: true,
       gatewaySourceRef: true,
+      chargebackAt: true,
+      chargebackDisputeId: true,
       counselor: { select: { userId: true } },
     },
   })
   if (!escrow) throw new Error(`Unknown escrow ${input.escrowId}`)
+
+  // Before the gateway is touched: the client already has their money from the
+  // card network, so a refund here is a second real refund out of MyVow's
+  // balance -- and a partial one would credit the counselor besides.
+  assertNotChargedBack(escrow)
 
   const to: EscrowStatusName = input.refundBps >= 10_000 ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
   assertTransition(escrow.status as EscrowStatusName, to)

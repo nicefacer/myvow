@@ -33,7 +33,13 @@ jest.mock('@/lib/notifications/notify', () => ({ notify: (...a: unknown[]) => no
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
-const { recordChargeback, reverseChargeback, recordEscrowChargeback } = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
+const {
+  recordChargeback,
+  reverseChargeback,
+  recordEscrowChargeback,
+  unfreezeEscrowForWonChargeback,
+  settleEscrowForLostChargeback,
+} = require('@/lib/money/chargeback') as typeof import('@/lib/money/chargeback')
 const { sellerBalance } = require('@/lib/shop/ledger') as typeof import('@/lib/shop/ledger')
 const shop = require('@/lib/shop/orders') as typeof import('@/lib/shop/orders')
 const admin = require('@/lib/shop/admin-orders') as typeof import('@/lib/shop/admin-orders')
@@ -891,6 +897,230 @@ describe('counseling escrow and unknown payments', () => {
   it('refuses an amount that is not a positive whole number of cents', async () => {
     await expect(recordChargeback({ paymentIntentId: 'pi_x', chargeId: null, amountCents: 0, disputeId: dispute('w') })).rejects.toThrow(/amount/i)
     await expect(recordChargeback({ paymentIntentId: 'pi_x', chargeId: null, amountCents: 12.5, disputeId: dispute('w') })).rejects.toThrow(/amount/i)
+  })
+
+  // -------------------------------------------------------------------------
+  // The freeze has to be recorded on the row, and it has to have a way out
+  // -------------------------------------------------------------------------
+
+  /**
+   * A frozen escrow reads DISPUTED, which is also exactly what a client's own
+   * claim sets. Without a marker on the row nothing distinguishes "the client
+   * complained to us" from "the bank already took the money", so neither an
+   * administrator nor the card network's own later decision can find it.
+   */
+  describe('the marker the freeze leaves on the escrow', () => {
+    it('records the dispute, the moment, and the release window it cleared', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const e = await escrowIn(`pi_mk_held_${run}`, { status: 'HELD', autoReleaseAt: INSIDE_WINDOW })
+      await recordChargeback(
+        { paymentIntentId: `pi_mk_held_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('mk1') },
+        DISPUTED_AT
+      )
+      warn.mockRestore()
+
+      const frozen = await escrowOf(e.id)
+      expect(frozen.status).toBe('DISPUTED')
+      expect(frozen.autoReleaseAt).toBeNull()
+      expect(frozen.chargebackAt).toEqual(DISPUTED_AT)
+      expect(frozen.chargebackDisputeId).toBe(dispute('mk1'))
+      // Kept because autoReleaseAt cannot be recomputed: a booking's is the
+      // counselor's delivery plus the client window, a retainer's is its
+      // period end.
+      expect(frozen.chargebackFrozenAutoReleaseAt).toEqual(INSIDE_WINDOW)
+    })
+
+    /**
+     * The case that recorded nothing at all before: the client had already
+     * filed a claim, so the escrow was DISPUTED and the status move is a
+     * no-op. The marker still has to land, or the chargeback is invisible on
+     * the very row an administrator is about to decide.
+     */
+    it('records the marker on an escrow a client had already disputed, where the status does not change', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const e = await escrowIn(`pi_mk_disp_${run}`, { status: 'DISPUTED' })
+      const res = await recordChargeback(
+        { paymentIntentId: `pi_mk_disp_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('mk2') },
+        DISPUTED_AT
+      )
+      warn.mockRestore()
+
+      expect(res).toEqual({ matched: 'escrow', debited: 0 })
+      const still = await escrowOf(e.id)
+      expect(still.status).toBe('DISPUTED')
+      expect(still.chargebackAt).toEqual(DISPUTED_AT)
+      expect(still.chargebackDisputeId).toBe(dispute('mk2'))
+    })
+
+    it('does not overwrite the first dispute when a second delivery arrives', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const e = await escrowIn(`pi_mk_rep_${run}`, { status: 'HELD', autoReleaseAt: INSIDE_WINDOW })
+      const input = { paymentIntentId: `pi_mk_rep_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('mk3') }
+      await recordChargeback(input, DISPUTED_AT)
+      await recordChargeback(input, AFTER)
+      warn.mockRestore()
+
+      const frozen = await escrowOf(e.id)
+      expect(frozen.chargebackAt).toEqual(DISPUTED_AT)
+      expect(frozen.chargebackDisputeId).toBe(dispute('mk3'))
+      expect(frozen.chargebackFrozenAutoReleaseAt).toEqual(INSIDE_WINDOW)
+    })
+
+    it('leaves no marker on a released escrow, where the counselor was debited instead', async () => {
+      const e = await escrowIn(`pi_mk_rel_${run}`, { status: 'RELEASED', credited: 8300 })
+      await recordChargeback(
+        { paymentIntentId: `pi_mk_rel_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('mk4') },
+        DISPUTED_AT
+      )
+      const after = await escrowOf(e.id)
+      expect(after.status).toBe('CHARGED_BACK')
+      expect(after.chargebackAt).toBeNull()
+    })
+  })
+
+  /**
+   * How a frozen escrow gets out. Not an administrator's decision: the money
+   * is with the card network, so the network's own outcome decides it.
+   */
+  describe('the card network decides a frozen escrow', () => {
+    /** A frozen escrow, by the real freeze path. */
+    async function freeze(tag: string, opts: { autoReleaseAt?: Date | null; status?: 'HELD' | 'DISPUTED' } = {}) {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const ref = `pi_fz_${tag}_${run}`
+      const e = await escrowIn(ref, {
+        status: opts.status ?? 'HELD',
+        autoReleaseAt: opts.autoReleaseAt === undefined ? INSIDE_WINDOW : opts.autoReleaseAt,
+      })
+      await recordChargeback({ paymentIntentId: ref, chargeId: null, amountCents: 10000, disputeId: dispute(tag) }, DISPUTED_AT)
+      warn.mockRestore()
+      return e
+    }
+
+    /**
+     * An opaque sealed statement. Never decrypted here: what a client writes
+     * about counseling is PHI, and this test only needs the claim to exist.
+     */
+    async function claimOn(escrowId: string, status: 'AWAITING_COUNSELOR' | 'AWAITING_REVIEW' | 'RESOLVED' | 'WITHDRAWN') {
+      await prisma.disputeClaim.create({
+        data: {
+          escrowId,
+          claimType: 'QUALITY_SHORTFALL',
+          requestedRefundBps: 5000,
+          encryptedClientStatement: Buffer.from('sealed'),
+          counselorReplyDueAt: AFTER,
+          status,
+        },
+      })
+    }
+
+    it('returns a won dispute with no claim to HELD, with the release window it had', async () => {
+      const e = await freeze('won1')
+
+      expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute('won1') })).toEqual({
+        unfrozen: 1,
+        keptDisputed: 0,
+      })
+
+      const back = await escrowOf(e.id)
+      expect(back.status).toBe('HELD')
+      expect(back.autoReleaseAt).toEqual(INSIDE_WINDOW)
+      expect(back.chargebackAt).toBeNull()
+      expect(back.chargebackDisputeId).toBeNull()
+      expect(back.chargebackFrozenAutoReleaseAt).toBeNull()
+      // The point of going back to HELD: the ordinary release path works again.
+      expect(shouldAutoRelease({ ...back, status: back.status as EscrowStatusName }, AFTER)).toBe(true)
+      const trail = await prisma.escrowAuditTrail.findMany({ where: { escrowId: e.id }, orderBy: { recordedAt: 'asc' } })
+      expect(trail.map((t) => t.triggeredByAction)).toContain('CHARGEBACK_REVERSED')
+      expect(trail[trail.length - 1].newStatus).toBe('HELD')
+    })
+
+    it('leaves a won dispute DISPUTED when the client also has an open claim, and only clears the marker', async () => {
+      for (const status of ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] as const) {
+        const e = await freeze(`wonc_${status}`)
+        await claimOn(e.id, status)
+
+        expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute(`wonc_${status}`) })).toEqual({
+          unfrozen: 0,
+          keptDisputed: 1,
+        })
+
+        const still = await escrowOf(e.id)
+        // Unfreezing would clobber a live claim: the claim's own freeze stands.
+        expect(still.status).toBe('DISPUTED')
+        expect(still.autoReleaseAt).toBeNull()
+        // But the chargeback is over, so the administrator deciding the claim
+        // can move money again.
+        expect(still.chargebackAt).toBeNull()
+        expect(still.chargebackDisputeId).toBeNull()
+      }
+    })
+
+    it.each(['RESOLVED', 'WITHDRAWN'] as const)('treats a %s claim as closed and returns the escrow to HELD', async (status) => {
+      const e = await freeze(`wonr_${status}`)
+      await claimOn(e.id, status)
+
+      expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute(`wonr_${status}`) })).toEqual({
+        unfrozen: 1,
+        keptDisputed: 0,
+      })
+      expect((await escrowOf(e.id)).status).toBe('HELD')
+    })
+
+    it('closes a lost dispute as CHARGED_BACK, and keeps the marker as the record of the loss', async () => {
+      const e = await freeze('lost1')
+
+      expect(await settleEscrowForLostChargeback({ disputeId: dispute('lost1') })).toEqual({ chargedBack: 1 })
+
+      const closed = await escrowOf(e.id)
+      expect(closed.status).toBe('CHARGED_BACK')
+      expect(closed.chargebackDisputeId).toBe(dispute('lost1'))
+      const trail = await prisma.escrowAuditTrail.findMany({ where: { escrowId: e.id }, orderBy: { recordedAt: 'asc' } })
+      expect(trail[trail.length - 1]).toMatchObject({ newStatus: 'CHARGED_BACK', actorClass: 'SYSTEM' })
+    })
+
+    it('closes a lost dispute even when the client had a claim open: the money is gone either way', async () => {
+      const e = await freeze('lost2')
+      await claimOn(e.id, 'AWAITING_REVIEW')
+      expect(await settleEscrowForLostChargeback({ disputeId: dispute('lost2') })).toEqual({ chargedBack: 1 })
+      expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    })
+
+    it('is idempotent: a replayed outcome changes nothing and reports nothing new', async () => {
+      const won = await freeze('won2')
+      expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute('won2') })).toEqual({ unfrozen: 1, keptDisputed: 0 })
+      expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute('won2') })).toEqual({ unfrozen: 0, keptDisputed: 0 })
+      expect((await escrowOf(won.id)).status).toBe('HELD')
+
+      const lost = await freeze('lost3')
+      expect(await settleEscrowForLostChargeback({ disputeId: dispute('lost3') })).toEqual({ chargedBack: 1 })
+      expect(await settleEscrowForLostChargeback({ disputeId: dispute('lost3') })).toEqual({ chargedBack: 0 })
+      expect((await escrowOf(lost.id)).status).toBe('CHARGED_BACK')
+    })
+
+    it('does nothing for a dispute that froze no escrow', async () => {
+      expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute('nothing') })).toEqual({ unfrozen: 0, keptDisputed: 0 })
+      expect(await settleEscrowForLostChargeback({ disputeId: dispute('nothing') })).toEqual({ chargedBack: 0 })
+    })
+
+    it('never reopens an escrow a lost dispute already closed', async () => {
+      const e = await freeze('wonlost')
+      await settleEscrowForLostChargeback({ disputeId: dispute('wonlost') })
+      // A late or out-of-order win on a dispute already closed as lost must not
+      // resurrect a terminal escrow -- and must not throw at the webhook either.
+      const info = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      expect(await unfreezeEscrowForWonChargeback({ disputeId: dispute('wonlost') })).toEqual({ unfrozen: 0, keptDisputed: 0 })
+      info.mockRestore()
+      expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    })
+
+    it('does not touch another dispute whose id starts the same way', async () => {
+      const mine = await freeze('1')
+      const other = await freeze('10')
+      await unfreezeEscrowForWonChargeback({ disputeId: dispute('1') })
+      expect((await escrowOf(mine.id)).status).toBe('HELD')
+      expect((await escrowOf(other.id)).status).toBe('DISPUTED')
+      expect((await escrowOf(other.id)).chargebackAt).not.toBeNull()
+    })
   })
 })
 

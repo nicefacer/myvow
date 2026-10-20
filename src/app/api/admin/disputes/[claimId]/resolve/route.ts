@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
-import { refundEscrow, releaseEscrow } from '@/lib/escrow/ledger'
+import { EscrowChargedBackError, refundEscrow, releaseEscrow } from '@/lib/escrow/ledger'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
@@ -88,6 +88,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ claimId
 
     return NextResponse.json({ ok: true })
   } catch (err) {
+    // A card dispute already emptied this escrow, so neither mover will touch
+    // it. That is a refusal with a reason and not a failure: say which, so the
+    // admin takes it to Stripe instead of retrying here. The claim is left
+    // open deliberately -- there is no money to decide yet, and the network's
+    // outcome either returns the escrow to the release path or closes it.
+    if (err instanceof EscrowChargedBackError) {
+      console.warn('[dispute] resolution refused: the escrow is frozen by a card dispute', {
+        claimId,
+        escrowId: claim.escrowId,
+        disputeId: err.disputeId,
+      })
+      return NextResponse.json({ error: err.message }, { status: 409 })
+    }
     console.error('[dispute] resolution failed', err)
     return NextResponse.json({ error: 'Could not apply this decision.' }, { status: 500 })
   }

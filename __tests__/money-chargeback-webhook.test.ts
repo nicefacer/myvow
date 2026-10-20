@@ -22,6 +22,8 @@ export {}
 const recordChargeback = jest.fn()
 const reverseChargeback = jest.fn()
 const recordEscrowChargeback = jest.fn()
+const unfreezeEscrowForWonChargeback = jest.fn()
+const settleEscrowForLostChargeback = jest.fn()
 const constructEvent = jest.fn()
 
 jest.mock('stripe', () => jest.fn().mockImplementation(() => ({ webhooks: { constructEvent: (...a: unknown[]) => constructEvent(...a) } })))
@@ -29,6 +31,8 @@ jest.mock('@/lib/money/chargeback', () => ({
   recordChargeback: (...a: unknown[]) => recordChargeback(...a),
   reverseChargeback: (...a: unknown[]) => reverseChargeback(...a),
   recordEscrowChargeback: (...a: unknown[]) => recordEscrowChargeback(...a),
+  unfreezeEscrowForWonChargeback: (...a: unknown[]) => unfreezeEscrowForWonChargeback(...a),
+  settleEscrowForLostChargeback: (...a: unknown[]) => settleEscrowForLostChargeback(...a),
 }))
 jest.mock('@/lib/prisma', () => ({ prisma: {} }))
 jest.mock('@/lib/escrow/ledger', () => ({ transitionEscrow: jest.fn() }))
@@ -69,6 +73,8 @@ beforeEach(() => {
   recordChargeback.mockReset().mockResolvedValue({ matched: 'shop', debited: 1 })
   reverseChargeback.mockReset().mockResolvedValue({ reversed: 1 })
   recordEscrowChargeback.mockReset().mockResolvedValue({ matched: null })
+  unfreezeEscrowForWonChargeback.mockReset().mockResolvedValue({ unfrozen: 0, keptDisputed: 0 })
+  settleEscrowForLostChargeback.mockReset().mockResolvedValue({ chargedBack: 0 })
   constructEvent.mockReset()
   info = jest.spyOn(console, 'info').mockImplementation(() => {})
   warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
@@ -171,6 +177,20 @@ describe('charge.dispute.funds_reinstated', () => {
     await post()
     expect(reverseChargeback).not.toHaveBeenCalled()
   })
+
+  // A counseling escrow frozen before release has no seller debit to give
+  // back; what it needs is the freeze lifted, which is a separate call.
+  it('also lifts the freeze on a counseling escrow when the dispute was won', async () => {
+    send('charge.dispute.funds_reinstated', sent('won'))
+    await post()
+    expect(unfreezeEscrowForWonChargeback).toHaveBeenCalledWith({ disputeId: 'dp_1' })
+  })
+
+  it('leaves a frozen escrow frozen when the funds came back without a win', async () => {
+    send('charge.dispute.funds_reinstated', sent('lost'))
+    await post()
+    expect(unfreezeEscrowForWonChargeback).not.toHaveBeenCalled()
+  })
 })
 
 describe('charge.dispute.closed', () => {
@@ -203,12 +223,46 @@ describe('charge.dispute.closed', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('backs up funds_reinstated for the escrow freeze too', async () => {
+    send('charge.dispute.closed', sent('won'))
+    await post()
+    expect(unfreezeEscrowForWonChargeback).toHaveBeenCalledWith({ disputeId: 'dp_1' })
+  })
+
+  /**
+   * The only moment CHARGED_BACK is the right answer for an escrow frozen
+   * before release: the money is gone for good and the dispute is over, so
+   * being terminal is correct.
+   */
+  it('closes a frozen counseling escrow as charged back when the dispute is lost', async () => {
+    send('charge.dispute.closed', sent('lost'))
+    await post()
+    expect(settleEscrowForLostChargeback).toHaveBeenCalledWith({ disputeId: 'dp_1' })
+  })
+
+  it('records the debit before closing the escrow, so a missed funds_withdrawn still lands', async () => {
+    const order: string[] = []
+    recordChargeback.mockImplementation(async () => {
+      order.push('debit')
+      return { matched: 'escrow', debited: 0 }
+    })
+    settleEscrowForLostChargeback.mockImplementation(async () => {
+      order.push('close')
+      return { chargedBack: 1 }
+    })
+    send('charge.dispute.closed', sent('lost'))
+    await post()
+    expect(order).toEqual(['debit', 'close'])
+  })
+
   it.each(['warning_closed', 'charge_refunded', 'prevented'])('changes no money when the dispute closed as %s', async (status) => {
     send('charge.dispute.closed', sent(status))
     const res = await post()
     expect(res.status).toBe(200)
     expect(reverseChargeback).not.toHaveBeenCalled()
     expect(recordChargeback).not.toHaveBeenCalled()
+    expect(unfreezeEscrowForWonChargeback).not.toHaveBeenCalled()
+    expect(settleEscrowForLostChargeback).not.toHaveBeenCalled()
   })
 })
 

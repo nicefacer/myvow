@@ -3618,6 +3618,26 @@ model EscrowTransaction {
   refundedAt           DateTime? @db.Timestamptz(6)
   refundedCents        Int       @default(0)
 
+  /// Set when a card dispute took the money while the escrow was still
+  /// MyVow's to pay out (HELD or DISPUTED), which freezes it at DISPUTED with
+  /// autoReleaseAt cleared. Non-null means the buyer already has their money
+  /// from the card network and nothing was credited to the counselor, so
+  /// nobody is paid from here: releaseEscrow and refundEscrow both refuse. It
+  /// is also the only thing that distinguishes a frozen escrow from one a
+  /// client's own claim put in DISPUTED, which is what an administrator
+  /// deciding a claim needs to see. Cleared when the network returns the
+  /// money; kept on a lost dispute as the record of the loss.
+  chargebackAt                  DateTime? @db.Timestamptz(6)
+  /// The gateway dispute that froze it (Stripe: dp_...), so the network's own
+  /// later decision can find the escrow it froze, and so the refusal can name
+  /// the dispute.
+  chargebackDisputeId           String?   @db.VarChar(100)
+  /// The release window the freeze cleared, restored if the dispute is won.
+  /// Kept rather than recomputed because autoReleaseAt has two sources: a
+  /// booking's is the counselor's delivery plus the client window, a
+  /// retainer's is its period end.
+  chargebackFrozenAutoReleaseAt DateTime? @db.Timestamptz(6)
+
   auditTrail   EscrowAuditTrail[]
   feedback     SessionFeedback?
   disputeClaim DisputeClaim?
@@ -3628,6 +3648,9 @@ model EscrowTransaction {
   @@index([subjectId, createdAt])
   @@index([counselorId, status])
   @@index([status, autoReleaseAt])
+  /// The card network's outcome arrives knowing only the dispute, and has to
+  /// find the escrow that dispute froze.
+  @@index([chargebackDisputeId])
   @@index([packagePurchaseId, packageSessionIndex])
   @@index([retainerSubscriptionId])
   @@map("escrow_transactions")

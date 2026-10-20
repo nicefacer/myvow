@@ -389,6 +389,123 @@ describe('concurrency', () => {
   })
 })
 
+/**
+ * An escrow a card dispute froze before it was released.
+ *
+ * The money has already left MyVow -- the network gave it back to the buyer --
+ * and nothing was ever credited to the counselor, so NOBODY is paid from here
+ * and no second refund is issued. The refusal lives in releaseEscrow and
+ * refundEscrow rather than in the admin route, because both have other callers
+ * (the release cron, and refundUnusedSessions for packages) that a route-level
+ * check would leave wide open.
+ *
+ * The sharpest case is the first one: an administrator reads a claim, decides
+ * the counselor delivered properly, and resolves "no refund" -- which routes to
+ * releaseEscrow and would credit the counselor's wallet for a charge the card
+ * network had already taken back, with MyVow bearing the whole loss.
+ */
+describe('an escrow frozen by a chargeback', () => {
+  const DISPUTE = 'dp_frozen_lifecycle'
+
+  async function frozen() {
+    const { escrowId } = await bookAndFund({ grossCents: 10_000 })
+    await ledger.markCounselorComplete(escrowId)
+    await ledger.markClientComplete(escrowId)
+    // Exactly what recordChargeback's freeze writes.
+    await ledger.transitionEscrow({
+      escrowId,
+      to: 'DISPUTED',
+      action: 'CHARGEBACK_RECEIVED',
+      actorClass: 'SYSTEM',
+      data: { autoReleaseAt: null, chargebackAt: new Date(), chargebackDisputeId: DISPUTE },
+    })
+    return escrowId
+  }
+
+  it('refuses the no-refund resolution that would pay the counselor for money the network took back', async () => {
+    const escrowId = await frozen()
+    const { gateway, calls } = fakeGateway()
+
+    await expect(
+      ledger.releaseEscrow({
+        escrowId,
+        action: 'DISPUTE_RESOLVED_NO_REFUND',
+        actorClass: 'ADMIN',
+        gateway,
+      })
+    ).rejects.toThrow(/charged back/i)
+
+    // Nothing paid, nothing moved, and the escrow is still frozen for the
+    // network's decision.
+    expect(await credits(escrowId)).toHaveLength(0)
+    expect(calls.transfers).toHaveLength(0)
+    const after = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
+    expect(after.status).toBe('DISPUTED')
+    expect(after.chargebackAt).not.toBeNull()
+  })
+
+  it('names the dispute and says the outcome is the card network, not an admin decision', async () => {
+    const escrowId = await frozen()
+    const { gateway } = fakeGateway()
+    await expect(
+      ledger.releaseEscrow({ escrowId, action: 'DISPUTE_RESOLVED_NO_REFUND', actorClass: 'ADMIN', gateway })
+    ).rejects.toThrow(new RegExp(DISPUTE))
+    await expect(
+      ledger.releaseEscrow({ escrowId, action: 'DISPUTE_RESOLVED_NO_REFUND', actorClass: 'ADMIN', gateway })
+    ).rejects.toThrow(/card network/i)
+  })
+
+  it('refuses a full refund rather than issuing a second real refund on top of the chargeback', async () => {
+    const escrowId = await frozen()
+    const { gateway, calls } = fakeGateway()
+
+    await expect(
+      ledger.refundEscrow({
+        escrowId,
+        refundBps: 10_000,
+        action: 'DISPUTE_RESOLVED_FULL',
+        actorClass: 'ADMIN',
+        gateway,
+      })
+    ).rejects.toThrow(/charged back/i)
+
+    // The assertion that matters: the gateway was never asked to refund.
+    expect(calls.refunds).toHaveLength(0)
+    const after = await prisma.escrowTransaction.findUnique({ where: { id: escrowId } })
+    expect(after.status).toBe('DISPUTED')
+    expect(after.gatewayRefundRef).toBeNull()
+  })
+
+  it('refuses a partial refund, which would both refund twice and credit the counselor', async () => {
+    const escrowId = await frozen()
+    const { gateway, calls } = fakeGateway()
+
+    await expect(
+      ledger.refundEscrow({
+        escrowId,
+        refundBps: 5_000,
+        action: 'DISPUTE_RESOLVED_PARTIAL',
+        actorClass: 'ADMIN',
+        gateway,
+      })
+    ).rejects.toThrow(/charged back/i)
+
+    expect(calls.refunds).toHaveLength(0)
+    expect(await credits(escrowId)).toHaveLength(0)
+  })
+
+  it('pays an escrow with no chargeback marker exactly as before', async () => {
+    // The guard reads one column, so this is the proof it does not also stop
+    // the ordinary path: same fixture, same calls, no marker.
+    const { escrowId } = await bookAndFund({ grossCents: 10_000 })
+    await ledger.markCounselorComplete(escrowId)
+    await ledger.markClientComplete(escrowId)
+    const { gateway } = fakeGateway()
+    await ledger.releaseEscrow({ escrowId, action: 'AUTO_RELEASE', actorClass: 'SYSTEM', gateway })
+    expect(await credits(escrowId)).toEqual([{ amountCents: 7_980 }])
+  })
+})
+
 describe('audit trail', () => {
   // The trail is append-only at the database level, enforced by a trigger. A
   // test that only exercised the application code would not prove that.

@@ -24,6 +24,11 @@ const LEGAL: [EscrowStatusName, EscrowStatusName][] = [
   ['DISPUTED', 'RELEASED'],
   ['DISPUTED', 'PARTIALLY_REFUNDED'],
   ['DISPUTED', 'REFUNDED'],
+  // The two exits a card dispute's own outcome takes. A chargeback that takes
+  // the money before release freezes the escrow at DISPUTED; the card network,
+  // not an administrator, then decides it.
+  ['DISPUTED', 'HELD'],
+  ['DISPUTED', 'CHARGED_BACK'],
   ['RELEASED', 'CHARGED_BACK'],
   ['PARTIALLY_REFUNDED', 'CHARGED_BACK'],
 ]
@@ -53,6 +58,32 @@ describe('transitions', () => {
 
   it('refuses to dispute a released escrow', () => {
     expect(canTransition('RELEASED', 'DISPUTED')).toBe(false)
+  })
+
+  /**
+   * A card dispute that takes the money before the escrow is released freezes
+   * it at DISPUTED. Both ways out of that freeze are the card network's
+   * decision, so both edges have to exist -- and making the freeze itself
+   * terminal would leave a dispute MyVow WINS with a delivered session that
+   * can never be paid.
+   */
+  describe('a frozen escrow', () => {
+    it('can go back to HELD, so a won dispute returns it to the ordinary release path', () => {
+      expect(canTransition('DISPUTED', 'HELD')).toBe(true)
+    })
+
+    it('can close as CHARGED_BACK, so a lost dispute records the loss and ends', () => {
+      expect(canTransition('DISPUTED', 'CHARGED_BACK')).toBe(true)
+      // And CHARGED_BACK stays terminal: that is the point of using it only
+      // once the dispute is over.
+      expect(canTransition('CHARGED_BACK', 'HELD')).toBe(false)
+      expect(canTransition('CHARGED_BACK', 'RELEASED')).toBe(false)
+    })
+
+    it('still cannot reopen a HELD escrow as anything but the four it always could', () => {
+      expect(canTransition('HELD', 'CHARGED_BACK')).toBe(false)
+      expect(canTransition('HELD', 'PARTIALLY_REFUNDED')).toBe(false)
+    })
   })
 })
 

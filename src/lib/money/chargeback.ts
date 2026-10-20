@@ -58,8 +58,20 @@
  *     network has already taken back. So it is FROZEN: moved to DISPUTED with
  *     autoReleaseAt cleared, which is the freeze the client's own claim route
  *     uses, and which the release cron and the complete route both respect
- *     (shouldAutoRelease only releases a HELD escrow). An administrator then
- *     decides it, with CHARGEBACK_RECEIVED in the audit trail saying why.
+ *     (shouldAutoRelease only releases a HELD escrow). The freeze is also
+ *     RECORDED on the row -- chargebackAt and the dispute id -- which is what
+ *     makes it more than a status a client's own claim also sets: the two
+ *     money-movers refuse a marked escrow outright (EscrowChargedBackError),
+ *     /admin/disputes shows the marker to whoever is deciding, and the card
+ *     network's own later outcome finds the escrow by the dispute.
+ *
+ *     The frozen escrow is NOT an administrator's decision to make. Nobody
+ *     should be paid: the buyer has their money from the network and the
+ *     counselor was credited nothing. It is the network that decides, through
+ *     unfreezeEscrowForWonChargeback (won: back to HELD and the ordinary
+ *     release path, unless a claim of the client's own is open, which keeps it
+ *     DISPUTED) and settleEscrowForLostChargeback (lost: CHARGED_BACK, which
+ *     is terminal, and correctly so once no outcome can follow).
  * Before this, a HELD escrow matched nothing at all: it fell through the shop,
  * course and coach-product matchers, was logged as "no matching sale", wrote no
  * ledger row, and released to the counselor on time. Buyer refunded by the
@@ -74,6 +86,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { isOpenClaim } from '@/lib/escrow/claims'
 import { transitionEscrow } from '@/lib/escrow/ledger'
 import { productPayoutCents } from '@/lib/coach-products/orders'
 import { notifyUser } from '@/lib/notifications/emit'
@@ -131,6 +144,14 @@ const ESCROW_WITHDRAWN_STATES = ['HELD', 'DISPUTED', 'RELEASED', 'PARTIALLY_REFU
 
 /** Escrow states where the counselor has been credited, so they bear the chargeback. */
 const ESCROW_PAID_STATES: readonly string[] = ESCROW_CREATED_STATES
+
+/**
+ * The one state the freeze leaves an escrow in, named once rather than spelled
+ * out at each of the four places that read or write it. Both exits from the
+ * freeze match on it, so an escrow a later outcome has already moved on is
+ * never acted on twice.
+ */
+const ESCROW_FROZEN_STATE = 'DISPUTED' as const
 
 const REFUNDED_OR_UNPAID = ['REFUNDED', 'CANCELLED', 'PENDING', 'EXPIRED']
 
@@ -194,7 +215,7 @@ export async function recordChargeback(
   // 1. Counseling escrow, matched on either reference. Its own state machine
   //    moves (or freezes) inside escrowTarget, before the wallet transaction
   //    below, because transitionEscrow opens a transaction of its own.
-  let target: Target | null = await escrowTarget(refs, input)
+  let target: Target | null = await escrowTarget(refs, input, now)
 
   if (!target) {
     // Shop orders, course sales and coach product orders are all keyed by the
@@ -320,7 +341,7 @@ async function tellSellers(entries: { sellerUserId: string; amountCents: number 
  * shouldAutoRelease returns false for anything that is not HELD. A DISPUTED
  * escrow is already frozen -- only that claim route sets DISPUTED and it always
  * clears the window -- so transitionEscrow's no-op return is the right answer
- * and no second write is needed.
+ * for the STATUS; the marker is still written, on its own, by freezeEscrow.
  *
  * DEBIT, for RELEASED, PARTIALLY_REFUNDED and CHARGED_BACK. The counselor holds
  * a SESSION_EARNING credit in this same ledger, so they bear the chargeback on
@@ -334,10 +355,18 @@ async function tellSellers(entries: { sellerUserId: string; amountCents: number 
  * retries, which is the safe way round: a frozen escrow with no debit is
  * recoverable, a debit against an escrow still free to release is not.
  */
-async function escrowTarget(refs: string[], input: ChargebackInput): Promise<Target | null> {
+async function escrowTarget(refs: string[], input: ChargebackInput, now: Date): Promise<Target | null> {
   const escrow = await prisma.escrowTransaction.findFirst({
     where: { status: { in: [...ESCROW_WITHDRAWN_STATES] }, gatewayPaymentRef: { in: refs } },
-    select: { id: true, status: true, counselorId: true, grossAmountSourceCents: true, counselorTransferCents: true },
+    select: {
+      id: true,
+      status: true,
+      counselorId: true,
+      grossAmountSourceCents: true,
+      counselorTransferCents: true,
+      autoReleaseAt: true,
+      chargebackAt: true,
+    },
   })
   if (!escrow) return null
   const saleRef = `escrow:${escrow.id}`
@@ -347,21 +376,7 @@ async function escrowTarget(refs: string[], input: ChargebackInput): Promise<Tar
     // Exactly as it always has, and a no-op on a replay.
     await transitionEscrow({ escrowId: escrow.id, to: 'CHARGED_BACK', action: 'CHARGEBACK_RECEIVED', actorClass: 'SYSTEM' })
   } else {
-    await transitionEscrow({
-      escrowId: escrow.id,
-      to: 'DISPUTED',
-      action: 'CHARGEBACK_RECEIVED',
-      actorClass: 'SYSTEM',
-      data: { autoReleaseAt: null },
-    })
-    // Said once, loudly: money has left for a session nobody has been paid for,
-    // and a person has to decide it. No ledger row belongs here -- there is no
-    // credit to take back -- so the log and the audit trail are the record.
-    console.warn('[chargeback] a counseling escrow was frozen by a card dispute before it was released; it needs an administrator', {
-      escrowId: escrow.id,
-      disputeId: input.disputeId,
-      wasStatus: escrow.status,
-    })
+    await freezeEscrow(escrow, input.disputeId, now)
     return { surface: 'escrow', lockUserIds: [], plan: async () => [] }
   }
 
@@ -386,6 +401,207 @@ async function escrowTarget(refs: string[], input: ChargebackInput): Promise<Tar
       )
     },
   }
+}
+
+/**
+ * Freezes a counseling escrow whose money the card network has taken back
+ * before anything was credited for it.
+ *
+ * Two writes, and both matter:
+ *
+ *   THE STATUS. DISPUTED with autoReleaseAt cleared, which is the freeze the
+ *   client's own claim route uses and which both release paths respect (the
+ *   hourly cron selects HELD rows; shouldAutoRelease returns false for
+ *   anything that is not HELD).
+ *
+ *   THE MARKER. chargebackAt, the dispute, and the release window being
+ *   cleared, so the freeze is a FACT ON THE ROW rather than an inference from
+ *   a status that a client's own claim also sets. Three things need it: the
+ *   refusal in releaseEscrow and refundEscrow, which is what stops an
+ *   administrator resolving the claim at no refund and paying the counselor
+ *   for money the network already took; /admin/disputes, so the person
+ *   deciding can see it; and the network's own later outcome, which arrives
+ *   knowing only the dispute id and has to find the escrow it froze.
+ *
+ * An escrow that is ALREADY DISPUTED -- the client filed a claim first -- is
+ * the case that used to record nothing at all: transitionEscrow is a correct
+ * no-op on it, so the marker is written on its own, conditionally. The status
+ * is already the frozen one and autoReleaseAt is already null (only the claim
+ * route sets DISPUTED and it always clears the window), so there is no state
+ * to lose between the two statements.
+ *
+ * No ledger row belongs here: nothing was credited, so there is nothing to
+ * take back. The marker, the audit trail and one loud log line are the record.
+ */
+async function freezeEscrow(
+  escrow: { id: string; status: string; autoReleaseAt: Date | null; chargebackAt: Date | null },
+  disputeId: string,
+  now: Date
+): Promise<void> {
+  const marker = {
+    autoReleaseAt: null,
+    chargebackAt: now,
+    chargebackDisputeId: disputeId,
+    chargebackFrozenAutoReleaseAt: escrow.autoReleaseAt,
+  }
+
+  const moved = await transitionEscrow({
+    escrowId: escrow.id,
+    to: ESCROW_FROZEN_STATE,
+    action: 'CHARGEBACK_RECEIVED',
+    actorClass: 'SYSTEM',
+    data: marker,
+  })
+
+  if (!moved) {
+    // Already DISPUTED, so no status changed and the data block above was
+    // never applied. A conditional claim, under READ COMMITTED: the source
+    // status and "not already marked" are both in the WHERE, so a replayed
+    // delivery and a concurrent one cannot overwrite the first dispute's
+    // marker, and neither can resurrect a row a later outcome has moved on.
+    const marked = await prisma.escrowTransaction.updateMany({
+      where: { id: escrow.id, status: ESCROW_FROZEN_STATE, chargebackAt: null },
+      data: marker,
+    })
+    if (marked.count === 0) {
+      console.info('[chargeback] the escrow freeze was already recorded or the escrow has moved on', {
+        escrowId: escrow.id,
+        disputeId,
+      })
+    }
+  }
+
+  // Said once, loudly: money has left for a session nobody has been paid for,
+  // and a person has to decide it.
+  console.warn('[chargeback] a counseling escrow was frozen by a card dispute before it was released; it needs an administrator', {
+    escrowId: escrow.id,
+    disputeId,
+    wasStatus: escrow.status,
+  })
+}
+
+/**
+ * The card network returned the money (charge.dispute.funds_reinstated with
+ * status won, or closed as won): lift the freeze.
+ *
+ * The escrow goes back to HELD, not to a decision of its own, because HELD is
+ * what it was: a session inside its client window, with nothing credited and
+ * nothing refunded. From there the ordinary release path works again, which is
+ * the whole reason the freeze is not CHARGED_BACK -- that state is terminal,
+ * and a dispute MyVow WINS would otherwise leave a delivered session
+ * permanently unpayable.
+ *
+ * The exception is an escrow the client ALSO filed a claim on. That escrow was
+ * DISPUTED for the claim before the chargeback arrived and must stay DISPUTED
+ * after it reverses: returning it to HELD would clobber a live claim and let
+ * the window run out under a client who is still waiting on an answer. The
+ * marker is how the two are told apart, and it is cleared either way -- the
+ * chargeback is genuinely over, so the administrator deciding that claim may
+ * move money again.
+ *
+ * Only ever acts on a frozen escrow (DISPUTED with this dispute's marker), so
+ * a replay, an out-of-order delivery, and a win on a dispute already closed as
+ * lost all change nothing and none of them throws.
+ */
+export async function unfreezeEscrowForWonChargeback(input: {
+  disputeId: string
+}): Promise<{ unfrozen: number; keptDisputed: number }> {
+  if (!input.disputeId) throw new Error('Lifting a chargeback freeze needs the dispute it belongs to.')
+
+  const frozen = await prisma.escrowTransaction.findMany({
+    where: { chargebackDisputeId: input.disputeId, chargebackAt: { not: null }, status: ESCROW_FROZEN_STATE },
+    select: { id: true, chargebackFrozenAutoReleaseAt: true, disputeClaim: { select: { status: true } } },
+  })
+
+  const cleared = {
+    chargebackAt: null,
+    chargebackDisputeId: null,
+    chargebackFrozenAutoReleaseAt: null,
+  }
+  let unfrozen = 0
+  let keptDisputed = 0
+
+  for (const escrow of frozen) {
+    if (isOpenClaim(escrow.disputeClaim)) {
+      // Conditional on the marker still being this dispute's, so a concurrent
+      // outcome cannot have the two of us clear it twice. autoReleaseAt is
+      // deliberately NOT restored: it stays null because the escrow stays
+      // DISPUTED, which is exactly the state the claim's own freeze put it in.
+      const done = await prisma.escrowTransaction.updateMany({
+        where: { id: escrow.id, chargebackDisputeId: input.disputeId },
+        data: cleared,
+      })
+      if (done.count === 0) continue
+      keptDisputed += 1
+      console.info('[chargeback] a won dispute cleared the freeze, but the client claim keeps the escrow disputed', {
+        escrowId: escrow.id,
+        disputeId: input.disputeId,
+      })
+      continue
+    }
+
+    // transitionEscrow is itself the conditional claim: it matches on the
+    // status it read and checks the count, so two deliveries of the same
+    // outcome move it once and write one audit row.
+    const moved = await transitionEscrow({
+      escrowId: escrow.id,
+      to: 'HELD',
+      action: 'CHARGEBACK_REVERSED',
+      actorClass: 'SYSTEM',
+      data: { ...cleared, autoReleaseAt: escrow.chargebackFrozenAutoReleaseAt },
+    })
+    if (!moved) continue
+    unfrozen += 1
+  }
+
+  console.info('[chargeback] a won dispute lifted the freeze on a counseling escrow', {
+    disputeId: input.disputeId,
+    unfrozen,
+    keptDisputed,
+  })
+  return { unfrozen, keptDisputed }
+}
+
+/**
+ * The dispute closed against MyVow (charge.dispute.closed with status lost):
+ * the money is gone for good and there is nothing left to decide, so the
+ * frozen escrow closes as CHARGED_BACK.
+ *
+ * This is the one moment CHARGED_BACK is the right answer for an escrow that
+ * was never released, and its being terminal is now correct rather than a
+ * trap: no outcome can follow a lost close. The marker stays on the row as the
+ * record of which dispute took the money. A client claim is not consulted --
+ * the money is gone whatever the claim says -- and the refusal in the two
+ * money-movers keeps saying so if an administrator tries to decide it anyway.
+ */
+export async function settleEscrowForLostChargeback(input: {
+  disputeId: string
+}): Promise<{ chargedBack: number }> {
+  if (!input.disputeId) throw new Error('Closing a chargeback freeze needs the dispute it belongs to.')
+
+  const frozen = await prisma.escrowTransaction.findMany({
+    where: { chargebackDisputeId: input.disputeId, chargebackAt: { not: null }, status: ESCROW_FROZEN_STATE },
+    select: { id: true },
+  })
+
+  let chargedBack = 0
+  for (const escrow of frozen) {
+    const moved = await transitionEscrow({
+      escrowId: escrow.id,
+      to: 'CHARGED_BACK',
+      action: 'CHARGEBACK_LOST',
+      actorClass: 'SYSTEM',
+    })
+    if (moved) chargedBack += 1
+  }
+
+  if (chargedBack > 0) {
+    console.warn('[chargeback] a lost dispute closed a frozen counseling escrow as charged back; the loss is MyVow\'s', {
+      disputeId: input.disputeId,
+      chargedBack,
+    })
+  }
+  return { chargedBack }
 }
 
 /**

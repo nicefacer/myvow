@@ -66,6 +66,44 @@ function EscrowSplit({
   )
 }
 
+/**
+ * The one claim nobody here can decide with money.
+ *
+ * A card dispute that took the money while the escrow was still MyVow's to
+ * pay out freezes it at DISPUTED and marks the row (chargebackAt). The claim
+ * then looks exactly like any other in this queue, which is the trap: the
+ * likeliest resolution, no refund, would credit the counselor for a charge the
+ * card network has already taken back. releaseEscrow and refundEscrow both
+ * refuse a marked escrow, so the resolve route cannot do it -- this says so
+ * before somebody spends their afternoon on it.
+ */
+function FrozenByChargeback({
+  escrow,
+}: {
+  escrow: { chargebackAt: Date | null; chargebackDisputeId: string | null }
+}) {
+  return (
+    <div className="rounded border border-red-300 bg-red-50 p-3">
+      <p className="font-medium text-red-900">
+        Frozen by a card dispute &mdash; no decision here moves money
+      </p>
+      <p className="mt-1 text-red-800">
+        The client&apos;s bank took the money back on{' '}
+        {escrow.chargebackAt ? format(escrow.chargebackAt, 'd MMM yyyy, HH:mm') : 'an unknown date'}{' '}
+        {escrow.chargebackDisputeId ? `(dispute ${escrow.chargebackDisputeId})` : '(dispute not recorded)'}
+        , and nothing was credited to the counselor. Both a release and a refund are refused while
+        this stands: the client already has their money, so a release would pay the counselor out of
+        MyVow&apos;s own balance and a refund would pay the client twice.
+      </p>
+      <p className="mt-1 text-red-800">
+        The card network decides this one. Win the dispute in Stripe and the escrow returns to its
+        ordinary release path; lose it and it closes as charged back. Work the dispute there, not
+        here.
+      </p>
+    </div>
+  )
+}
+
 export default async function DisputesPage() {
   const claims = await prisma.disputeClaim.findMany({
     where: { status: { in: ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] } },
@@ -82,6 +120,8 @@ export default async function DisputesPage() {
           counselorPayoutCents: true,
           processorFeeCents: true,
           processorFeeCurrency: true,
+          chargebackAt: true,
+          chargebackDisputeId: true,
           counselor: { select: { firstName: true, lastName: true, providerType: true } },
         },
       },
@@ -122,6 +162,7 @@ export default async function DisputesPage() {
                   </span>
                 )}
               </p>
+              {claim.escrow.chargebackAt && <FrozenByChargeback escrow={claim.escrow} />}
               <EscrowSplit escrow={claim.escrow} />
               <div>
                 <p className="font-medium">Client</p>

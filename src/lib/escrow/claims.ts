@@ -10,6 +10,25 @@ import type { EscrowStatusName } from '@/lib/escrow/state'
  */
 export type ClaimTypeName = 'SCOPE_FAILURE' | 'QUALITY_SHORTFALL' | 'MISREPRESENTATION'
 
+export type ClaimStatusName = 'AWAITING_COUNSELOR' | 'AWAITING_REVIEW' | 'RESOLVED' | 'WITHDRAWN'
+
+/**
+ * A claim still waiting on somebody, and so still a reason to hold the money.
+ *
+ * The two DisputeStatus values that are not an ending: the counselor has yet
+ * to reply, or a reviewer has yet to decide. RESOLVED carries the decision and
+ * WITHDRAWN means the client dropped it, and neither holds anything any more.
+ * This is the set /admin/disputes queues, and it is what decides whether a
+ * chargeback MyVow wins may return an escrow to HELD -- a live claim keeps it
+ * DISPUTED, because unfreezing would release money the claim is contesting.
+ */
+export const OPEN_CLAIM_STATUSES = ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] as const
+
+export function isOpenClaim(claim: { status: string } | null | undefined): boolean {
+  if (!claim) return false
+  return (OPEN_CLAIM_STATUSES as readonly string[]).includes(claim.status)
+}
+
 /** How long a counselor has to reply before triage proceeds without them. */
 export const COUNSELOR_REPLY_HOURS = 48
 
