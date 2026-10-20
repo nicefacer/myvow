@@ -10,6 +10,17 @@ claiming a refund.
 **Spec:** `docs/superpowers/specs/2026-10-18-money-custody-refunds-disputes-design.md`
 **Amendments (read first):** `docs/superpowers/specs/2026-10-20-refunds-disputes-conduct-amendments.md`
 
+**Read before Phase B or C: four things already exist that these tasks look
+like they would build.** The owner's standing rule is to strengthen what is
+there, never to rebuild it.
+
+| What exists | Where | Which task must extend it |
+|---|---|---|
+| Support tickets with a staff queue, claim-before-reply, messages and close | `SupportTicket` / `SupportMessage`, `src/app/api/support/tickets/**`, Slice 6 | B3 |
+| The counseling dispute pipeline: claim, encrypted statements, AI brief with no figure, named-admin resolve, freeze-on-filing | `DisputeClaim`, `DisputeTriage`, `src/lib/escrow/claims.ts`, `src/app/api/admin/disputes/**` | B1, B2, B4 |
+| Coach-defined checkout upsells | `CoachProductExtra`, the product wizard's SEO step | C1 (different lifecycle -- keep them apart) |
+| AI moderation with a human backstop queue | `moderateCommunityContent`, `src/lib/community/moderation.ts` | C2 |
+
 **Already built, do not rebuild:** the money safety core (custody, clearing,
 the Thursday-to-Friday window, the verified-and-authorised payout gate, the
 Friday run, chargebacks on every surface, the escrow chargeback freeze), the
@@ -254,24 +265,44 @@ Rules to pin, each of them an answer to the evenness test:
 
 ### Task B3: Claim chat, tickets, and the emails
 
+**A TICKETING SYSTEM ALREADY EXISTS. DO NOT BUILD ONE.** Slice 6 shipped
+`SupportTicket` and `SupportMessage` (schema.prisma around line 5224) with a
+member-chosen category, a status and priority, staff claim-before-reply, and
+routes at `src/app/api/support/tickets/`, `.../[id]/messages`,
+`.../[id]/claim` and `.../[id]/close`, covered by
+`__tests__/support-ticket-claim-close.integration.test.ts`. This task EXTENDS
+it. A parallel ticket model would split the staff queue in two, and the owner's
+standing rule is to strengthen what is there.
+
 **Files:**
-- Create: `src/lib/disputes/messages.ts`, `src/lib/support/tickets.ts`
-- Modify: `prisma/schema.prisma` (`DisputeMessage`, `SupportTicket`, `SupportTicketMessage`)
-- Create the migration; classify all three models for residency
-- Create: the buyer, seller and admin UI under the existing dashboards
-- Test: one integration suite per module, plus a route test per surface
+- Create: `src/lib/disputes/messages.ts`
+- Modify: `prisma/schema.prisma` -- new `DisputeMessage`; `SupportTicket` gains
+  a nullable `disputeClaimId` and a reason/kind so a ticket can be about a
+  claim or a conduct report
+- Create the migration; classify `DisputeMessage` for residency
+- Modify: the existing support ticket routes and staff queue to carry the new
+  kinds, and the existing notification emitter to send the step emails
+- Create: the buyer and seller claim UI under the existing dashboards
+- Test: an integration suite for `messages.ts`, a route test for each new
+  entry point, and an extension of the existing support-ticket suite
 
-The owner asked for four surfaces (M4). The claim is the money path; the chat
-lives inside the claim so that agreement happens where the evidence is, and so
-that a reviewer reading an escalation sees what was actually said; the ticket is
-a complaint that is not yet a money claim, and the entry point for a conduct
-report, which routes to moderation and never to the money path; the email is
-sent at every state change, because a deadline nobody was told about decides
-money unfairly.
+The owner asked for four surfaces (M4), and three of them are extensions:
 
-Statements and messages are encrypted with the existing treatment: a dispute
+- **The claim** is the money path (Tasks B1, B2).
+- **The chat** is new, and lives INSIDE the claim rather than in a ticket, so
+  agreement happens where the evidence is and a reviewer reading an escalation
+  sees what was actually said rather than a summary.
+- **The ticket** is the existing system, for a complaint that is not yet a
+  money claim and for a conduct report (which routes to moderation and never to
+  the money path, Task C2).
+- **The email** is the existing notification emitter, sent at every state
+  change, because a deadline nobody was told about decides money unfairly.
+
+Statements and messages are encrypted with the existing treatment
+(`encryptToBytes`, `PHI_KEY_VERSION`, as `DisputeClaim` already does): a dispute
 about faith-based coaching carries the same class of material as a counseling
-dispute (D11).
+dispute (D11). Note that `SupportMessage` is NOT encrypted today; do not
+quietly change that in this task, and do not route claim statements through it.
 
 ### Task B4: Disputes on every surface
 
@@ -296,6 +327,16 @@ negotiation with MyVow is just a support request.
 
 ### Task C1: Add-ons
 
+**Prior art to read first, and not to duplicate:** `CoachProductExtra`
+(schema.prisma around line 2346, built by the My Services slice) is a
+coach-defined upsell the buyer picks AT CHECKOUT -- "Extra 30 minutes" with a
+price, edited in the product wizard's SEO step. That is not what M8 asks for.
+An add-on is requested by the BUYER on work already started, and the SELLER
+decides whether to do it free or for a fee. Keep the two apart in the data and
+in the words the interface uses: a product's "extras" are chosen before the
+work, an order's "add-ons" are agreed during it. If the pricing shape can be
+shared, share it; the lifecycle cannot be.
+
 **Files:**
 - Modify: `prisma/schema.prisma` (`OrderAddOn` as a child row on the existing order and booking models)
 - Create: `src/lib/addons/addons.ts`, the buyer request flow, the seller decision flow, checkout for a paid add-on
@@ -309,19 +350,43 @@ that grew after the work began is an add-on, and section 5 of the refund policy
 gives no refund for it -- so this task is what makes that rule fair rather than
 a trap.
 
+One rule to pin in a test, because it is the whole fairness of it: a seller may
+decline an add-on, and declining it is not a shortfall. A buyer whose declined
+add-on then becomes a quality claim is claiming for work that was never
+agreed.
+
 ### Task C2: The conduct track
 
-**Files:**
-- Create: `src/lib/moderation/conduct.ts`, the report route, the moderation queue
-- Modify: `src/app/(main)/terms/page.tsx` (the full conduct list, and that it cannot move money)
-- Test: a unit suite, a route test, and **one test that asserts no money path
-  reads a conduct record** (grep-style: no import of `@/lib/moderation/*` from
-  `src/lib/money/`, `src/lib/escrow/` or `src/lib/disputes/`)
+**Prior art, to extend rather than replace:** the Covenant community already
+has an AI moderation agent that sets `moderationStatus`
+(PENDING/REJECTED/APPROVED) at create time, and
+`src/lib/community/moderation.ts` -> `pendingForModerator()` is the human
+backstop that routes flagged items to a room's manager or to an admin, with no
+column of its own. The conduct track reuses that AI agent and that queue shape.
 
-Warnings, restrictions and removal, applied by a named human, on the AI
-moderation surface the Covenant community already runs. No automated money
-penalty, ever (M3, A3). That last test is the one that keeps the two tracks
-apart as the code grows.
+The terms half of this task is **already done**: section 5a of
+`src/app/(main)/terms/page.tsx` carries the owner's conduct list, the three
+consequences, the statement that conduct never moves money and the reason, and
+the promise that nothing is automatic. It is pinned by
+`__tests__/terms-conduct-section.test.tsx`. Do not rewrite it; extend it only
+if this task changes what the consequences are.
+
+**Files:**
+- Create: `src/lib/moderation/conduct.ts` (a conduct report on a PERSON in the
+  context of an order, ticket or claim -- which the community's
+  post-and-comment queue cannot represent), the report route, and the staff
+  queue, modelled on `pendingForModerator()`
+- Modify: `prisma/schema.prisma` (`ConductReport`, `ConductAction`), classify
+  both for residency
+- Test: a unit suite, a route test, and **one test that asserts no money path
+  reads a conduct record** -- no import of `@/lib/moderation/*` or
+  `ConductReport` from `src/lib/money/`, `src/lib/escrow/` or
+  `src/lib/disputes/`
+
+Warnings, restrictions and removal, each applied by a named human and recorded
+with who applied it. No automated money penalty, ever (M3, A3). That last test
+is the one that keeps the two tracks apart as the code grows, and it is the
+reason this task exists as a separate module rather than as a field on a claim.
 
 ### Task C3: The refund-rate link into ranking
 
