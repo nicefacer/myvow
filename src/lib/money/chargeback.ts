@@ -46,8 +46,29 @@
  * before it was released also gives its debit back (wallet.ts), through the
  * same one-reversal-per-debit key, so no combination of those reverses twice.
  *
- * Counseling escrow keeps its own state machine: a released or partially
- * refunded escrow moves to CHARGED_BACK, exactly as before.
+ * COUNSELING ESCROW keeps its own state machine, and a chargeback on one is the
+ * only case where what has to happen depends on the state the money is in:
+ *   - RELEASED or PARTIALLY_REFUNDED: the counselor has been credited
+ *     SESSION_EARNING in this same ledger, so they bear the chargeback exactly
+ *     as every other seller does, and the escrow moves to CHARGED_BACK as it
+ *     always has.
+ *   - HELD or DISPUTED: nothing has been credited, so there is nothing to
+ *     debit -- but the money has left MyVow and the escrow would otherwise
+ *     auto-release to the counselor on schedule, paying out a sale the card
+ *     network has already taken back. So it is FROZEN: moved to DISPUTED with
+ *     autoReleaseAt cleared, which is the freeze the client's own claim route
+ *     uses, and which the release cron and the complete route both respect
+ *     (shouldAutoRelease only releases a HELD escrow). An administrator then
+ *     decides it, with CHARGEBACK_RECEIVED in the audit trail saying why.
+ * Before this, a HELD escrow matched nothing at all: it fell through the shop,
+ * course and coach-product matchers, was logged as "no matching sale", wrote no
+ * ledger row, and released to the counselor on time. Buyer refunded by the
+ * network, counselor paid, nothing recorded -- which spec A2 forbids outright.
+ *
+ * charge.dispute.created is deliberately NOT given the freeze or the debit: it
+ * moves no money (recordEscrowChargeback, which keeps its original three
+ * states). An inquiry that escalates keeps its dispute id and sends
+ * funds_withdrawn, which is where both now happen.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
@@ -85,13 +106,30 @@ type Debit = {
  * the debits. `plan` runs INSIDE the locking transaction.
  */
 type Target = {
-  surface: Exclude<ChargebackSurface, 'escrow'>
+  surface: ChargebackSurface
   lockUserIds: string[]
   plan: (tx: Prisma.TransactionClient) => Promise<Debit[]>
 }
 
-/** Escrow states a chargeback can arrive in: money released, partly returned, or already recorded as charged back. */
-const ESCROW_STATES = ['RELEASED', 'PARTIALLY_REFUNDED', 'CHARGED_BACK'] as const
+/**
+ * Escrow states charge.dispute.created acts on: money released, partly
+ * returned, or already recorded as charged back. Unchanged, because "created"
+ * moves no money and must not freeze or debit anything.
+ */
+const ESCROW_CREATED_STATES = ['RELEASED', 'PARTIALLY_REFUNDED', 'CHARGED_BACK'] as const
+
+/**
+ * Escrow states a chargeback that HAS taken the money acts on. The three above,
+ * plus the two where the money is still MyVow's to stop: HELD (inside the
+ * client's 72-hour window, waiting to auto-release) and DISPUTED (a claim is
+ * being worked). Those two are frozen rather than debited -- see the header.
+ * PENDING_PAYMENT is left out because no charge settled, and REFUNDED because
+ * the client already has the money back and the counselor owes nothing more.
+ */
+const ESCROW_WITHDRAWN_STATES = ['HELD', 'DISPUTED', 'RELEASED', 'PARTIALLY_REFUNDED', 'CHARGED_BACK'] as const
+
+/** Escrow states where the counselor has been credited, so they bear the chargeback. */
+const ESCROW_PAID_STATES: readonly string[] = ESCROW_CREATED_STATES
 
 const REFUNDED_OR_UNPAID = ['REFUNDED', 'CANCELLED', 'PENDING', 'EXPIRED']
 
@@ -128,7 +166,7 @@ export async function recordEscrowChargeback(input: {
   const refs = [input.paymentIntentId, input.chargeId].filter((r): r is string => typeof r === 'string' && r.length > 0)
   if (refs.length === 0) return { matched: null }
   const escrow = await prisma.escrowTransaction.findFirst({
-    where: { status: { in: [...ESCROW_STATES] }, gatewayPaymentRef: { in: refs } },
+    where: { status: { in: [...ESCROW_CREATED_STATES] }, gatewayPaymentRef: { in: refs } },
     select: { id: true },
   })
   if (!escrow) return { matched: null }
@@ -152,19 +190,21 @@ export async function recordChargeback(
   const refs = [input.paymentIntentId, input.chargeId].filter((r): r is string => typeof r === 'string' && r.length > 0)
   if (refs.length === 0) return { matched: null, debited: 0 }
 
-  // 1. Counseling escrow.
-  const escrow = await recordEscrowChargeback(input)
-  if (escrow.matched) return { matched: 'escrow', debited: 0 }
+  // 1. Counseling escrow, matched on either reference. Its own state machine
+  //    moves (or freezes) inside escrowTarget, before the wallet transaction
+  //    below, because transitionEscrow opens a transaction of its own.
+  let target: Target | null = await escrowTarget(refs, input)
 
-  // Shop orders, course sales and coach product orders are all keyed by the
-  // payment intent only.
-  const paymentIntentId = input.paymentIntentId
-  if (!paymentIntentId) return { matched: null, debited: 0 }
-
-  const target =
-    (await shopTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
-    (await courseTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
-    (await coachProductTarget(paymentIntentId, input.amountCents, input.disputeId))
+  if (!target) {
+    // Shop orders, course sales and coach product orders are all keyed by the
+    // payment intent only.
+    const paymentIntentId = input.paymentIntentId
+    if (!paymentIntentId) return { matched: null, debited: 0 }
+    target =
+      (await shopTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
+      (await courseTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
+      (await coachProductTarget(paymentIntentId, input.amountCents, input.disputeId))
+  }
   if (!target) return { matched: null, debited: 0 }
 
   const debited = await prisma.$transaction(async (tx) => {
@@ -262,6 +302,88 @@ async function tellSellers(entries: { sellerUserId: string; amountCents: number 
         area: 'earnings',
       })
     }
+  }
+}
+
+/**
+ * A counseling escrow, on charge.dispute.funds_withdrawn.
+ *
+ * Two jobs, and which one applies is decided by the state the money is in:
+ *
+ * FREEZE, for HELD and DISPUTED. Nothing has been credited, so nothing can be
+ * debited; what matters is that the escrow must not go on to pay the counselor
+ * for a charge the card network has already taken back. Moving it to DISPUTED
+ * with autoReleaseAt cleared is the freeze the client's own claim route uses
+ * (src/app/api/counseling/booking/[escrowId]/dispute/route.ts), and both
+ * release paths respect it: the hourly cron selects HELD rows, and
+ * shouldAutoRelease returns false for anything that is not HELD. A DISPUTED
+ * escrow is already frozen -- only that claim route sets DISPUTED and it always
+ * clears the window -- so transitionEscrow's no-op return is the right answer
+ * and no second write is needed.
+ *
+ * DEBIT, for RELEASED, PARTIALLY_REFUNDED and CHARGED_BACK. The counselor holds
+ * a SESSION_EARNING credit in this same ledger, so they bear the chargeback on
+ * exactly the terms every other surface uses: what the wallet was credited,
+ * less any reversal already taken, in the proportion the dispute is for. An
+ * escrow released before the wallet existed has no credit and is debited what
+ * the gateway transferred instead, as a course sale paid by bank transfer is.
+ *
+ * The state move is attempted BEFORE the debit is planned. If the move throws
+ * (an illegal edge, a concurrent change) nothing is debited and the webhook
+ * retries, which is the safe way round: a frozen escrow with no debit is
+ * recoverable, a debit against an escrow still free to release is not.
+ */
+async function escrowTarget(refs: string[], input: ChargebackInput): Promise<Target | null> {
+  const escrow = await prisma.escrowTransaction.findFirst({
+    where: { status: { in: [...ESCROW_WITHDRAWN_STATES] }, gatewayPaymentRef: { in: refs } },
+    select: { id: true, status: true, counselorId: true, grossAmountSourceCents: true, counselorTransferCents: true },
+  })
+  if (!escrow) return null
+  const saleRef = `escrow:${escrow.id}`
+  const paid = ESCROW_PAID_STATES.includes(escrow.status)
+
+  if (paid) {
+    // Exactly as it always has, and a no-op on a replay.
+    await transitionEscrow({ escrowId: escrow.id, to: 'CHARGED_BACK', action: 'CHARGEBACK_RECEIVED', actorClass: 'SYSTEM' })
+  } else {
+    await transitionEscrow({
+      escrowId: escrow.id,
+      to: 'DISPUTED',
+      action: 'CHARGEBACK_RECEIVED',
+      actorClass: 'SYSTEM',
+      data: { autoReleaseAt: null },
+    })
+    // Said once, loudly: money has left for a session nobody has been paid for,
+    // and a person has to decide it. No ledger row belongs here -- there is no
+    // credit to take back -- so the log and the audit trail are the record.
+    console.warn('[chargeback] a counseling escrow was frozen by a card dispute before it was released; it needs an administrator', {
+      escrowId: escrow.id,
+      disputeId: input.disputeId,
+      wasStatus: escrow.status,
+    })
+    return { surface: 'escrow', lockUserIds: [], plan: async () => [] }
+  }
+
+  const counselorUserId = await coachUserOf(escrow.counselorId, saleRef, input.disputeId)
+  if (!counselorUserId) return { surface: 'escrow', lockUserIds: [], plan: async () => [] }
+
+  return {
+    surface: 'escrow',
+    lockUserIds: [counselorUserId],
+    plan: async (tx) => {
+      // Re-read under the lock, as every other surface does: a refund of the
+      // escrow committing in between is seen here.
+      const current = await tx.escrowTransaction.findUniqueOrThrow({ where: { id: escrow.id }, select: { status: true } })
+      const owed = await owedShare(tx, saleRef, 'SESSION_EARNING', current.status, escrow.counselorTransferCents ?? 0)
+      return debitFor(
+        counselorUserId,
+        saleRef,
+        proportion(owed.cents, input.amountCents, escrow.grossAmountSourceCents),
+        owed.maturesWith,
+        input.disputeId,
+        'Card dispute on a counseling session'
+      )
+    },
   }
 }
 

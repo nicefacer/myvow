@@ -41,7 +41,9 @@ const sales = require('@/lib/course-builder/sales') as typeof import('@/lib/cour
 const orders = require('@/lib/coach-products/orders') as typeof import('@/lib/coach-products/orders')
 const { activePlatformFeeBps } = require('@/lib/escrow/ledger') as typeof import('@/lib/escrow/ledger')
 const { walletBalance, payFromWallet, creditEarning, reverseEarning } = require('@/lib/wallet/wallet') as typeof import('@/lib/wallet/wallet')
+const { shouldAutoRelease } = require('@/lib/escrow/state') as typeof import('@/lib/escrow/state')
 /* eslint-enable @typescript-eslint/no-require-imports */
+import type { EscrowStatusName } from '@/lib/escrow/state'
 
 const CREDITED = new Date('2026-01-01T00:00:00Z')
 const DISPUTED_AT = new Date('2026-01-10T00:00:00Z')
@@ -498,6 +500,73 @@ describe('a coach product order', () => {
 // ---------------------------------------------------------------------------
 
 describe('counseling escrow and unknown payments', () => {
+  /**
+   * An escrow in a chosen state, optionally with the counselor's wallet already
+   * credited the way a real release credits it (SESSION_EARNING at
+   * `escrow:<id>`), dated at the fixed CREDITED instant.
+   */
+  async function escrowIn(
+    ref: string,
+    opts: {
+      status?: 'HELD' | 'DISPUTED' | 'RELEASED' | 'PARTIALLY_REFUNDED'
+      credited?: number
+      autoReleaseAt?: Date | null
+      withAccount?: boolean
+    } = {}
+  ) {
+    const status = opts.status ?? 'RELEASED'
+    const subject = await prisma.user.create({
+      data: { email: `cb-esc-${++n}-${run}@example.test`, firstName: 'U', lastName: `N${n}`, role: 'MEMBER' },
+      select: { subjectId: true },
+    })
+    const coachUserId = opts.withAccount === false ? null : await makeUser('COACH')
+    const counselor = await prisma.counselor.create({
+      data: {
+        userId: coachUserId,
+        providerType: 'PASTORAL_COACH',
+        firstName: 'C',
+        lastName: `N${n}`,
+        emailAddress: `cb-ei-${n}-${run}@test.invalid`,
+        hourlyRateCents: 10_000,
+        isApproved: true,
+        payoutsEnabled: true,
+      },
+      select: { id: true },
+    })
+    const escrow = await prisma.escrowTransaction.create({
+      data: {
+        subjectId: subject.subjectId,
+        counselorId: counselor.id,
+        sourceCurrency: 'USD',
+        targetCurrency: 'USD',
+        grossAmountSourceCents: 10000,
+        grossAmountTargetCents: 10000,
+        platformFeeBps: 1700,
+        platformTakeCents: 1700,
+        counselorPayoutCents: 8300,
+        counselorTransferCents: opts.credited ?? null,
+        gatewayPaymentRef: ref,
+        status,
+        counselorCompletedAt: status === 'HELD' ? CREDITED : null,
+        autoReleaseAt: opts.autoReleaseAt ?? null,
+      },
+      select: { id: true },
+    })
+    if (opts.credited && coachUserId) {
+      await creditEarning(prisma, {
+        userId: coachUserId,
+        kind: 'SESSION_EARNING',
+        amountCents: opts.credited,
+        sourceRef: `escrow:${escrow.id}`,
+        note: 'Session released from escrow',
+        now: CREDITED,
+      })
+    }
+    return { id: escrow.id, coachUserId }
+  }
+
+  const escrowOf = (id: string) => prisma.escrowTransaction.findUniqueOrThrow({ where: { id } })
+
   async function releasedEscrow(ref: string) {
     const subject = await prisma.user.create({
       data: { email: `cb-esc-${++n}-${run}@example.test`, firstName: 'U', lastName: `N${n}`, role: 'MEMBER' },
@@ -535,7 +604,10 @@ describe('counseling escrow and unknown payments', () => {
     })
   }
 
-  it('still moves a released escrow to CHARGED_BACK, whether matched by payment intent or charge, and writes no seller entry', async () => {
+  // This fixture records nothing as paid to the counselor -- no wallet credit
+  // and no counselorTransferCents -- so there is genuinely nothing to take
+  // back. The cases further down cover an escrow the counselor WAS paid for.
+  it('still moves a released escrow to CHARGED_BACK, whether matched by payment intent or charge, and takes nothing from a counselor who was never paid', async () => {
     const byIntent = await releasedEscrow(`pi_esc_${run}`)
     const byCharge = await releasedEscrow(`ch_esc_${run}`)
 
@@ -545,6 +617,153 @@ describe('counseling escrow and unknown payments', () => {
     expect((await prisma.escrowTransaction.findUniqueOrThrow({ where: { id: byIntent.id } })).status).toBe('CHARGED_BACK')
     expect((await prisma.escrowTransaction.findUniqueOrThrow({ where: { id: byCharge.id } })).status).toBe('CHARGED_BACK')
     expect(await chargebackRows(dispute('r'))).toHaveLength(0)
+  })
+
+  /**
+   * Spec A2: whoever the money came from bears the chargeback. A released
+   * escrow credited the counselor SESSION_EARNING in this same ledger, so the
+   * chargeback lands on their wallet exactly as a course or product sale's
+   * does -- before this it returned debited 0 and MyVow absorbed the loss.
+   */
+  it('debits the counselor of a released escrow what their wallet was credited', async () => {
+    const e = await escrowIn(`pi_esc_rel_${run}`, { status: 'RELEASED', credited: 8300 })
+    expect(await available(e.coachUserId as string)).toBe(8300)
+
+    const res = await recordChargeback(
+      { paymentIntentId: `pi_esc_rel_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc1') },
+      DISPUTED_AT
+    )
+
+    expect(res).toEqual({ matched: 'escrow', debited: 1 })
+    expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    const [entry] = await chargebackRows(dispute('esc1'))
+    expect(entry).toMatchObject({
+      sellerUserId: e.coachUserId,
+      amountCents: -8300,
+      disputedSaleRef: `escrow:${e.id}`,
+      availableAt: DISPUTED_AT,
+    })
+    expect(await available(e.coachUserId as string)).toBe(0)
+  })
+
+  it('debits a partial dispute on a released escrow in proportion to the charge', async () => {
+    const e = await escrowIn(`pi_esc_part_${run}`, { status: 'RELEASED', credited: 8300 })
+    // 5000 of a 10000 charge: half of the 8300 the counselor holds.
+    await recordChargeback(
+      { paymentIntentId: `pi_esc_part_${run}`, chargeId: null, amountCents: 5000, disputeId: dispute('esc2') },
+      DISPUTED_AT
+    )
+    const [entry] = await chargebackRows(dispute('esc2'))
+    expect(entry.amountCents).toBe(-4150)
+  })
+
+  it('debits a partially refunded escrow what it still holds, and records the chargeback', async () => {
+    const e = await escrowIn(`pi_esc_pr_${run}`, { status: 'PARTIALLY_REFUNDED', credited: 4000 })
+    const res = await recordChargeback(
+      { paymentIntentId: `pi_esc_pr_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc3') },
+      DISPUTED_AT
+    )
+    expect(res).toEqual({ matched: 'escrow', debited: 1 })
+    expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    expect((await chargebackRows(dispute('esc3')))[0].amountCents).toBe(-4000)
+  })
+
+  /**
+   * The hole spec A2 forbids outright. A dispute filed inside the client's
+   * 72-hour window used to match nothing at all: no ledger row, "no matching
+   * sale" in the log, and the escrow then auto-released to the counselor on
+   * schedule. Buyer refunded by the network, counselor paid, nothing recorded.
+   * Nothing is debited -- the counselor holds no credit to take back -- but the
+   * release is frozen the same way a client's own claim freezes it, so the
+   * money cannot go out, and an administrator decides it.
+   */
+  it('freezes a held escrow so the release cron cannot pay it out', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const e = await escrowIn(`pi_esc_held_${run}`, { status: 'HELD', autoReleaseAt: CREDITED })
+
+    const res = await recordChargeback(
+      { paymentIntentId: `pi_esc_held_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc4') },
+      DISPUTED_AT
+    )
+
+    expect(res).toEqual({ matched: 'escrow', debited: 0 })
+    const frozen = await escrowOf(e.id)
+    expect(frozen.status).toBe('DISPUTED')
+    expect(frozen.autoReleaseAt).toBeNull()
+    // The two release paths both key on HELD, so neither can take it now.
+    expect(shouldAutoRelease({ ...frozen, status: frozen.status as EscrowStatusName }, AFTER)).toBe(false)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+    // Nothing was credited, so nothing is taken: the freeze is the remedy.
+    expect(await chargebackRows(dispute('esc4'))).toHaveLength(0)
+    const trail = await prisma.escrowAuditTrail.findMany({ where: { escrowId: e.id } })
+    expect(trail.map((t) => t.triggeredByAction)).toContain('CHARGEBACK_RECEIVED')
+  })
+
+  it('matches an escrow a client has already disputed, and leaves it frozen', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const e = await escrowIn(`pi_esc_disp_${run}`, { status: 'DISPUTED' })
+    const res = await recordChargeback(
+      { paymentIntentId: `pi_esc_disp_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc5') },
+      DISPUTED_AT
+    )
+    warn.mockRestore()
+    expect(res).toEqual({ matched: 'escrow', debited: 0 })
+    const still = await escrowOf(e.id)
+    expect(still.status).toBe('DISPUTED')
+    expect(still.autoReleaseAt).toBeNull()
+  })
+
+  it('debits a released escrow once when the dispute webhook is replayed', async () => {
+    const e = await escrowIn(`pi_esc_rep_${run}`, { status: 'RELEASED', credited: 8300 })
+    const input = { paymentIntentId: `pi_esc_rep_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc6') }
+    expect(await recordChargeback(input, DISPUTED_AT)).toEqual({ matched: 'escrow', debited: 1 })
+    expect(await recordChargeback(input, DISPUTED_AT)).toEqual({ matched: 'escrow', debited: 0 })
+    expect(await chargebackRows(dispute('esc6'))).toHaveLength(1)
+    expect(await available(e.coachUserId as string)).toBe(0)
+  })
+
+  it('gives a won dispute on a released escrow its money back', async () => {
+    const e = await escrowIn(`pi_esc_won_${run}`, { status: 'RELEASED', credited: 8300 })
+    await recordChargeback(
+      { paymentIntentId: `pi_esc_won_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc7') },
+      DISPUTED_AT
+    )
+    expect(await available(e.coachUserId as string)).toBe(0)
+    expect(await reverseChargeback({ disputeId: dispute('esc7') }, LATER)).toEqual({ reversed: 1 })
+    expect(await available(e.coachUserId as string, LATER)).toBe(8300)
+  })
+
+  it('still records the dispute, loudly, when the counselor has no MyVow account to debit', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const e = await escrowIn(`pi_esc_noacct_${run}`, { status: 'RELEASED', credited: 8300, withAccount: false })
+    const res = await recordChargeback(
+      { paymentIntentId: `pi_esc_noacct_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc8') },
+      DISPUTED_AT
+    )
+    expect(res).toEqual({ matched: 'escrow', debited: 0 })
+    expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  /**
+   * charge.dispute.created moves no money, so it must not freeze or debit
+   * anything: its three states are unchanged.
+   */
+  it('leaves a held escrow alone on charge.dispute.created', async () => {
+    const e = await escrowIn(`pi_esc_created_${run}`, { status: 'HELD', autoReleaseAt: CREDITED })
+    expect(await recordEscrowChargeback({ paymentIntentId: `pi_esc_created_${run}`, chargeId: null })).toEqual({ matched: null })
+    const untouched = await escrowOf(e.id)
+    expect(untouched.status).toBe('HELD')
+    expect(untouched.autoReleaseAt).toEqual(CREDITED)
+  })
+
+  it('still moves a released escrow to CHARGED_BACK on charge.dispute.created, and debits nobody', async () => {
+    const e = await escrowIn(`pi_esc_created2_${run}`, { status: 'RELEASED', credited: 8300 })
+    expect(await recordEscrowChargeback({ paymentIntentId: `pi_esc_created2_${run}`, chargeId: null })).toEqual({ matched: 'escrow' })
+    expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    expect(await available(e.coachUserId as string)).toBe(8300)
   })
 
   it('reports an escrow match again on a replay instead of calling it unknown', async () => {
