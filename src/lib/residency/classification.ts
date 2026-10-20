@@ -211,6 +211,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A buyer asking a named seller for more work, in their own (encrypted)
   // words. Two people per row again.
   AddOnRequest: 'REGIONAL',
+  // Conduct: a report names the person reported and the person reporting, and
+  // an action names whose account it was taken against. People, both.
+  ConductReport: 'REGIONAL',
+  ConductAction: 'REGIONAL',
   PlatformGoodwillPayment: 'REGIONAL',
   PackagePurchase: 'REGIONAL',
   RetainerSubscription: 'REGIONAL',

@@ -4035,6 +4035,102 @@ model AddOnRequest {
   @@map("add_on_requests")
 }
 
+enum ConductReportStatus {
+  OPEN
+  /// A named human read it and took an action.
+  ACTIONED
+  /// A named human read it and decided it needed none.
+  DISMISSED
+}
+
+enum ConductActionKind {
+  WARNING
+  /// Kept on the platform, but stopped from doing something: messaging,
+  /// posting, buying, selling.
+  RESTRICTION
+  REMOVAL
+}
+
+/// Somebody reporting how another person behaved (plan task C2, amendment M3).
+///
+/// THIS TRACK NEVER TOUCHES MONEY. A report cannot change a refund, a payout,
+/// or who wins a dispute, and a dispute cannot be decided on anything in here.
+/// The reason is in the amendment: if conduct could void a refund, an
+/// accusation would become a bargaining chip in every disagreement -- a seller
+/// losing a claim would have reason to report the buyer, and a buyer who
+/// wanted free work would have reason to provoke a reply they could report.
+/// A test asserts that no money module imports this one.
+///
+/// It is a separate model rather than a kind of support ticket because a
+/// report is about a PERSON, in the context of a piece of work, and a ticket
+/// is a conversation about an account.
+model ConductReport {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Both are real user ids with no relation, as elsewhere: a report names two
+  /// people and outlives either account's other rows.
+  reporterUserId String @db.VarChar(64)
+  aboutUserId    String @db.VarChar(64)
+
+  /// Where it happened, when it happened somewhere: an order, a session, a
+  /// claim thread. Free-form so a surface added later needs no migration.
+  contextKind String? @db.VarChar(40)
+  contextId   String? @db.VarChar(64)
+
+  encryptedDetail Bytes
+  keyVersion      Int   @default(1)
+
+  status ConductReportStatus @default(OPEN)
+  /// The person who decided it, by name. Nothing here is automatic.
+  reviewedByUserId String?   @db.VarChar(64)
+  reviewedAt       DateTime? @db.Timestamptz(6)
+  encryptedOutcome Bytes?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  actions ConductAction[]
+
+  @@index([status, createdAt])
+  @@index([aboutUserId, createdAt])
+  @@index([reporterUserId, createdAt])
+  @@map("conduct_reports")
+}
+
+/// What a named human did about somebody's conduct (plan task C2).
+///
+/// A warning, a restriction or removal -- the three consequences section 5a of
+/// the terms names. Never a fine, never a forfeiture, never a refund that
+/// moves because of it.
+model ConductAction {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String            @db.VarChar(64)
+  kind   ConductActionKind
+
+  /// The report it came from, where it came from one. A moderator may also
+  /// act on something they saw themselves.
+  reportId String?        @db.Uuid
+  report   ConductReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+
+  encryptedReason Bytes
+  keyVersion      Int    @default(1)
+
+  /// A real user id: accountability for taking somebody's account away has to
+  /// name a person, exactly as a money decision does.
+  appliedByUserId String   @db.VarChar(64)
+  appliedAt       DateTime @default(now()) @db.Timestamptz(6)
+  /// When a restriction ends. Null on a warning or a removal.
+  expiresAt       DateTime? @db.Timestamptz(6)
+  /// Set when the action was lifted early, by whom.
+  liftedByUserId  String?   @db.VarChar(64)
+  liftedAt        DateTime? @db.Timestamptz(6)
+
+  @@index([userId, appliedAt])
+  @@index([kind, appliedAt])
+  @@map("conduct_actions")
+}
+
 /// A discount code, scoped to whoever owns it.
 ///
 /// One engine for every owner: subsystem D reuses this for course and church
