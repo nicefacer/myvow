@@ -403,7 +403,14 @@ export async function buyerMove(orderId: string, buyerUserId: string, action: Bu
 // 4. The sweep: acceptance lapse, then payouts
 // ---------------------------------------------------------------------------
 
-export type SweepResult = { autoAccepted: number; examined: number; transferred: number; deferred: number }
+export type SweepResult = {
+  autoAccepted: number
+  examined: number
+  transferred: number
+  deferred: number
+  /** Orders that threw rather than deferring. Each is logged with its cause; the rest of the run went on. */
+  failed: number
+}
 
 export async function runProductOrderSweep(
   stripeApi: ProductSalesStripe,
@@ -427,11 +434,21 @@ export async function runProductOrderSweep(
   })
   let transferred = 0
   let deferred = 0
+  let failed = 0
   for (const order of due) {
-    if ((await payOne(order, stripeApi, now)) === 'transferred') transferred += 1
-    else deferred += 1
+    // One order per try, as settleDueCourseSales already does for each sale.
+    // payOne reaches Stripe, a transaction and a defer() write, any of which
+    // can throw; unguarded, one order that reliably does would cost every
+    // later order in this run its payout, every hour, for ever.
+    try {
+      if ((await payOne(order, stripeApi, now)) === 'transferred') transferred += 1
+      else deferred += 1
+    } catch (err) {
+      console.error('[coach-products] releasing an order failed', { orderId: order.id }, err)
+      failed += 1
+    }
   }
-  return { autoAccepted: lapsed.count, examined: due.length, transferred, deferred }
+  return { autoAccepted: lapsed.count, examined: due.length, transferred, deferred, failed }
 }
 
 async function defer(orderId: string, reason: string): Promise<'deferred'> {

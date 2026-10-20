@@ -414,6 +414,38 @@ describe('runProductOrderSweep', () => {
     expect(row.coachPayoutCents).toBe(PRICE - row.platformTakeCents - 900)
   })
 
+  /**
+   * One order that throws rather than deferring must not cost the others their
+   * payout -- settleDueCourseSales already wraps each sale this way, and this
+   * sweep shares its cron route, so an unguarded throw here used to take the
+   * course half of that run down with it as well.
+   */
+  it('carries on after one order throws, and logs its cause', async () => {
+    const stuck = await deliveredOrder(f)
+    await buyerMove(stuck, f.buyerId, 'accept')
+    const other = await makeFixture()
+    const healthy = await deliveredOrder(other)
+    await buyerMove(healthy, other.buyerId, 'accept')
+
+    const stripe = fakeStripe()
+    stripe.settledProcessorFee.mockImplementation(async (sessionId: string) => {
+      const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: stuck } })
+      if (sessionId === row.stripeCheckoutSessionId) throw new Error('a bug, not a Stripe refusal')
+      return { status: 'settled', feeCents: 900, feeCurrency: 'usd', chargeAmountCents: PRICE, chargeCurrency: 'usd', feeRef: 'txn_1' }
+    })
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const res = await runProductOrderSweep(stripe, { now: new Date(Date.now() + 8 * DAY) })
+
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+    expect(res.failed).toBeGreaterThanOrEqual(1)
+    // The healthy order was still released, whichever order the sweep saw first.
+    expect((await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: healthy } })).transferredAt).not.toBeNull()
+    expect((await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: stuck } })).transferredAt).toBeNull()
+    // Two full checkout-to-accept fixtures, so longer than the 5s default.
+  }, 30_000)
+
   it('the payout never goes below zero', () => {
     expect(productPayoutCents({ grossCents: 100, platformTakeCents: 17 }, 500)).toBe(0)
   })
