@@ -3958,6 +3958,81 @@ enum QuoteKind {
   /// product checkout its acceptance depends on. A coach must not be able to
   /// send an offer a buyer cannot accept.
   PRODUCT_LINK
+  /// More work on a job that has already started (plan task C1, decision D12).
+  /// The seller's price for something the buyer asked for after the fact, and
+  /// the reason scope growth is a purchase here rather than a refund claim.
+  ADD_ON
+}
+
+enum AddOnRequestStatus {
+  /// The buyer has asked; the seller has not answered.
+  ASKED
+  /// The seller will do it at no charge, and said so.
+  OFFERED_FREE
+  /// The seller named a price: the quote carries it.
+  QUOTED
+  /// Free work the buyer accepted, or a priced add-on they paid for.
+  AGREED
+  /// The seller will not do it, or the buyer did not want it after all.
+  DECLINED
+  /// The buyer withdrew the request before it was answered.
+  WITHDRAWN
+}
+
+/// A buyer asking for more than was agreed, on work already started
+/// (plan task C1, decision D12, amendment M8).
+///
+/// This is the preventive half of the whole refund design. Without somewhere
+/// to put a scope request, scope growth arrives as a refund claim -- and the
+/// policy denies that claim, because the work as agreed was delivered. The
+/// request is what makes that denial fair rather than a trap.
+///
+/// The seller decides: do it free, or name a price. A price is a ServiceQuote
+/// of kind ADD_ON, which is the machinery that already turns a bespoke figure
+/// into money -- checkout, escrow, release, refunds and disputes all follow the
+/// paths they follow for any other purchase. Nothing about an add-on's money
+/// is new, and that is deliberate.
+///
+/// The text is encrypted: a buyer describing what they want adds to what the
+/// original brief said, which on this platform can be counseling.
+model AddOnRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The work this extends: a counseling session or a coach service order.
+  /// The surfaces where work happens over time; a course or a shop line is
+  /// bought finished and has nothing to extend.
+  parentSurface   RefundSurface
+  parentSurfaceId String        @db.VarChar(64)
+
+  /// Real user ids, as elsewhere in the money system: an add-on is a deal
+  /// between two named people.
+  buyerUserId  String @db.VarChar(64)
+  sellerUserId String @db.VarChar(64)
+
+  encryptedRequest Bytes
+  /// The seller's answer in their own words: what they will do, or why not.
+  encryptedReply   Bytes?
+  keyVersion       Int    @default(1)
+
+  status AddOnRequestStatus @default(ASKED)
+  /// Set when the seller agrees to do it for nothing. A free add-on moves no
+  /// money and needs no quote, so this is the whole record of it.
+  freeAgreed Boolean @default(false)
+
+  /// The priced answer, when there is one.
+  quote ServiceQuote?
+
+  askedAt    DateTime  @default(now()) @db.Timestamptz(6)
+  answeredAt DateTime? @db.Timestamptz(6)
+  settledAt  DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([parentSurface, parentSurfaceId])
+  @@index([sellerUserId, status])
+  @@index([buyerUserId, status])
+  @@map("add_on_requests")
 }
 
 /// A discount code, scoped to whoever owns it.
@@ -4080,6 +4155,12 @@ model ServiceQuote {
   /// offer's text looks off-policy, e.g. soliciting payment outside MyVow.
   /// Advisory only: flagged for an admin, never used to refuse the send.
   moderationFlag String? @db.Text
+
+  /// ADD_ON only: the buyer's request this answers (plan task C1). An add-on
+  /// is the one quote a BUYER starts, so the price is a reply rather than an
+  /// opening.
+  addOnRequestId String? @unique @db.Uuid
+  addOnRequest   AddOnRequest? @relation(fields: [addOnRequestId], references: [id], onDelete: SetNull)
 
   /// PRODUCT_LINK only: the coach's own listed product and package the offer
   /// points at, sold at amountCents through the ordinary product checkout.

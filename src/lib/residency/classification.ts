@@ -208,6 +208,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // A refund owed to a named buyer and borne by a named seller, with the
   // figure they agreed. Two people per row.
   RefundRequest: 'REGIONAL',
+  // A buyer asking a named seller for more work, in their own (encrypted)
+  // words. Two people per row again.
+  AddOnRequest: 'REGIONAL',
   PlatformGoodwillPayment: 'REGIONAL',
   PackagePurchase: 'REGIONAL',
   RetainerSubscription: 'REGIONAL',
