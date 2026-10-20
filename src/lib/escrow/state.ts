@@ -32,6 +32,12 @@ export type EscrowAction =
   | 'CHARGEBACK_REVERSED'
   /** The dispute closed against MyVow: the loss is final. */
   | 'CHARGEBACK_LOST'
+  /**
+   * A claim ended with no money owed -- withdrawn, or settled at nothing -- so
+   * the session rejoins the ordinary release path with a fresh client window.
+   * It moves no money by itself: DISPUTED -> HELD.
+   */
+  | 'CLAIM_CLOSED_NO_REFUND'
 
 /**
  * Legal edges, and nothing else.

@@ -1,0 +1,18 @@
+[Unit]
+Description=MyVow cron: escalate overdue dispute claims, hourly
+
+[Timer]
+# Hourly, at ten past, so it does not contend with release-escrow on the hour.
+#
+# A claim sitting past its deadline is a buyer waiting with their money frozen
+# and a seller waiting to be paid, and neither can do anything about it: the
+# only move out of a missed deadline belongs to this run. If it never runs,
+# every claim whose 48 hours has elapsed is stuck waiting on somebody who has
+# already stopped answering -- so a missed run is caught up on boot.
+OnCalendar=*-*-* *:10:00
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-dispute-deadlines.service
+
+[Install]
+WantedBy=timers.target
