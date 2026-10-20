@@ -150,7 +150,11 @@ describe('queueRefund', () => {
    * rather than queued and failed on a Friday.
    */
   it('refuses a partial figure on a surface that can only refund a whole sale', async () => {
-    for (const surface of ['SHOP_ITEM', 'COURSE_SALE', 'COACH_ORDER'] as const) {
+    // Goods, not attended work: the policy settles a shop line or a course at
+    // everything or nothing. A coach order is NOT here -- a gig is attended
+    // work, the band applies to it, and refundOrderPartially sends it (plan
+    // task B4).
+    for (const surface of ['SHOP_ITEM', 'COURSE_SALE'] as const) {
       n += 1
       await expect(
         queueRefund({
@@ -165,6 +169,20 @@ describe('queueRefund', () => {
       ).rejects.toThrow(PartialRefundNotSupportedError)
       expect(await prisma.refundRequest.count({ where: { surfaceId: `x-${n}-${run}` } })).toBe(0)
     }
+  })
+
+  it('accepts a partial figure on a coach order, where the band applies', async () => {
+    n += 1
+    const { refundId } = await queueRefund({
+      surface: 'COACH_ORDER',
+      surfaceId: `order-${n}-${run}`,
+      buyerUserId: `b-${n}`,
+      sellerUserId: `s-${n}`,
+      refundBps: 4_000,
+      refundCents: 12_000,
+      agreedAt: MONDAY,
+    })
+    expect((await rowOf(refundId)).refundBps).toBe(4_000)
   })
 
   it('accepts a full refund on those surfaces', async () => {

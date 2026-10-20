@@ -28,6 +28,7 @@ import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { walletLockKey } from '@/lib/wallet/lock'
 import { minWithdrawalCents, payoutDestination } from '@/lib/shop/payouts'
+import { disputedHoldCents } from '@/lib/shop/ledger'
 import { WITHDRAWAL_ZONE, nextWindowOpensAt, windowOpen } from './window'
 import { REJECTION_REASON_MAX } from './authorise'
 
@@ -92,12 +93,34 @@ export async function claimWithdrawal(input: ClaimWithdrawalInput): Promise<Queu
       where: { sellerUserId: userId, walletKind: 'FIAT', availableAt: { lte: now } },
       select: { amountCents: true },
     })
-    const available = entries.reduce((sum, e) => sum + e.amountCents, 0)
+    // A live claim holds part of the balance back (plan task B4, decision D5):
+    // the money has to leave the payable balance the moment a dispute opens,
+    // and a shop sale is already credited by the time anybody disputes it. Read
+    // inside the lock with the entries, so a claim filed mid-request is either
+    // wholly in or wholly out.
+    const held = await disputedHoldCents(userId)
+    const available = entries.reduce((sum, e) => sum + e.amountCents, 0) - held
     const amount = requestedCents ?? available
-    if (!Number.isInteger(amount) || amount <= 0) throw new HttpError(409, 'There is nothing available to withdraw yet.')
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new HttpError(
+        409,
+        held > 0
+          ? 'There is nothing available to withdraw yet: a claim is holding the rest of your balance ' +
+            'until it is settled.'
+          : 'There is nothing available to withdraw yet.'
+      )
+    }
     // Order matters: "more than available" is checked before the floor, so a
     // negative or short balance is told it is short, not that it is below the minimum.
-    if (amount > available) throw new HttpError(409, 'That is more than your available balance.')
+    if (amount > available) {
+      throw new HttpError(
+        409,
+        held > 0
+          ? `That is more than you can withdraw: $${(held / 100).toFixed(2)} of your balance is held by an ` +
+            'open claim until it is settled.'
+          : 'That is more than your available balance.'
+      )
+    }
     if (input.enforceFloor && amount < minWithdrawalCents()) {
       throw new HttpError(409, `The smallest withdrawal is $${(minWithdrawalCents() / 100).toFixed(2)}.`)
     }

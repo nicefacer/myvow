@@ -3,16 +3,13 @@
  */
 
 /**
- * POST /api/admin/disputes/[claimId]/resolve: the admin guard, and the one
- * refusal that is not a failure.
+ * POST /api/admin/disputes/[claimId]/resolve: the admin guard, and that each
+ * kind of refusal reaches the reviewer as its own answer rather than a 500.
  *
- * A card dispute that took the money before the escrow was released freezes it
- * and marks the row, and both money-movers then refuse it
- * (EscrowChargedBackError, covered against a real database in
- * escrow-lifecycle.integration.test.ts). This pins what the route does with
- * that refusal: 409 with the reason, the claim left open, and no resolution
- * recorded -- rather than the generic 500 that would send an administrator
- * back to retry a decision that can never apply.
+ * The decision itself moved into src/lib/disputes/settle.ts when the pipeline
+ * grew to cover every surface (plan task B4), and is covered against a real
+ * database in dispute-surfaces.integration.test.ts. What is under test here is
+ * the route's own contract: who may call it, and what a refusal looks like.
  */
 export {}
 
@@ -21,53 +18,57 @@ jest.mock('next-auth', () => ({ getServerSession: (...a: unknown[]) => mockSessi
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 
 const mockFindUser = jest.fn()
-const mockFindClaim = jest.fn()
-const mockUpdateClaim = jest.fn()
 jest.mock('@/lib/prisma', () => ({
-  prisma: {
-    user: { findUnique: (...a: unknown[]) => mockFindUser(...a) },
-    disputeClaim: {
-      findUnique: (...a: unknown[]) => mockFindClaim(...a),
-      update: (...a: unknown[]) => mockUpdateClaim(...a),
-    },
-  },
+  prisma: { user: { findUnique: (...a: unknown[]) => mockFindUser(...a) } },
 }))
 
-const mockRelease = jest.fn()
-const mockRefund = jest.fn()
+const mockResolve = jest.fn()
+jest.mock('@/lib/disputes/settle', () => {
+  class DisputeActionRefused extends Error {
+    readonly status: number
+    readonly code: string
+    constructor(code: string, status: number, message: string) {
+      super(message)
+      this.code = code
+      this.status = status
+    }
+  }
+  return { DisputeActionRefused, resolveClaimAsAdmin: (...a: unknown[]) => mockResolve(...a) }
+})
 jest.mock('@/lib/escrow/ledger', () => {
-  // A real class, so the route's instanceof check is the real one.
   class EscrowChargedBackError extends Error {
-    readonly escrowId: string
-    readonly disputeId: string | null
     constructor(escrowId: string, disputeId: string | null) {
       super(`Escrow ${escrowId} was charged back by card dispute ${disputeId} and is frozen`)
       this.name = 'EscrowChargedBackError'
-      this.escrowId = escrowId
-      this.disputeId = disputeId
     }
   }
-  return {
-    EscrowChargedBackError,
-    releaseEscrow: (...a: unknown[]) => mockRelease(...a),
-    refundEscrow: (...a: unknown[]) => mockRefund(...a),
-  }
+  return { EscrowChargedBackError }
 })
-jest.mock('@/lib/escrow/stripe-gateway', () => ({ stripeGateway: {} }))
-jest.mock('@/lib/encryption', () => ({
-  encryptToBytes: (s: string) => Buffer.from(s),
-  PHI_KEY_VERSION: 1,
-}))
+jest.mock('@/lib/money/refund-band', () => {
+  class RefundOutsideBandError extends Error {
+    constructor(message: string) {
+      super(message)
+      this.name = 'RefundOutsideBandError'
+    }
+  }
+  return { RefundOutsideBandError }
+})
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const route = require('@/app/api/admin/disputes/[claimId]/resolve/route') as typeof import('@/app/api/admin/disputes/[claimId]/resolve/route')
+const { DisputeActionRefused } = require('@/lib/disputes/settle') as {
+  DisputeActionRefused: new (code: string, status: number, message: string) => Error
+}
 const { EscrowChargedBackError } = require('@/lib/escrow/ledger') as {
   EscrowChargedBackError: new (escrowId: string, disputeId: string | null) => Error
+}
+const { RefundOutsideBandError } = require('@/lib/money/refund-band') as {
+  RefundOutsideBandError: new (message: string) => Error
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const CLAIM_ID = 'claim-1'
-const ESCROW_ID = 'escrow-1'
+const NOTE = 'the brief and the delivery differ on two of the four items'
 
 function call(body: unknown) {
   return route.POST(
@@ -82,89 +83,75 @@ function call(body: unknown) {
 beforeEach(() => {
   mockSession.mockReset().mockResolvedValue({ user: { email: 'admin@example.test' } })
   mockFindUser.mockReset().mockResolvedValue({ id: 'admin-1', role: 'ADMIN' })
-  mockFindClaim.mockReset().mockResolvedValue({
-    id: CLAIM_ID,
-    escrowId: ESCROW_ID,
-    status: 'AWAITING_REVIEW',
-    claimType: 'QUALITY_SHORTFALL',
-  })
-  mockUpdateClaim.mockReset().mockResolvedValue({})
-  mockRelease.mockReset().mockResolvedValue(undefined)
-  mockRefund.mockReset().mockResolvedValue(undefined)
+  mockResolve.mockReset().mockResolvedValue({ status: 'RESOLVED', refundBps: 5_000, queuedRefundId: 'refund-1' })
 })
 
 describe('POST /api/admin/disputes/[claimId]/resolve', () => {
   it('refuses a caller who is not an administrator', async () => {
     mockSession.mockResolvedValue(null)
-    expect((await call({ resolutionRefundBps: 0, note: 'a reason that is long enough' })).status).toBe(401)
+    expect((await call({ resolutionRefundBps: 0, note: NOTE })).status).toBe(401)
 
     mockSession.mockResolvedValue({ user: { email: 'member@example.test' } })
-    mockFindUser.mockResolvedValue({ id: 'u', role: 'MEMBER' })
-    expect((await call({ resolutionRefundBps: 0, note: 'a reason that is long enough' })).status).toBe(403)
-
-    expect(mockRelease).not.toHaveBeenCalled()
-    expect(mockRefund).not.toHaveBeenCalled()
+    for (const role of ['MEMBER', 'COACH', 'STAFF']) {
+      mockFindUser.mockResolvedValue({ id: 'u', role })
+      expect((await call({ resolutionRefundBps: 0, note: NOTE })).status).toBe(403)
+    }
+    expect(mockResolve).not.toHaveBeenCalled()
   })
 
-  it('releases on a no-refund decision and records who made it', async () => {
-    const res = await call({ resolutionRefundBps: 0, note: 'the session was delivered as agreed' })
+  it('passes the decision to the library under the acting admin name', async () => {
+    const res = await call({ resolutionRefundBps: 5_000, note: NOTE })
     expect(res.status).toBe(200)
-    expect(mockRelease).toHaveBeenCalledTimes(1)
-    expect(mockRefund).not.toHaveBeenCalled()
-    expect(mockUpdateClaim.mock.calls[0][0].data).toMatchObject({
-      status: 'RESOLVED',
-      resolvedByUserId: 'admin-1',
-      resolutionRefundBps: 0,
+    expect(await res.json()).toMatchObject({ ok: true, refundBps: 5_000, queuedRefundId: 'refund-1' })
+    expect(mockResolve).toHaveBeenCalledWith({
+      claimId: CLAIM_ID,
+      adminUserId: 'admin-1',
+      refundBps: 5_000,
+      note: NOTE,
+      offerRematch: undefined,
     })
   })
 
-  it('refuses with 409 and the reason when a card dispute has frozen the escrow', async () => {
-    const frozen = new EscrowChargedBackError(ESCROW_ID, 'dp_123')
-    mockRelease.mockRejectedValue(frozen)
+  it('insists on an amount and a reason', async () => {
+    for (const body of [{}, { resolutionRefundBps: 5_000 }, { note: NOTE }, { resolutionRefundBps: 5_000, note: 'short' }]) {
+      expect((await call(body)).status).toBe(400)
+    }
+    expect(mockResolve).not.toHaveBeenCalled()
+  })
 
-    const res = await call({ resolutionRefundBps: 0, note: 'the session was delivered as agreed' })
+  /** The band binds this desk as it binds the two parties (amendment M1). */
+  it('refuses a figure outside the band with its reason', async () => {
+    mockResolve.mockRejectedValue(new RefundOutsideBandError('A refund of 90% is outside the policy: 30% to 80%'))
+    const res = await call({ resolutionRefundBps: 9_000, note: NOTE })
+    expect(res.status).toBe(422)
+    expect((await res.json()).error).toContain('outside the policy')
+  })
 
+  /**
+   * A card dispute already emptied this purchase. A refusal with a reason, not
+   * a failure: the outcome follows the card network, so the claim stays open
+   * and the reviewer takes it to Stripe instead of retrying here.
+   */
+  it('refuses with 409 when a card dispute has frozen the money', async () => {
+    mockResolve.mockRejectedValue(new EscrowChargedBackError('escrow-1', 'dp_123'))
+    const res = await call({ resolutionRefundBps: 0, note: NOTE })
     expect(res.status).toBe(409)
     expect((await res.json()).error).toContain('frozen')
-    // The claim stays open: there is no money to decide until the network says
-    // who kept it, and a RESOLVED claim would hide that from the queue.
-    expect(mockUpdateClaim).not.toHaveBeenCalled()
   })
 
-  it('refuses a figure outside the band, and moves no money (amendment M1)', async () => {
-    for (const bps of [1, 2_999, 8_001, 9_999]) {
-      const res = await call({ resolutionRefundBps: bps, note: 'a reason that is long enough' })
-      expect(res.status).toBe(422)
-      expect((await res.json()).error).toContain('outside the policy')
-    }
-    expect(mockRelease).not.toHaveBeenCalled()
-    expect(mockRefund).not.toHaveBeenCalled()
-    expect(mockUpdateClaim).not.toHaveBeenCalled()
-  })
-
-  it('accepts the band edges and the two outcomes outside it', async () => {
-    for (const bps of [0, 3_000, 8_000, 10_000]) {
-      const res = await call({ resolutionRefundBps: bps, note: 'a reason that is long enough' })
-      expect(res.status).toBe(200)
-    }
-  })
-
-  it('refuses a refund decision the same way', async () => {
-    mockRefund.mockRejectedValue(new EscrowChargedBackError(ESCROW_ID, 'dp_123'))
-
-    const res = await call({ resolutionRefundBps: 5_000, note: 'half back, the work was partly done' })
-
+  it('says so when the claim is still with the two parties', async () => {
+    mockResolve.mockRejectedValue(
+      new DisputeActionRefused('WRONG_STATE', 409, 'This claim is still with the buyer and the seller.')
+    )
+    const res = await call({ resolutionRefundBps: 5_000, note: NOTE })
     expect(res.status).toBe(409)
-    expect(mockUpdateClaim).not.toHaveBeenCalled()
+    expect((await res.json()).code).toBe('WRONG_STATE')
   })
 
-  it('still reports an ordinary failure as a failure', async () => {
-    mockRelease.mockRejectedValue(new Error('Stripe is down'))
-
-    const res = await call({ resolutionRefundBps: 0, note: 'the session was delivered as agreed' })
-
+  it('still reports an unexpected failure as a failure', async () => {
+    mockResolve.mockRejectedValue(new Error('the database is down'))
+    const res = await call({ resolutionRefundBps: 5_000, note: NOTE })
     expect(res.status).toBe(500)
-    expect((await res.json()).error).not.toContain('Stripe is down')
-    expect(mockUpdateClaim).not.toHaveBeenCalled()
+    expect((await res.json()).error).not.toContain('database is down')
   })
 })

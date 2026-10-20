@@ -40,8 +40,16 @@ const FULL_BPS = 10_000
 const REASON_MAX = 300
 const DEFAULT_LIMIT = 200
 
-/** Surfaces whose existing refund path can only refund the whole sale. */
-const WHOLE_SALE_ONLY: readonly RefundSurface[] = ['SHOP_ITEM', 'COURSE_SALE', 'COACH_ORDER']
+/**
+ * Surfaces whose refund path can only refund the whole sale.
+ *
+ * Counseling takes basis points (refundEscrow) and a coach order now does too
+ * (refundOrderPartially, plan task B4) -- between them they are the attended
+ * work the band is about. A shop line and a course are goods: the policy
+ * settles those at everything or nothing, so a partial figure on them would be
+ * a promise the Friday run could not keep.
+ */
+const WHOLE_SALE_ONLY: readonly RefundSurface[] = ['SHOP_ITEM', 'COURSE_SALE']
 
 export class PartialRefundNotSupportedError extends Error {
   constructor(surface: RefundSurface, refundBps: number) {
@@ -200,7 +208,7 @@ export interface RefundSenders {
   escrow(input: { escrowId: string; refundBps: number }): Promise<{ ref: string | null }>
   shopItem(input: { orderItemId: string }): Promise<{ ref: string | null }>
   courseSale(input: { saleId: string }): Promise<{ ref: string | null }>
-  coachOrder(input: { orderId: string }): Promise<{ ref: string | null }>
+  coachOrder(input: { orderId: string; refundBps: number }): Promise<{ ref: string | null }>
 }
 
 /**
@@ -312,7 +320,7 @@ function send(row: DueRow, senders: RefundSenders): Promise<{ ref: string | null
     case 'COURSE_SALE':
       return senders.courseSale({ saleId: row.surfaceId })
     case 'COACH_ORDER':
-      return senders.coachOrder({ orderId: row.surfaceId })
+      return senders.coachOrder({ orderId: row.surfaceId, refundBps: row.refundBps })
   }
 }
 

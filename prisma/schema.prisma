@@ -703,6 +703,11 @@ model OrderItem {
   /// fees are kept.
   refundedCents      Int     @default(0)
   refundedAt         DateTime?
+  /// Set while a claim on this line is open (plan task B4). The money stops
+  /// being withdrawable the moment a dispute opens -- decision D5 requires
+  /// that freeze on every surface, and for the shop it is a hold against the
+  /// seller's balance rather than a status, because the ledger is append-only.
+  disputedAt         DateTime?
 
   @@index([sellerUserId])
   @@map("order_items")
@@ -3740,9 +3745,19 @@ enum DisputeStatus {
 model DisputeClaim {
   id String @id @default(uuid()) @db.Uuid
 
-  /// One open claim per booking.
-  escrowId String            @unique @db.Uuid
-  escrow   EscrowTransaction @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+  /// Which purchase this claim is against (plan task B4). The pipeline began
+  /// as counseling-only and now covers every surface, so the claim names one
+  /// the way RefundRequest does rather than growing four nullable relations.
+  surface   RefundSurface @default(ESCROW)
+  /// The row on that surface: an EscrowTransaction, an OrderItem, a
+  /// CoachCourseSale or a CoachProductOrder.
+  surfaceId String        @db.VarChar(64)
+
+  /// Kept for counseling, where the relation earns its place: the escrow's own
+  /// state machine, audit trail and freeze are all reached through it. Null on
+  /// every other surface, where surfaceId is the only key.
+  escrowId String?            @unique @db.Uuid
+  escrow   EscrowTransaction? @relation(fields: [escrowId], references: [id], onDelete: Restrict)
 
   claimType          DisputeClaimType
   requestedRefundBps Int
@@ -3788,6 +3803,11 @@ model DisputeClaim {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
+  /// One claim per purchase, ever -- the rule escrowId's unique constraint
+  /// carried before this model covered four surfaces. A withdrawn claim cannot
+  /// be refiled, which is deliberate: it stops a buyer freezing a seller's
+  /// money again and again while they think about it.
+  @@unique([surface, surfaceId])
   @@index([status, createdAt])
   /// What the deadline cron asks for: claims whose clock has run out.
   @@index([status, counselorReplyDueAt])
@@ -6339,6 +6359,10 @@ model CoachCourseSale {
   transferAfter DateTime? @db.Timestamptz(6)
   transferredAt DateTime? @db.Timestamptz(6)
   refundedAt    DateTime? @db.Timestamptz(6)
+  /// Set while a claim on this sale is open (plan task B4): the settlement
+  /// sweep skips it, so a disputed sale is not credited to the coach while the
+  /// two of them are still settling it.
+  disputedAt    DateTime? @db.Timestamptz(6)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
   lastTransferError String? @db.VarChar(300)
 
@@ -6608,6 +6632,15 @@ model CoachProductOrder {
   transferAfter DateTime? @db.Timestamptz(6)
   transferredAt DateTime? @db.Timestamptz(6)
   refundedAt    DateTime? @db.Timestamptz(6)
+  /// Set while a claim on this order is open (plan task B4): the hourly sweep
+  /// neither auto-accepts it nor pays it out, so the money stays MyVow's to
+  /// refund while the buyer and the coach settle.
+  disputedAt    DateTime? @db.Timestamptz(6)
+  /// How much of this order has been refunded, in basis points (plan task B4).
+  /// The band settles attended work at 30-80%, and a gig is attended work, so
+  /// a coach order has to be refundable in part. The release pays the coach
+  /// the share this leaves: productPayoutCents reads it.
+  refundedBps   Int       @default(0)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
   lastTransferError String? @db.VarChar(300)
 

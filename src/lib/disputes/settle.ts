@@ -28,12 +28,13 @@
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
+import type { RefundSurface } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { COUNSELOR_REPLY_HOURS } from '@/lib/escrow/claims'
-import { splitRefund } from '@/lib/escrow/money'
 import { assertSettlementBps } from '@/lib/money/refund-band'
 import { queueRefund } from '@/lib/money/refund-queue'
+import { adapterFor, type SurfaceFacts } from '@/lib/disputes/surfaces'
 import { sourcesFor, type ClaimStatus } from '@/lib/disputes/claim-state'
 import {
   tellBothEscalated,
@@ -78,25 +79,25 @@ type Parties = {
   status: ClaimStatus
   requestedRefundBps: number
   counterOfferBps: number | null
-  escrowId: string
-  grossCents: number
-  platformTakeCents: number
-  counselorPayoutCents: number
-  chargebackAt: Date | null
-  /** The seller: the counselor's own user account. Null if they have none. */
+  claimType: string
+  surface: RefundSurface
+  surfaceId: string
+  facts: SurfaceFacts
+  /** The seller's own user account. Null where MyVow sold it. */
   sellerUserId: string | null
-  /** The buyer, resolved from the escrow's subject. */
   buyerUserId: string | null
+  chargebackAt: Date | null
 }
 
 /**
- * Who the two parties on a claim are.
+ * The claim, and the purchase it is about.
  *
- * The buyer is reached through the escrow's subjectId rather than a user id,
- * because that is how counseling rows name a client -- the subject decoupling
- * is deliberate and this does not work around it, it follows it.
+ * Everything surface-specific comes from the adapter (surfaces.ts), so this
+ * module knows only that a purchase has two parties, a gross and a way to be
+ * frozen. That is what lets one settlement flow serve counseling, courses,
+ * coach services and the shop instead of four copies of it.
  */
-async function parties(claimId: string): Promise<Parties> {
+async function parties(claimId: string, now: Date = new Date()): Promise<Parties> {
   const claim = await prisma.disputeClaim.findUnique({
     where: { id: claimId },
     select: {
@@ -104,38 +105,30 @@ async function parties(claimId: string): Promise<Parties> {
       status: true,
       requestedRefundBps: true,
       counterOfferBps: true,
-      escrowId: true,
-      escrow: {
-        select: {
-          subjectId: true,
-          counselorId: true,
-          grossAmountSourceCents: true,
-          platformTakeCents: true,
-          counselorPayoutCents: true,
-          chargebackAt: true,
-        },
-      },
+      claimType: true,
+      surface: true,
+      surfaceId: true,
     },
   })
   if (!claim) throw new DisputeActionRefused('NOT_FOUND', 404, 'That claim no longer exists.')
 
-  const [counselor, buyer] = await Promise.all([
-    prisma.counselor.findUnique({ where: { id: claim.escrow.counselorId }, select: { userId: true } }),
-    prisma.user.findFirst({ where: { subjectId: claim.escrow.subjectId }, select: { id: true } }),
-  ])
+  const facts = await adapterFor(claim.surface).facts(claim.surfaceId, now)
+  if (!facts) {
+    throw new DisputeActionRefused('NOT_FOUND', 404, 'The purchase this claim is about no longer exists.')
+  }
 
   return {
     claimId: claim.id,
     status: claim.status as ClaimStatus,
     requestedRefundBps: claim.requestedRefundBps,
     counterOfferBps: claim.counterOfferBps,
-    escrowId: claim.escrowId,
-    grossCents: claim.escrow.grossAmountSourceCents,
-    platformTakeCents: claim.escrow.platformTakeCents,
-    counselorPayoutCents: claim.escrow.counselorPayoutCents,
-    chargebackAt: claim.escrow.chargebackAt,
-    sellerUserId: counselor?.userId ?? null,
-    buyerUserId: buyer?.id ?? null,
+    claimType: claim.claimType,
+    surface: claim.surface,
+    surfaceId: claim.surfaceId,
+    facts,
+    sellerUserId: facts.sellerUserId,
+    buyerUserId: facts.buyerUserId,
+    chargebackAt: facts.frozenByChargebackAt,
   }
 }
 
@@ -417,22 +410,19 @@ async function settle(
     return
   }
 
-  const split = splitRefund({
-    grossCents: p.grossCents,
-    platformTakeCents: p.platformTakeCents,
-    counselorPayoutCents: p.counselorPayoutCents,
-    refundBps,
-  })
+  const refundCents = adapterFor(p.surface).refundCents(p.facts, refundBps)
   const queued = await queueRefund({
-    surface: 'ESCROW',
-    surfaceId: p.escrowId,
+    surface: p.surface,
+    surfaceId: p.surfaceId,
     buyerUserId: p.buyerUserId ?? 'unknown',
     sellerUserId: p.sellerUserId,
     refundBps,
-    refundCents: split.clientRefundCents,
-    // Counseling prices include MyVow's commission rather than adding a fee on
-    // top, so there is no separate transaction fee to keep back here.
-    retainedFeeCents: 0,
+    refundCents,
+    // What the buyer does not get back, from the surface's own figures: a
+    // counseling price carries the commission inside it, a shop line has the
+    // fee loaded on top. Only a full refund retains it; a partial figure is
+    // already a share of the whole.
+    retainedFeeCents: refundBps >= 10_000 ? p.facts.retainedFeeCents : 0,
     disputeClaimId: p.claimId,
     agreedAt: now,
   })
@@ -446,7 +436,7 @@ async function settle(
     await tellBuyerSellerAccepted({
       buyerUserId: p.buyerUserId,
       refundBps,
-      refundCents: split.clientRefundCents,
+      refundCents,
       dueRunAt: queued.dueRunAt,
     })
   } else {
@@ -455,23 +445,129 @@ async function settle(
 }
 
 /**
- * Puts a session back on its ordinary release path after a claim ends with no
+ * Puts a purchase back on its ordinary release path after a claim ends with no
  * money owed.
  *
- * DISPUTED -> HELD with the client window restored, NOT a release: the
- * counselor is paid by the same path and on the same clock as any other
- * delivered session, so a claim that fails changes nothing about how they are
- * paid. The window is measured from now rather than from the original delivery,
- * because the time the claim took is not time the client had to decide.
+ * NOT a release: the seller is paid by the same path and on the same clock as
+ * any other delivered work, so a claim that fails changes nothing about how
+ * they are paid except the wait. For counseling that is DISPUTED -> HELD with
+ * a fresh client window, measured from now because the time the claim took is
+ * not time the client had to decide; on the other surfaces it is the
+ * disputedAt marker coming off, which lets the ordinary sweep take it again.
+ *
+ * An escrow a card dispute has emptied is left alone: that outcome follows the
+ * card network and not a claim.
  */
 async function unfreezeForOrdinaryRelease(p: Parties, now: Date): Promise<void> {
   if (p.chargebackAt !== null) return
-  const { transitionEscrow, CLIENT_WINDOW_HOURS } = await import('@/lib/escrow/ledger')
-  await transitionEscrow({
-    escrowId: p.escrowId,
-    to: 'HELD',
-    action: 'CLAIM_CLOSED_NO_REFUND',
-    actorClass: 'SYSTEM',
-    data: { autoReleaseAt: new Date(now.getTime() + CLIENT_WINDOW_HOURS * HOUR_MS) },
+  await adapterFor(p.surface).unfreeze(p.surfaceId, now)
+}
+
+/**
+ * A named member of staff decides an escalated claim (plan task B4).
+ *
+ * The escalation, and the only place MyVow decides who gets what. Three rules
+ * hold it in place, and all three are the owner's rather than mine:
+ *
+ *   THE BAND BINDS THIS DESK TOO. The figure goes through assertSettlementBps
+ *   exactly as a counter-offer does, so the policy the two parties were held
+ *   to is the policy applied to them. A figure nobody can point at in the
+ *   policy is what makes a decision look arbitrary to whichever side loses.
+ *
+ *   ONLY AN ESCALATION. The claim state table has no ADMIN edge out of either
+ *   party-to-party state, so this cannot reach into a claim the two of them
+ *   are still settling (amendment M6).
+ *
+ *   IT IS SENT ON A FRIDAY, LIKE EVERY OTHER REFUND. A decision queues the
+ *   money rather than pushing it out immediately, so the published cycle is
+ *   the real one and the Friday run settles refunds before anybody is paid.
+ *
+ * The decision names the person who made it and carries their reason, sealed
+ * with the same treatment as the statements it answers.
+ */
+export async function resolveClaimAsAdmin(input: {
+  claimId: string
+  adminUserId: string
+  refundBps: number
+  note: string
+  offerRematch?: boolean
+  now?: Date
+}): Promise<{ status: 'RESOLVED'; refundBps: number; queuedRefundId: string | null }> {
+  const now = input.now ?? new Date()
+  const note = input.note.trim()
+  if (note.length < 10 || note.length > 2_000) {
+    throw new DisputeActionRefused(
+      'BAD_STATEMENT',
+      400,
+      'A decision needs a reason of at least 10 characters: it is what the two of them are shown.'
+    )
+  }
+  assertSettlementBps(input.refundBps)
+
+  const p = await parties(input.claimId, now)
+  if (!sourcesFor('RESOLVED', 'ADMIN').includes(p.status)) {
+    throw new DisputeActionRefused(
+      'WRONG_STATE',
+      409,
+      p.status === 'RESOLVED' || p.status === 'WITHDRAWN'
+        ? 'This claim has already ended.'
+        : 'This claim is still with the buyer and the seller. It reaches this desk when one of them ' +
+          'rejects an offer or a deadline passes.'
+    )
+  }
+  checkNotFrozen(p)
+
+  const resolved = await prisma.disputeClaim.updateMany({
+    where: { id: p.claimId, status: { in: sourcesFor('RESOLVED', 'ADMIN') } },
+    data: {
+      status: 'RESOLVED',
+      resolvedByUserId: input.adminUserId,
+      resolutionRefundBps: input.refundBps,
+      encryptedResolutionNote: encryptToBytes(note),
+      keyVersion: PHI_KEY_VERSION,
+      resolvedAt: now,
+      settledBy: 'ADMIN',
+      // A seller who took work they could not deliver leaves the buyer needing
+      // somebody else, so a full scope-failure refund offers a rematch.
+      rematchOffered:
+        input.offerRematch ?? (p.claimType === 'SCOPE_FAILURE' && input.refundBps >= 10_000),
+    },
   })
+  if (resolved.count === 0) {
+    throw new DisputeActionRefused('WRONG_STATE', 409, 'This claim has already been decided.')
+  }
+
+  if (input.refundBps === 0) {
+    await unfreezeForOrdinaryRelease(p, now)
+    console.info('[disputes] a reviewer decided no refund; the purchase returns to its release path', {
+      claimId: p.claimId,
+    })
+    return { status: 'RESOLVED', refundBps: 0, queuedRefundId: null }
+  }
+
+  const refundCents = adapterFor(p.surface).refundCents(p.facts, input.refundBps)
+  const queued = await queueRefund({
+    surface: p.surface,
+    surfaceId: p.surfaceId,
+    buyerUserId: p.buyerUserId ?? 'unknown',
+    sellerUserId: p.sellerUserId,
+    refundBps: input.refundBps,
+    refundCents,
+    retainedFeeCents: input.refundBps >= 10_000 ? p.facts.retainedFeeCents : 0,
+    disputeClaimId: p.claimId,
+    agreedAt: now,
+  })
+  await tellBuyerSellerAccepted({
+    buyerUserId: p.buyerUserId,
+    refundBps: input.refundBps,
+    refundCents,
+    dueRunAt: queued.dueRunAt,
+  })
+  await tellSellerBuyerAccepted({ sellerUserId: p.sellerUserId, refundBps: input.refundBps })
+  console.info('[disputes] a reviewer decided a claim', {
+    claimId: p.claimId,
+    refundId: queued.refundId,
+    dueRunAt: queued.dueRunAt.toISOString(),
+  })
+  return { status: 'RESOLVED', refundBps: input.refundBps, queuedRefundId: queued.refundId }
 }

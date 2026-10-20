@@ -1,12 +1,22 @@
+/**
+ * POST /api/counseling/booking/[escrowId]/dispute -- a client raises a claim
+ * on a session.
+ *
+ * The rules moved to src/lib/disputes/file.ts when the pipeline grew to cover
+ * every surface (plan task B4): the band on the requested figure, the window,
+ * one claim per purchase, the freeze, and the seller's 48 hours are all the
+ * same wherever the purchase came from. This route is kept because the client
+ * app calls it, and it is now a thin counseling-shaped door onto that
+ * function.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
-import { assertClaimBounds, canFileClaim, COUNSELOR_REPLY_HOURS } from '@/lib/escrow/claims'
-import { transitionEscrow } from '@/lib/escrow/ledger'
-import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
-import type { EscrowStatusName } from '@/lib/escrow/state'
+import { ClaimRefused, fileClaim } from '@/lib/disputes/file'
 
 const bodySchema = z.object({
   claimType: z.enum(['SCOPE_FAILURE', 'QUALITY_SHORTFALL', 'MISREPRESENTATION']),
@@ -20,6 +30,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ escrowI
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true },
+  })
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {
@@ -29,61 +44,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ escrowI
     )
   }
 
-  const escrow = await prisma.escrowTransaction.findUnique({
-    where: { id: escrowId },
-    select: { id: true, status: true, subjectId: true, autoReleaseAt: true },
-  })
-  if (!escrow) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { subjectId: true },
-  })
-  if (!user?.subjectId || user.subjectId !== escrow.subjectId) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
-  if (
-    !canFileClaim(
-      { status: escrow.status as EscrowStatusName, autoReleaseAt: escrow.autoReleaseAt },
-      new Date()
-    )
-  ) {
-    return NextResponse.json(
-      { error: 'This booking is outside the window for raising a concern.' },
-      { status: 409 }
-    )
-  }
-
   try {
-    assertClaimBounds(parsed.data.claimType, parsed.data.requestedRefundBps)
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Invalid amount' },
-      { status: 400 }
-    )
-  }
-
-  await prisma.disputeClaim.create({
-    data: {
-      escrowId,
+    const result = await fileClaim({
+      surface: 'ESCROW',
+      surfaceId: escrowId,
+      buyerUserId: user.id,
       claimType: parsed.data.claimType,
       requestedRefundBps: parsed.data.requestedRefundBps,
-      encryptedClientStatement: encryptToBytes(parsed.data.statement),
-      keyVersion: PHI_KEY_VERSION,
-      counselorReplyDueAt: new Date(Date.now() + COUNSELOR_REPLY_HOURS * 3600_000),
-    },
-  })
-
-  // Clearing autoReleaseAt freezes the window. Without this a claim filed at
-  // hour 71 would be overtaken and the money gone before anyone read it.
-  await transitionEscrow({
-    escrowId,
-    to: 'DISPUTED',
-    action: 'CLIENT_DISPUTE',
-    actorClass: 'CLIENT',
-    data: { autoReleaseAt: null },
-  })
-
-  return NextResponse.json({ ok: true }, { status: 201 })
+      statement: parsed.data.statement,
+    })
+    return NextResponse.json({ ok: true, ...result }, { status: 201 })
+  } catch (error) {
+    if (error instanceof ClaimRefused) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status })
+    }
+    // A band refusal carries the policy in its message, which is what the
+    // client needs in order to ask for a figure that can actually be settled.
+    if (error instanceof Error && error.name === 'RefundOutsideBandError') {
+      return NextResponse.json({ error: error.message, code: 'OUTSIDE_BAND' }, { status: 400 })
+    }
+    if (error instanceof Error && /requestedRefundBps|misrepresentation/i.test(error.message)) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+    console.error('[disputes] a claim could not be filed', error)
+    return NextResponse.json({ error: 'Could not raise that claim.' }, { status: 500 })
+  }
 }

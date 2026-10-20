@@ -63,6 +63,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import type { PayoutStripe } from '@/lib/shop/payouts'
+import { disputedHoldCents } from '@/lib/shop/ledger'
 import { walletLockKey } from '@/lib/wallet/lock'
 import { sourcesFor } from './payout-state'
 import type { RefundSenders } from './refund-queue'
@@ -172,13 +173,22 @@ async function attemptTransfer(candidate: Candidate, stripeApi: PayoutStripe, no
 
         // Re-check 1: the seller's balance. The withdrawal's own debit is
         // already in it, so below zero means money has gone since verification.
+        //
+        // A claim filed AFTER the payout was authorised holds money back too
+        // (plan task B4), and it has to count here or the one path that
+        // actually sends the money would ignore the freeze: authorised on
+        // Tuesday, disputed on Wednesday, paid on Friday.
         const entries = await tx.shopSellerLedgerEntry.findMany({
           where: { sellerUserId, walletKind: 'FIAT', availableAt: { lte: now } },
           select: { amountCents: true },
         })
-        const available = entries.reduce((sum, e) => sum + e.amountCents, 0)
+        const held = await disputedHoldCents(sellerUserId)
+        const available = entries.reduce((sum, e) => sum + e.amountCents, 0) - held
         if (available < 0) {
-          console.warn(`[money] friday run left payout ${id} AUTHORISED: the seller balance no longer covers it`)
+          console.warn(
+            `[money] friday run left payout ${id} AUTHORISED: the seller balance no longer covers it` +
+              (held > 0 ? ' (a claim is holding part of it)' : '')
+          )
           return 'stale'
         }
 

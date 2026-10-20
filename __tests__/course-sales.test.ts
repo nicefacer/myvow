@@ -210,9 +210,16 @@ describe('settleDueCourseSales', () => {
     p.coachCourseSale.updateMany.mockResolvedValue({ count: 1 })
   })
 
-  it('selects PAID sales with no hold or a hold that has passed', async () => {
+  it('selects PAID sales with no hold or a hold that has passed, and never a disputed one', async () => {
     await expect(settleDueCourseSales(fakeStripe(), { now: NOW })).resolves.toEqual({ examined: 1, settled: 1, deferred: 0, failed: 0 })
-    expect(p.coachCourseSale.findMany.mock.calls[0][0].where).toEqual({ status: 'PAID', OR: [{ transferAfter: null }, { transferAfter: { lte: NOW } }] })
+    // `disputedAt: null` is the freeze a claim applies (plan task B4): a sale
+    // under dispute is not credited to the coach while it is being settled,
+    // because a credit that clears is a credit they can withdraw.
+    expect(p.coachCourseSale.findMany.mock.calls[0][0].where).toEqual({
+      status: 'PAID',
+      disputedAt: null,
+      OR: [{ transferAfter: null }, { transferAfter: { lte: NOW } }],
+    })
   })
 
   it('counts a deferred sale and does not stop at it', async () => {

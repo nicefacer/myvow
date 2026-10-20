@@ -419,16 +419,23 @@ export async function runProductOrderSweep(
   const now = opts.now ?? new Date()
 
   // A buyer who never returns must not strand a coach's payout.
+  //
+  // `disputedAt: null` on both queries is the freeze a claim applies (plan
+  // task B4, decision D5): an order under dispute is neither auto-accepted nor
+  // paid out, so the money stays MyVow's to refund while the buyer and the
+  // coach settle it. Without it a claim filed on day six of the acceptance
+  // window would be overtaken by this sweep and the money gone.
   const lapsed = await prisma.coachProductOrder.updateMany({
     where: {
       status: { in: sourcesFor('ACCEPTED', 'SYSTEM') },
       deliveredAt: { lte: new Date(now.getTime() - acceptanceDays() * DAY_MS) },
+      disputedAt: null,
     },
     data: { status: 'ACCEPTED', acceptedAt: now, transferAfter: new Date(now.getTime() + payoutHoldDays() * DAY_MS) },
   })
 
   const due = await prisma.coachProductOrder.findMany({
-    where: { status: 'ACCEPTED', transferAfter: { lte: now }, transferredAt: null },
+    where: { status: 'ACCEPTED', transferAfter: { lte: now }, transferredAt: null, disputedAt: null },
     orderBy: { transferAfter: 'asc' },
     take: opts.limit ?? 100,
   })
@@ -457,11 +464,21 @@ async function defer(orderId: string, reason: string): Promise<'deferred'> {
 }
 
 /** Gross less the frozen take less the actual processor fee, never below zero. Pure. */
-export function productPayoutCents(order: { grossCents: number; platformTakeCents: number }, processorFeeCents: number): number {
+export function productPayoutCents(
+  order: { grossCents: number; platformTakeCents: number; refundedBps?: number },
+  processorFeeCents: number
+): number {
+  // What a partial refund leaves the coach (plan task B4). Their share is
+  // reduced in the same proportion the buyer was refunded, and the processor
+  // fee is split the way escrow splits it -- the platform bears the refunded
+  // portion of the fee, the coach bears the rest of it out of what they keep.
+  const refundBps = order.refundedBps ?? 0
+  const retained = order.grossCents - order.platformTakeCents
+  const keptRetained = retained - Math.floor((retained * refundBps) / 10_000)
   return settleProcessorFee({
-    counselorRetainedCents: order.grossCents - order.platformTakeCents,
+    counselorRetainedCents: keptRetained,
     processorFeeCents,
-    refundBps: 0,
+    refundBps,
   }).counselorPayoutCents
 }
 
@@ -472,6 +489,7 @@ async function payOne(
     grossCents: number
     taxCents: number
     platformTakeCents: number
+    refundedBps: number
     currency: string
     stripeCheckoutSessionId: string | null
   },
@@ -690,4 +708,82 @@ export async function listCoachOrders(coachUserId: string) {
     take: 200,
     select: { ...orderRowSelect, platformTakeCents: true, coachPayoutCents: true, transferredAt: true },
   })
+}
+
+/**
+ * Refunds PART of a coach order, because the band settles attended work at
+ * 30% to 80% and a gig is attended work (plan task B4, amendment M1).
+ *
+ * refundOrder above is the whole-order path: it refunds everything, takes the
+ * coach's whole share back and closes the order REFUNDED. That is right for a
+ * job never attended and wrong for one that was: the coach keeps a share, so
+ * the order stays alive and payable for the remainder.
+ *
+ * Three things happen, in this order, and the order matters:
+ *
+ *   THE BUYER IS REFUNDED FIRST, through Stripe, with an idempotency key tied
+ *   to the order so a repeated call refunds once.
+ *   THE SHARE IS RECORDED on the order (refundedBps), which is what makes the
+ *   later release pay the coach the remainder instead of the whole.
+ *   THE COACH'S SIDE IS TAKEN BACK only if they have already been paid, and
+ *   only in proportion.
+ *
+ * One partial settlement per order, matching one claim per purchase: a second
+ * is refused rather than compounded, because two partial refunds of a charge
+ * that is already part-refunded is how a buyer ends up with more back than
+ * they paid.
+ */
+export async function refundOrderPartially(
+  orderId: string,
+  refundBps: number,
+  stripeApi: ProductSalesStripe,
+  now: Date = new Date()
+): Promise<{ refundedCents: number; coachClawbackCents: number }> {
+  if (!UUID.test(orderId)) throw new HttpError(404, 'Order not found.')
+  if (!Number.isInteger(refundBps) || refundBps <= 0 || refundBps >= 10_000) {
+    throw new HttpError(400, 'A partial refund is between 1 and 9999 basis points; use refundOrder for the whole order.')
+  }
+  const order = await prisma.coachProductOrder.findUnique({ where: { id: orderId } })
+  if (!order) throw new HttpError(404, 'Order not found.')
+  if (order.status === 'REFUNDED') throw new HttpError(409, 'This order has already been refunded in full.')
+  if (order.refundedBps > 0) throw new HttpError(409, 'This order has already been partly refunded.')
+  if (!order.stripePaymentIntentId) throw new HttpError(409, 'This order has no recorded payment to refund.')
+
+  // The buyer paid the price plus the tax, and a share of a refund returns a
+  // share of both.
+  const chargedCents = order.grossCents + order.taxCents
+  const refundedCents = Math.floor((chargedCents * refundBps) / 10_000)
+  if (refundedCents <= 0) throw new HttpError(409, 'That share of this order rounds to nothing.')
+
+  await stripeApi.createRefund(
+    { payment_intent: order.stripePaymentIntentId, amount: refundedCents },
+    `coach-product-partial-refund-${order.id}`
+  )
+
+  // Recorded conditionally: a concurrent refund of the same order loses here
+  // and the buyer is not refunded twice, because Stripe deduplicated the call
+  // above on its key.
+  const recorded = await prisma.coachProductOrder.updateMany({
+    where: { id: order.id, refundedBps: 0 },
+    data: { refundedBps: refundBps, disputedAt: null },
+  })
+  if (recorded.count === 0) {
+    console.warn('[coach-products] a partial refund was already recorded for this order', { orderId: order.id })
+    return { refundedCents: 0, coachClawbackCents: 0 }
+  }
+
+  let coachClawbackCents = 0
+  if (order.transferredAt && (order.coachPayoutCents ?? 0) > 0) {
+    coachClawbackCents = Math.floor(((order.coachPayoutCents as number) * refundBps) / 10_000)
+    if (coachClawbackCents > 0) {
+      await takeBackCoachShare(
+        { ...order, coachPayoutCents: coachClawbackCents },
+        stripeApi,
+        now
+      )
+    }
+  }
+
+  console.info('[coach-products] an order was partly refunded', { orderId: order.id, refundBps })
+  return { refundedCents, coachClawbackCents }
 }

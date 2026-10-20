@@ -16,6 +16,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { DisputeThreadRefused, postMessage, readThread } from '@/lib/disputes/messages'
+import { claimParties } from '@/lib/disputes/surfaces'
 import { tellOtherPartyOfMessage } from '@/lib/disputes/notices'
 
 const bodySchema = z.object({ body: z.string().min(1).max(4000) })
@@ -83,21 +84,14 @@ async function notifyOtherParty(
   authorUserId: string,
   authorRole: 'BUYER' | 'SELLER' | 'ADMIN'
 ): Promise<void> {
-  const claim = await prisma.disputeClaim.findUnique({
-    where: { id: claimId },
-    select: { escrow: { select: { subjectId: true, counselorId: true } } },
-  })
-  if (!claim) return
-  const [buyer, counselor] = await Promise.all([
-    prisma.user.findFirst({ where: { subjectId: claim.escrow.subjectId }, select: { id: true } }),
-    prisma.counselor.findUnique({ where: { id: claim.escrow.counselorId }, select: { userId: true } }),
-  ])
+  const parties = await claimParties(claimId)
+  if (!parties) return
   const recipients =
     authorRole === 'BUYER'
-      ? [counselor?.userId]
+      ? [parties.sellerUserId]
       : authorRole === 'SELLER'
-        ? [buyer?.id]
-        : [buyer?.id, counselor?.userId]
+        ? [parties.buyerUserId]
+        : [parties.buyerUserId, parties.sellerUserId]
   for (const recipientUserId of recipients) {
     if (recipientUserId && recipientUserId !== authorUserId) {
       await tellOtherPartyOfMessage({ recipientUserId, fromRole: authorRole })

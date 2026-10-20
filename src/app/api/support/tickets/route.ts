@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getUserPlan } from '@/lib/plans'
 import { notifyAdmins } from '@/lib/notifications/emit'
+import { claimParties } from '@/lib/disputes/surfaces'
 
 const bodySchema = z.object({
   subject: z.string().min(3).max(200),
@@ -105,19 +106,9 @@ export async function POST(req: NextRequest) {
   // exist, and a wrong link would put staff in the wrong thread.
   let disputeClaimId: string | null = null
   if (kind === 'DISPUTE' && parsed.data.disputeClaimId) {
-    const claim = await prisma.disputeClaim.findUnique({
-      where: { id: parsed.data.disputeClaimId },
-      select: { id: true, escrow: { select: { subjectId: true, counselorId: true } } },
-    })
-    if (claim) {
-      const [me, counselor] = await Promise.all([
-        prisma.user.findUnique({ where: { id: user.id }, select: { subjectId: true } }),
-        prisma.counselor.findUnique({ where: { id: claim.escrow.counselorId }, select: { userId: true } }),
-      ])
-      const isParty =
-        counselor?.userId === user.id || (me?.subjectId != null && me.subjectId === claim.escrow.subjectId)
-      if (isParty) disputeClaimId = claim.id
-    }
+    const parties = await claimParties(parsed.data.disputeClaimId)
+    const isParty = parties !== null && (parties.buyerUserId === user.id || parties.sellerUserId === user.id)
+    if (isParty) disputeClaimId = parsed.data.disputeClaimId
   }
 
   const ticket = await prisma.supportTicket.create({

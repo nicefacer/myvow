@@ -1,12 +1,28 @@
+/**
+ * POST /api/admin/disputes/[claimId]/resolve -- a named human finalises a
+ * claim that the two parties could not settle.
+ *
+ * The rules moved into src/lib/disputes/settle.ts when the pipeline grew to
+ * cover every surface (plan task B4). What that bought, besides one copy of
+ * them: the band binds this desk exactly as it binds a counter-offer, the
+ * decision cannot reach into a claim the parties are still working, and the
+ * money is QUEUED for the Friday run rather than pushed out here -- so the
+ * weekly cycle the refund policy publishes is the real one, and refunds still
+ * settle before anybody is paid.
+ *
+ * There is no code path anywhere that moves money on the AI's say-so; the
+ * triage brief is an aid to the person reading this, and carries no figure.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
-import { EscrowChargedBackError, refundEscrow, releaseEscrow } from '@/lib/escrow/ledger'
-import { RefundOutsideBandError, assertSettlementBps } from '@/lib/money/refund-band'
-import { stripeGateway } from '@/lib/escrow/stripe-gateway'
-import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
+import { EscrowChargedBackError } from '@/lib/escrow/ledger'
+import { RefundOutsideBandError } from '@/lib/money/refund-band'
+import { DisputeActionRefused, resolveClaimAsAdmin } from '@/lib/disputes/settle'
 
 const bodySchema = z.object({
   resolutionRefundBps: z.number().int().min(0).max(10000),
@@ -14,12 +30,6 @@ const bodySchema = z.object({
   offerRematch: z.boolean().optional(),
 })
 
-/**
- * A named human finalises the refund.
- *
- * There is no code path anywhere that moves money on the AI's say-so; the
- * triage brief is an aid to the person reading this, and carries no figure.
- */
 export async function POST(req: Request, { params }: { params: Promise<{ claimId: string }> }) {
   const { claimId } = await params
   const session = await getServerSession(authOptions)
@@ -39,84 +49,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ claimId
     return NextResponse.json({ error: 'A decision needs an amount and a reason.' }, { status: 400 })
   }
 
-  const claim = await prisma.disputeClaim.findUnique({
-    where: { id: claimId },
-    select: { id: true, escrowId: true, status: true, claimType: true },
-  })
-  if (!claim) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  if (claim.status === 'RESOLVED') {
-    return NextResponse.json({ error: 'Already resolved' }, { status: 409 })
-  }
-
-  // The band binds the administrator too (amendment M1). A figure between
-  // nothing and the floor, or between the ceiling and everything, is refused
-  // rather than clamped: the policy the two parties were held to is the policy
-  // the escalation applies, and a figure nobody can point at in the policy is
-  // exactly what makes a decision look arbitrary to whichever side loses by
-  // it. Nothing and everything stay available, because the policy names both:
-  // a job completed as agreed and a job whose instructions were ignored.
   try {
-    assertSettlementBps(parsed.data.resolutionRefundBps)
+    const result = await resolveClaimAsAdmin({
+      claimId,
+      adminUserId: user.id,
+      refundBps: parsed.data.resolutionRefundBps,
+      note: parsed.data.note,
+      offerRematch: parsed.data.offerRematch,
+    })
+    return NextResponse.json({ ok: true, ...result })
   } catch (err) {
+    // A figure outside the policy is refused rather than clamped: settling a
+    // party at a number they never agreed to is worse than asking again.
     if (err instanceof RefundOutsideBandError) {
       return NextResponse.json({ error: err.message }, { status: 422 })
     }
-    throw err
-  }
-
-  try {
-    if (parsed.data.resolutionRefundBps === 0) {
-      await releaseEscrow({
-        escrowId: claim.escrowId,
-        action: 'DISPUTE_RESOLVED_NO_REFUND',
-        actorClass: 'ADMIN',
-        gateway: stripeGateway,
-      })
-    } else {
-      await refundEscrow({
-        escrowId: claim.escrowId,
-        refundBps: parsed.data.resolutionRefundBps,
-        action:
-          parsed.data.resolutionRefundBps >= 10000
-            ? 'DISPUTE_RESOLVED_FULL'
-            : 'DISPUTE_RESOLVED_PARTIAL',
-        actorClass: 'ADMIN',
-        gateway: stripeGateway,
-      })
-    }
-
-    await prisma.disputeClaim.update({
-      where: { id: claimId },
-      data: {
-        status: 'RESOLVED',
-        resolvedByUserId: user.id,
-        resolutionRefundBps: parsed.data.resolutionRefundBps,
-        encryptedResolutionNote: encryptToBytes(parsed.data.note),
-        keyVersion: PHI_KEY_VERSION,
-        resolvedAt: new Date(),
-        // A counselor who took work they could not deliver leaves the client
-        // needing someone else, so a full scope-failure refund offers rematch
-        // by default.
-        rematchOffered:
-          parsed.data.offerRematch ??
-          (claim.claimType === 'SCOPE_FAILURE' && parsed.data.resolutionRefundBps >= 10000),
-      },
-    })
-
-    return NextResponse.json({ ok: true })
-  } catch (err) {
-    // A card dispute already emptied this escrow, so neither mover will touch
-    // it. That is a refusal with a reason and not a failure: say which, so the
-    // admin takes it to Stripe instead of retrying here. The claim is left
-    // open deliberately -- there is no money to decide yet, and the network's
-    // outcome either returns the escrow to the release path or closes it.
+    // A card dispute already emptied this purchase, so nothing here can move
+    // its money. A refusal with a reason, not a failure: the outcome follows
+    // the card network, and the claim stays open until it does.
     if (err instanceof EscrowChargedBackError) {
-      console.warn('[dispute] resolution refused: the escrow is frozen by a card dispute', {
-        claimId,
-        escrowId: claim.escrowId,
-        disputeId: err.disputeId,
-      })
       return NextResponse.json({ error: err.message }, { status: 409 })
+    }
+    if (err instanceof DisputeActionRefused) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
     }
     console.error('[dispute] resolution failed', err)
     return NextResponse.json({ error: 'Could not apply this decision.' }, { status: 500 })

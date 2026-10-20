@@ -1084,6 +1084,7 @@ describe('counseling escrow and unknown payments', () => {
       await prisma.disputeClaim.create({
         data: {
           escrowId,
+          surfaceId: escrowId,
           claimType: 'QUALITY_SHORTFALL',
           requestedRefundBps: 5000,
           encryptedClientStatement: Buffer.from('sealed'),

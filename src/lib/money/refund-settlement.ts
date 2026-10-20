@@ -57,9 +57,14 @@ export function liveRefundSenders(now: Date): RefundSenders {
       await refundSale({ userId: 'system:friday-run', role: 'ADMIN' } as never, saleId, await liveStripe(), now)
       return { ref: null }
     },
-    async coachOrder({ orderId }) {
-      const { refundOrder, liveStripe } = await import('@/lib/coach-products/orders')
-      await refundOrder(orderId, await liveStripe(), now)
+    async coachOrder({ orderId, refundBps }) {
+      const { refundOrder, refundOrderPartially, liveStripe } = await import('@/lib/coach-products/orders')
+      const stripe = await liveStripe()
+      // A gig is attended work, so the band applies to it and most settlements
+      // are partial: the coach keeps their share and the order stays payable
+      // for it. Only a forfeiture or an unattended job refunds the whole.
+      if (refundBps >= 10_000) await refundOrder(orderId, stripe, now)
+      else await refundOrderPartially(orderId, refundBps, stripe, now)
       return { ref: null }
     },
   }

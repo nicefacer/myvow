@@ -258,7 +258,11 @@ export async function settleDueCourseSales(
   const due = await prisma.coachCourseSale.findMany({
     // transferAfter is only the grandfathered hold of a sale made before the
     // wallet took over; a newer sale has none and is due as soon as it is PAID.
-    where: { status: 'PAID', OR: [{ transferAfter: null }, { transferAfter: { lte: now } }] },
+    // `disputedAt: null` is the freeze a claim applies (plan task B4, decision
+    // D5): a disputed sale is not credited to the coach while the two of them
+    // are still settling it, because a credit that has cleared is a credit the
+    // coach can withdraw.
+    where: { status: 'PAID', disputedAt: null, OR: [{ transferAfter: null }, { transferAfter: { lte: now } }] },
     // Least recently touched first: a sale that is deferred is rewritten (its
     // reason is recorded), so it moves to the back instead of starving the rest.
     orderBy: { updatedAt: 'asc' },

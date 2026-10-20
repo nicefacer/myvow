@@ -81,6 +81,20 @@ export type SellerBalance = {
   spentCents: number
   /** When the next pending sale becomes available, if any. */
   nextAvailableAt: Date | null
+  /**
+   * Money inside `availableCents` that a live claim is holding (plan task B4,
+   * decision D5): the unrefunded value of this seller's shop lines with an open
+   * dispute on them.
+   *
+   * It is reported ALONGSIDE the balance rather than taken out of it, and that
+   * is deliberate. The ledger is append-only and its identity --
+   * available + pending = lifetime - refunded - withdrawn - adjusted - spent --
+   * is the thing that makes the wallet auditable; a hold is not a transaction
+   * and must not pretend to be one. What it does instead is bind the paths
+   * where money LEAVES: requestWithdrawal refuses to pay it out and the Friday
+   * run will not transfer against it.
+   */
+  disputedHoldCents: number
 }
 
 export async function sellerBalance(sellerUserId: string, now: Date = new Date()): Promise<SellerBalance> {
@@ -117,7 +131,44 @@ export async function sellerBalance(sellerUserId: string, now: Date = new Date()
     if (e.kind === 'ADMIN_DEBIT' || e.kind === 'ADMIN_CREDIT') adjustedCents += -e.amountCents
     if (e.kind === 'PAYMENT') spentCents += -e.amountCents
   }
-  return { availableCents, pendingCents, lifetimeSalesCents, refundedCents, withdrawnCents, adjustedCents, spentCents, nextAvailableAt }
+  return {
+    availableCents,
+    pendingCents,
+    lifetimeSalesCents,
+    refundedCents,
+    withdrawnCents,
+    adjustedCents,
+    spentCents,
+    nextAvailableAt,
+    disputedHoldCents: await disputedHoldCents(sellerUserId),
+  }
+}
+
+/**
+ * What a live claim is holding back of this seller's money.
+ *
+ * The unrefunded value of every shop line of theirs with an open dispute on
+ * it. Counseling, courses and coach orders need no entry here: each of those
+ * freezes at its own source -- the escrow's state machine, the settlement
+ * sweep, the order sweep -- so the money never reaches the wallet while a
+ * claim is open. A shop sale is already credited by the time anybody disputes
+ * it, which is why it is the one surface that needs a hold.
+ */
+export async function disputedHoldCents(sellerUserId: string): Promise<number> {
+  const lines = await prisma.orderItem.findMany({
+    where: { sellerUserId, disputedAt: { not: null }, refundedAt: null },
+    select: { unitPriceCents: true, quantity: true, refundedCents: true },
+  })
+  return lines.reduce(
+    (sum, l) => sum + Math.max(0, (l.unitPriceCents ?? 0) * l.quantity - l.refundedCents),
+    0
+  )
+}
+
+/** What this seller may actually withdraw: available, less what a claim holds. */
+export async function withdrawableCents(sellerUserId: string, now: Date = new Date()): Promise<number> {
+  const balance = await sellerBalance(sellerUserId, now)
+  return balance.availableCents - balance.disputedHoldCents
 }
 
 /** A seller's own sold lines, newest first. No buyer identity. */

@@ -102,6 +102,7 @@ async function disputedSession(opts: { requestedBps?: number; status?: 'AWAITING
   const claim = await prisma.disputeClaim.create({
     data: {
       escrowId: escrow.id,
+      surfaceId: escrow.id,
       claimType: 'QUALITY_SHORTFALL',
       requestedRefundBps: opts.requestedBps ?? 8_000,
       encryptedClientStatement: Buffer.from('sealed'),

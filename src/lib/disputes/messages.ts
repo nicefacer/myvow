@@ -30,6 +30,7 @@
 import { prisma } from '@/lib/prisma'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { isOpen, type ClaimStatus } from '@/lib/disputes/claim-state'
+import { claimParties } from '@/lib/disputes/surfaces'
 
 const BODY_MIN = 1
 const BODY_MAX = 4_000
@@ -61,24 +62,22 @@ type Access = { role: DisputeRole; status: ClaimStatus; claimId: string }
 async function access(claimId: string, userId: string): Promise<Access> {
   const claim = await prisma.disputeClaim.findUnique({
     where: { id: claimId },
-    select: {
-      id: true,
-      status: true,
-      escrow: { select: { subjectId: true, counselorId: true } },
-    },
+    select: { id: true, status: true },
   })
   if (!claim) throw new DisputeThreadRefused('NOT_FOUND', 404, 'That claim is not one of yours.')
 
-  const [me, counselor] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { subjectId: true, role: true } }),
-    prisma.counselor.findUnique({ where: { id: claim.escrow.counselorId }, select: { userId: true } }),
+  // Through the surface adapter, so a thread on a course or a shop line is
+  // authorised by exactly the same rule as one on a session.
+  const [me, parties] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    claimParties(claimId),
   ])
-  if (!me) throw new DisputeThreadRefused('NOT_YOURS', 404, 'That claim is not one of yours.')
+  if (!me || !parties) throw new DisputeThreadRefused('NOT_YOURS', 404, 'That claim is not one of yours.')
 
   const role: DisputeRole | null =
-    counselor?.userId === userId
+    parties.sellerUserId === userId
       ? 'SELLER'
-      : me.subjectId && me.subjectId === claim.escrow.subjectId
+      : parties.buyerUserId === userId
         ? 'BUYER'
         : me.role === 'ADMIN' || me.role === 'SUPER_ADMIN'
           ? 'ADMIN'
