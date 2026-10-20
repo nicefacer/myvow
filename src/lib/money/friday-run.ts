@@ -65,6 +65,7 @@ import { prisma } from '@/lib/prisma'
 import type { PayoutStripe } from '@/lib/shop/payouts'
 import { walletLockKey } from '@/lib/wallet/lock'
 import { sourcesFor } from './payout-state'
+import type { RefundSenders } from './refund-queue'
 import { settleRefunds } from './refund-settlement'
 
 const DEFAULT_LIMIT = 100
@@ -95,7 +96,7 @@ const TRANSFER_TRANSACTION_TIMEOUT_MS = 120_000
 const REASON_MAX = 300
 
 export interface FridayRunResult {
-  /** Always 0 until queued refunds exist; see refund-settlement.ts. */
+  /** Refunds sent in phase 1, before any seller was paid (refund-queue.ts). */
   refundsSettled: number
   /** Includes a payout Stripe had already transferred, recorded without sending again (logged). */
   payoutsPaid: number
@@ -311,14 +312,16 @@ async function recordRefusal(candidate: Candidate, reason: string, now: Date): P
 
 export async function runFridaySettlement(
   stripeApi: PayoutStripe,
-  opts: { now?: Date; limit?: number } = {}
+  opts: { now?: Date; limit?: number; refundSenders?: RefundSenders } = {}
 ): Promise<FridayRunResult> {
   const now = opts.now ?? new Date()
   const limit = opts.limit ?? fridayRunLimit()
   if (!Number.isInteger(limit) || limit < 1) throw new RangeError('The Friday run limit must be a whole number of at least 1.')
 
   // Phase 1: refunds, before anybody is paid. If this throws, nothing below runs.
-  const refundsSettled = await settleRefunds(now)
+  // The senders are injectable for the same reason stripeApi is: a test must be
+  // able to settle a refund without reaching a payment processor.
+  const refundsSettled = await settleRefunds(now, opts.refundSenders)
 
   // Phase 2: authorised payouts, first come first served. queuedAt is
   // microsecond precision and id breaks any tie, so the order is total.
