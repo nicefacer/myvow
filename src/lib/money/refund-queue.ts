@@ -136,6 +136,65 @@ export async function queueRefund(
   }
 }
 
+/**
+ * Records a refund that has ALREADY been sent, for the one path that does not
+ * wait for a Friday: a digital purchase refunded inside its 7-hour window
+ * (resolution R3, src/lib/money/digital-refund.ts).
+ *
+ * The row is written SENT because that is what happened. It exists so that one
+ * table answers "what refunds has this buyer had" whatever route they came
+ * from, and so the retained transaction fee is on record for a receipt. Same
+ * idempotency as queueRefund, which matters more here: this is the only refund
+ * path a buyer can trigger themselves, so a double-clicked button reaches it
+ * twice.
+ */
+export async function recordSentRefund(
+  input: QueueRefundInput & { sentAt: Date; gatewayRefundRef?: string | null }
+): Promise<{ refundId: string; alreadyRecorded: boolean }> {
+  assertSettlementBps(input.refundBps)
+  if (input.refundBps <= 0) throw new Error('A refund of nothing is not a refund.')
+  if (!Number.isInteger(input.refundCents) || input.refundCents < 0) {
+    throw new Error('A recorded refund needs the whole number of cents the buyer got back.')
+  }
+
+  const where = {
+    surface: input.surface,
+    surfaceId: input.surfaceId,
+    disputeClaimId: input.disputeClaimId ?? null,
+  }
+  const existing = await prisma.refundRequest.findFirst({ where, select: { id: true } })
+  if (existing) return { refundId: existing.id, alreadyRecorded: true }
+
+  try {
+    const row = await prisma.refundRequest.create({
+      data: {
+        ...where,
+        buyerUserId: input.buyerUserId,
+        sellerUserId: input.sellerUserId,
+        refundBps: input.refundBps,
+        refundCents: input.refundCents,
+        retainedFeeCents: input.retainedFeeCents ?? 0,
+        currency: input.currency ?? 'USD',
+        status: 'SENT',
+        agreedAt: input.agreedAt ?? input.sentAt,
+        // It was sent in the same breath as it was agreed, so the run it was
+        // "due" in is the moment it happened. Nothing reads it for a SENT row,
+        // and leaving it null would make the column nullable for one case.
+        dueRunAt: input.sentAt,
+        sentAt: input.sentAt,
+        gatewayRefundRef: input.gatewayRefundRef ?? null,
+        attempts: 1,
+      },
+      select: { id: true },
+    })
+    return { refundId: row.id, alreadyRecorded: false }
+  } catch (error) {
+    const already = await prisma.refundRequest.findFirst({ where, select: { id: true } })
+    if (already) return { refundId: already.id, alreadyRecorded: true }
+    throw error
+  }
+}
+
 /** The surface refund paths, injected so a test never reaches Stripe. */
 export interface RefundSenders {
   escrow(input: { escrowId: string; refundBps: number }): Promise<{ ref: string | null }>
