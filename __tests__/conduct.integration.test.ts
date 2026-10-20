@@ -126,11 +126,15 @@ describe('the queue and the decision', () => {
     const reporter = await makeUser()
     const about = await makeUser()
     const admin = await makeUser('ADMIN')
-    await reportConduct({ reporterUserId: reporter.id, aboutUserId: about.id, detail: DETAIL, now: NOW })
+    const { reportId } = await reportConduct({ reporterUserId: reporter.id, aboutUserId: about.id, detail: DETAIL, now: NOW })
 
     const queue = await pendingConductReports(admin)
-    expect(queue.length).toBeGreaterThan(0)
-    expect(queue[0].detail).toContain('swore')
+    // This run's own report, not whatever is oldest in the queue: each test
+    // run wraps a fresh PHI data key, so a row an earlier run left behind
+    // cannot be decrypted by this one and says so instead.
+    const mine = queue.find((r) => r.id === reportId)
+    expect(mine).toBeDefined()
+    expect(mine?.detail).toContain('swore')
 
     for (const role of ['MEMBER', 'COACH', 'STAFF']) {
       await expect(pendingConductReports({ id: 'someone', role })).rejects.toMatchObject({ status: 403 })
