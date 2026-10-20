@@ -124,6 +124,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   a route has no timer:
   - `POST /api/cron/release-escrow`: hourly, on the hour. If it never runs,
     escrow is never auto-released and counselors go unpaid.
+  - `POST /api/cron/dispute-deadlines`: hourly, at ten past. Escalates a claim
+    whose 48 hours has run out to a named reviewer, and moves no money (the
+    claim state table gives SYSTEM no edge to RESOLVED). If it never runs, a
+    claim whose deadline passed waits for ever on somebody who has stopped
+    answering, with the buyer's money frozen and the seller unpaid.
   - `POST /api/cron/sermon-jobs`: every 2 minutes. If it never runs, uploaded
     sermons stay queued forever, and Azure-pipeline sermons waiting on the
     scripture check never become READY.
