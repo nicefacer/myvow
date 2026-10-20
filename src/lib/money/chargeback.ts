@@ -79,6 +79,7 @@ import { productPayoutCents } from '@/lib/coach-products/orders'
 import { notifyUser } from '@/lib/notifications/emit'
 import { giveBackChargebackDebits } from '@/lib/wallet/chargeback-reversal'
 import { lockWallets, WALLET_TX_OPTIONS } from '@/lib/wallet/lock'
+import type { EarningKind } from '@/lib/wallet/wallet'
 
 export type ChargebackInput = {
   paymentIntentId: string | null
@@ -543,7 +544,10 @@ async function coachUserOf(counselorId: string, saleRef: string, disputeId: stri
 async function owedShare(
   tx: Prisma.TransactionClient,
   saleRef: string,
-  creditKind: 'COURSE_EARNING' | 'SERVICE_EARNING',
+  // Every kind of earning credit this ledger holds: a counseling session, a
+  // course sale, a coach product order. One function, because what a seller
+  // owes back is worked out the same way whichever surface credited them.
+  creditKind: EarningKind,
   status: string,
   expectedCents: number
 ): Promise<{ cents: number; maturesWith: Date | null }> {
