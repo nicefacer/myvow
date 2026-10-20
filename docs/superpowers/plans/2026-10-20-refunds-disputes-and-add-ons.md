@@ -7,6 +7,20 @@ published band, on a weekly cycle, with a named human only when they cannot
 agree -- and a buyer who wants more work has somewhere to buy it instead of
 claiming a refund.
 
+**STATUS: every task in this plan was built on 2026-10-20**, in the order
+written, each with its own commit on `money-safety-core`. The checkboxes are
+ticked and the task text is left exactly as it was, so the plan still reads as
+the brief it was rather than as a report. Two things changed while building
+that a reader should know: task B3's ticketing turned out to exist already
+(Slice 6) and was extended rather than built, and task B4 grew a partial-refund
+path for coach orders, because the band settles attended work at 30-80% and a
+gig is attended work.
+
+**Not built, and named here so it is not assumed:** the buyer-facing and
+seller-facing screens. Everything is reachable by API and covered by tests, and
+the admin queue serves all four surfaces, but filing a claim, answering one,
+asking for an add-on or reporting conduct are routes rather than pages.
+
 **Spec:** `docs/superpowers/specs/2026-10-18-money-custody-refunds-disputes-design.md`
 **Amendments (read first):** `docs/superpowers/specs/2026-10-20-refunds-disputes-conduct-amendments.md`
 
@@ -146,14 +160,14 @@ Why a row rather than a queue table per surface: the Friday run has to settle
 every refund in one ordered pass before any payout, and `settleRefunds` is
 already the seam it calls (`src/lib/money/refund-settlement.ts`).
 
-- [ ] Step 1: Write the failing tests (edges, sources, terminals, and that a
+- [x] Step 1: Write the failing tests (edges, sources, terminals, and that a
       SELLER actor can never move a refund at all).
-- [ ] Step 2: Run them; expect a module-not-found failure.
-- [ ] Step 3: Implement the pure table.
-- [ ] Step 4: Add the model, migrate, classify for residency (it holds no PHI;
+- [x] Step 2: Run them; expect a module-not-found failure.
+- [x] Step 3: Implement the pure table.
+- [x] Step 4: Add the model, migrate, classify for residency (it holds no PHI;
       it holds money figures and two user ids).
-- [ ] Step 5: Run the tests.
-- [ ] Step 6: Commit.
+- [x] Step 5: Run the tests.
+- [x] Step 6: Commit.
 
 ### Task A2: queueRefund, and the Friday run that sends it
 
@@ -403,15 +417,15 @@ rate needs a volume floor before it counts.
 
 ## Final verification
 
-- [ ] `npm run test:db:reset && npm test` -- compare against the known-failing
+- [x] `npm run test:db:reset && npm test` -- compare against the known-failing
       list in Global Constraints; nothing new may fail.
-- [ ] `npm run typecheck` -- the pre-existing
+- [x] `npm run typecheck` -- the pre-existing
       `coach/provider-dashboard/settings/store` error is the only allowed
       failure.
-- [ ] `npx eslint src --ext .ts,.tsx --max-warnings 0`.
-- [ ] Plain ASCII across every new file.
-- [ ] Every new env accessor added to `.env.example` with its default and range.
-- [ ] The refund policy page still agrees with the code: run
+- [x] `npx eslint src --ext .ts,.tsx --max-warnings 0`.
+- [x] Plain ASCII across every new file.
+- [x] Every new env accessor added to `.env.example` with its default and range.
+- [x] The refund policy page still agrees with the code: run
       `__tests__/refund-policy-page.test.tsx`, and update the page in the same
       commit as any policy figure that moves.
 

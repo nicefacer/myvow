@@ -79,10 +79,17 @@ is a dispute-fee constant (env-backed, documented default, US) and the removal
 of the proportioning for the chargeback path only -- refunds are unaffected and
 stay proportional.
 
-One limit the owner should know: this recovers MyVow's loss from the seller's
-future earnings, not from their bank. A seller who never earns again on MyVow
-leaves the debt unpaid, and chasing it is a collections question, not a code
-one.
+One limit the owner was told about: this recovers MyVow's loss from the
+seller's future earnings, not from their bank. A seller who never earns again
+on MyVow leaves the debt unpaid.
+
+**M2a. Unrecoverable debts are written off, and MyVow bears them.** The owner's
+answer, 2026-10-20: "we shall write off some debts when necessary and bear it."
+So the debt is not chased and not sold on; a named administrator clears it with
+a reason, the seller is told, and the ledger entry says in as many words that
+MyVow bore it. Built as `src/lib/money/write-off.ts`: it refuses to write off a
+wallet that is not in debt, and refuses to write off more than is owed, because
+either of those is a payment and a payment should have to be typed as one.
 
 ## M3. Conduct and money are two tracks that never touch
 
@@ -149,6 +156,15 @@ Four surfaces, all four the owner's requirement:
 
 The step-by-step flow stays as D10 set it out, with the band from M1 binding
 each figure.
+
+**M4a. A human takes the final decision, without prejudice.** The owner's
+instruction when the design was put to them: our own staff decide an
+escalation, and they decide it on the evidence. Built that way: the AI brief
+carries no figure and never has, the band binds the reviewer exactly as it
+binds the parties, every resolution names the person who made it, the state
+table gives staff no way into a claim the two parties are still settling, and
+the conduct track cannot reach the decision at all (M3). What a reviewer may
+weigh is the work; what they may not weigh is how either party behaved.
 
 ## M5. Refunds are worked Monday to Thursday and sent on Friday
 
@@ -227,23 +243,28 @@ Built and committed (phase 1 plus the freeze):
   chargebacks on every surface, `CODEOWNERS` on the money paths, and the
   chargeback freeze with its two network-decided exits.
 
-Not built, in the order it should be built:
+**Everything above is now built** (2026-10-20), in this order:
 
-1. The refund band of M1 (small, money-correctness, nothing depends on it).
-2. The chargeback recovery of M2 (small, money-correctness).
-3. The refund queue, the Monday-to-Thursday working window and Friday-only
-   settlement (M5), and the full-refund arithmetic of M7.
-4. Digital finality at 7 hours (M7).
-5. The dispute system: claim with counter-offer, ticketing, chat, email, on
-   counseling first and then every other surface (M4, M6).
-6. Add-ons (M8).
-7. The refund policy page rewrite, the terms and conditions conduct list, the
-   conduct track (M3), and the refund-rate link into `coach-ranking.ts` (D14).
+1. The refund band of M1, and the chargeback recovery of M2.
+2. The refund policy page, the terms' conduct list, and the money settings
+   table in the pre-launch checklist.
+3. The refund queue behind the Friday run, and the self-service 7-hour digital
+   refund (M5, M7).
+4. The dispute system: the counter-offer stage, the claim thread, the ticket
+   link, the step emails, and claims on every surface with a freeze on each
+   (M4, M6, D11).
+5. Add-ons (M8), the conduct track (M3), the refund-rate ranking link (D14),
+   and the write-off of M2a.
 
-Items 1 and 2 are a day's work and are being done now. Items 3 and 4 are the
-next plan. Item 5 is the largest piece in the whole programme and needs its own
-spec against the 49.5 / 50.5 constraint of M4. Items 6 and 7 follow it, because
-the policy page must describe mechanics that exist.
+The plan it was built from, task by task, is
+`../plans/2026-10-20-refunds-disputes-and-add-ons.md`.
+
+What is deliberately NOT built, and should be decided before launch rather than
+discovered: nobody has yet built the buyer-facing and seller-facing SCREENS for
+any of it. Every part of this is reachable by API and covered by tests, and the
+admin queue shows claims from all four surfaces, but a client filing a claim or
+a coach answering one has routes rather than pages. That is the next piece of
+work, and it is interface rather than money.
 
 ## Still the owner's
 
