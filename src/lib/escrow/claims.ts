@@ -1,4 +1,5 @@
 import type { EscrowStatusName } from '@/lib/escrow/state'
+import { OPEN_CLAIM_STATUSES, type ClaimStatus } from '@/lib/disputes/claim-state'
 import {
   RefundOutsideBandError,
   isInRefundBand,
@@ -16,19 +17,23 @@ import {
  */
 export type ClaimTypeName = 'SCOPE_FAILURE' | 'QUALITY_SHORTFALL' | 'MISREPRESENTATION'
 
-export type ClaimStatusName = 'AWAITING_COUNSELOR' | 'AWAITING_REVIEW' | 'RESOLVED' | 'WITHDRAWN'
+export type ClaimStatusName = ClaimStatus
 
 /**
  * A claim still waiting on somebody, and so still a reason to hold the money.
  *
- * The two DisputeStatus values that are not an ending: the counselor has yet
- * to reply, or a reviewer has yet to decide. RESOLVED carries the decision and
- * WITHDRAWN means the client dropped it, and neither holds anything any more.
+ * Re-exported from the claim state table (src/lib/disputes/claim-state.ts)
+ * rather than listed again here. It was a literal pair until the
+ * party-to-party stage landed, and the day AWAITING_CLIENT was added a second
+ * list would have gone stale silently: a claim waiting on the BUYER would have
+ * stopped counting as open, the escrow freeze would have lifted underneath
+ * them, and the money could have released while they were still deciding.
+ *
  * This is the set /admin/disputes queues, and it is what decides whether a
  * chargeback MyVow wins may return an escrow to HELD -- a live claim keeps it
  * DISPUTED, because unfreezing would release money the claim is contesting.
  */
-export const OPEN_CLAIM_STATUSES = ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] as const
+export { OPEN_CLAIM_STATUSES } from '@/lib/disputes/claim-state'
 
 export function isOpenClaim(claim: { status: string } | null | undefined): boolean {
   if (!claim) return false

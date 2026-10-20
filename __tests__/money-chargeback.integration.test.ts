@@ -1077,7 +1077,10 @@ describe('counseling escrow and unknown payments', () => {
      * An opaque sealed statement. Never decrypted here: what a client writes
      * about counseling is PHI, and this test only needs the claim to exist.
      */
-    async function claimOn(escrowId: string, status: 'AWAITING_COUNSELOR' | 'AWAITING_REVIEW' | 'RESOLVED' | 'WITHDRAWN') {
+    async function claimOn(
+      escrowId: string,
+      status: 'AWAITING_COUNSELOR' | 'AWAITING_CLIENT' | 'AWAITING_REVIEW' | 'RESOLVED' | 'WITHDRAWN'
+    ) {
       await prisma.disputeClaim.create({
         data: {
           escrowId,
@@ -1112,7 +1115,10 @@ describe('counseling escrow and unknown payments', () => {
     })
 
     it('leaves a won dispute DISPUTED when the client also has an open claim, and only clears the marker', async () => {
-      for (const status of ['AWAITING_COUNSELOR', 'AWAITING_REVIEW'] as const) {
+      // Every open state, AWAITING_CLIENT included: a claim waiting on the
+      // BUYER is as live as one waiting on the seller, and unfreezing under it
+      // would let the window run out while they were still deciding.
+      for (const status of ['AWAITING_COUNSELOR', 'AWAITING_CLIENT', 'AWAITING_REVIEW'] as const) {
         const e = await freeze(`wonc_${status}`)
         await claimOn(e.id, status)
 

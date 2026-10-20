@@ -3723,6 +3723,10 @@ enum DisputeClaimType {
 
 enum DisputeStatus {
   AWAITING_COUNSELOR
+  /// The seller has answered with a counter-offer and the buyer has to accept
+  /// or reject it (decision D10). As OPEN as AWAITING_COUNSELOR: the money
+  /// stays frozen and a won chargeback must not unfreeze the escrow under it.
+  AWAITING_CLIENT
   AWAITING_REVIEW
   RESOLVED
   WITHDRAWN
@@ -3749,6 +3753,21 @@ model DisputeClaim {
   counselorReplyDueAt      DateTime  @db.Timestamptz(6)
   keyVersion               Int       @default(1)
 
+  /// The seller's counter-offer, in basis points of the price, and when they
+  /// made it. One counter-offer only: a second is refused, because an open
+  /// negotiation is a pressure tactic against whichever party needs the money
+  /// more (amendment M4).
+  counterOfferBps Int?
+  counterOfferAt  DateTime? @db.Timestamptz(6)
+  /// The buyer's own deadline to accept or reject, the same 48 hours the seller
+  /// gets. Symmetric on purpose: two different numbers are harder to publish
+  /// and give one side longer to apply pressure.
+  clientDecisionDueAt DateTime? @db.Timestamptz(6)
+  /// Who ended it: the two parties agreeing, or a named administrator. A
+  /// settlement weighs less than a decision in the ranking (resolution R6) and
+  /// this is what tells them apart.
+  settledBy DisputeSettledBy?
+
   status DisputeStatus @default(AWAITING_COUNSELOR)
 
   /// A real user id, deliberately. Accountability for a money decision has to
@@ -3769,7 +3788,19 @@ model DisputeClaim {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([status, createdAt])
+  /// What the deadline cron asks for: claims whose clock has run out.
+  @@index([status, counselorReplyDueAt])
+  @@index([status, clientDecisionDueAt])
   @@map("dispute_claims")
+}
+
+/// How a claim ended.
+enum DisputeSettledBy {
+  /// The buyer and the seller agreed between themselves, with no staff
+  /// involvement at all. The ordinary path (amendment M6).
+  PARTIES
+  /// A named administrator decided an escalation.
+  ADMIN
 }
 
 /// The AI's structured brief on a claim.
