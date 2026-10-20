@@ -396,13 +396,28 @@ async function escrowTarget(refs: string[], input: ChargebackInput): Promise<Tar
 async function shopTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
   const order = await prisma.order.findFirst({
     where: { transactionId: paymentIntentId },
-    select: { totalCents: true, items: { select: { id: true, sellerUserId: true, unitPriceCents: true } } },
+    select: { totalCents: true, taxCents: true, items: { select: { id: true, sellerUserId: true, unitPriceCents: true } } },
   })
   if (!order) return null
-  // What the buyer paid, and so what a dispute is a fraction OF. The order's
-  // lines never change after payment and neither does this, so a replay derives
-  // the same figures.
-  const chargedCents = order.totalCents ?? 0
+  // What the buyer paid, and so what a dispute is a fraction OF.
+  //
+  // totalCents is PRE-TAX: it is products + shipping + adminFee +
+  // processingFee, and the schema spells the rest out -- "buyer pays =
+  // products + shipping + adminFee + processingFee + tax". markShopOrderPaid
+  // is the proof, asserting BOTH `subtotal !== order.totalCents` and
+  // `session.amount_total !== order.totalCents + taxCents` against what Stripe
+  // actually charged, and writing taxCents without touching totalCents. So the
+  // tax has to be added back here: leaving it out makes the fraction too large
+  // and the seller bears more than their share -- the same error, in the same
+  // direction, that proportioning was added to fix. coachProductTarget does
+  // exactly this with `order.grossCents + order.taxCents`, and payOne checks
+  // its charge the same way.
+  //
+  // Both are nullable for orders priced before the integer-cents columns
+  // existed; proportion() returns the share untouched when the charge is
+  // unknown, which is the old behaviour and never takes more. Neither column
+  // changes after payment, so a replay derives the same figures.
+  const chargedCents = (order.totalCents ?? 0) + (order.taxCents ?? 0)
 
   // Lines that were ever credited to a seller (the same test creditSales uses).
   const sold = order.items.filter((i) => i.sellerUserId !== null && i.unitPriceCents !== null)
@@ -432,14 +447,10 @@ async function shopTarget(paymentIntentId: string, disputeCents: number, dispute
       // bear the whole disputed amount up to their credit: on a $50 line in a
       // $55 charge with a $25 dispute the seller bore $25 where their share of
       // it is $22.72, and MyVow's fee and the tax came out of the seller. The
-      // denominator is what the buyer actually paid (totalCents: products,
-      // shipping, the admin fee, the processing fee and tax), which is the
-      // figure Stripe disputes against and the same choice courseTarget makes
-      // with grossCents and coachProductTarget with gross plus tax.
-      //
-      // totalCents is nullable for orders priced before the integer-cents
-      // columns existed; proportion() returns the share untouched when the
-      // charge is unknown, which is the old behaviour and never takes more.
+      // denominator is chargedCents, worked out above: what the buyer actually
+      // paid, tax included, which is the figure Stripe disputes against and the
+      // same choice courseTarget makes with grossCents and coachProductTarget
+      // with gross plus tax.
       const shares = owed.map((cents) => proportion(cents, disputeCents, chargedCents))
       // Still capped afterwards: proportional shares cannot exceed the dispute
       // when they sum to no more than the charge, but this is the backstop for

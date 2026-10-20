@@ -110,7 +110,15 @@ async function makeProduct(opts: { sellerUserId?: string | null; price?: number 
   })
 }
 
-async function paidShopOrder(lines: { productId: string; quantity?: number }[]) {
+/**
+ * A paid shop order. `taxCents` is tax Stripe added ON TOP of the server's
+ * price, exactly as a live checkout does: markShopOrderPaid asserts both
+ * `amount_subtotal === totalCents` and `amount_total === totalCents + taxCents`,
+ * so this fixture has to hand it the same two figures a real session carries.
+ * It returns `chargedCents` -- what the buyer actually paid -- which is the
+ * number a dispute is a fraction of.
+ */
+async function paidShopOrder(lines: { productId: string; quantity?: number }[], taxCents = 0) {
   const buyer = await makeUser()
   const { orderId } = await shop.startShopCheckout(
     {
@@ -131,15 +139,22 @@ async function paidShopOrder(lines: { productId: string; quantity?: number }[]) 
       id: order.stripeCheckoutSessionId,
       metadata: { orderId },
       amount_subtotal: order.totalCents,
-      amount_total: order.totalCents,
-      total_details: { amount_tax: 0 },
+      amount_total: (order.totalCents as number) + taxCents,
+      total_details: { amount_tax: taxCents },
       currency: 'usd',
       payment_status: 'paid',
       payment_intent: `pi_${orderId}`,
     } as never,
     CREDITED
   )
-  return { orderId, paymentIntentId: `pi_${orderId}`, totalCents: order.totalCents as number }
+  return {
+    orderId,
+    paymentIntentId: `pi_${orderId}`,
+    /** Pre-tax: products + shipping + the admin fee + the processing fee. */
+    totalCents: order.totalCents as number,
+    /** What the buyer paid, which is what Stripe raises a dispute against. */
+    chargedCents: (order.totalCents as number) + taxCents,
+  }
 }
 
 describe('a shop sale', () => {
@@ -241,8 +256,9 @@ describe('a shop sale', () => {
    * seller bears their share of the disputed FRACTION, not the whole disputed
    * amount up to their credit: MyVow's fee, the shipping and the tax are not
    * the seller's money and must not come out of them. The denominator is what
-   * the buyer paid (the order's totalCents), which is the figure Stripe
-   * disputes against. The seller's lines never add up to the whole charge --
+   * the buyer paid -- the order's totalCents PLUS its taxCents, because
+   * totalCents is pre-tax -- which is the figure Stripe disputes against. The
+   * seller's lines never add up to the whole charge --
    * the admin fee and the processing fee are added on top of them (spec A1,
    * all fees come from the buyer) -- so every partial dispute has a
    * proportional answer that differs from the capped one.
@@ -253,7 +269,9 @@ describe('a shop sale', () => {
       { productId: (await makeProduct({ sellerUserId: seller, price: 20 })).id },
       { productId: (await makeProduct({ price: 80 })).id },
     ])
-    const charged = sale.totalCents
+    // No tax on this one, so the charge is the pre-tax total; the case below
+    // is the one that tells the two denominators apart.
+    const charged = sale.chargedCents
     const disputed = Math.floor(charged / 2)
 
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: disputed, disputeId: dispute('h') }, DISPUTED_AT)
@@ -280,16 +298,51 @@ describe('a shop sale', () => {
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: 1200, disputeId: dispute('h2') }, DISPUTED_AT)
 
     const [entry] = await chargebackRows(dispute('h2'))
-    expect(entry.amountCents).toBe(-Math.floor((5000 * 1200) / sale.totalCents))
+    expect(entry.amountCents).toBe(-Math.floor((5000 * 1200) / sale.chargedCents))
     // Strictly less than the whole disputed amount: the difference is MyVow's.
     expect(entry.amountCents).toBeGreaterThan(-1200)
+  })
+
+  /**
+   * The denominator includes the tax, because the buyer paid it.
+   *
+   * `Order.totalCents` is PRE-tax -- markShopOrderPaid asserts
+   * `amount_subtotal === totalCents` and `amount_total === totalCents + taxCents`
+   * against what Stripe actually charged -- so using totalCents alone makes the
+   * fraction too large and the seller bears more than their share. That is the
+   * same error, in the same direction, that proportioning was added to fix.
+   *
+   * Everything here is computed from the buyer's charge and the figures handed
+   * to the fixture, never from the implementation's own denominator, so the
+   * test cannot agree with a wrong one.
+   */
+  it('counts the tax the buyer paid in the charge the dispute is a fraction of', async () => {
+    const seller = await makeUser('COACH')
+    const TAX = 400
+    const LINE = 5000
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller, price: LINE / 100 })).id }], TAX)
+
+    // The fixture charged Stripe the pre-tax total plus the tax, as a live
+    // session does. Both denominators are therefore in play and differ by 400.
+    expect(sale.chargedCents).toBe(sale.totalCents + TAX)
+
+    const disputed = Math.floor(sale.chargedCents / 2)
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: disputed, disputeId: dispute('h4') }, DISPUTED_AT)
+
+    const [entry] = await chargebackRows(dispute('h4'))
+    const owedOnTheRealCharge = Math.floor((LINE * disputed) / sale.chargedCents)
+    const owedIfTaxWereIgnored = Math.floor((LINE * disputed) / sale.totalCents)
+    // The two really do differ, so this case discriminates rather than merely
+    // restating whichever formula the code happens to use.
+    expect(owedIfTaxWereIgnored).toBeGreaterThan(owedOnTheRealCharge)
+    expect(entry.amountCents).toBe(-owedOnTheRealCharge)
   })
 
   it('still takes the whole credited share when the dispute is for the whole charge', async () => {
     const seller = await makeUser('COACH')
     const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller, price: 20 })).id }])
     await recordChargeback(
-      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('h3') },
+      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.chargedCents, disputeId: dispute('h3') },
       DISPUTED_AT
     )
     expect((await chargebackRows(dispute('h3')))[0].amountCents).toBe(-2000)
