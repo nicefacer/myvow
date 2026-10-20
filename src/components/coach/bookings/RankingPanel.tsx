@@ -15,6 +15,10 @@ const FACTOR: Record<keyof typeof RANKING_WEIGHTS, { label: string; tip: string 
   response: { label: 'Reply speed', tip: 'Answer new messages within the hour where you can.' },
   activity: { label: 'Recent activity', tip: 'Sign in regularly; being online shows clients you are reachable.' },
   engagement: { label: 'Search clicks', tip: 'A clear photo, title and starting rate make visitors click through.' },
+  refunds: {
+    label: 'Refunds',
+    tip: 'How much of your finished work came back as a refund. A low rate helps your placement. Below ten finished jobs it is not scored at all, because one refund out of three says more about the arithmetic than about you.',
+  },
   completed: { label: 'Completed work', tip: 'Finished sessions and accepted service orders count here.' },
 }
 

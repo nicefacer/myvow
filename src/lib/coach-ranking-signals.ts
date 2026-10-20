@@ -33,7 +33,7 @@ export async function rankingSignals(profiles: RankableProfile[], now: Date = ne
   const since30 = new Date(now.getTime() - 30 * DAY)
   const since180 = new Date(now.getTime() - 180 * DAY)
 
-  const [presence, events, orders, sessions, responses] = await Promise.all([
+  const [presence, events, orders, sessions, refundedOrders, refundedSessions, responses] = await Promise.all([
     prisma.userPresence.findMany({ where: { userId: { in: userIds } }, select: { userId: true, lastSeenAt: true } }),
     prisma.coachStorefrontEvent.groupBy({
       by: ['profileId', 'kind'],
@@ -54,6 +54,33 @@ export async function rankingSignals(profiles: RankableProfile[], now: Date = ne
           _count: { _all: true },
         })
       : Promise.resolve([]),
+    // Refunds over the same window as the finished work, counted as JOBS.
+    // Both halves of a refund show up here: an order refunded whole (status
+    // REFUNDED) and one settled part-way (refundedBps above zero), because a
+    // coach who settles fairly with an unhappy client has still had a job come
+    // back, and a coach who refuses everything should not look better for it.
+    counselorIds.length
+      ? prisma.coachProductOrder.groupBy({
+          by: ['counselorId'],
+          where: {
+            counselorId: { in: counselorIds },
+            paidAt: { gte: since180 },
+            OR: [{ status: 'REFUNDED' }, { refundedBps: { gt: 0 } }],
+          },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    counselorIds.length
+      ? prisma.escrowTransaction.groupBy({
+          by: ['counselorId'],
+          where: {
+            counselorId: { in: counselorIds },
+            status: { in: ['REFUNDED', 'PARTIALLY_REFUNDED'] },
+            refundedAt: { gte: since180 },
+          },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
     Promise.all(profiles.map((p) => coachResponseMinutes(p.userId).catch(() => null))),
   ])
 
@@ -63,6 +90,10 @@ export async function rankingSignals(profiles: RankableProfile[], now: Date = ne
   const done = new Map<string, number>()
   for (const row of [...orders, ...sessions]) {
     done.set(row.counselorId, (done.get(row.counselorId) ?? 0) + row._count._all)
+  }
+  const back = new Map<string, number>()
+  for (const row of [...refundedOrders, ...refundedSessions]) {
+    back.set(row.counselorId, (back.get(row.counselorId) ?? 0) + row._count._all)
   }
 
   profiles.forEach((p, i) => {
@@ -74,6 +105,7 @@ export async function rankingSignals(profiles: RankableProfile[], now: Date = ne
       impressions: count(p.id, 'SEARCH_IMPRESSION'),
       clicks: count(p.id, 'SEARCH_CLICK'),
       completed: p.counselorId ? done.get(p.counselorId) ?? 0 : 0,
+      refunded: p.counselorId ? back.get(p.counselorId) ?? 0 : 0,
       acceptingClients: p.acceptingClients,
     })
   })
