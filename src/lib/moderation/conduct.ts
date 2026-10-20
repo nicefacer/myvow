@@ -216,7 +216,7 @@ export async function decideConductReport(input: {
     actionId = action.actionId
   } else {
     await notifyUser(report.aboutUserId, {
-      category: 'account',
+      category: 'support',
       severity: 'INFO',
       title: 'A report about you was closed with no action',
       message:
@@ -273,7 +273,7 @@ export async function applyConductAction(input: {
   })
 
   await notifyUser(input.userId, {
-    category: 'account',
+    category: 'support',
     severity: 'ACTION',
     title:
       input.kind === 'WARNING'
