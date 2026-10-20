@@ -419,6 +419,15 @@ describe('runProductOrderSweep', () => {
    * payout -- settleDueCourseSales already wraps each sale this way, and this
    * sweep shares its cron route, so an unguarded throw here used to take the
    * course half of that run down with it as well.
+   *
+   * The failure has to be injected somewhere payOne does NOT already catch. It
+   * wraps `settledProcessorFee` in its own try/catch and turns a throw there
+   * into a deferral, so stubbing Stripe to throw exercises the deferral path
+   * and leaves `failed` at 0. What is genuinely uncaught is the counselor
+   * lookup, the release transaction, and `defer`'s own write -- so this spies
+   * `prisma.coachProductOrder.update`, the single statement inside `defer`,
+   * and throws for the stuck order only. That reproduces "a failed defer()
+   * update", which is the example the production comment names.
    */
   it('carries on after one order throws, and logs its cause', async () => {
     const stuck = await deliveredOrder(f)
@@ -427,16 +436,27 @@ describe('runProductOrderSweep', () => {
     const healthy = await deliveredOrder(other)
     await buyerMove(healthy, other.buyerId, 'accept')
 
+    // Route the stuck order into defer(), which is where the write below is.
+    const stuckSession = (await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: stuck } })).stripeCheckoutSessionId
     const stripe = fakeStripe()
     stripe.settledProcessorFee.mockImplementation(async (sessionId: string) => {
-      const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: stuck } })
-      if (sessionId === row.stripeCheckoutSessionId) throw new Error('a bug, not a Stripe refusal')
+      if (sessionId === stuckSession) throw new Error('Stripe refused, so this order defers')
       return { status: 'settled', feeCents: 900, feeCurrency: 'usd', chargeAmountCents: PRICE, chargeCurrency: 'usd', feeRef: 'txn_1' }
     })
+
+    // ... and make defer()'s own write fail for it, which payOne does not catch.
+    const realUpdate = prisma.coachProductOrder.update.bind(prisma.coachProductOrder)
+    const update = jest
+      .spyOn(prisma.coachProductOrder, 'update')
+      .mockImplementation((async (args: { where?: { id?: string } }) => {
+        if (args?.where?.id === stuck) throw new Error('could not record the deferral')
+        return realUpdate(args as never)
+      }) as never)
     const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
 
     const res = await runProductOrderSweep(stripe, { now: new Date(Date.now() + 8 * DAY) })
 
+    update.mockRestore()
     expect(log).toHaveBeenCalled()
     log.mockRestore()
     expect(res.failed).toBeGreaterThanOrEqual(1)
