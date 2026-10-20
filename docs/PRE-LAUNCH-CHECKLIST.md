@@ -279,8 +279,27 @@ passes.
   and set `STRIPE_WEBHOOK_SECRET` from it. Subscribe at minimum to:
   `checkout.session.completed`, `invoice.payment_succeeded`,
   `invoice.payment_failed`, `customer.subscription.deleted`,
-  `charge.dispute.created`, and **`account.updated`** (without this, counselor
-  payout onboarding never completes and no booking can be taken).
+  `charge.dispute.created`, **`charge.dispute.funds_withdrawn`**,
+  **`charge.dispute.funds_reinstated`**, **`charge.dispute.closed`**, and
+  **`account.updated`** (without this last one, counselor payout onboarding
+  never completes and no booking can be taken).
+- [ ] **All four dispute events, not just `created`.** Stripe never sends an
+  event the endpoint is not subscribed to, and every money consequence of a
+  chargeback hangs off the other three, so `created` on its own makes the whole
+  feature inert: no seller is ever debited and MyVow silently bears every loss
+  that spec A2 puts on the seller. The split matters in both directions:
+  - `funds_withdrawn` is when the card network has actually taken the money, and
+    is the only event that debits the selling coach, course coach or shop
+    seller, or freezes a counseling escrow so it cannot still pay out.
+  - `funds_reinstated` and `closed` are **what give a seller their money back**
+    on a dispute MyVow wins. Subscribing `funds_withdrawn` without them fails
+    asymmetrically and in the worst direction: sellers are debited, and a
+    dispute MyVow wins never returns a penny of it.
+  - `created` moves no money by itself and is kept for the record (and for a
+    counseling escrow already released, which it still marks).
+  After going live, confirm in the Stripe dashboard that all four are on the
+  endpoint, and that a test dispute's `funds_withdrawn` produced a `CHARGEBACK`
+  ledger entry.
 - [ ] **Test-mode end-to-end run** *(manual, in Stripe test mode first)*:
   1. A counselor completes Express onboarding → confirm `account.updated`
      fires and the counselor's `payoutsEnabled` flips true.

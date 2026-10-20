@@ -211,3 +211,43 @@ describe('charge.dispute.closed', () => {
     expect(recordChargeback).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * The documented subscription set must match the code.
+ *
+ * Stripe never sends an event an endpoint is not subscribed to, so the
+ * checklist IS the feature here: when it named only charge.dispute.created the
+ * whole chargeback path was inert in production -- no seller debited, and MyVow
+ * silently bearing every loss spec A2 puts on the seller. Nothing could catch
+ * that, because the code was right and only the instructions were wrong. This
+ * reads the dispute events the route actually handles out of its source and
+ * insists the pre-launch checklist names every one of them.
+ */
+describe('the pre-launch checklist and the route agree on the dispute events', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const fs = require('fs') as typeof import('fs')
+  const path = require('path') as typeof import('path')
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const ROOT = path.resolve(__dirname, '..')
+
+  it('names every charge.dispute.* event the webhook handles', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'src', 'app', 'api', 'webhooks', 'stripe', 'route.ts'), 'utf8')
+    const handled = [...source.matchAll(/case '(charge\.dispute\.[a-z_]+)'/g)].map((m) => m[1])
+    // Guards the extraction itself: an empty list would pass everything below.
+    expect(handled).toEqual(
+      expect.arrayContaining(['charge.dispute.created', 'charge.dispute.funds_withdrawn', 'charge.dispute.funds_reinstated', 'charge.dispute.closed'])
+    )
+
+    const checklist = fs.readFileSync(path.join(ROOT, 'docs', 'PRE-LAUNCH-CHECKLIST.md'), 'utf8')
+    for (const event of new Set(handled)) expect(checklist).toContain(event)
+  })
+
+  it('says that funds_reinstated and closed are what return a seller their money', () => {
+    const checklist = fs.readFileSync(path.join(ROOT, 'docs', 'PRE-LAUNCH-CHECKLIST.md'), 'utf8')
+    // Subscribing funds_withdrawn alone fails in the worst direction: sellers
+    // are debited and a dispute MyVow wins never gives it back. The checklist
+    // has to say so, not just list the names.
+    const span = checklist.slice(checklist.indexOf('charge.dispute.funds_reinstated'))
+    expect(span).toMatch(/give a seller their money back/i)
+  })
+})
