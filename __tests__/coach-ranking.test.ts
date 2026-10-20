@@ -89,8 +89,8 @@ describe('rankScore', () => {
     expect(rankScore({ ...base, acceptingClients: false }, now).score).toBeLessThan(rankScore(base, now).score)
   })
   it('a brand-new coach is not buried below a weak established one', () => {
-    const fresh = rankScore({ ratingAverage: 0, ratingCount: 0, responseMinutes: null, lastSeenAt: now, impressions: 0, clicks: 0, completed: 0, acceptingClients: true }, now)
-    const weak = rankScore({ ratingAverage: 2.5, ratingCount: 30, responseMinutes: 3000, lastSeenAt: new Date(now.getTime() - 60 * 86_400_000), impressions: 500, clicks: 2, completed: 1, acceptingClients: true }, now)
+    const fresh = rankScore({ ratingAverage: 0, ratingCount: 0, responseMinutes: null, lastSeenAt: now, impressions: 0, clicks: 0, completed: 0, refunded: 0, acceptingClients: true }, now)
+    const weak = rankScore({ ratingAverage: 2.5, ratingCount: 30, responseMinutes: 3000, lastSeenAt: new Date(now.getTime() - 60 * 86_400_000), impressions: 500, clicks: 2, completed: 1, refunded: 0, acceptingClients: true }, now)
     expect(fresh.score).toBeGreaterThan(weak.score)
   })
 })
