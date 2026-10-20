@@ -236,12 +236,63 @@ describe('a shop sale', () => {
     expect(await available(sellerB)).toBe(0)
   })
 
-  it('never takes more from the seller than the dispute is for', async () => {
+  /**
+   * A partial dispute is split in proportion, like every other surface. The
+   * seller bears their share of the disputed FRACTION, not the whole disputed
+   * amount up to their credit: MyVow's fee, the shipping and the tax are not
+   * the seller's money and must not come out of them. The denominator is what
+   * the buyer paid (the order's totalCents), which is the figure Stripe
+   * disputes against. The seller's lines never add up to the whole charge --
+   * the admin fee and the processing fee are added on top of them (spec A1,
+   * all fees come from the buyer) -- so every partial dispute has a
+   * proportional answer that differs from the capped one.
+   */
+  it('takes a partial dispute from the seller in proportion to the charge, not in full', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([
+      { productId: (await makeProduct({ sellerUserId: seller, price: 20 })).id },
+      { productId: (await makeProduct({ price: 80 })).id },
+    ])
+    const charged = sale.totalCents
+    const disputed = Math.floor(charged / 2)
+
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: disputed, disputeId: dispute('h') }, DISPUTED_AT)
+
+    const [entry] = await chargebackRows(dispute('h'))
+    expect(entry.amountCents).toBe(-Math.floor((2000 * disputed) / charged))
+    // About half of the 2000 they were credited, and strictly less than the
+    // whole of it -- which is what the old, total-only cap would have taken.
+    expect(entry.amountCents).toBeGreaterThan(-2000)
+    expect(entry.amountCents).toBeLessThan(-900)
+  })
+
+  /**
+   * This case used to pin the opposite rule: a 1200 dispute on a single 5000
+   * line took the whole 1200 from the seller. It does not, because the buyer
+   * paid more than 5000 -- the admin and processing fees sit on top -- so part
+   * of that 1200 is MyVow's fee coming back, and MyVow bears that part.
+   */
+  it('never takes more from the seller than their share of the dispute', async () => {
     const seller = await makeUser('COACH')
     const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
-    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: 1200, disputeId: dispute('h') }, DISPUTED_AT)
-    const [entry] = await chargebackRows(dispute('h'))
-    expect(entry.amountCents).toBe(-1200)
+    expect(sale.totalCents).toBeGreaterThan(5000) // the fees are on top of the line
+
+    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: 1200, disputeId: dispute('h2') }, DISPUTED_AT)
+
+    const [entry] = await chargebackRows(dispute('h2'))
+    expect(entry.amountCents).toBe(-Math.floor((5000 * 1200) / sale.totalCents))
+    // Strictly less than the whole disputed amount: the difference is MyVow's.
+    expect(entry.amountCents).toBeGreaterThan(-1200)
+  })
+
+  it('still takes the whole credited share when the dispute is for the whole charge', async () => {
+    const seller = await makeUser('COACH')
+    const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller, price: 20 })).id }])
+    await recordChargeback(
+      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('h3') },
+      DISPUTED_AT
+    )
+    expect((await chargebackRows(dispute('h3')))[0].amountCents).toBe(-2000)
   })
 })
 

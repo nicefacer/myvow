@@ -389,14 +389,19 @@ async function escrowTarget(refs: string[], input: ChargebackInput): Promise<Tar
 
 /**
  * A shop order: each seller's lines are debited their unrefunded product
- * price. An order with no seller line is MyVow's own sale ('platform').
+ * price, in the proportion the dispute is for. An order with no seller line is
+ * MyVow's own sale ('platform').
  */
 async function shopTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
   const order = await prisma.order.findFirst({
     where: { transactionId: paymentIntentId },
-    select: { items: { select: { id: true, sellerUserId: true, unitPriceCents: true } } },
+    select: { totalCents: true, items: { select: { id: true, sellerUserId: true, unitPriceCents: true } } },
   })
   if (!order) return null
+  // What the buyer paid, and so what a dispute is a fraction OF. The order's
+  // lines never change after payment and neither does this, so a replay derives
+  // the same figures.
+  const chargedCents = order.totalCents ?? 0
 
   // Lines that were ever credited to a seller (the same test creditSales uses).
   const sold = order.items.filter((i) => i.sellerUserId !== null && i.unitPriceCents !== null)
@@ -421,7 +426,24 @@ async function shopTarget(paymentIntentId: string, disputeCents: number, dispute
       })
       const availableAtOf = new Map(credits.map((c) => [c.orderItemId, c.availableAt]))
       const owed = lines.map((l) => Math.max(0, (l.unitPriceCents as number) * l.quantity - l.refundedCents))
-      const capped = capToDispute(owed, disputeCents)
+      // In the same proportion, as on every other surface. capToDispute alone
+      // caps only the TOTAL, so a single-seller line in a larger charge used to
+      // bear the whole disputed amount up to their credit: on a $50 line in a
+      // $55 charge with a $25 dispute the seller bore $25 where their share of
+      // it is $22.72, and MyVow's fee and the tax came out of the seller. The
+      // denominator is what the buyer actually paid (totalCents: products,
+      // shipping, the admin fee, the processing fee and tax), which is the
+      // figure Stripe disputes against and the same choice courseTarget makes
+      // with grossCents and coachProductTarget with gross plus tax.
+      //
+      // totalCents is nullable for orders priced before the integer-cents
+      // columns existed; proportion() returns the share untouched when the
+      // charge is unknown, which is the old behaviour and never takes more.
+      const shares = owed.map((cents) => proportion(cents, disputeCents, chargedCents))
+      // Still capped afterwards: proportional shares cannot exceed the dispute
+      // when they sum to no more than the charge, but this is the backstop for
+      // an order whose stored total does not agree with its lines.
+      const capped = capToDispute(shares, disputeCents)
       return lines.map((l, k) => ({
         sellerUserId: l.sellerUserId as string,
         amountCents: capped[k],
