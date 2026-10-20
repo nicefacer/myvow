@@ -316,6 +316,47 @@ passes.
 - [ ] Only after all the above pass in test mode: repeat one live-mode booking
   with a real card and a real (your own) connected account, then refund it.
 
+### 3.1 The money policy settings
+
+Every threshold, window and percentage the money system enforces is an
+env-backed accessor with a documented default and a validated range, so the
+whole published policy can be read in one place and nothing is hardcoded at a
+call site. `.env*` is gitignored, so this is the tracked list; each one falls
+back to its default when unset or out of range, because a money control that
+refuses to load is worse than one running its published figure.
+
+| Setting | Default | Range | What it decides |
+|---|---|---|---|
+| `MONEY_SERVICE_CLEARING_DAYS` | 3 | 0-90 | Days a service, session or course earning waits before it can be withdrawn |
+| `MONEY_DIGITAL_CLEARING_DAYS` | 0 | 0-90 | The same for a digital shop sale |
+| `MONEY_WINDOW_OPEN_DAY` / `_HOUR` | `THU` / 16 | day name / 0-23 | When the withdrawal window opens, in America/New_York. **This instant is also the weekly refund cutoff.** |
+| `MONEY_WINDOW_CLOSE_DAY` / `_HOUR` | `FRI` / 8 | day name / 0-23 | When it shuts. **The close day is the day refunds and payouts are sent.** |
+| `MONEY_REFUND_RUN_HOUR` | 9 | 0-23 | The hour a queued refund is promised for on the sending day (the timer itself fires 13:30 UTC) |
+| `SHOP_MIN_WITHDRAWAL_CENTS` | 10000 | cents | Smallest withdrawal a seller may request |
+| `MONEY_FRIDAY_RUN_LIMIT` | 100 | count | Most payouts one Friday run transfers |
+| `MONEY_REFUND_BAND_FLOOR_BPS` | 3000 | 0-10000 | Least a buyer is refunded on attended work |
+| `MONEY_REFUND_BAND_CEILING_BPS` | 8000 | 0-10000 | Most they are refunded (so the seller keeps 70% down to 20%) |
+| `MONEY_DISPUTE_FEE_CENTS` | 1500 | 0-10000 | The processor's dispute fee, which the seller bears with the pulled amount |
+| `MONEY_DIGITAL_REFUND_HOURS` | 7 | 0-720 | How long a digital product stays refundable |
+| `MONEY_REFUND_POLICY_EFFECTIVE_AT` | `2026-11-01T04:00:00Z` | ISO instant | When the revised refund policy starts binding purchases |
+
+- [ ] Set `MONEY_DISPUTE_FEE_CENTS` to the fee your Stripe account is actually
+  charged. It is wrong in one direction or the other on every account but a US
+  one, and the seller is debited it, so a stale figure takes money from a coach
+  that MyVow was never charged.
+- [ ] Decide `MONEY_REFUND_POLICY_EFFECTIVE_AT` **before the default passes**.
+  Purchases made before it keep the terms published at the time, including the
+  14-day cooling-off period the live page promised for digital products, so
+  moving the date backwards changes the terms of completed sales. Do not.
+- [ ] Send the 30-day notice to active subscribers that section 19 of the
+  refund policy promises, before the effective date.
+- [ ] Have the refund policy page and the conduct list in the terms reviewed by
+  a lawyer, particularly the transaction-fee retention on a full refund and the
+  supersession of the 14-day promise.
+- [ ] Confirm `/refund` renders the figures you intend: every percentage, hour
+  and day on that page is read from the settings above, so a change here is
+  published without a code change.
+
 ---
 
 ## Phase 4 — Launch readiness
