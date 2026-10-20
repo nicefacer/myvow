@@ -87,6 +87,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { isOpenClaim } from '@/lib/escrow/claims'
+import { chargebackLossCents, disputeFeeCents, lossBorneBy } from '@/lib/money/chargeback-loss'
 import { transitionEscrow } from '@/lib/escrow/ledger'
 import { productPayoutCents } from '@/lib/coach-products/orders'
 import { notifyUser } from '@/lib/notifications/emit'
@@ -159,19 +160,6 @@ function chargebackRef(disputeId: string): string {
   return `chargeback:${disputeId}`
 }
 
-/** Scales shares down, never up, so together they do not exceed what the dispute is for. */
-function capToDispute(shares: number[], disputeCents: number): number[] {
-  const total = shares.reduce((sum, s) => sum + s, 0)
-  if (total <= disputeCents) return shares
-  return shares.map((s) => Math.floor((s * disputeCents) / total))
-}
-
-/** The part of `shareCents` a dispute for `disputeCents` of a `chargedCents` charge covers. */
-function proportion(shareCents: number, disputeCents: number, chargedCents: number): number {
-  if (chargedCents <= 0 || disputeCents >= chargedCents) return shareCents
-  return Math.floor((shareCents * disputeCents) / chargedCents)
-}
-
 const dollars = (cents: number) => `$${(Math.abs(cents) / 100).toFixed(2)}`
 
 /**
@@ -212,10 +200,15 @@ export async function recordChargeback(
   const refs = [input.paymentIntentId, input.chargeId].filter((r): r is string => typeof r === 'string' && r.length > 0)
   if (refs.length === 0) return { matched: null, debited: 0 }
 
+  // What MyVow actually lost, and so what the seller bears (amendment M2):
+  // the amount the network pulled plus the processor's dispute fee. Worked out
+  // once, here, and divided between the parts of the order that caused it.
+  const lossCents = chargebackLossCents(input.amountCents)
+
   // 1. Counseling escrow, matched on either reference. Its own state machine
   //    moves (or freezes) inside escrowTarget, before the wallet transaction
   //    below, because transitionEscrow opens a transaction of its own.
-  let target: Target | null = await escrowTarget(refs, input, now)
+  let target: Target | null = await escrowTarget(refs, input, lossCents, now)
 
   if (!target) {
     // Shop orders, course sales and coach product orders are all keyed by the
@@ -223,9 +216,9 @@ export async function recordChargeback(
     const paymentIntentId = input.paymentIntentId
     if (!paymentIntentId) return { matched: null, debited: 0 }
     target =
-      (await shopTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
-      (await courseTarget(paymentIntentId, input.amountCents, input.disputeId)) ??
-      (await coachProductTarget(paymentIntentId, input.amountCents, input.disputeId))
+      (await shopTarget(paymentIntentId, lossCents, input.disputeId)) ??
+      (await courseTarget(paymentIntentId, lossCents, input.disputeId)) ??
+      (await coachProductTarget(paymentIntentId, lossCents, input.disputeId))
   }
   if (!target) return { matched: null, debited: 0 }
 
@@ -311,8 +304,11 @@ async function tellSellers(entries: { sellerUserId: string; amountCents: number 
         title: 'A card dispute took money from your wallet',
         message:
           `A buyer disputed a card payment for one of your sales, and ${dollars(cents)} was taken from your MyVow wallet. ` +
+          `That is what the card network took back, which includes MyVow's commission and the processing fee, plus the ` +
+          `${dollars(disputeFeeCents())} dispute fee the network charges on top -- the whole amount the dispute cost, which ` +
+          'can be more than you earned on the sale. ' +
           'If that put your balance below zero, your next earnings repay it before anything can be withdrawn. ' +
-          'If the dispute is decided in our favour, the money is returned to you.',
+          'If the dispute is decided in our favour, all of it is returned to you.',
         area: 'earnings',
       })
     } else {
@@ -355,7 +351,12 @@ async function tellSellers(entries: { sellerUserId: string; amountCents: number 
  * retries, which is the safe way round: a frozen escrow with no debit is
  * recoverable, a debit against an escrow still free to release is not.
  */
-async function escrowTarget(refs: string[], input: ChargebackInput, now: Date): Promise<Target | null> {
+async function escrowTarget(
+  refs: string[],
+  input: ChargebackInput,
+  lossCents: number,
+  now: Date
+): Promise<Target | null> {
   const escrow = await prisma.escrowTransaction.findFirst({
     where: { status: { in: [...ESCROW_WITHDRAWN_STATES] }, gatewayPaymentRef: { in: refs } },
     select: {
@@ -364,6 +365,7 @@ async function escrowTarget(refs: string[], input: ChargebackInput, now: Date): 
       counselorId: true,
       grossAmountSourceCents: true,
       counselorTransferCents: true,
+      refundedCents: true,
       autoReleaseAt: true,
       chargebackAt: true,
     },
@@ -389,16 +391,21 @@ async function escrowTarget(refs: string[], input: ChargebackInput, now: Date): 
     plan: async (tx) => {
       // Re-read under the lock, as every other surface does: a refund of the
       // escrow committing in between is seen here.
-      const current = await tx.escrowTransaction.findUniqueOrThrow({ where: { id: escrow.id }, select: { status: true } })
-      const owed = await owedShare(tx, saleRef, 'SESSION_EARNING', current.status, escrow.counselorTransferCents ?? 0)
-      return debitFor(
-        counselorUserId,
-        saleRef,
-        proportion(owed.cents, input.amountCents, escrow.grossAmountSourceCents),
-        owed.maturesWith,
-        input.disputeId,
-        'Card dispute on a counseling session'
-      )
+      const current = await tx.escrowTransaction.findUniqueOrThrow({
+        where: { id: escrow.id },
+        select: { status: true, grossAmountSourceCents: true, refundedCents: true },
+      })
+      // The whole loss, because one counselor sold the session and MyVow was
+      // debited for it once (amendment M2): the gross charge the network
+      // pulled -- commission and processor fee included, neither of which the
+      // counselor received -- plus the dispute fee. A session whose value has
+      // already gone back to the client carries nothing, which is the only
+      // guard kept from the proportional rule: a REFUNDED escrow never matches
+      // here at all, and a PARTIALLY_REFUNDED one still holds what it holds.
+      const unrefunded = Math.max(0, current.grossAmountSourceCents - current.refundedCents)
+      const { weightCents, maturesWith } = await unrecovered(tx, saleRef, 'SESSION_EARNING', unrefunded, current.status)
+      const [cents] = lossBorneBy([weightCents], lossCents, unrefunded)
+      return debitFor(counselorUserId, saleRef, cents, maturesWith, input.disputeId, 'Card dispute on a counseling session')
     },
   }
 }
@@ -605,40 +612,31 @@ export async function settleEscrowForLostChargeback(input: {
 }
 
 /**
- * A shop order: each seller's lines are debited their unrefunded product
- * price, in the proportion the dispute is for. An order with no seller line is
+ * A shop order: the loss is divided between the lines that caused it, and each
+ * seller is debited their lines' share. An order with no seller line is
  * MyVow's own sale ('platform').
  */
-async function shopTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
+async function shopTarget(paymentIntentId: string, lossCents: number, disputeId: string): Promise<Target | null> {
   const order = await prisma.order.findFirst({
     where: { transactionId: paymentIntentId },
     select: { totalCents: true, taxCents: true, items: { select: { id: true, sellerUserId: true, unitPriceCents: true } } },
   })
   if (!order) return null
-  // What the buyer paid, and so what a dispute is a fraction OF.
-  //
-  // totalCents is PRE-TAX: it is products + shipping + adminFee +
-  // processingFee, and the schema spells the rest out -- "buyer pays =
-  // products + shipping + adminFee + processingFee + tax". markShopOrderPaid
-  // is the proof, asserting BOTH `subtotal !== order.totalCents` and
-  // `session.amount_total !== order.totalCents + taxCents` against what Stripe
-  // actually charged, and writing taxCents without touching totalCents. So the
-  // tax has to be added back here: leaving it out makes the fraction too large
-  // and the seller bears more than their share -- the same error, in the same
-  // direction, that proportioning was added to fix. coachProductTarget does
-  // exactly this with `order.grossCents + order.taxCents`, and payOne checks
-  // its charge the same way.
-  //
-  // Both are nullable for orders priced before the integer-cents columns
-  // existed; proportion() returns the share untouched when the charge is
-  // unknown, which is the old behaviour and never takes more. Neither column
-  // changes after payment, so a replay derives the same figures.
+  // What the buyer paid, which is the most the network can have pulled and so
+  // the ceiling on the loss. totalCents is PRE-TAX -- the schema spells it out,
+  // "buyer pays = products + shipping + adminFee + processingFee + tax", and
+  // markShopOrderPaid proves it by asserting both `amount_subtotal ===
+  // totalCents` and `amount_total === totalCents + taxCents` against what
+  // Stripe actually charged -- so the tax is added back here. Both columns are
+  // nullable for orders priced before the integer-cents columns existed, and
+  // lossBorneBy falls back to the lines when the charge comes out as 0.
   const chargedCents = (order.totalCents ?? 0) + (order.taxCents ?? 0)
 
   // Lines that were ever credited to a seller (the same test creditSales uses).
   const sold = order.items.filter((i) => i.sellerUserId !== null && i.unitPriceCents !== null)
   if (sold.length === 0) return { surface: 'platform', lockUserIds: [], plan: async () => [] }
-  const lineIds = sold.map((i) => i.id)
+  const soldIds = new Set(sold.map((i) => i.id))
+  const allLineIds = order.items.map((i) => i.id)
   // One sold line keeps the plain reference. Several need one each; the lines
   // that decide this never change after payment, so a replay agrees.
   const refFor = (itemId: string) => (sold.length === 1 ? chargebackRef(disputeId) : `${chargebackRef(disputeId)}:${itemId}`)
@@ -648,38 +646,42 @@ async function shopTarget(paymentIntentId: string, disputeCents: number, dispute
     lockUserIds: sold.map((i) => i.sellerUserId as string),
     plan: async (tx) => {
       // Re-read under the lock: a refund of a line commits its refundedCents.
+      //
+      // EVERY line of the order, not only the sold ones. The loss is divided
+      // by line value (amendment M2), and MyVow's own goods have to carry
+      // their share of it or a seller would be charged for MyVow's lines. The
+      // divisor being line value rather than what the buyer paid is what
+      // charges each seller the commission, the processor fee and the tax
+      // their own goods generated: those are loadings on the lines, and MyVow
+      // was debited all of them.
       const lines = await tx.orderItem.findMany({
-        where: { id: { in: lineIds } },
+        where: { id: { in: allLineIds } },
+        orderBy: { id: 'asc' },
         select: { id: true, sellerUserId: true, unitPriceCents: true, quantity: true, refundedCents: true },
       })
       const credits = await tx.shopSellerLedgerEntry.findMany({
-        where: { kind: 'SALE', orderItemId: { in: lineIds } },
+        where: { kind: 'SALE', orderItemId: { in: [...soldIds] } },
         select: { orderItemId: true, availableAt: true },
       })
       const availableAtOf = new Map(credits.map((c) => [c.orderItemId, c.availableAt]))
-      const owed = lines.map((l) => Math.max(0, (l.unitPriceCents as number) * l.quantity - l.refundedCents))
-      // In the same proportion, as on every other surface. capToDispute alone
-      // caps only the TOTAL, so a single-seller line in a larger charge used to
-      // bear the whole disputed amount up to their credit: on a $50 line in a
-      // $55 charge with a $25 dispute the seller bore $25 where their share of
-      // it is $22.72, and MyVow's fee and the tax came out of the seller. The
-      // denominator is chargedCents, worked out above: what the buyer actually
-      // paid, tax included, which is the figure Stripe disputes against and the
-      // same choice courseTarget makes with grossCents and coachProductTarget
-      // with gross plus tax.
-      const shares = owed.map((cents) => proportion(cents, disputeCents, chargedCents))
-      // Still capped afterwards: proportional shares cannot exceed the dispute
-      // when they sum to no more than the charge, but this is the backstop for
-      // an order whose stored total does not agree with its lines.
-      const capped = capToDispute(shares, disputeCents)
-      return lines.map((l, k) => ({
-        sellerUserId: l.sellerUserId as string,
-        amountCents: capped[k],
-        sourceRef: refFor(l.id),
-        disputedSaleRef: `shop-item:${l.id}`,
-        maturesWith: availableAtOf.get(l.id) ?? null,
-        note: 'Card dispute on a shop sale',
-      }))
+      // Unrefunded value per line. A line already refunded weighs nothing, so
+      // it bears nothing: the one guard kept from the proportional rule, and
+      // it is about double recovery rather than about who bears the fee.
+      // unitPriceCents is null for lines priced before the integer-cents
+      // columns existed; those weigh nothing rather than NaN.
+      const weights = lines.map((l) => Math.max(0, (l.unitPriceCents ?? 0) * l.quantity - l.refundedCents))
+      const shares = lossBorneBy(weights, lossCents, chargedCents)
+      return lines
+        .map((l, k) => ({ line: l, cents: shares[k] }))
+        .filter(({ line }) => soldIds.has(line.id))
+        .map(({ line, cents }) => ({
+          sellerUserId: line.sellerUserId as string,
+          amountCents: cents,
+          sourceRef: refFor(line.id),
+          disputedSaleRef: `shop-item:${line.id}`,
+          maturesWith: availableAtOf.get(line.id) ?? null,
+          note: 'Card dispute on a shop sale',
+        }))
     },
   }
 }
@@ -698,7 +700,7 @@ async function shopTarget(paymentIntentId: string, disputeCents: number, dispute
  * transfer, and does nothing for a sale that is not released yet. None of that
  * is what a chargeback wants.
  */
-async function courseTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
+async function courseTarget(paymentIntentId: string, lossCents: number, disputeId: string): Promise<Target | null> {
   const found = await prisma.coachCourseSale.findUnique({
     where: { stripePaymentIntentId: paymentIntentId },
     select: { id: true, counselorId: true },
@@ -714,17 +716,21 @@ async function courseTarget(paymentIntentId: string, disputeCents: number, dispu
     plan: async (tx) => {
       const sale = await tx.coachCourseSale.findUniqueOrThrow({
         where: { id: found.id },
-        select: { status: true, grossCents: true, platformTakeCents: true, coachPayoutCents: true },
+        select: { status: true, grossCents: true },
       })
-      const expected = sale.status === 'PAID' ? sale.grossCents - sale.platformTakeCents : sale.coachPayoutCents ?? 0
-      const owed = await owedShare(tx, saleRef, 'COURSE_EARNING', sale.status, expected)
-      return debitFor(coachUserId, saleRef, proportion(owed.cents, disputeCents, sale.grossCents), owed.maturesWith, disputeId, 'Card dispute on a course sale')
+      // The whole loss (amendment M2): the gross the network pulled, MyVow's
+      // commission included, plus the dispute fee. A sale whose value has
+      // already gone back -- refunded, cancelled, never paid -- carries
+      // nothing, so the coach is not charged twice for the same money.
+      const { weightCents, maturesWith } = await unrecovered(tx, saleRef, 'COURSE_EARNING', sale.grossCents, sale.status)
+      const [cents] = lossBorneBy([weightCents], lossCents, sale.grossCents)
+      return debitFor(coachUserId, saleRef, cents, maturesWith, disputeId, 'Card dispute on a course sale')
     },
   }
 }
 
 /** A coach product order, on the same terms as a course sale. */
-async function coachProductTarget(paymentIntentId: string, disputeCents: number, disputeId: string): Promise<Target | null> {
+async function coachProductTarget(paymentIntentId: string, lossCents: number, disputeId: string): Promise<Target | null> {
   const found = await prisma.coachProductOrder.findUnique({
     where: { stripePaymentIntentId: paymentIntentId },
     select: { id: true, counselorId: true },
@@ -740,14 +746,15 @@ async function coachProductTarget(paymentIntentId: string, disputeCents: number,
     plan: async (tx) => {
       const order = await tx.coachProductOrder.findUniqueOrThrow({
         where: { id: found.id },
-        select: { status: true, grossCents: true, taxCents: true, platformTakeCents: true, coachPayoutCents: true, transferredAt: true },
+        select: { status: true, grossCents: true, taxCents: true },
       })
-      // Released: what the wallet was credited. Not yet: the share before the
-      // processor fee, which is the most the release can credit.
-      const expected = order.transferredAt ? order.coachPayoutCents ?? 0 : productPayoutCents(order, 0)
-      const owed = await owedShare(tx, saleRef, 'SERVICE_EARNING', order.status, expected)
-      // The buyer paid the price plus any tax, and the dispute is for that.
-      return debitFor(coachUserId, saleRef, proportion(owed.cents, disputeCents, order.grossCents + order.taxCents), owed.maturesWith, disputeId, 'Card dispute on a service order')
+      // The whole loss (amendment M2). The buyer paid the price plus any tax
+      // and MyVow was debited all of it, plus the dispute fee; a refunded or
+      // unpaid order carries nothing.
+      const gross = order.grossCents + order.taxCents
+      const { weightCents, maturesWith } = await unrecovered(tx, saleRef, 'SERVICE_EARNING', gross, order.status)
+      const [cents] = lossBorneBy([weightCents], lossCents, gross)
+      return debitFor(coachUserId, saleRef, cents, maturesWith, disputeId, 'Card dispute on a service order')
     },
   }
 }
@@ -768,27 +775,45 @@ async function coachUserOf(counselorId: string, saleRef: string, disputeId: stri
  * status says. A sale paid by transfer before the wallet existed has no credit
  * and owes what was transferred; one not yet released owes the expected share.
  */
-async function owedShare(
+/**
+ * How much of a sale's value has NOT already gone back, and when the credit a
+ * debit would cancel matures.
+ *
+ * The weight decides whether this sale carries any of the loss at all, and it
+ * is the one piece of the old proportional rule amendment M2 keeps. The reason
+ * is double recovery, not who bears the fee: where the seller has already
+ * given the sale's value back -- the sale is refunded or cancelled, or a
+ * refund in flight has written its EARNING_REVERSAL even though the sale has
+ * not flipped yet -- a chargeback that took them for it again would charge
+ * them twice for one sale. The AMOUNT, when they do carry it, is MyVow's whole
+ * loss and has nothing to do with what they were credited.
+ *
+ * The maturity exists so that a debit of money still inside its clearing
+ * window is dated to mature with the credit it cancels, instead of leaving a
+ * phantom negative available balance beside a pending credit. One function for
+ * every earning kind the ledger holds -- a counseling session, a course sale, a
+ * coach product order -- because the question is the same on each.
+ */
+async function unrecovered(
   tx: Prisma.TransactionClient,
   saleRef: string,
-  // Every kind of earning credit this ledger holds: a counseling session, a
-  // course sale, a coach product order. One function, because what a seller
-  // owes back is worked out the same way whichever surface credited them.
   creditKind: EarningKind,
-  status: string,
-  expectedCents: number
-): Promise<{ cents: number; maturesWith: Date | null }> {
-  if (REFUNDED_OR_UNPAID.includes(status)) return { cents: 0, maturesWith: null }
-  const credit = await tx.shopSellerLedgerEntry.findUnique({
-    where: { sourceRef_kind: { sourceRef: saleRef, kind: creditKind } },
-    select: { amountCents: true, availableAt: true },
-  })
+  unrefundedCents: number,
+  status: string
+): Promise<{ weightCents: number; maturesWith: Date | null }> {
+  if (REFUNDED_OR_UNPAID.includes(status) || unrefundedCents <= 0) {
+    return { weightCents: 0, maturesWith: null }
+  }
   const reversal = await tx.shopSellerLedgerEntry.findUnique({
     where: { sourceRef_kind: { sourceRef: saleRef, kind: 'EARNING_REVERSAL' } },
-    select: { amountCents: true },
+    select: { id: true },
   })
-  const base = credit ? credit.amountCents : expectedCents
-  return { cents: Math.max(0, base + (reversal?.amountCents ?? 0)), maturesWith: credit?.availableAt ?? null }
+  if (reversal) return { weightCents: 0, maturesWith: null }
+  const credit = await tx.shopSellerLedgerEntry.findUnique({
+    where: { sourceRef_kind: { sourceRef: saleRef, kind: creditKind } },
+    select: { availableAt: true },
+  })
+  return { weightCents: unrefundedCents, maturesWith: credit?.availableAt ?? null }
 }
 
 function debitFor(sellerUserId: string, saleRef: string, amountCents: number, maturesWith: Date | null, disputeId: string, note: string): Debit[] {

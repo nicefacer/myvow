@@ -1,4 +1,10 @@
 import type { EscrowStatusName } from '@/lib/escrow/state'
+import {
+  RefundOutsideBandError,
+  isInRefundBand,
+  refundBandCeilingBps,
+  refundBandFloorBps,
+} from '@/lib/money/refund-band'
 
 /**
  * Dispute claim rules. Pure, so every bound is directly testable.
@@ -33,10 +39,12 @@ export function isOpenClaim(claim: { status: string } | null | undefined): boole
 export const COUNSELOR_REPLY_HOURS = 48
 
 const MAX_BPS = 10_000
-/** Quality shortfalls are capped at 70%: some value was delivered. */
-const QUALITY_SHORTFALL_MAX_BPS = 7_000
 
-export function assertClaimBounds(claimType: ClaimTypeName, requestedRefundBps: number): void {
+export function assertClaimBounds(
+  claimType: ClaimTypeName,
+  requestedRefundBps: number,
+  env: NodeJS.ProcessEnv = process.env
+): void {
   if (
     !Number.isInteger(requestedRefundBps) ||
     requestedRefundBps < 0 ||
@@ -46,9 +54,19 @@ export function assertClaimBounds(claimType: ClaimTypeName, requestedRefundBps: 
   }
 
   if (claimType === 'QUALITY_SHORTFALL') {
-    if (requestedRefundBps < 1 || requestedRefundBps > QUALITY_SHORTFALL_MAX_BPS) {
-      throw new Error(
-        `A quality shortfall claim must be between 1 and ${QUALITY_SHORTFALL_MAX_BPS} bps`
+    // The band, and nothing else (amendment M1). A quality shortfall is the
+    // attended job: the counselor turned up and did the work, and the question
+    // is only how much of the fee survives the shortfall. Both extremes are
+    // other claims -- work not attended at all, or whose instructions were
+    // ignored, is a SCOPE_FAILURE at 100%, and work delivered as agreed is a
+    // claim that gets denied -- so neither is reachable from here. The old
+    // bound (1 to 7000 bps) allowed a token 1% ask and capped a buyer below
+    // the 80% the policy now lets them recover.
+    if (!isInRefundBand(requestedRefundBps, env)) {
+      throw new RefundOutsideBandError(
+        requestedRefundBps,
+        refundBandFloorBps(env),
+        refundBandCeilingBps(env)
       )
     }
     return

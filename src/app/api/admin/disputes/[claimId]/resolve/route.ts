@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { EscrowChargedBackError, refundEscrow, releaseEscrow } from '@/lib/escrow/ledger'
+import { RefundOutsideBandError, assertSettlementBps } from '@/lib/money/refund-band'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 
@@ -45,6 +46,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ claimId
   if (!claim) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (claim.status === 'RESOLVED') {
     return NextResponse.json({ error: 'Already resolved' }, { status: 409 })
+  }
+
+  // The band binds the administrator too (amendment M1). A figure between
+  // nothing and the floor, or between the ceiling and everything, is refused
+  // rather than clamped: the policy the two parties were held to is the policy
+  // the escalation applies, and a figure nobody can point at in the policy is
+  // exactly what makes a decision look arbitrary to whichever side loses by
+  // it. Nothing and everything stay available, because the policy names both:
+  // a job completed as agreed and a job whose instructions were ignored.
+  try {
+    assertSettlementBps(parsed.data.resolutionRefundBps)
+  } catch (err) {
+    if (err instanceof RefundOutsideBandError) {
+      return NextResponse.json({ error: err.message }, { status: 422 })
+    }
+    throw err
   }
 
   try {

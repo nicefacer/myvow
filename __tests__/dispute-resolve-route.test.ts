@@ -131,6 +131,24 @@ describe('POST /api/admin/disputes/[claimId]/resolve', () => {
     expect(mockUpdateClaim).not.toHaveBeenCalled()
   })
 
+  it('refuses a figure outside the band, and moves no money (amendment M1)', async () => {
+    for (const bps of [1, 2_999, 8_001, 9_999]) {
+      const res = await call({ resolutionRefundBps: bps, note: 'a reason that is long enough' })
+      expect(res.status).toBe(422)
+      expect((await res.json()).error).toContain('outside the policy')
+    }
+    expect(mockRelease).not.toHaveBeenCalled()
+    expect(mockRefund).not.toHaveBeenCalled()
+    expect(mockUpdateClaim).not.toHaveBeenCalled()
+  })
+
+  it('accepts the band edges and the two outcomes outside it', async () => {
+    for (const bps of [0, 3_000, 8_000, 10_000]) {
+      const res = await call({ resolutionRefundBps: bps, note: 'a reason that is long enough' })
+      expect(res.status).toBe(200)
+    }
+  })
+
   it('refuses a refund decision the same way', async () => {
     mockRefund.mockRejectedValue(new EscrowChargedBackError(ESCROW_ID, 'dp_123'))
 

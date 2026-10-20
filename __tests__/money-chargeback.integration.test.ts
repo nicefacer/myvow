@@ -58,6 +58,16 @@ const AFTER = new Date('2026-02-01T00:00:00Z')
 const LATER = new Date('2026-03-01T00:00:00Z')
 const DAY = 86_400_000
 
+/**
+ * The processor's dispute fee, which amendment M2 puts on the seller along
+ * with the whole amount the network pulled. Spelled out here rather than
+ * imported so the expectations are independent figures and not the
+ * implementation's own: disputeFeeCents' default is the thing under test.
+ */
+const DISPUTE_FEE = 1_500
+/** What MyVow lost on a dispute, and so what the seller bears. */
+const loss = (disputeCents: number) => disputeCents + DISPUTE_FEE
+
 const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 let n = 0
 
@@ -178,16 +188,36 @@ describe('a shop sale', () => {
     )
 
     expect(res.matched).toBe('shop')
-    expect(await available(seller)).toBe(-5000)
+    // Amendment M2: the whole amount MyVow was debited, not the 5000 the
+    // seller was credited. The buyer's charge carries MyVow's commission and
+    // the processing fee on top of the line, and the network adds its dispute
+    // fee, and all of it is the seller's.
+    expect(await available(seller)).toBe(-loss(sale.totalCents))
     const [entry] = await chargebackRows(dispute('a'))
-    expect(entry).toMatchObject({ sellerUserId: seller, amountCents: -5000, sourceRef: `chargeback:${dispute('a')}`, availableAt: DISPUTED_AT })
+    expect(entry).toMatchObject({
+      sellerUserId: seller,
+      amountCents: -loss(sale.totalCents),
+      sourceRef: `chargeback:${dispute('a')}`,
+      availableAt: DISPUTED_AT,
+    })
+    // Strictly more than they ever earned on the sale, which is the point of
+    // the rule and was the owner's decision with that consequence stated.
+    expect(entry.amountCents).toBeLessThan(-5000)
   })
 
-  it('makes a seller who still holds the money whole, not negative', async () => {
+  /**
+   * This pinned the opposite rule until amendment M2: a seller who still held
+   * the money came out at zero, because they bore only their own share and
+   * MyVow absorbed its commission and the dispute fee. The owner reversed it
+   * -- "the seller must be debited the exact amount MyVow was debited" -- so
+   * the same seller now ends up owing the difference.
+   */
+  it('leaves a seller who still holds the money owing MyVow the rest of its loss', async () => {
     const seller = await makeUser('COACH')
     const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('b') }, DISPUTED_AT)
-    expect(await available(seller)).toBe(0)
+    expect(await available(seller)).toBe(5000 - loss(sale.totalCents))
+    expect(await available(seller)).toBeLessThan(0)
   })
 
   it('debits once when the dispute webhook is replayed', async () => {
@@ -198,7 +228,7 @@ describe('a shop sale', () => {
     const again = await recordChargeback(input, DISPUTED_AT)
     expect(again.matched).toBe('shop')
     expect(await prisma.shopSellerLedgerEntry.count({ where: { sourceRef: `chargeback:${dispute('c')}` } })).toBe(1)
-    expect(await available(seller)).toBe(0)
+    expect(await available(seller)).toBe(5000 - loss(sale.totalCents))
   })
 
   it('debits once when the same dispute is delivered twice at the same moment', async () => {
@@ -252,51 +282,55 @@ describe('a shop sale', () => {
 
     const rows = await chargebackRows(dispute('g'))
     expect(rows).toHaveLength(2)
-    expect(rows.map((r) => `${r.sellerUserId}:${r.amountCents}`).sort()).toEqual([`${sellerA}:-2000`, `${sellerB}:-6000`].sort())
-    expect(await available(sellerA)).toBe(0)
-    expect(await available(sellerB)).toBe(0)
+    // The loss is divided by line value, MyVow's own 1000 line included, so
+    // MyVow keeps the fifth of it that its own goods caused and neither seller
+    // is charged for them (amendment M2). Lines: 2000 + 6000 + 1000 = 9000.
+    const total = loss(sale.totalCents)
+    const shareA = Math.floor((2000 * total) / 9000)
+    const shareB = Math.floor((6000 * total) / 9000)
+    expect(rows.map((r) => `${r.sellerUserId}:${r.amountCents}`).sort()).toEqual(
+      [`${sellerA}:${-shareA}`, `${sellerB}:${-shareB}`].sort()
+    )
+    // MyVow's own share of the loss stays with MyVow: the two debits together
+    // are strictly less than the whole of it.
+    expect(shareA + shareB).toBeLessThan(total)
+    expect(await available(sellerA)).toBe(2000 - shareA)
+    expect(await available(sellerB)).toBe(6000 - shareB)
   })
 
   /**
-   * A partial dispute is split in proportion, like every other surface. The
-   * seller bears their share of the disputed FRACTION, not the whole disputed
-   * amount up to their credit: MyVow's fee, the shipping and the tax are not
-   * the seller's money and must not come out of them. The denominator is what
-   * the buyer paid -- the order's totalCents PLUS its taxCents, because
-   * totalCents is pre-tax -- which is the figure Stripe disputes against. The
-   * seller's lines never add up to the whole charge --
-   * the admin fee and the processing fee are added on top of them (spec A1,
-   * all fees come from the buyer) -- so every partial dispute has a
-   * proportional answer that differs from the capped one.
+   * A partial dispute is divided by line value, so a seller in a cart with
+   * MyVow's own goods bears the part of the loss their line caused and no
+   * more. What they bear of that part is the whole of it -- the disputed
+   * amount, the commission and fees loaded on it, and its share of the dispute
+   * fee (amendment M2).
    */
-  it('takes a partial dispute from the seller in proportion to the charge, not in full', async () => {
+  it('divides a partial dispute between the seller line and MyVow line that caused it', async () => {
     const seller = await makeUser('COACH')
     const sale = await paidShopOrder([
       { productId: (await makeProduct({ sellerUserId: seller, price: 20 })).id },
       { productId: (await makeProduct({ price: 80 })).id },
     ])
-    // No tax on this one, so the charge is the pre-tax total; the case below
-    // is the one that tells the two denominators apart.
-    const charged = sale.chargedCents
-    const disputed = Math.floor(charged / 2)
+    const disputed = Math.floor(sale.chargedCents / 2)
 
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: disputed, disputeId: dispute('h') }, DISPUTED_AT)
 
     const [entry] = await chargebackRows(dispute('h'))
-    expect(entry.amountCents).toBe(-Math.floor((2000 * disputed) / charged))
-    // About half of the 2000 they were credited, and strictly less than the
-    // whole of it -- which is what the old, total-only cap would have taken.
-    expect(entry.amountCents).toBeGreaterThan(-2000)
-    expect(entry.amountCents).toBeLessThan(-900)
+    // Lines are 2000 and 8000, so a fifth of the loss is the seller's.
+    expect(entry.amountCents).toBe(-Math.floor((2000 * loss(disputed)) / 10_000))
+    // MyVow's own 8000 line keeps four fifths of it.
+    expect(entry.amountCents).toBeGreaterThan(-loss(disputed))
   })
 
   /**
-   * This case used to pin the opposite rule: a 1200 dispute on a single 5000
-   * line took the whole 1200 from the seller. It does not, because the buyer
-   * paid more than 5000 -- the admin and processing fees sit on top -- so part
-   * of that 1200 is MyVow's fee coming back, and MyVow bears that part.
+   * This case pinned the opposite rule twice over. First it took the whole
+   * disputed amount from the seller; then proportioning limited them to their
+   * share of it, with MyVow absorbing its commission and the dispute fee.
+   * Amendment M2 reverses that second change: the seller bears what MyVow was
+   * debited, which on a sole seller line is all of it -- and that is MORE than
+   * the disputed amount, because the network's dispute fee comes on top.
    */
-  it('never takes more from the seller than their share of the dispute', async () => {
+  it('takes the whole of MyVow loss from the only seller in the order, fee included', async () => {
     const seller = await makeUser('COACH')
     const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller })).id }])
     expect(sale.totalCents).toBeGreaterThan(5000) // the fees are on top of the line
@@ -304,54 +338,51 @@ describe('a shop sale', () => {
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: 1200, disputeId: dispute('h2') }, DISPUTED_AT)
 
     const [entry] = await chargebackRows(dispute('h2'))
-    expect(entry.amountCents).toBe(-Math.floor((5000 * 1200) / sale.chargedCents))
-    // Strictly less than the whole disputed amount: the difference is MyVow's.
-    expect(entry.amountCents).toBeGreaterThan(-1200)
+    expect(entry.amountCents).toBe(-loss(1200))
+    // Strictly more than the disputed amount: the difference is the dispute fee.
+    expect(entry.amountCents).toBeLessThan(-1200)
   })
 
   /**
-   * The denominator includes the tax, because the buyer paid it.
+   * The tax the buyer paid comes out of the seller too, because the network
+   * pulls it with everything else and MyVow is debited for it.
    *
    * `Order.totalCents` is PRE-tax -- markShopOrderPaid asserts
    * `amount_subtotal === totalCents` and `amount_total === totalCents + taxCents`
-   * against what Stripe actually charged -- so using totalCents alone makes the
-   * fraction too large and the seller bears more than their share. That is the
-   * same error, in the same direction, that proportioning was added to fix.
-   *
-   * Everything here is computed from the buyer's charge and the figures handed
-   * to the fixture, never from the implementation's own denominator, so the
-   * test cannot agree with a wrong one.
+   * against what Stripe actually charged -- so the tax reaches this code only
+   * through the disputed amount, which is what the fixture disputes here. The
+   * expectations are computed from the figures handed to the fixture and never
+   * from the implementation's own, so this cannot agree with a wrong one.
    */
-  it('counts the tax the buyer paid in the charge the dispute is a fraction of', async () => {
+  it('leaves the seller bearing the tax the buyer paid, because the network took it', async () => {
     const seller = await makeUser('COACH')
     const TAX = 400
     const LINE = 5000
     const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller, price: LINE / 100 })).id }], TAX)
-
-    // The fixture charged Stripe the pre-tax total plus the tax, as a live
-    // session does. Both denominators are therefore in play and differ by 400.
     expect(sale.chargedCents).toBe(sale.totalCents + TAX)
 
-    const disputed = Math.floor(sale.chargedCents / 2)
-    await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: disputed, disputeId: dispute('h4') }, DISPUTED_AT)
+    await recordChargeback(
+      { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.chargedCents, disputeId: dispute('h4') },
+      DISPUTED_AT
+    )
 
     const [entry] = await chargebackRows(dispute('h4'))
-    const owedOnTheRealCharge = Math.floor((LINE * disputed) / sale.chargedCents)
-    const owedIfTaxWereIgnored = Math.floor((LINE * disputed) / sale.totalCents)
-    // The two really do differ, so this case discriminates rather than merely
-    // restating whichever formula the code happens to use.
-    expect(owedIfTaxWereIgnored).toBeGreaterThan(owedOnTheRealCharge)
-    expect(entry.amountCents).toBe(-owedOnTheRealCharge)
+    expect(entry.amountCents).toBe(-loss(sale.chargedCents))
+    // The tax is really in there: the debit exceeds a tax-free charge's loss
+    // by exactly the tax.
+    expect(-entry.amountCents - loss(sale.totalCents)).toBe(TAX)
   })
 
-  it('still takes the whole credited share when the dispute is for the whole charge', async () => {
+  it('takes more than the credited share when the dispute is for the whole charge', async () => {
     const seller = await makeUser('COACH')
     const sale = await paidShopOrder([{ productId: (await makeProduct({ sellerUserId: seller, price: 20 })).id }])
     await recordChargeback(
       { paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.chargedCents, disputeId: dispute('h3') },
       DISPUTED_AT
     )
-    expect((await chargebackRows(dispute('h3')))[0].amountCents).toBe(-2000)
+    const [entry] = await chargebackRows(dispute('h3'))
+    expect(entry.amountCents).toBe(-loss(sale.chargedCents))
+    expect(entry.amountCents).toBeLessThan(-2000) // the 2000 they were credited
   })
 })
 
@@ -429,37 +460,49 @@ async function makeCourseSale(status: 'PAID' | 'TRANSFERRED' | 'REFUNDED' = 'PAI
 }
 
 describe('a course sale', () => {
-  it('debits the coach the share the wallet credited, and matches by payment intent', async () => {
+  /**
+   * Amendment M2: the gross the network pulled -- MyVow's 1700 commission
+   * included, which the coach never saw -- plus the dispute fee. The coach
+   * was credited 8000 and bears 11500.
+   */
+  it('debits the coach the whole amount MyVow lost, and matches by payment intent', async () => {
     const s = await makeCourseSale('TRANSFERRED')
     expect(await available(s.coachUserId)).toBe(8000)
     const res = await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('i') }, INSIDE_WINDOW)
     expect(res.matched).toBe('course')
     const [entry] = await chargebackRows(dispute('i'))
-    expect(entry).toMatchObject({ sellerUserId: s.coachUserId, amountCents: -8000, sourceRef: `chargeback:${dispute('i')}` })
+    expect(entry).toMatchObject({ sellerUserId: s.coachUserId, amountCents: -loss(GROSS), sourceRef: `chargeback:${dispute('i')}` })
     // Still inside the clearing window, the debit matures with the credit it cancels.
     expect(entry.availableAt).toEqual(new Date(CREDITED.getTime() + 3 * DAY))
-    expect(await available(s.coachUserId)).toBe(0)
+    expect(await available(s.coachUserId)).toBe(8000 - loss(GROSS))
   })
 
   it('goes negative when the coach has spent the money, and the next earning repays it', async () => {
     const s = await makeCourseSale('TRANSFERRED')
     expect(await payFromWallet(s.coachUserId, 8000, 'Spent', AFTER)).toBe(true)
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('j') }, AFTER)
-    expect(await available(s.coachUserId)).toBe(-8000)
+    expect(await available(s.coachUserId)).toBe(-loss(GROSS))
 
     // The next earning, once it clears, pays the debt before anything is withdrawable.
     await prisma.$transaction((tx) =>
       creditEarning(tx, { userId: s.coachUserId, kind: 'SESSION_EARNING', amountCents: 5000, sourceRef: `cb-next-${run}-j`, note: 'Next earning', now: AFTER })
     )
-    expect(await available(s.coachUserId, LATER)).toBe(-3000)
+    expect(await available(s.coachUserId, LATER)).toBe(5000 - loss(GROSS))
   })
 
-  it('debits the expected share of a sale not yet released, so its later credit nets out', async () => {
+  /**
+   * A sale not yet released is debited the same whole loss. Its later credit
+   * no longer nets the debit to zero -- it cannot, because the debit is bigger
+   * than anything the release can credit -- so what is left is the coach owing
+   * MyVow's commission and the dispute fee, which is what M2 intends.
+   */
+  it('debits the whole loss on a sale not yet released, so its later credit leaves the debt', async () => {
     const s = await makeCourseSale('PAID')
     const res = await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('k') }, DISPUTED_AT)
     expect(res.matched).toBe('course')
     const [entry] = await chargebackRows(dispute('k'))
-    expect(entry.amountCents).toBe(-(GROSS - TAKE))
+    expect(entry.amountCents).toBe(-loss(GROSS))
+    expect(entry.amountCents).toBeLessThan(-(GROSS - TAKE))
     expect(entry.availableAt).toEqual(DISPUTED_AT)
   })
 
@@ -565,7 +608,7 @@ async function paidProductOrder(stage: 'PAID' | 'RELEASED') {
 }
 
 describe('a coach product order', () => {
-  it('debits the coach the share the wallet credited, and matches by payment intent', async () => {
+  it('debits the coach the whole amount MyVow lost, and matches by payment intent', async () => {
     const o = await paidProductOrder('RELEASED')
     const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: o.orderId } })
     const payout = PRICE - Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000) - ORDER_FEE
@@ -575,17 +618,21 @@ describe('a coach product order', () => {
     const res = await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('n') }, LATER)
     expect(res.matched).toBe('coach-product')
     const [entry] = await chargebackRows(dispute('n'))
-    expect(entry).toMatchObject({ sellerUserId: o.coachUserId, amountCents: -payout, sourceRef: `chargeback:${dispute('n')}` })
-    expect(await available(o.coachUserId, LATER)).toBe(0)
+    // The price the buyer paid plus the dispute fee (amendment M2), not the
+    // payout: MyVow's commission and the processor fee were part of what the
+    // network pulled.
+    expect(entry).toMatchObject({ sellerUserId: o.coachUserId, amountCents: -loss(PRICE), sourceRef: `chargeback:${dispute('n')}` })
+    expect(await available(o.coachUserId, LATER)).toBe(payout - loss(PRICE))
   })
 
-  it('debits the expected share of an order not yet released', async () => {
+  it('debits the whole loss on an order not yet released', async () => {
     const o = await paidProductOrder('PAID')
     const take = Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000)
     const res = await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('o') }, DISPUTED_AT)
     expect(res.matched).toBe('coach-product')
     const [entry] = await chargebackRows(dispute('o'))
-    expect(entry.amountCents).toBe(-(PRICE - take))
+    expect(entry.amountCents).toBe(-loss(PRICE))
+    expect(entry.amountCents).toBeLessThan(-(PRICE - take))
   })
 
   it('debits once when the dispute is replayed', async () => {
@@ -620,6 +667,8 @@ describe('counseling escrow and unknown payments', () => {
     opts: {
       status?: 'HELD' | 'DISPUTED' | 'RELEASED' | 'PARTIALLY_REFUNDED'
       credited?: number
+      /** What has already gone back to the client, as refundEscrow records it. */
+      refunded?: number
       autoReleaseAt?: Date | null
       withAccount?: boolean
     } = {}
@@ -659,6 +708,8 @@ describe('counseling escrow and unknown payments', () => {
         status,
         counselorCompletedAt: status === 'HELD' ? CREDITED : null,
         autoReleaseAt: opts.autoReleaseAt ?? null,
+        refundedCents: opts.refunded ?? 0,
+        refundedAt: opts.refunded ? CREDITED : null,
       },
       select: { id: true },
     })
@@ -714,10 +765,12 @@ describe('counseling escrow and unknown payments', () => {
     })
   }
 
-  // This fixture records nothing as paid to the counselor -- no wallet credit
-  // and no counselorTransferCents -- so there is genuinely nothing to take
-  // back. The cases further down cover an escrow the counselor WAS paid for.
-  it('still moves a released escrow to CHARGED_BACK, whether matched by payment intent or charge, and takes nothing from a counselor who was never paid', async () => {
+  // This fixture records no wallet credit and no counselorTransferCents, which
+  // is how a release looked before the wallet existed: the money left for the
+  // counselor's bank by transfer. Amendment M2 debits them anyway -- RELEASED
+  // means the money went to them, and MyVow was debited all of it -- where the
+  // old proportional rule, which took back a credit's value, took nothing.
+  it('still moves a released escrow to CHARGED_BACK, whether matched by payment intent or charge, and debits the counselor either way', async () => {
     const byIntent = await releasedEscrow(`pi_esc_${run}`)
     const byCharge = await releasedEscrow(`ch_esc_${run}`)
 
@@ -726,16 +779,18 @@ describe('counseling escrow and unknown payments', () => {
 
     expect((await prisma.escrowTransaction.findUniqueOrThrow({ where: { id: byIntent.id } })).status).toBe('CHARGED_BACK')
     expect((await prisma.escrowTransaction.findUniqueOrThrow({ where: { id: byCharge.id } })).status).toBe('CHARGED_BACK')
-    expect(await chargebackRows(dispute('r'))).toHaveLength(0)
+    expect((await chargebackRows(dispute('r')))[0].amountCents).toBe(-loss(10000))
+    expect((await chargebackRows(dispute('s')))[0].amountCents).toBe(-loss(10000))
   })
 
   /**
-   * Spec A2: whoever the money came from bears the chargeback. A released
-   * escrow credited the counselor SESSION_EARNING in this same ledger, so the
-   * chargeback lands on their wallet exactly as a course or product sale's
-   * does -- before this it returned debited 0 and MyVow absorbed the loss.
+   * Spec A2, as amendment M2 now reads it: whoever the money came from bears
+   * the chargeback, and bears the whole of it. A released escrow credited the
+   * counselor SESSION_EARNING in this same ledger, and the debit is the gross
+   * the network pulled -- MyVow's 1700 commission included -- plus the dispute
+   * fee, so it is larger than the 8300 they were credited.
    */
-  it('debits the counselor of a released escrow what their wallet was credited', async () => {
+  it('debits the counselor of a released escrow the whole amount MyVow lost', async () => {
     const e = await escrowIn(`pi_esc_rel_${run}`, { status: 'RELEASED', credited: 8300 })
     expect(await available(e.coachUserId as string)).toBe(8300)
 
@@ -749,33 +804,52 @@ describe('counseling escrow and unknown payments', () => {
     const [entry] = await chargebackRows(dispute('esc1'))
     expect(entry).toMatchObject({
       sellerUserId: e.coachUserId,
-      amountCents: -8300,
+      amountCents: -loss(10000),
       disputedSaleRef: `escrow:${e.id}`,
       availableAt: DISPUTED_AT,
     })
-    expect(await available(e.coachUserId as string)).toBe(0)
+    // Owing MyVow the commission they never received and the dispute fee.
+    expect(await available(e.coachUserId as string)).toBe(8300 - loss(10000))
   })
 
-  it('debits a partial dispute on a released escrow in proportion to the charge', async () => {
+  it('debits a partial dispute on a released escrow the whole of what that dispute cost', async () => {
     const e = await escrowIn(`pi_esc_part_${run}`, { status: 'RELEASED', credited: 8300 })
-    // 5000 of a 10000 charge: half of the 8300 the counselor holds.
     await recordChargeback(
       { paymentIntentId: `pi_esc_part_${run}`, chargeId: null, amountCents: 5000, disputeId: dispute('esc2') },
       DISPUTED_AT
     )
     const [entry] = await chargebackRows(dispute('esc2'))
-    expect(entry.amountCents).toBe(-4150)
+    expect(entry.amountCents).toBe(-loss(5000))
   })
 
-  it('debits a partially refunded escrow what it still holds, and records the chargeback', async () => {
-    const e = await escrowIn(`pi_esc_pr_${run}`, { status: 'PARTIALLY_REFUNDED', credited: 4000 })
+  it('debits a partially refunded escrow the loss on what the client had not got back', async () => {
+    // 6000 already refunded, so the network can only pull the other 4000.
+    const e = await escrowIn(`pi_esc_pr_${run}`, { status: 'PARTIALLY_REFUNDED', credited: 4000, refunded: 6000 })
     const res = await recordChargeback(
-      { paymentIntentId: `pi_esc_pr_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc3') },
+      { paymentIntentId: `pi_esc_pr_${run}`, chargeId: null, amountCents: 4000, disputeId: dispute('esc3') },
       DISPUTED_AT
     )
     expect(res).toEqual({ matched: 'escrow', debited: 1 })
     expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
-    expect((await chargebackRows(dispute('esc3')))[0].amountCents).toBe(-4000)
+    expect((await chargebackRows(dispute('esc3')))[0].amountCents).toBe(-loss(4000))
+  })
+
+  /**
+   * The one guard kept from the proportional rule, and it is about double
+   * recovery rather than about who bears the fee: an escrow whose whole value
+   * has already gone back to the client is not charged again, however the
+   * dispute arrives.
+   */
+  it('takes nothing where the client already had the whole charge back', async () => {
+    const e = await escrowIn(`pi_esc_whole_${run}`, { status: 'PARTIALLY_REFUNDED', credited: 4000, refunded: 10000 })
+    const res = await recordChargeback(
+      { paymentIntentId: `pi_esc_whole_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc3b') },
+      DISPUTED_AT
+    )
+    expect(res).toEqual({ matched: 'escrow', debited: 0 })
+    expect((await escrowOf(e.id)).status).toBe('CHARGED_BACK')
+    expect(await chargebackRows(dispute('esc3b'))).toHaveLength(0)
+    expect(await available(e.coachUserId as string)).toBe(4000)
   })
 
   /**
@@ -830,16 +904,19 @@ describe('counseling escrow and unknown payments', () => {
     expect(await recordChargeback(input, DISPUTED_AT)).toEqual({ matched: 'escrow', debited: 1 })
     expect(await recordChargeback(input, DISPUTED_AT)).toEqual({ matched: 'escrow', debited: 0 })
     expect(await chargebackRows(dispute('esc6'))).toHaveLength(1)
-    expect(await available(e.coachUserId as string)).toBe(0)
+    expect(await available(e.coachUserId as string)).toBe(8300 - loss(10000))
   })
 
+  // All of it comes back, the dispute fee included: Stripe returns its fee on
+  // a dispute the platform wins, so keeping it from the counselor would leave
+  // MyVow holding money it was not out.
   it('gives a won dispute on a released escrow its money back', async () => {
     const e = await escrowIn(`pi_esc_won_${run}`, { status: 'RELEASED', credited: 8300 })
     await recordChargeback(
       { paymentIntentId: `pi_esc_won_${run}`, chargeId: null, amountCents: 10000, disputeId: dispute('esc7') },
       DISPUTED_AT
     )
-    expect(await available(e.coachUserId as string)).toBe(0)
+    expect(await available(e.coachUserId as string)).toBe(8300 - loss(10000))
     expect(await reverseChargeback({ disputeId: dispute('esc7') }, LATER)).toEqual({ reversed: 1 })
     expect(await available(e.coachUserId as string, LATER)).toBe(8300)
   })
@@ -1141,23 +1218,24 @@ describe('a refund and a chargeback on the same sale', () => {
   it('a refund after the chargeback does not debit the coach a second time (course)', async () => {
     const s = await makeCourseSale('TRANSFERRED')
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('r1') }, DISPUTED_AT)
-    expect(await available(s.coachUserId)).toBe(0)
+    expect(await available(s.coachUserId)).toBe(8000 - loss(GROSS))
 
     await sales.refundSale(adminActor as never, s.saleId, courseStripe(), DISPUTED_AT)
 
     expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL'])).toBe(0)
-    expect(await available(s.coachUserId)).toBe(0)
+    expect(await available(s.coachUserId)).toBe(8000 - loss(GROSS))
   })
 
   it('a refund after the chargeback does not debit the coach a second time (coach product)', async () => {
     const o = await paidProductOrder('RELEASED')
+    const payout = PRICE - Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000) - ORDER_FEE
     await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('r2') }, LATER)
-    expect(await available(o.coachUserId, LATER)).toBe(0)
+    expect(await available(o.coachUserId, LATER)).toBe(payout - loss(PRICE))
 
     await orders.refundOrder(o.orderId, productStripe(), LATER)
 
     expect(await sumFor(o.coachUserId, ['EARNING_REVERSAL'])).toBe(0)
-    expect(await available(o.coachUserId, LATER)).toBe(0)
+    expect(await available(o.coachUserId, LATER)).toBe(payout - loss(PRICE))
   })
 
   it('a refund after the chargeback does not debit the seller a second time (shop line)', async () => {
@@ -1169,7 +1247,7 @@ describe('a refund and a chargeback on the same sale', () => {
     await admin.refundLine(item.id, { createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })) }, DISPUTED_AT)
 
     expect(await sumFor(seller, ['REFUND'])).toBe(0)
-    expect(await available(seller)).toBe(0)
+    expect(await available(seller)).toBe(5000 - loss(sale.totalCents))
     // The line is still recorded as refunded.
     expect((await prisma.orderItem.findUniqueOrThrow({ where: { id: item.id } })).refundedAt).not.toBeNull()
   })
@@ -1194,9 +1272,13 @@ describe('a refund and a chargeback on the same sale', () => {
         recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute(`race${i}`) }, DISPUTED_AT),
       ])
       expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
-      // Whichever got there first, the coach lost the 8000 once, never 16000.
-      expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL', 'CHARGEBACK'])).toBe(-8000)
-      expect(await available(s.coachUserId)).toBe(0)
+      // Whichever got there first decides the figure, and only one of them
+      // writes: the refund takes back the 8000 the coach was credited, the
+      // chargeback takes MyVow's whole loss (amendment M2). Never both, which
+      // would be 19500 for one sale.
+      const taken = await sumFor(s.coachUserId, ['EARNING_REVERSAL', 'CHARGEBACK'])
+      expect([-8000, -loss(GROSS)]).toContain(taken)
+      expect(await available(s.coachUserId)).toBe(8000 + taken)
     }
   })
 })
@@ -1209,7 +1291,7 @@ describe('a dispute the platform wins', () => {
   it('returns exactly what was debited, once, on the same terms (course)', async () => {
     const s = await makeCourseSale('TRANSFERRED')
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('w1') }, DISPUTED_AT)
-    expect(await available(s.coachUserId)).toBe(0)
+    expect(await available(s.coachUserId)).toBe(8000 - loss(GROSS))
 
     const res = await reverseChargeback({ disputeId: dispute('w1') }, AFTER)
     await reverseChargeback({ disputeId: dispute('w1') }, AFTER)
@@ -1217,7 +1299,9 @@ describe('a dispute the platform wins', () => {
     expect(res.reversed).toBe(1)
     const rows = await prisma.shopSellerLedgerEntry.findMany({ where: { kind: 'CHARGEBACK_REVERSAL', sourceRef: `chargeback-reversal:${dispute('w1')}` } })
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ sellerUserId: s.coachUserId, amountCents: 8000, availableAt: AFTER })
+    // Everything the debit took, the dispute fee included: Stripe returns its
+    // fee on a dispute the platform wins.
+    expect(rows[0]).toMatchObject({ sellerUserId: s.coachUserId, amountCents: loss(GROSS), availableAt: AFTER })
     expect(await available(s.coachUserId)).toBe(8000)
   })
 
@@ -1229,8 +1313,10 @@ describe('a dispute the platform wins', () => {
       { productId: (await makeProduct({ sellerUserId: sellerB, price: 30 })).id, quantity: 2 },
     ])
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('w2') }, DISPUTED_AT)
-    expect(await available(sellerA)).toBe(0)
-    expect(await available(sellerB)).toBe(0)
+    // Lines of 2000 and 6000, so a quarter and three quarters of the loss.
+    const total = loss(sale.totalCents)
+    expect(await available(sellerA)).toBe(2000 - Math.floor((2000 * total) / 8000))
+    expect(await available(sellerB)).toBe(6000 - Math.floor((6000 * total) / 8000))
 
     await reverseChargeback({ disputeId: dispute('w2') }, AFTER)
     await reverseChargeback({ disputeId: dispute('w2') }, AFTER)
@@ -1263,7 +1349,7 @@ describe('a dispute the platform wins', () => {
     await recordChargeback({ paymentIntentId: b.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: `${dispute('w5')}9` }, DISPUTED_AT)
     await reverseChargeback({ disputeId: dispute('w5') }, AFTER)
     expect(await available(a.coachUserId)).toBe(8000)
-    expect(await available(b.coachUserId)).toBe(0)
+    expect(await available(b.coachUserId)).toBe(8000 - loss(GROSS))
   })
 })
 
@@ -1282,7 +1368,11 @@ describe('the seller balance breakdown', () => {
 
     await recordChargeback({ paymentIntentId: sale.paymentIntentId, chargeId: null, amountCents: sale.totalCents, disputeId: dispute('b1') }, DISPUTED_AT)
     const after = await sellerBalance(seller, AFTER)
-    expect(after).toMatchObject({ availableCents: 0, lifetimeSalesCents: 5000, refundedCents: 5000 })
+    expect(after).toMatchObject({
+      availableCents: 5000 - loss(sale.totalCents),
+      lifetimeSalesCents: 5000,
+      refundedCents: loss(sale.totalCents),
+    })
     expect(identityHolds(after)).toBe(true)
 
     await reverseChargeback({ disputeId: dispute('b1') }, AFTER)
@@ -1296,7 +1386,7 @@ describe('the seller balance breakdown', () => {
     await payFromWallet(s.coachUserId, 8000, 'Spent', AFTER)
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('b2') }, AFTER)
     const b = await sellerBalance(s.coachUserId, AFTER)
-    expect(b.availableCents).toBe(-8000)
+    expect(b.availableCents).toBe(-loss(GROSS))
     expect(identityHolds(b)).toBe(true)
   })
 })
@@ -1306,33 +1396,40 @@ describe('the seller balance breakdown', () => {
 // ---------------------------------------------------------------------------
 
 describe('a partial dispute', () => {
-  it('takes the coach share in proportion on a course sale', async () => {
+  // The seller bears what the dispute cost MyVow, so a partial dispute costs
+  // them the part that was pulled plus the fee -- and the release state of the
+  // sale no longer changes the figure, because the figure is no longer their
+  // credit.
+  it('takes what was pulled plus the fee on a course sale', async () => {
     const s = await makeCourseSale('TRANSFERRED')
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: 5000, disputeId: dispute('p1') }, DISPUTED_AT)
     const [entry] = await chargebackRows(dispute('p1'))
-    // Half the 10000 sale is disputed: half of the 8000 share, not 5000.
-    expect(entry.amountCents).toBe(-4000)
+    expect(entry.amountCents).toBe(-loss(5000))
   })
 
-  it('takes it in proportion on a sale not yet released', async () => {
+  it('takes the same on a sale not yet released', async () => {
     const s = await makeCourseSale('PAID')
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: 5000, disputeId: dispute('p2') }, DISPUTED_AT)
     const [entry] = await chargebackRows(dispute('p2'))
-    expect(entry.amountCents).toBe(-Math.floor((GROSS - TAKE) / 2))
+    expect(entry.amountCents).toBe(-loss(5000))
   })
 
-  it('takes it in proportion on a coach product order', async () => {
+  it('takes it the same way on a coach product order', async () => {
     const o = await paidProductOrder('RELEASED')
-    const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: o.orderId } })
     await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE / 2, disputeId: dispute('p3') }, LATER)
     const [entry] = await chargebackRows(dispute('p3'))
-    expect(entry.amountCents).toBe(-Math.floor((row.coachPayoutCents as number) / 2))
+    expect(entry.amountCents).toBe(-loss(PRICE / 2))
   })
 
-  it('never takes more than the share when the dispute is for more than the sale', async () => {
+  /**
+   * A network cannot pull back more than it took, so a disputed amount above
+   * the sale is a wrong figure -- and a wrong figure must not be able to debit
+   * a seller without limit. Capped at the sale plus the fee.
+   */
+  it('never takes more than the sale and the fee when the dispute is for more than the sale', async () => {
     const s = await makeCourseSale('TRANSFERRED')
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS * 3, disputeId: dispute('p4') }, DISPUTED_AT)
-    expect((await chargebackRows(dispute('p4')))[0].amountCents).toBe(-8000)
+    expect((await chargebackRows(dispute('p4')))[0].amountCents).toBe(-loss(GROSS))
   })
 })
 
@@ -1390,14 +1487,14 @@ describe('a refund after a chargeback on a sale that was not released', () => {
   it('returns the coach the share the chargeback took, since the sale will never credit it (course)', async () => {
     const s = await makeCourseSale('PAID')
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('o1') }, DISPUTED_AT)
-    expect(await available(s.coachUserId)).toBe(-(GROSS - TAKE))
+    expect(await available(s.coachUserId)).toBe(-loss(GROSS))
 
     await sales.refundSale(adminActor as never, s.saleId, courseStripe(), AFTER)
 
     expect(await available(s.coachUserId)).toBe(0)
     const back = await prisma.shopSellerLedgerEntry.findMany({ where: { kind: 'CHARGEBACK_REVERSAL', sellerUserId: s.coachUserId } })
     expect(back).toHaveLength(1)
-    expect(back[0]).toMatchObject({ amountCents: GROSS - TAKE, sourceRef: `chargeback-reversal:${dispute('o1')}`, availableAt: AFTER })
+    expect(back[0]).toMatchObject({ amountCents: loss(GROSS), sourceRef: `chargeback-reversal:${dispute('o1')}`, availableAt: AFTER })
     // The dispute being won afterwards cannot return it a second time.
     expect((await reverseChargeback({ disputeId: dispute('o1') }, AFTER)).reversed).toBe(0)
     expect(await available(s.coachUserId)).toBe(0)
@@ -1407,7 +1504,7 @@ describe('a refund after a chargeback on a sale that was not released', () => {
     const o = await paidProductOrder('PAID')
     const take = Math.floor((PRICE * (await activePlatformFeeBps(o.counselorId))) / 10_000)
     await recordChargeback({ paymentIntentId: o.paymentIntentId, chargeId: null, amountCents: PRICE, disputeId: dispute('o2') }, DISPUTED_AT)
-    expect(await available(o.coachUserId)).toBe(-(PRICE - take))
+    expect(await available(o.coachUserId)).toBe(-loss(PRICE))
 
     await orders.refundOrder(o.orderId, productStripe(), AFTER)
 
@@ -1420,7 +1517,7 @@ describe('a refund after a chargeback on a sale that was not released', () => {
     await recordChargeback({ paymentIntentId: s.paymentIntentId, chargeId: null, amountCents: GROSS, disputeId: dispute('o3') }, DISPUTED_AT)
     await sales.refundSale(adminActor as never, s.saleId, courseStripe(), AFTER)
     expect(await prisma.shopSellerLedgerEntry.count({ where: { kind: 'CHARGEBACK_REVERSAL', sellerUserId: s.coachUserId } })).toBe(0)
-    expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL', 'CHARGEBACK'])).toBe(-8000)
+    expect(await sumFor(s.coachUserId, ['EARNING_REVERSAL', 'CHARGEBACK'])).toBe(-loss(GROSS))
   })
 
   it('does nothing extra when an unreleased sale with no dispute is refunded', async () => {
