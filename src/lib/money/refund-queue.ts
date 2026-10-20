@@ -240,18 +240,46 @@ export async function settleRefunds(
     where: { status: 'QUEUED' },
     orderBy: [{ dueRunAt: 'asc' }, { id: 'asc' }],
     take: limit,
-    select: { id: true, surface: true, surfaceId: true, refundBps: true },
+    select: {
+      id: true,
+      surface: true,
+      surfaceId: true,
+      refundBps: true,
+      refundCents: true,
+      buyerUserId: true,
+      sellerUserId: true,
+    },
   })
 
   let sent = 0
   for (const row of due) {
-    if (await sendOne(row, senders, now)) sent += 1
+    if (!(await sendOne(row, senders, now))) continue
+    sent += 1
+    // Both sides are told the money actually moved. A shop line is the one
+    // exception: refundLine already tells its buyer, and two notices for one
+    // refund reads like two refunds.
+    if (row.surface !== 'SHOP_ITEM') {
+      const { tellPartiesRefundSent } = await import('@/lib/disputes/notices')
+      await tellPartiesRefundSent({
+        buyerUserId: row.buyerUserId,
+        sellerUserId: row.sellerUserId,
+        refundCents: row.refundCents,
+      })
+    }
   }
   if (sent > 0) console.info('[money] friday run settled refunds', { sent, considered: due.length })
   return sent
 }
 
-type DueRow = { id: string; surface: RefundSurface; surfaceId: string; refundBps: number }
+type DueRow = {
+  id: string
+  surface: RefundSurface
+  surfaceId: string
+  refundBps: number
+  refundCents: number
+  buyerUserId: string
+  sellerUserId: string | null
+}
 
 async function sendOne(row: DueRow, senders: RefundSenders, now: Date): Promise<boolean> {
   try {

@@ -35,6 +35,13 @@ import { splitRefund } from '@/lib/escrow/money'
 import { assertSettlementBps } from '@/lib/money/refund-band'
 import { queueRefund } from '@/lib/money/refund-queue'
 import { sourcesFor, type ClaimStatus } from '@/lib/disputes/claim-state'
+import {
+  tellBothEscalated,
+  tellBuyerCounterOffer,
+  tellBuyerSellerAccepted,
+  tellSellerBuyerAccepted,
+  tellSellerWithdrawn,
+} from '@/lib/disputes/notices'
 
 /**
  * The buyer gets exactly as long to decide as the seller got to answer.
@@ -219,6 +226,14 @@ export async function respondToClaim(input: {
     if (claimed.count === 0) {
       throw new DisputeActionRefused('ALREADY_ANSWERED', 409, 'This claim is no longer waiting on you.')
     }
+    // The buyer's clock has just started, so telling them is part of the move
+    // rather than an extra: a deadline nobody was told about is not a deadline.
+    await tellBuyerCounterOffer({
+      buyerUserId: p.buyerUserId,
+      requestedBps: p.requestedRefundBps,
+      counterOfferBps: input.counterOfferBps as number,
+      decisionDueAt: new Date(now.getTime() + CLIENT_DECISION_HOURS * HOUR_MS),
+    })
     return { status: 'AWAITING_CLIENT' }
   }
 
@@ -264,6 +279,7 @@ export async function decideCounterOffer(input: {
       throw new DisputeActionRefused('WRONG_STATE', 409, 'This claim has already moved on.')
     }
     console.info('[disputes] a buyer rejected a counter-offer; it goes to a reviewer', { claimId: p.claimId })
+    await tellBothEscalated({ buyerUserId: p.buyerUserId, sellerUserId: p.sellerUserId, reason: 'rejected' })
     return { status: 'AWAITING_REVIEW' }
   }
 
@@ -293,6 +309,7 @@ export async function withdrawClaim(input: {
   // Withdrawn is not "no refund agreed": it is no claim at all, so the session
   // returns to the ordinary release path rather than being released now.
   await unfreezeForOrdinaryRelease(p, now)
+  await tellSellerWithdrawn({ sellerUserId: p.sellerUserId })
   return { status: 'WITHDRAWN' }
 }
 
@@ -304,28 +321,63 @@ export async function withdrawClaim(input: {
  * that no money moves, so there is nothing to do per claim.
  */
 export async function escalateOverdueClaims(now: Date = new Date()): Promise<{ escalated: number }> {
-  const sellerSilent = await prisma.disputeClaim.updateMany({
-    where: {
-      status: 'AWAITING_COUNSELOR',
-      counselorReplyDueAt: { lte: now },
-    },
-    data: { status: 'AWAITING_REVIEW' },
+  // Read the ids BEFORE the claim, so the notices can name the two parties;
+  // the claim itself is still the conditional updateMany, so a claim somebody
+  // answered in between is not escalated and nobody is told it was.
+  const overdueSellers = await prisma.disputeClaim.findMany({
+    where: { status: 'AWAITING_COUNSELOR', counselorReplyDueAt: { lte: now } },
+    select: { id: true },
   })
-  const buyerSilent = await prisma.disputeClaim.updateMany({
-    where: {
-      status: 'AWAITING_CLIENT',
-      clientDecisionDueAt: { lte: now },
-    },
-    data: { status: 'AWAITING_REVIEW' },
+  const overdueBuyers = await prisma.disputeClaim.findMany({
+    where: { status: 'AWAITING_CLIENT', clientDecisionDueAt: { lte: now } },
+    select: { id: true },
   })
-  const escalated = sellerSilent.count + buyerSilent.count
+
+  let sellerSilent = 0
+  let buyerSilent = 0
+  for (const { id } of overdueSellers) {
+    if (await escalateOne(id, 'AWAITING_COUNSELOR', 'seller-silent')) sellerSilent += 1
+  }
+  for (const { id } of overdueBuyers) {
+    if (await escalateOne(id, 'AWAITING_CLIENT', 'buyer-silent')) buyerSilent += 1
+  }
+
+  const escalated = sellerSilent + buyerSilent
   if (escalated > 0) {
-    console.info('[disputes] claims escalated to a reviewer on silence', {
-      sellerSilent: sellerSilent.count,
-      buyerSilent: buyerSilent.count,
-    })
+    console.info('[disputes] claims escalated to a reviewer on silence', { sellerSilent, buyerSilent })
   }
   return { escalated }
+}
+
+/**
+ * Escalates one overdue claim and tells both sides why.
+ *
+ * The move is a conditional claim on the state it was read in, so a claim
+ * answered between the read and this write stays where the answer left it --
+ * and the notice goes out only to a claim this call actually moved, never to
+ * one somebody had already dealt with.
+ */
+async function escalateOne(
+  claimId: string,
+  from: 'AWAITING_COUNSELOR' | 'AWAITING_CLIENT',
+  reason: 'seller-silent' | 'buyer-silent'
+): Promise<boolean> {
+  const moved = await prisma.disputeClaim.updateMany({
+    where: { id: claimId, status: from },
+    data: { status: 'AWAITING_REVIEW' },
+  })
+  if (moved.count === 0) return false
+  try {
+    const p = await parties(claimId)
+    await tellBothEscalated({ buyerUserId: p.buyerUserId, sellerUserId: p.sellerUserId, reason })
+  } catch (error) {
+    // The escalation stands; only the notice failed. Said quietly because the
+    // emitter already swallows its own delivery failures, so reaching here
+    // means something rarer (a deleted party).
+    console.warn('[disputes] an escalated claim could not be notified', { claimId })
+    void error
+  }
+  return true
 }
 
 /**
@@ -389,6 +441,17 @@ async function settle(
     refundId: queued.refundId,
     dueRunAt: queued.dueRunAt.toISOString(),
   })
+  // Tell the side that did not just act. The one who clicked knows.
+  if (by === 'SELLER') {
+    await tellBuyerSellerAccepted({
+      buyerUserId: p.buyerUserId,
+      refundBps,
+      refundCents: split.clientRefundCents,
+      dueRunAt: queued.dueRunAt,
+    })
+  } else {
+    await tellSellerBuyerAccepted({ sellerUserId: p.sellerUserId, refundBps })
+  }
 }
 
 /**

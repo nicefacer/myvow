@@ -3782,7 +3782,8 @@ model DisputeClaim {
   /// with a different counselor, carrying their original brief.
   rematchOffered Boolean @default(false)
 
-  triage DisputeTriage?
+  triage   DisputeTriage?
+  messages DisputeMessage[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -3801,6 +3802,46 @@ enum DisputeSettledBy {
   PARTIES
   /// A named administrator decided an escalation.
   ADMIN
+}
+
+/// Who wrote a message in a claim thread.
+enum DisputeMessageAuthor {
+  BUYER
+  SELLER
+  /// A named member of staff, once the claim has escalated.
+  ADMIN
+}
+
+/// A message inside a dispute claim (plan task B3, amendment M4).
+///
+/// The chat lives in the CLAIM rather than in a support ticket, for two
+/// reasons: agreement happens where the evidence is, and a reviewer reading an
+/// escalation sees what the two of them actually said to each other instead of
+/// a summary written afterwards.
+///
+/// Encrypted with the same treatment as the claim's own statements. A buyer
+/// explaining why counseling fell short will describe the counseling, and a
+/// coach answering will describe it back, so this column holds the same class
+/// of material as CounselingMessage. SupportMessage is deliberately NOT used
+/// here: it stores its body in plain text.
+model DisputeMessage {
+  id      String       @id @default(uuid()) @db.Uuid
+  claimId String       @db.Uuid
+  claim   DisputeClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  authorRole DisputeMessageAuthor
+  /// A real user id, deliberately and with no relation, as
+  /// DisputeClaim.resolvedByUserId: a message in a money dispute has to name
+  /// the person who wrote it.
+  authorUserId String @db.VarChar(64)
+
+  encryptedBody Bytes
+  keyVersion    Int    @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([claimId, createdAt])
+  @@map("dispute_messages")
 }
 
 /// The AI's structured brief on a claim.
@@ -5264,6 +5305,16 @@ model SupportTicket {
   status   SupportTicketStatus   @default(OPEN)
   priority SupportTicketPriority @default(NORMAL)
 
+  /// What this ticket is about (plan task B3). GENERAL is every ticket Slice 6
+  /// ever made, so the default keeps the existing queue exactly as it was.
+  /// DISPUTE links a complaint to the money claim it concerns; CONDUCT is a
+  /// report about how somebody behaved, which routes to moderation and NEVER
+  /// to the money path (amendment M3).
+  kind SupportTicketKind @default(GENERAL)
+  /// The claim a DISPUTE ticket is about. No relation: a ticket outlives the
+  /// claim in the queue and must not be deleted with it.
+  disputeClaimId String? @db.Uuid
+
   /// Slice 6: which staff member has this ticket in the queue. Null means
   /// unclaimed. Staff claim before replying so two staff do not collide on
   /// the same ticket in the queue.
@@ -5278,7 +5329,16 @@ model SupportTicket {
   @@index([userId, createdAt])
   @@index([status, priority, createdAt])
   @@index([claimedByUserId])
+  @@index([kind, status, createdAt])
+  @@index([disputeClaimId])
   @@map("support_tickets")
+}
+
+/// What a support ticket is about. See SupportTicket.kind.
+enum SupportTicketKind {
+  GENERAL
+  DISPUTE
+  CONDUCT
 }
 
 model SupportMessage {

@@ -28,6 +28,12 @@ function testDatabaseUrl(): string {
 }
 process.env.DATABASE_URL = testDatabaseUrl()
 
+// The fourth surface (amendment M4). Stubbed at notify() so the role-aware
+// emitter above it still runs: what is asserted is that the right PERSON is
+// told, with the figure and the deadline in it.
+const notify = jest.fn()
+jest.mock('@/lib/notifications/notify', () => ({ notify: (...a: unknown[]) => notify(...a) }))
+
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { prisma } = require('@/lib/prisma') as typeof import('@/lib/prisma')
 const {
@@ -110,6 +116,14 @@ async function disputedSession(opts: { requestedBps?: number; status?: 'AWAITING
 const claimOf = (id: string) => prisma.disputeClaim.findUniqueOrThrow({ where: { id } })
 const escrowOf = (id: string) => prisma.escrowTransaction.findUniqueOrThrow({ where: { id } })
 const refundFor = (claimId: string) => prisma.refundRequest.findFirst({ where: { disputeClaimId: claimId } })
+
+beforeEach(() => {
+  notify.mockReset()
+})
+
+/** Every notice sent to one person, by title. */
+const noticesFor = (userId: string) =>
+  notify.mock.calls.map((c) => c[0]).filter((n: { userId: string }) => n.userId === userId)
 
 beforeAll(async () => {
   const [{ current_database }] = await prisma.$queryRaw<{ current_database: string }[]>`SELECT current_database()`
@@ -409,5 +423,103 @@ describe('an escrow a card dispute has emptied', () => {
     ).rejects.toMatchObject({ code: 'FROZEN_BY_CHARGEBACK', status: 409 })
 
     expect(await refundFor(s.claimId)).toBeNull()
+  })
+})
+
+/**
+ * The fourth surface the owner asked for (amendment M4), and the fairness
+ * argument behind it: both sides are on a clock, a deadline that passes in
+ * silence decides the money, and somebody who was never told has not been
+ * given a chance to answer.
+ */
+describe('what each side is told', () => {
+  it('tells the buyer the offer, the figure and the deadline', async () => {
+    const s = await disputedSession({ requestedBps: 8_000 })
+    await respondToClaim({
+      claimId: s.claimId,
+      actorUserId: s.sellerUserId,
+      statement: 'My account of the work, and an offer to settle it here.',
+      counterOfferBps: 4_000,
+      now: REPLIED,
+    })
+
+    const [notice] = noticesFor(s.buyerUserId)
+    expect(notice.title).toMatch(/offer/i)
+    expect(notice.message).toContain('40%')
+    expect(notice.message).toContain('80%')
+    // The deadline, in words, and what happens if they say nothing.
+    expect(notice.message).toMatch(/Thursday/)
+    expect(notice.message).toMatch(/letting the deadline pass/i)
+    // The seller just acted; they are not told about their own click.
+    expect(noticesFor(s.sellerUserId)).toHaveLength(0)
+  })
+
+  it('tells the buyer when the seller accepts, with the amount and the run', async () => {
+    const s = await disputedSession({ requestedBps: 5_000 })
+    await respondToClaim({
+      claimId: s.claimId,
+      actorUserId: s.sellerUserId,
+      statement: 'You are right about the second session; let us settle it.',
+      now: REPLIED,
+    })
+
+    const [notice] = noticesFor(s.buyerUserId)
+    expect(notice.message).toContain('50%')
+    expect(notice.message).toContain('$50.00')
+    expect(notice.message).toMatch(/Friday/)
+  })
+
+  it('tells the seller what they keep when the buyer accepts', async () => {
+    const s = await disputedSession()
+    await respondToClaim({
+      claimId: s.claimId,
+      actorUserId: s.sellerUserId,
+      statement: 'My account of the work, with an offer attached.',
+      counterOfferBps: 3_000,
+      now: REPLIED,
+    })
+    notify.mockReset()
+    await decideCounterOffer({ claimId: s.claimId, actorUserId: s.buyerUserId, accept: true, now: DECIDED })
+
+    const [notice] = noticesFor(s.sellerUserId)
+    expect(notice.message).toContain('30%')
+    expect(notice.message).toContain('70%')
+    expect(noticesFor(s.buyerUserId)).toHaveLength(0)
+  })
+
+  it('tells both sides and the staff queue when it escalates on silence', async () => {
+    const s = await disputedSession()
+    const admin = await prisma.user.create({
+      data: { email: `ds-admin-${Date.now()}-${run}@example.test`, firstName: 'A', lastName: 'D', role: 'ADMIN' },
+      select: { id: true },
+    })
+
+    await escalateOverdueClaims(new Date(FILED.getTime() + 49 * HOUR))
+
+    expect(noticesFor(s.buyerUserId)[0].message).toMatch(/did not answer within 48 hours/i)
+    expect(noticesFor(s.sellerUserId)[0].message).toMatch(/did not answer within 48 hours/i)
+    expect(noticesFor(admin.id).length).toBeGreaterThan(0)
+    // The notice says what a reviewer does and does not weigh: conduct is
+    // handled separately and cannot change the figure (amendment M3).
+    expect(noticesFor(s.buyerUserId)[0].message).toMatch(/handled separately/i)
+  })
+
+  it('tells the seller a withdrawal costs them nothing', async () => {
+    const s = await disputedSession()
+    await withdrawClaim({ claimId: s.claimId, actorUserId: s.buyerUserId, now: DECIDED })
+    expect(noticesFor(s.sellerUserId)[0].message).toMatch(/Nothing is held against you/i)
+  })
+
+  it('never puts the counseling in a notice, only figures and deadlines', async () => {
+    const s = await disputedSession()
+    await respondToClaim({
+      claimId: s.claimId,
+      actorUserId: s.sellerUserId,
+      statement: 'The client disclosed something private that must never reach an email.',
+      counterOfferBps: 4_000,
+      now: REPLIED,
+    })
+    const everything = JSON.stringify(notify.mock.calls)
+    expect(everything).not.toContain('disclosed something private')
   })
 })
