@@ -6762,3 +6762,93 @@ model ShopPayout {
   @@index([status, queuedAt])
   @@map("shop_payouts")
 }
+
+/// Which purchase a refund is against. One enum rather than four nullable
+/// relations: the Friday run settles every surface in one ordered pass, and a
+/// query that has to UNION four tables to find what is due cannot be ordered
+/// by one clock.
+enum RefundSurface {
+  ESCROW
+  SHOP_ITEM
+  COURSE_SALE
+  COACH_ORDER
+}
+
+enum RefundRequestStatus {
+  AGREED    // the parties agreed, or a named human decided; waiting for a run
+  QUEUED    // dated for a Friday run
+  SENT      // the gateway refunded the buyer
+  FAILED    // the gateway refused; the next run tries again
+  CANCELLED // an administrator stopped it, with a reason
+}
+
+/// A refund that is owed and not yet sent.
+///
+/// The weekly cycle (decision D5, amendment M5) needs somewhere to hold a
+/// figure between the moment it is agreed and the Friday it goes out, and the
+/// Friday run needs one ordered list of what is due across every surface. This
+/// is both. The row is created AGREED, dated for a run by refundRunFor(), and
+/// moved only by the system and by administrators -- the state table in
+/// src/lib/money/refund-state.ts owns the edges.
+///
+/// It is NOT the ledger. The seller's side of a refund is a ledger entry
+/// written when the money actually moves, never here.
+model RefundRequest {
+  id      String        @id @default(uuid()) @db.Uuid
+  surface RefundSurface
+  /// The id of the row on that surface: an EscrowTransaction, an OrderItem, a
+  /// CoachCourseSale or a CoachProductOrder. No relation, because a relation
+  /// per surface would mean four nullable columns and four indexes to keep in
+  /// step; the adapter in src/lib/disputes/surfaces.ts resolves it.
+  surfaceId String      @db.VarChar(64)
+
+  /// Real user ids with no relation, as DisputeClaim.resolvedByUserId: who
+  /// gets the money back and who bears it. The seller is null on a MyVow sale.
+  buyerUserId  String  @db.VarChar(64)
+  sellerUserId String? @db.VarChar(64)
+
+  /// What was agreed, in basis points of the price, and the money it works out
+  /// to. Both are stored: the percentage is what the parties agreed and what a
+  /// policy argument is about later, the cents are what the gateway is asked
+  /// for, and recomputing one from the other after a price edit would change a
+  /// settled figure.
+  refundBps        Int
+  refundCents      Int
+  /// The transaction fee the buyer does not get back (decision D6), kept so a
+  /// receipt can say which part was retained and why.
+  retainedFeeCents Int @default(0)
+  currency         String @default("USD") @db.VarChar(3)
+
+  status RefundRequestStatus @default(AGREED)
+  /// When the figure became owed, which is what decides its run.
+  agreedAt DateTime @default(now()) @db.Timestamptz(6)
+  /// The Friday run this is for, from refundRunFor(agreedAt). Stored rather
+  /// than recomputed so that a change to the window cannot silently move money
+  /// that was already promised for a date.
+  dueRunAt DateTime @db.Timestamptz(6)
+
+  /// The claim it came out of, where there was one. A 7-hour digital refund
+  /// has none.
+  disputeClaimId String? @db.Uuid
+
+  gatewayRefundRef String?   @db.VarChar(255)
+  failureReason    String?   @db.VarChar(300)
+  attempts         Int       @default(0)
+  sentAt           DateTime? @db.Timestamptz(6)
+  /// A named person, for the one move that is not the system's.
+  cancelledByUserId String?  @db.VarChar(64)
+  cancelledAt       DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  /// One refund per surface row per claim: a replayed route cannot queue the
+  /// same money twice. A second, later refund of the same row is possible only
+  /// through a second claim, which is the behaviour the policy intends.
+  @@unique([surface, surfaceId, disputeClaimId])
+  /// What the Friday run asks for: everything due, oldest first.
+  @@index([status, dueRunAt])
+  @@index([buyerUserId, createdAt])
+  @@index([sellerUserId, createdAt])
+  @@map("refund_requests")
+}

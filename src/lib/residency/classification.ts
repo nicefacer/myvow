@@ -202,6 +202,9 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   EscrowAuditTrail: 'REGIONAL',
   DisputeClaim: 'REGIONAL',
   DisputeTriage: 'REGIONAL',
+  // A refund owed to a named buyer and borne by a named seller, with the
+  // figure they agreed. Two people per row.
+  RefundRequest: 'REGIONAL',
   PlatformGoodwillPayment: 'REGIONAL',
   PackagePurchase: 'REGIONAL',
   RetainerSubscription: 'REGIONAL',
