@@ -114,21 +114,33 @@ function zoneWallToInstant(y: number, m: number, d: number, hour: number): Date 
   return new Date(wall - offsetAt(first))
 }
 
-/** The next instant strictly after `now` at which the window opens. */
-export function nextWindowOpensAt(now: Date, env: NodeJS.ProcessEnv = process.env): Date {
-  const openDay = windowOpenDay(env)
-  const openHour = windowOpenHour(env)
+/**
+ * The next instant strictly after `now` at which the zone's wall clock reads
+ * `weekday` at `hour`:00.
+ *
+ * The weekly money cycle has more than one such instant to find -- the window
+ * opening, and the refund cutoff and Friday run that hang off it
+ * (src/lib/money/refund-window.ts) -- and every one of them has to be derived
+ * the same way, through Intl and the tz database, or two of them drift apart
+ * across a daylight-saving change.
+ */
+export function nextZoneInstantAt(now: Date, weekday: number, hour: number): Date {
   const today = zoneParts(now)
   const base = Date.UTC(today.year, today.month - 1, today.day)
-  // Eight local days always include the next occurrence of the open weekday,
-  // including the case where today is that weekday and its opening has passed.
+  // Eight local days always include the next occurrence of the weekday,
+  // including the case where today is that weekday and its hour has passed.
   for (let k = 0; k <= 8; k++) {
     const day = new Date(base + k * DAY_MS)
-    if (day.getUTCDay() !== openDay) continue
-    const at = zoneWallToInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), openHour)
+    if (day.getUTCDay() !== weekday) continue
+    const at = zoneWallToInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hour)
     if (at.getTime() > now.getTime()) return at
   }
   // Unreachable: the loop spans more than a week.
-  throw new Error('nextWindowOpensAt: no opening found within eight days')
+  throw new Error('nextZoneInstantAt: no occurrence found within eight days')
+}
+
+/** The next instant strictly after `now` at which the window opens. */
+export function nextWindowOpensAt(now: Date, env: NodeJS.ProcessEnv = process.env): Date {
+  return nextZoneInstantAt(now, windowOpenDay(env), windowOpenHour(env))
 }
 
