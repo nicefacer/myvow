@@ -1,17 +1,5 @@
 import nodemailer from 'nodemailer'
 
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
-  port: Number(process.env.SMTP_PORT ?? 587),
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-})
-
-const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
-
 /**
  * True while Jest is running. Set by Jest itself in every worker, so it cannot
  * be undone by env loading -- which matters, because next/jest loads .env
@@ -19,16 +7,38 @@ const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
  */
 const IN_TEST = Boolean(process.env.JEST_WORKER_ID)
 
+/**
+ * A TEST RUN NEVER REACHES THE NETWORK. On a developer machine with mail
+ * configured -- which this one is, see npm run mail:check -- every
+ * notification a test produced was opening a real SMTP connection and
+ * delivering to whatever address the fixture invented. It also cost about a
+ * second each: four admins in the test database made notifyAdmins take 4.2s,
+ * which is what pushed the contact-form, testimonial, group-application,
+ * admin-broadcast and promotion-request suites past their timeout and produced
+ * a set of failures that moved between runs and looked like broken code.
+ *
+ * nodemailer's jsonTransport is the fix rather than a short-circuit in
+ * sendEmail: it serialises the message in process and sends nothing, so the
+ * mail is still COMPOSED and still handed to a transport. That is what a suite
+ * mocking nodemailer asserts on, and a short-circuit silently took it away --
+ * auth-code-email expects the verification code to reach sendMail, and it is
+ * the last mail on the platform that may never be got wrong.
+ */
+const transporter = IN_TEST
+  ? nodemailer.createTransport({ jsonTransport: true })
+  : nodemailer.createTransport({
+      host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
+      port: Number(process.env.SMTP_PORT ?? 587),
+      secure: false,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    })
+
+const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
+
 async function sendEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
-  // A TEST RUN NEVER SENDS MAIL. On a developer machine with mail configured
-  // -- which this one is, see npm run mail:check -- every notification a test
-  // produced was opening a real SMTP connection and delivering to whatever
-  // address the fixture invented. It also cost about a second each: four
-  // admins in the test database made notifyAdmins take 4.2s, which is what
-  // pushed the contact-form, testimonial, group-application, admin-broadcast
-  // and promotion-request suites past their timeout and produced a set of
-  // failures that moved between runs and looked like broken code.
-  if (IN_TEST) return
   if (!process.env.SMTP_HOST) {
     console.log(`[Email] Would send to ${to}: ${subject}`)
     return
