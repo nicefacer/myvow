@@ -72,6 +72,21 @@ async function queueOne(opts: { bps?: number; agreedAt?: Date; claim?: string | 
 
 const rowOf = (id: string) => prisma.refundRequest.findUniqueOrThrow({ where: { id } })
 
+/**
+ * settleRefunds is a RUN, not a query: it settles everything that is due,
+ * which is the whole point of it. In a shared test database that means a
+ * refund another suite queued -- the dispute suites queue real ones -- is
+ * swept up here too, and then the counts in these cases wander and the senders
+ * are called with somebody else's ids. Clearing the unsettled queue before
+ * each case is what makes "what is due" mean "what this case queued".
+ *
+ * Only unsettled rows: a SENT or CANCELLED one is somebody's record and the
+ * cases below assert against those.
+ */
+beforeEach(async () => {
+  await prisma.refundRequest.deleteMany({ where: { status: { in: ['AGREED', 'QUEUED', 'FAILED'] } } })
+})
+
 beforeAll(async () => {
   const [{ current_database }] = await prisma.$queryRaw<{ current_database: string }[]>`SELECT current_database()`
   if (current_database !== TEST_DB) throw new Error(`Refusing to run against ${current_database}`)
