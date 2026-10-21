@@ -16,10 +16,13 @@ that a reader should know: task B3's ticketing turned out to exist already
 path for coach orders, because the band settles attended work at 30-80% and a
 gig is attended work.
 
-**Not built, and named here so it is not assumed:** the buyer-facing and
-seller-facing screens. Everything is reachable by API and covered by tests, and
-the admin queue serves all four surfaces, but filing a claim, answering one,
-asking for an add-on or reporting conduct are routes rather than pages.
+**The buyer-facing and seller-facing screens followed on 2026-10-21**, which
+was the one piece this plan named as missing. Both dashboards have a claim list
+and a claim detail page; a client can raise a claim from a service order and a
+coach can answer one from their bookings; add-ons sit on the order beside the
+claim, and conduct is reported under a line saying it cannot change the money.
+The read model is `src/lib/disputes/views.ts`, tested by
+`__tests__/dispute-views.integration.test.ts`.
 
 **Spec:** `docs/superpowers/specs/2026-10-18-money-custody-refunds-disputes-design.md`
 **Amendments (read first):** `docs/superpowers/specs/2026-10-20-refunds-disputes-conduct-amendments.md`

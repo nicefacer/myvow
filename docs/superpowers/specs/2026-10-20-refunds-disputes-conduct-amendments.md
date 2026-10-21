@@ -259,12 +259,14 @@ Built and committed (phase 1 plus the freeze):
 The plan it was built from, task by task, is
 `../plans/2026-10-20-refunds-disputes-and-add-ons.md`.
 
-What is deliberately NOT built, and should be decided before launch rather than
-discovered: nobody has yet built the buyer-facing and seller-facing SCREENS for
-any of it. Every part of this is reachable by API and covered by tests, and the
-admin queue shows claims from all four surfaces, but a client filing a claim or
-a coach answering one has routes rather than pages. That is the next piece of
-work, and it is interface rather than money.
+The buyer-facing and seller-facing SCREENS, which this document named as the
+one thing still missing, were built on 2026-10-21. A client raises a claim from
+a service order and follows it on their own claim pages; a coach answers from
+their bookings and sees every figure as money rather than a percentage; add-ons
+sit beside the claim as the remedy section 5 points at; conduct is reported
+under a line saying plainly that it cannot change the money (M3). The band's
+floor and ceiling are shown to both sides, because each edge protects one of
+them and is no use to somebody who does not know it is there.
 
 ## Still the owner's
 
