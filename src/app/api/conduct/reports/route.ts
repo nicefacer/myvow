@@ -17,13 +17,29 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { authOptions } from '@/lib/auth'
 import { ConductRefused, pendingConductReports, reportConduct } from '@/lib/moderation/conduct'
+import { claimParties } from '@/lib/disputes/surfaces'
 
-const bodySchema = z.object({
-  aboutUserId: z.string().trim().min(1).max(64),
-  detail: z.string().min(20).max(4000),
-  contextKind: z.string().trim().max(40).optional(),
-  contextId: z.string().trim().max(64).optional(),
-})
+/**
+ * Either name the person, or name the CLAIM and let the server work out who
+ * the other party is.
+ *
+ * The second form is what the screens use: a dispute page knows the claim it
+ * is on, and resolving the counterparty here means no user id is shipped to a
+ * browser to be posted back. It also means a report can only be about somebody
+ * the reporter is actually dealing with.
+ */
+const bodySchema = z.union([
+  z.object({
+    aboutUserId: z.string().trim().min(1).max(64),
+    detail: z.string().min(20).max(4000),
+    contextKind: z.string().trim().max(40).optional(),
+    contextId: z.string().trim().max(64).optional(),
+  }),
+  z.object({
+    claimId: z.string().uuid(),
+    detail: z.string().min(20).max(4000),
+  }),
+])
 
 async function caller(): Promise<{ id: string; role: string } | null> {
   const session = await getServerSession(authOptions)
@@ -57,13 +73,36 @@ export async function POST(req: Request) {
     )
   }
 
+  // The claim form: the other party to a claim this person is in, and nobody
+  // else. A claim they are not a party to resolves to nothing, which is the
+  // same answer as a claim that does not exist.
+  let aboutUserId: string | null = null
+  let contextKind: string | undefined
+  let contextId: string | undefined
+  if ('claimId' in parsed.data) {
+    const parties = await claimParties(parsed.data.claimId)
+    if (parties) {
+      if (parties.buyerUserId === user.id) aboutUserId = parties.sellerUserId
+      else if (parties.sellerUserId === user.id) aboutUserId = parties.buyerUserId
+    }
+    if (!aboutUserId) {
+      return NextResponse.json({ error: 'That claim is not one of yours.' }, { status: 404 })
+    }
+    contextKind = 'claim'
+    contextId = parsed.data.claimId
+  } else {
+    aboutUserId = parsed.data.aboutUserId
+    contextKind = parsed.data.contextKind
+    contextId = parsed.data.contextId
+  }
+
   try {
     const result = await reportConduct({
       reporterUserId: user.id,
-      aboutUserId: parsed.data.aboutUserId,
+      aboutUserId,
       detail: parsed.data.detail,
-      contextKind: parsed.data.contextKind,
-      contextId: parsed.data.contextId,
+      contextKind,
+      contextId,
     })
     return NextResponse.json(
       {

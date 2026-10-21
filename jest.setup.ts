@@ -23,6 +23,14 @@ if (typeof (globalThis as any).Request === 'undefined') {
   Object.assign(globalThis, { Request, Response, Headers, fetch })
 }
 
+// Mail is blocked in tests by src/lib/email.ts, which checks JEST_WORKER_ID.
+//
+// It is NOT done here, and the reason is worth keeping: deleting SMTP_HOST in
+// this file does not work. next/jest loads .env AFTER setupFilesAfterEnv, so
+// the variable comes straight back and every notification a test produced went
+// on opening a real SMTP connection to a real address. Jest's own worker
+// variable is the one thing env loading cannot undo.
+
 // Throwaway keys so the crypto helpers are exercisable in tests. `||=` so a
 // real key in the environment is never overridden.
 process.env.ENCRYPTION_KEY ||= '0'.repeat(64)
@@ -48,6 +56,21 @@ process.env.PHI_KEK_PROVIDER ||= 'env'
 // floor under it: one forgotten disconnect should cost a few connections, not
 // the whole run, and the budget should not depend on how many cores the
 // machine has. Appended only when absent, so an explicit setting still wins.
+//
+// 2026-10-20: the suite passed 400 files and hit the ceiling again -- a whole
+// run failed with "too many clients already" partway through, and the failing
+// set looked like 49 broken suites rather than one exhausted database. The
+// development container was raised to max_connections = 500 (and
+// shared_buffers = 512MB, which Postgres wants alongside it):
+//
+//   docker exec myvow-pg psql -U postgres -c "ALTER SYSTEM SET max_connections = 500;"
+//   docker exec myvow-pg psql -U postgres -c "ALTER SYSTEM SET shared_buffers = '512MB';"
+//   docker restart myvow-pg
+//
+// ALTER SYSTEM writes postgresql.auto.conf inside the data volume, so it
+// survives a restart but NOT a recreated volume. A fresh machine starts at 100
+// again, and the symptom there is a full run whose failures wander between
+// runs -- so check this before chasing a test.
 //
 // The integration suites repoint DATABASE_URL at myvow_test by replacing the
 // pathname of this URL, which keeps the query string -- so setting it here

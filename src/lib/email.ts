@@ -12,7 +12,23 @@ const transporter = nodemailer.createTransport({
 
 const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
 
+/**
+ * True while Jest is running. Set by Jest itself in every worker, so it cannot
+ * be undone by env loading -- which matters, because next/jest loads .env
+ * AFTER jest.setup.ts and put SMTP_HOST back when the setup file deleted it.
+ */
+const IN_TEST = Boolean(process.env.JEST_WORKER_ID)
+
 async function sendEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+  // A TEST RUN NEVER SENDS MAIL. On a developer machine with mail configured
+  // -- which this one is, see npm run mail:check -- every notification a test
+  // produced was opening a real SMTP connection and delivering to whatever
+  // address the fixture invented. It also cost about a second each: four
+  // admins in the test database made notifyAdmins take 4.2s, which is what
+  // pushed the contact-form, testimonial, group-application, admin-broadcast
+  // and promotion-request suites past their timeout and produced a set of
+  // failures that moved between runs and looked like broken code.
+  if (IN_TEST) return
   if (!process.env.SMTP_HOST) {
     console.log(`[Email] Would send to ${to}: ${subject}`)
     return
