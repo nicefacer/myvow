@@ -4,6 +4,8 @@ import { requireUser } from '@/lib/session'
 import { listCoachOrders } from '@/lib/coach-products/orders'
 import { formatPriceCents } from '@/lib/coach-products/pricing'
 import { OrderActions, type OrderAction } from '@/components/coach/orders/OrderActions'
+import { AddOnPanel } from '@/components/addons/AddOnPanel'
+import { listAddOns } from '@/lib/addons/addons'
 import { StorefrontAnalytics } from '@/components/coach/bookings/StorefrontAnalytics'
 import { RankingPanel } from '@/components/coach/bookings/RankingPanel'
 import { isSearchPeriod } from '@/lib/coach-storefront/analytics'
@@ -76,6 +78,24 @@ export default async function MyBookingsPage({
     listCoachOrders(user.id),
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),
   ])
+  // Add-ons a client has asked for on work in progress. Shown on the order
+  // itself, because deciding "free, priced, or no" needs the job in front of
+  // you -- and because an unanswered request is a client waiting.
+  const addOnsByOrder = new Map(
+    await Promise.all(
+      orders.map(
+        async (order) =>
+          [
+            order.id,
+            await listAddOns({
+              parentSurface: 'COACH_ORDER',
+              parentSurfaceId: order.id,
+              viewerUserId: user.id,
+            }),
+          ] as const
+      )
+    )
+  )
   const refunded = orders.filter((o) => o.status === 'REFUNDED').length
 
   return (
@@ -131,6 +151,22 @@ export default async function MyBookingsPage({
                           </div>
                           <p className="text-xs text-slate-500">{statusLine(order)}</p>
                           <OrderActions orderId={order.id} actions={actionsFor(order)} />
+                          {(addOnsByOrder.get(order.id) ?? []).length > 0 && (
+                            <AddOnPanel
+                              surface="COACH_ORDER"
+                              surfaceId={order.id}
+                              role="SELLER"
+                              initial={(addOnsByOrder.get(order.id) ?? []).map((a) => ({
+                                id: a.id,
+                                status: a.status,
+                                request: a.request,
+                                reply: a.reply,
+                                freeAgreed: a.freeAgreed,
+                                priceCents: a.priceCents,
+                                askedAt: a.askedAt.toISOString(),
+                              }))}
+                            />
+                          )}
                         </li>
                       )
                     })}

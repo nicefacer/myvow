@@ -116,18 +116,32 @@ function open(sealed: Uint8Array | null): string | null {
 /**
  * Every claim this person is a party to, newest first.
  *
- * One query plus one adapter read per claim. A claim whose purchase has
- * vanished is skipped rather than shown half-built: there is nothing useful a
- * screen can say about it, and a half-built money figure is worse than an
- * absence.
+ * Found from their own purchases outwards: each adapter names the rows this
+ * person bought or sold on its surface, and only claims against those rows are
+ * read. The obvious alternative -- read the newest N claims and ask who each
+ * one belongs to -- is what this used to do, and it is quietly wrong, because
+ * whatever N is, the day the platform files N newer claims is the day somebody
+ * opens their claim list and does not see their own dispute.
+ *
+ * A claim whose purchase has vanished is skipped rather than shown half-built:
+ * a half-built money figure is worse than an absence.
  */
 export async function listClaimsFor(
   userId: string,
   now: Date = new Date()
 ): Promise<{ asBuyer: ClaimCard[]; asSeller: ClaimCard[] }> {
+  const surfaces: RefundSurface[] = ['ESCROW', 'COACH_ORDER', 'COURSE_SALE', 'SHOP_ITEM']
+  const owned = await Promise.all(surfaces.map((surface) => adapterFor(surface).mine(userId)))
+  const where = surfaces.flatMap((surface, i) => {
+    const { asBuyer, asSeller } = owned[i]
+    const mine = [...new Set([...asBuyer, ...asSeller])]
+    return mine.length > 0 ? [{ surface, surfaceId: { in: mine } }] : []
+  })
+  if (where.length === 0) return { asBuyer: [], asSeller: [] }
+
   const claims = await prisma.disputeClaim.findMany({
+    where: { OR: where },
     orderBy: { createdAt: 'desc' },
-    take: 200,
     select: {
       id: true,
       surface: true,

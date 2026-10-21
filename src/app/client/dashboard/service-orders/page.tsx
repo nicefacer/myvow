@@ -4,6 +4,12 @@ import { requireUser } from '@/lib/session'
 import { listBuyerOrders } from '@/lib/coach-products/orders'
 import { formatPriceCents } from '@/lib/coach-products/pricing'
 import { OrderActions, type OrderAction } from '@/components/coach/orders/OrderActions'
+import { RaiseClaim } from '@/components/disputes/RaiseClaim'
+import { AddOnPanel } from '@/components/addons/AddOnPanel'
+import { claimability } from '@/lib/disputes/views'
+import { listAddOns } from '@/lib/addons/addons'
+import { refundBandCeilingBps, refundBandFloorBps } from '@/lib/money/refund-band'
+import { prisma } from '@/lib/prisma'
 
 export const metadata = { title: 'My Orders | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -35,6 +41,28 @@ export default async function ServiceOrdersPage({
   const { purchase } = await searchParams
   const user = await requireUser('/auth/c/login')
   const orders = await listBuyerOrders(user.id)
+
+  // What each order can still do, read once here rather than by each card:
+  // whether a claim may be raised on it, whether one already exists, and the
+  // add-ons asked for so far. An add-on is the alternative to a claim when
+  // what the buyer wants is MORE work rather than money back, so the two sit
+  // side by side on purpose.
+  const extras = await Promise.all(
+    orders.map(async (order) => {
+      const [can, claim, addOns] = await Promise.all([
+        claimability({ surface: 'COACH_ORDER', surfaceId: order.id, buyerUserId: user.id }),
+        prisma.disputeClaim.findFirst({
+          where: { surface: 'COACH_ORDER', surfaceId: order.id },
+          select: { id: true, status: true },
+        }),
+        listAddOns({ parentSurface: 'COACH_ORDER', parentSurfaceId: order.id, viewerUserId: user.id }),
+      ])
+      return { orderId: order.id, can, claim, addOns }
+    })
+  )
+  const extrasFor = (orderId: string) => extras.find((e) => e.orderId === orderId)
+  const bandFloorBps = refundBandFloorBps()
+  const bandCeilingBps = refundBandCeilingBps()
 
   return (
     <div className="space-y-6">
@@ -102,6 +130,52 @@ export default async function ServiceOrdersPage({
                 <div className="mt-3">
                   <OrderActions orderId={order.id} actions={actions} />
                 </div>
+
+                {(() => {
+                  const extra = extrasFor(order.id)
+                  if (!extra) return null
+                  return (
+                    <>
+                      {extra.claim ? (
+                        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                          You have a claim open on this order.{' '}
+                          <Link href={`/client/dashboard/claims/${extra.claim.id}`} className="font-semibold underline">
+                            Open it
+                          </Link>
+                        </p>
+                      ) : extra.can?.canClaim ? (
+                        <div className="mt-3">
+                          <RaiseClaim
+                            surface="COACH_ORDER"
+                            surfaceId={order.id}
+                            grossCents={extra.can.grossCents}
+                            currency={extra.can.currency}
+                            bandFloorBps={bandFloorBps}
+                            bandCeilingBps={bandCeilingBps}
+                            partyStage
+                          />
+                        </div>
+                      ) : null}
+
+                      {(extra.addOns.length > 0 || extra.can?.canClaim) && (
+                        <AddOnPanel
+                          surface="COACH_ORDER"
+                          surfaceId={order.id}
+                          role="BUYER"
+                          initial={extra.addOns.map((a) => ({
+                            id: a.id,
+                            status: a.status,
+                            request: a.request,
+                            reply: a.reply,
+                            freeAgreed: a.freeAgreed,
+                            priceCents: a.priceCents,
+                            askedAt: a.askedAt.toISOString(),
+                          }))}
+                        />
+                      )}
+                    </>
+                  )
+                })()}
               </li>
             )
           })}

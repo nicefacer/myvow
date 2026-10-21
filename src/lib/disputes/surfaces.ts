@@ -72,6 +72,15 @@ export type SurfaceAdapter = {
    */
   partyStage: boolean
   facts(surfaceId: string, now: Date): Promise<SurfaceFacts | null>
+  /**
+   * The rows on this surface that this person bought or sold.
+   *
+   * This exists so a claim list can be found from the PERSON's purchases
+   * rather than by reading claims and asking who each one belongs to. The
+   * second way needs a bound on how many claims it reads, and any such bound
+   * eventually hides somebody's own dispute behind other people's newer ones.
+   */
+  mine(userId: string): Promise<{ asBuyer: string[]; asSeller: string[] }>
   /** What a refund of `bps` returns to the buyer, in cents. */
   refundCents(facts: SurfaceFacts, bps: number): number
   /** Stop the money moving. Called as the claim is filed. */
@@ -82,6 +91,17 @@ export type SurfaceAdapter = {
 
 const BPS = 10_000
 const share = (gross: number, bps: number) => Math.floor((gross * bps) / BPS)
+
+/**
+ * How many of one person's rows on one surface a claim list will consider.
+ *
+ * Per person rather than per platform, which is the point: the busiest coach
+ * on MyVow is nowhere near this, while a global cap of any size would start
+ * hiding ordinary people's disputes the week the platform got busy.
+ */
+const MINE_CAP = 2_000
+
+const ids = (rows: { id: string }[]) => rows.map((r) => r.id)
 
 /**
  * Counseling. The escrow's own state machine is the freeze: DISPUTED with the
@@ -135,6 +155,31 @@ const escrowAdapter: SurfaceAdapter = {
           ? null
           : 'This session is outside the window for raising a concern.',
     }
+  },
+  async mine(userId) {
+    // A session names its client by subjectId, not by user id (the subject
+    // decoupling), so the buyer side goes through the user's own subject.
+    const [me, counselor] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { subjectId: true } }),
+      prisma.counselor.findUnique({ where: { userId }, select: { id: true } }),
+    ])
+    const [bought, sold] = await Promise.all([
+      me?.subjectId
+        ? prisma.escrowTransaction.findMany({
+            where: { subjectId: me.subjectId },
+            select: { id: true },
+            take: MINE_CAP,
+          })
+        : [],
+      counselor
+        ? prisma.escrowTransaction.findMany({
+            where: { counselorId: counselor.id },
+            select: { id: true },
+            take: MINE_CAP,
+          })
+        : [],
+    ])
+    return { asBuyer: ids(bought), asSeller: ids(sold) }
   },
   refundCents: (f, bps) => share(f.grossCents, bps),
   async freeze(escrowId) {
@@ -215,6 +260,20 @@ const coachOrderAdapter: SurfaceAdapter = {
               : `A claim has to be raised within ${claimWindowDays()} days of delivery.`,
     }
   },
+  async mine(userId) {
+    const counselor = await prisma.counselor.findUnique({ where: { userId }, select: { id: true } })
+    const [bought, sold] = await Promise.all([
+      prisma.coachProductOrder.findMany({ where: { buyerUserId: userId }, select: { id: true }, take: MINE_CAP }),
+      counselor
+        ? prisma.coachProductOrder.findMany({
+            where: { counselorId: counselor.id },
+            select: { id: true },
+            take: MINE_CAP,
+          })
+        : [],
+    ])
+    return { asBuyer: ids(bought), asSeller: ids(sold) }
+  },
   refundCents: (f, bps) => share(f.grossCents, bps),
   async freeze(orderId, now) {
     // The sweep neither auto-accepts nor pays an order with this set, so the
@@ -279,6 +338,20 @@ const courseSaleAdapter: SurfaceAdapter = {
               ? null
               : `A claim has to be raised within ${claimWindowDays()} days of purchase.`,
     }
+  },
+  async mine(userId) {
+    const counselor = await prisma.counselor.findUnique({ where: { userId }, select: { id: true } })
+    const [bought, sold] = await Promise.all([
+      prisma.coachCourseSale.findMany({ where: { buyerUserId: userId }, select: { id: true }, take: MINE_CAP }),
+      counselor
+        ? prisma.coachCourseSale.findMany({
+            where: { counselorId: counselor.id },
+            select: { id: true },
+            take: MINE_CAP,
+          })
+        : [],
+    ])
+    return { asBuyer: ids(bought), asSeller: ids(sold) }
   },
   refundCents: (f, bps) => share(f.grossCents, bps),
   async freeze(saleId, now) {
@@ -362,6 +435,15 @@ const shopItemAdapter: SurfaceAdapter = {
               ? null
               : `A claim has to be raised within ${claimWindowDays()} days of the order.`,
     }
+  },
+  async mine(userId) {
+    // MyVow is the seller on its own lines, so sellerUserId is null there and
+    // those claims correctly appear on nobody's seller list.
+    const [bought, sold] = await Promise.all([
+      prisma.orderItem.findMany({ where: { order: { userId } }, select: { id: true }, take: MINE_CAP }),
+      prisma.orderItem.findMany({ where: { sellerUserId: userId }, select: { id: true }, take: MINE_CAP }),
+    ])
+    return { asBuyer: ids(bought), asSeller: ids(sold) }
   },
   refundCents: (f, bps) => share(f.grossCents, bps),
   async freeze(orderItemId, now) {
