@@ -16,14 +16,22 @@ export default async function CoachForumPage() {
 
   const forum = user ? await ownerForumFor(user.id) : null
 
+  // No storefront, so no forum. The old copy blamed a staff or admin account, which
+  // this page never checks: ownerForumFor keys off CoachProfile alone, and a COACH
+  // promoted any other way than an approved application has none -- so it told a
+  // coach she was an admin. Say what is actually missing, as the sibling pages do.
   if (!forum) {
     return (
       <div className="p-6">
         <h1 className="font-serif text-2xl">My Forum</h1>
-        <p className="mt-3 text-sm text-slate-500">
-          Forums belong to coaches. This page is empty because this account is staff or admin
-          rather than an approved coach.
-        </p>
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-900">Your storefront is not set up yet</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            A forum belongs to a coach storefront, and yours has not been created. That happens
+            when an administrator approves your coach application. Once it exists, your community
+            opens here -- categories, your members, and posts waiting on your approval.
+          </p>
+        </div>
       </div>
     )
   }
