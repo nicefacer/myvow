@@ -154,6 +154,7 @@ export default async function SetYourStorePage() {
         initialSections={storefront.sections}
         initialServices={services}
         handle={handle}
+        profileId={profile.id}
       />
 
       <section>

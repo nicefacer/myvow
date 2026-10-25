@@ -1,0 +1,16 @@
+[Unit]
+Description=MyVow cron: the dormant balance sweep, daily
+
+[Timer]
+# Daily, off-peak. Dormancy is measured in days and a seller reaches it about
+# once, so daily is ample: a notice goes out the day a balance qualifies, and
+# the sweep follows within a day of the notice period elapsing (weekly would
+# add up to a week). It is idempotent -- a repeat run finds the recorded notice
+# and sends nothing -- and a missed run is caught up on boot.
+OnCalendar=*-*-* 04:20:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=myvow-cron-dormant-balances.service
+
+[Install]
+WantedBy=timers.target

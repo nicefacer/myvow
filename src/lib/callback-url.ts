@@ -58,7 +58,7 @@ export function callbackQuery(raw: string | null | undefined, fallback: string):
 /* ---------------------------------------------------------------------------
  * Opaque step-up marker (`?next=`)
  *
- * The step-up stages (/auth/passkey, /auth/welcome) used to carry the exact
+ * The step-up stages (/auth/verify, /auth/welcome) used to carry the exact
  * destination in a readable query parameter -- so the address bar announced
  * where the flow was about to send you (`?callbackUrl=%2Fcoach%2Fprovider-
  * dashboard`). The final destination is derived server-side from the account's

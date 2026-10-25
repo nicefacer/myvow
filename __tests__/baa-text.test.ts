@@ -16,7 +16,9 @@ import { MYVOW_BAA_VERSIONS, type MyVowBaa } from '@/lib/baa-text'
  * assertion that seals it.
  */
 const SEALED_HASHES: Record<number, string> = {
-  1: '2d59f17fde2f0a12192b62fb2d24e500c5111c44ce77d500e3a94c87528a0812',
+  // Re-sealed 2026-10-17: section 3 now names the emailed verification code as
+  // the platform's second factor. Pre-launch, with no signature on record.
+  1: '90403b28195232d647e3fe8319c18465f0affc8c41aac812cf45c2d0cd765543',
 }
 
 /**

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { trustWindowDays } from '@/lib/trusted-device'
 
 export const metadata: Metadata = {
   title: 'Staff Portal · MyVow',
@@ -29,6 +30,7 @@ export default function StaffLoginPage() {
     >
       <Suspense fallback={null}>
         <LoginForm
+          trustDays={trustWindowDays()}
           title="Staff Portal"
           callbackUrl="/staff/dashboard"
         />

@@ -92,8 +92,8 @@ function ResetPasswordForm() {
           </div>
           <CardTitle className="text-mv-plum">Password updated</CardTitle>
           <CardDescription>
-            You can sign in with your new password now. Your passkey still works as the second
-            layer.
+            You can sign in with your new password now. We will still email you a
+            verification code as the second layer.
           </CardDescription>
         </CardHeader>
         <CardContent>

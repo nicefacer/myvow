@@ -90,8 +90,8 @@ function VerifyEmailInner() {
               Email confirmed
             </h1>
             <p className="text-sm text-mv-ink/65 leading-relaxed mb-8">
-              Your address is verified. Sign in and set up your passkey — it becomes the second
-              layer that protects your account from here on.
+              Your address is verified. Sign in and we will email you a six-digit code. It is the second layer that
+              protects your account, it expires after five minutes, and MyVow will never ask you for it.
             </p>
             <Button asChild className="w-full bg-mv-plum hover:bg-mv-plum-soft text-white min-h-[48px]">
               <Link href="/auth/c/login">Sign in</Link>

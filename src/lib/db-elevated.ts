@@ -28,4 +28,28 @@ import { prisma } from '@/lib/prisma'
  * was assessed and deliberately deferred -- see the Slice 7 PR description
  * for the list of paths still on this client and why.
  */
-export const prismaElevated = prisma
+/**
+ * Read LAZILY, on first property access, rather than copied at import time.
+ *
+ * `export const prismaElevated = prisma` looks identical and is not: it reads
+ * the client while this module is being evaluated, which means merely
+ * importing anything that imports identity.ts reaches into '@/lib/prisma'. A
+ * suite that mocks that module with a getter -- the pattern several of them
+ * use, precisely because jest hoists mock factories above the consts they
+ * close over -- then hands back a variable that is still in its temporal dead
+ * zone, and the whole file dies with "Cannot access 'mockPrisma' before
+ * initialization" before a single test runs.
+ *
+ * Forwarding on access defers that read to the first query, by which time
+ * every module and every mock is initialised. It is the same object either
+ * way: no second pool, no second connection, and nothing about the elevated
+ * semantics changes.
+ */
+export const prismaElevated: typeof prisma = new Proxy({} as typeof prisma, {
+  get(_target, property, receiver) {
+    return Reflect.get(prisma as object, property, receiver)
+  },
+  has(_target, property) {
+    return Reflect.has(prisma as object, property)
+  },
+})

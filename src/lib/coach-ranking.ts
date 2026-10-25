@@ -16,6 +16,11 @@
  *               10% benchmark.
  *   completed   finished paid work (released sessions, accepted service
  *               orders), saturating so volume helps but never dominates.
+ *   refunds     how much of that work came back as a refund (decision D14,
+ *               plan task C3). A low rate helps; a high one costs. Below
+ *               REFUND_VOLUME_FLOOR finished jobs it is NEUTRAL, because one
+ *               refund out of two jobs says nothing about a coach and
+ *               everything about the arithmetic.
  *
  * Thin data is NEUTRAL, not zero: a signal below its floor scores 0.5, so a
  * new coach is neither buried nor promoted by noise -- the same honesty as My
@@ -35,15 +40,38 @@ export const IMPRESSION_FLOOR = 50
 /** The click-through rate that earns full engagement marks. */
 export const CTR_BENCHMARK = 0.1
 export const NEUTRAL = 0.5
+/**
+ * Finished jobs a coach needs before their refund rate is scored at all.
+ *
+ * The obvious way to game a refund-rate signal is to have almost no sales: one
+ * coach with a single clean job would otherwise outrank one with two hundred
+ * jobs and two refunds, which is the opposite of what the owner's rule means
+ * by a low refund rate. Below the floor the signal is neutral.
+ */
+export const REFUND_VOLUME_FLOOR = 10
+/** The refund rate at which this signal reaches zero. Below it, pro rata. */
+export const REFUND_RATE_CEILING = 0.2
 /** Score multiplier for a coach who is not accepting new clients. */
 export const NOT_ACCEPTING_FACTOR = 0.85
 
+/**
+ * The weights, with refunds taking a tenth (decision D14: "sellers are
+ * expected to keep refunds low, and a low rate increases their visibility").
+ *
+ * It comes out of `rating` and `completed` rather than being added on top,
+ * because the five weights summed to 1 and still must: a sixth signal bolted
+ * on would quietly inflate every scored coach against the unscored ones. A
+ * tenth is deliberately modest -- refunds are a quality signal that a buyer
+ * can trigger unilaterally, so it informs the order without letting a couple
+ * of disputes bury somebody.
+ */
 export const RANKING_WEIGHTS = {
-  rating: 0.35,
+  rating: 0.3,
   response: 0.2,
   activity: 0.15,
   engagement: 0.15,
-  completed: 0.15,
+  completed: 0.1,
+  refunds: 0.1,
 } as const
 
 export type RankingSignals = {
@@ -57,6 +85,13 @@ export type RankingSignals = {
   clicks: number
   /** Finished paid work in the last 180 days. */
   completed: number
+  /**
+   * Of that finished work, how much was refunded in whole or in part
+   * (decision D14). Counted as JOBS rather than money: a coach who refunded
+   * half of one fee has not had half a bad job, and weighting by amount would
+   * let one expensive dispute swamp a year of good work.
+   */
+  refunded: number
   acceptingClients: boolean
 }
 
@@ -111,6 +146,29 @@ export function completedPart(completed: number): number {
   return c / (c + 5)
 }
 
+/**
+ * How a coach's refund rate scores (decision D14, plan task C3).
+ *
+ * 1 for a coach who has refunded nothing, falling to 0 at a rate of
+ * REFUND_RATE_CEILING, which is one job in five. Below REFUND_VOLUME_FLOOR
+ * finished jobs it is NEUTRAL: with three jobs behind them, one refund is
+ * noise, and scoring it would hand the top of the directory to whoever has
+ * sold least.
+ *
+ * Deliberately NOT a penalty for having disputes. A refund is agreed between
+ * the parties as often as it is decided against the coach, and a coach who
+ * settles fairly with an unhappy client should not be ranked below one who
+ * refuses everything -- so this reads refunds, which both paths produce, and
+ * not claims.
+ */
+export function refundsPart(completed: number, refunded: number): number {
+  const done = Math.max(0, completed)
+  const back = Math.max(0, refunded)
+  if (done < REFUND_VOLUME_FLOOR) return NEUTRAL
+  const rate = Math.min(1, back / done)
+  return clamp01(1 - rate / REFUND_RATE_CEILING)
+}
+
 export function rankScore(signals: RankingSignals, now: Date = new Date()): RankingResult {
   const parts: RankingParts = {
     rating: ratingPart(signals.ratingAverage, signals.ratingCount),
@@ -118,11 +176,13 @@ export function rankScore(signals: RankingSignals, now: Date = new Date()): Rank
     activity: activityPart(signals.lastSeenAt, now),
     engagement: engagementPart(signals.impressions, signals.clicks),
     completed: completedPart(signals.completed),
+    refunds: refundsPart(signals.completed, signals.refunded),
   }
   const thin: (keyof RankingParts)[] = []
   if (signals.ratingCount === 0) thin.push('rating')
   if (signals.responseMinutes === null) thin.push('response')
   if (signals.impressions < IMPRESSION_FLOOR) thin.push('engagement')
+  if (signals.completed < REFUND_VOLUME_FLOOR) thin.push('refunds')
 
   let score = 0
   for (const key of Object.keys(RANKING_WEIGHTS) as (keyof RankingParts)[]) {

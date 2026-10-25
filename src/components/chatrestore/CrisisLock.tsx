@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { startAuthentication } from '@simplewebauthn/browser'
-import { AlertOctagon, Phone, Fingerprint, Church } from 'lucide-react'
+import { AlertOctagon, Phone, KeyRound, Church } from 'lucide-react'
 import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
+import { stepUpUrl, resumeUnlockPath } from '@/lib/step-up-url'
 import { VettedCoachHandoff } from '@/components/chatrestore/VettedCoachHandoff'
 
 /** A church's own crisis contact, as /api/chatrestore/crisis-contacts returns it. */
@@ -23,11 +23,16 @@ interface ChurchCrisisContact {
  * which is the exact wording users certify they have read.
  *
  * It is not dismissible by a button. The only way back into the conversation
- * is the passkey -- the second factor this account already uses -- so someone
- * who picks up the unlocked phone cannot simply tap past it and read on.
+ * is a fresh verification code, emailed to the address on the account, so
+ * someone who picks up the unlocked phone cannot simply tap past it and read
+ * on. The button hands the member to the code page's step-up mode, which never
+ * accepts a remembered browser: this is the one door a trusted device must not
+ * open. The code page sends her to /api/chatrestore/resume, and it is the
+ * server, reading the stamp on her own row, that reopens the conversation.
+ * Nothing on this screen decides that it should be open.
  *
  * That is safe to insist on because the hotlines are ON this screen. Nobody in
- * real distress has to authenticate before they can call for help; the passkey
+ * real distress has to authenticate before they can call for help; the code
  * gates the chat, never the phone numbers.
  *
  * The panic anchor stays reachable underneath: someone who is unsafe *and*
@@ -39,13 +44,17 @@ interface ChurchCrisisContact {
  */
 export function CrisisLock({
   reason,
-  onUnlocked,
+  navigate = (url: string) => window.location.assign(url),
 }: {
   reason?: string
-  onUnlocked: () => void
+  /**
+   * Where the member is taken. A full page load, not a client transition: the
+   * page she comes back to must be rendered fresh by the server, after the
+   * conversation has been reopened. Replaceable so a test can observe it.
+   */
+  navigate?: (url: string) => void
 }) {
   const [working, setWorking] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   // A member's church may provide its own care line, shown BELOW the national
   // hotlines. Loaded async and fail-soft: the national numbers are the screen's
@@ -66,35 +75,15 @@ export function CrisisLock({
     }
   }, [])
 
-  async function unlock() {
+  function unlock() {
     setWorking(true)
-    setError(null)
-    try {
-      // The existing step-up ceremony. The platform decides how to verify --
-      // face, fingerprint, or the device PIN as its own fallback.
-      const optionsRes = await fetch('/api/auth/passkey/step-up/generate-options', {
-        method: 'POST',
-      })
-      if (!optionsRes.ok) throw new Error('Could not start passkey verification.')
-
-      const assertion = await startAuthentication({ optionsJSON: await optionsRes.json() })
-
-      const verifyRes = await fetch('/api/auth/passkey/step-up/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(assertion),
-      })
-      if (!verifyRes.ok) throw new Error('That passkey was not accepted.')
-
-      const unlockRes = await fetch('/api/chatrestore/unlock', { method: 'POST' })
-      const payload = await unlockRes.json()
-      if (!unlockRes.ok) throw new Error(payload.error ?? 'Could not reopen the conversation.')
-
-      onUnlocked()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Verification did not complete.')
-      setWorking(false)
-    }
+    // Back to this same page once the conversation is reopened, query string
+    // included so a page that keeps its state there comes back as it was. Read
+    // at click time because the chatrestore host serves this screen at a
+    // different path from the main site, and the browser's own address is the
+    // one that works.
+    const { pathname, search } = window.location
+    navigate(stepUpUrl(resumeUnlockPath(pathname + search)))
   }
 
   return (
@@ -183,20 +172,14 @@ export function CrisisLock({
             human now, not as an opt-in step. */}
         <VettedCoachHandoff />
 
-        {error && (
-          <p role="alert" className="mt-8 text-sm text-red-600">
-            {error}
-          </p>
-        )}
-
         <button
           type="button"
           onClick={unlock}
           disabled={working}
           className="mt-10 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
         >
-          <Fingerprint className="h-4 w-4" aria-hidden="true" />
-          {working ? 'Verifying…' : 'Unlock with your passkey to continue'}
+          <KeyRound className="h-4 w-4" aria-hidden="true" />
+          {working ? 'Opening the code page...' : 'Enter a verification code to continue'}
         </button>
 
         {/*

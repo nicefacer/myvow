@@ -13,6 +13,10 @@
  */
 export {}
 
+// Whole-pipeline tests against a real database: well past jest's 5000 ms
+// default when the machine is busy.
+jest.setTimeout(30_000)
+
 const TEST_DB = 'myvow_test'
 function testDatabaseUrl(): string {
   const raw = process.env.DATABASE_URL
@@ -25,6 +29,9 @@ process.env.DATABASE_URL = testDatabaseUrl()
 process.env.NEXT_PUBLIC_APP_URL = 'https://myvow.test'
 
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
+// Delivery is not under test, and the real notify() stalls this test on the
+// delivery channels (markSalePaid tells the coach).
+jest.mock('@/lib/notifications/notify', () => ({ notify: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -51,8 +58,6 @@ function fakeStripe(): import('@/lib/course-builder/sales').CourseSalesStripe & 
   return {
     createCheckoutSession: jest.fn(async () => ({ id: `cs_${run}_${++n}`, url: `https://checkout.stripe.com/c/${n}` })),
     settledProcessorFee: jest.fn(async () => ({ status: 'settled' as const, feeCents: 320, feeCurrency: 'usd', chargeAmountCents: 4900, chargeCurrency: 'usd', feeRef: 'txn' })),
-    paymentIntentForSession: jest.fn(async () => ({ paymentIntentId: 'pi', chargeId: 'ch' })),
-    createTransfer: jest.fn(async () => ({ id: `tr_${run}_${++n}` })),
     createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })),
     reverseTransfer: jest.fn(async () => ({ id: `trr_${run}_${++n}` })),
   } as never
@@ -188,7 +193,7 @@ describe('publishing, learning and selling', () => {
     await expect(repo.deleteCourse(coach, course.courseId)).rejects.toMatchObject({ status: 409 })
   })
 
-  it('sells a paid course: checkout, webhook, hold, payout, refund', async () => {
+  it('sells a paid course: checkout, webhook, wallet credit, refund', async () => {
     const coach = await makeCoach()
     const admin = await makeUser('ADMIN', 'admin2')
     const buyer = await makeUser('MEMBER', 'buyer')
@@ -208,20 +213,19 @@ describe('publishing, learning and selling', () => {
     await expect(sales.markSalePaid(session as never)).resolves.toEqual({ updated: false })
     await expect(learning.studentCourse(buyer.userId, course.courseId)).resolves.toBeDefined()
 
-    // Inside the hold: nothing moves.
-    expect(await sales.runCoursePayouts(stripe, { now: new Date() })).toMatchObject({ transferred: 0 })
-    // After the hold: gross 4900 - take 833 - fee 320 = 3747 to the coach.
-    const later = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)
-    await expect(sales.runCoursePayouts(stripe, { now: later })).resolves.toMatchObject({ transferred: 1 })
+    // A new sale carries no hold: the clearing period lives on the wallet entry.
+    expect((await prisma.coachCourseSale.findUniqueOrThrow({ where: { id: sale.id } })).transferAfter).toBeNull()
+    // Settled at a fixed instant: gross 4900 - take 833 - fee 320 = 3747 to the coach.
+    const credited = new Date('2026-01-01T00:00:00Z')
+    await expect(sales.settleCourseSale(sale.id, credited, stripe)).resolves.toBeUndefined()
     const paid = await prisma.coachCourseSale.findUniqueOrThrow({ where: { id: sale.id } })
     expect(paid).toMatchObject({ status: 'TRANSFERRED', processorFeeCents: 320, coachPayoutCents: 3747 })
     // Released into the coach's wallet, never straight to a bank (owner
-    // decision 2026-10-14).
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
+    // decision 2026-10-14); the Stripe port has no way to create a transfer.
     const walletEntries = () => prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `course-sale:${sale.id}` }, orderBy: { createdAt: 'asc' } })
     expect((await walletEntries()).map((e) => [e.sellerUserId, e.kind, e.amountCents])).toEqual([[coach.userId, 'COURSE_EARNING', 3747]])
-    // A second run credits nothing more.
-    await sales.runCoursePayouts(stripe, { now: later })
+    // A second settlement credits nothing more.
+    await sales.settleCourseSale(sale.id, credited, stripe)
     expect(await walletEntries()).toHaveLength(1)
 
     // Revenue shows on the coach's students page.

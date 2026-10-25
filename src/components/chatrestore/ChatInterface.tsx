@@ -38,7 +38,7 @@ export function ChatInterface({
   initialMessages?: ChatMessage[]
   /**
    * The member's counseling is closed (a panic or a safety lock). The server
-   * sent no id and no history; this opens on the crisis screen, and a passkey
+   * sent no id and no history; this opens on the crisis screen, and a code
    * unlock refreshes the page so the server can send them.
    */
   locked?: boolean
@@ -71,7 +71,7 @@ export function ChatInterface({
 
   useEffect(() => {
     // Closed: nothing to send. A pending opening message is left where it is
-    // so the remount after the passkey unlock can still send it.
+    // so the remount after the code unlock can still send it.
     if (locked) return
 
     // An opening message handed over in memory by the quick-start card. Read
@@ -215,17 +215,7 @@ export function ChatInterface({
   return (
     <>
       {crisisReason !== null && (
-        <CrisisLock
-          reason={crisisReason}
-          onUnlocked={() => {
-            setCrisisReason(null)
-            // Opened closed, so this screen holds no history yet. The refresh
-            // re-runs the server page, which now resumes the reopened thread;
-            // the caller keys this component on the thread id, so it remounts
-            // with that history instead of keeping this empty state.
-            if (locked) router.refresh()
-          }}
-        />
+        <CrisisLock reason={crisisReason} />
       )}
       <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">

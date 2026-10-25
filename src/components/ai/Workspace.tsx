@@ -171,27 +171,6 @@ export function Workspace({
     setCrisisReason('')
   }, [])
 
-  // After the passkey unlock the server lists threads again. Fetched here
-  // because the page rendered without them.
-  const leaveClosed = useCallback(async () => {
-    setCrisisReason(null)
-    if (!paused) return
-    try {
-      const res = await fetch('/api/chatrestore/conversations', { cache: 'no-store' })
-      const payload = await res.json().catch(() => null)
-      if (isClosedRefusal(res, payload)) {
-        enterClosed()
-        return
-      }
-      if (!res.ok) throw new Error(`conversations: ${res.status}`)
-      setConversations(payload.conversations ?? [])
-      setPaused(false)
-    } catch (err) {
-      console.error(err)
-      setError('Your conversations could not be loaded. Please refresh the page.')
-    }
-  }, [paused, enterClosed])
-
   const openThread = useCallback(async (id: string) => {
     setActiveId(id)
     setLoadingThread(true)
@@ -292,7 +271,7 @@ export function Workspace({
         const createdPayload = await created.json().catch(() => null)
         if (isClosedRefusal(created, createdPayload)) {
           // Closed since the page loaded. Keep the draft so the member does
-          // not have to retype it once the passkey reopens things.
+          // not have to retype it once the code reopens things.
           enterClosed()
           setInput(trimmed)
           return
@@ -356,7 +335,7 @@ export function Workspace({
       ])
 
       // Raised after the turn is stored, so the conversation is intact
-      // underneath once the passkey reopens it.
+      // underneath once the code reopens it.
       if (shouldLockForCrisis(structured)) {
         setCrisisReason(structured?.human_escalation?.reason ?? null)
       }
@@ -397,10 +376,10 @@ export function Workspace({
       {/*
         On this surface the app is only the chat, so a locked conversation is a
         locked app: the overlay covers the sidebar and thread list too, and the
-        passkey is the only way through.
+        verification code is the only way through.
       */}
       {crisisReason !== null && (
-        <CrisisLock reason={crisisReason} onUnlocked={() => void leaveClosed()} />
+        <CrisisLock reason={crisisReason} />
       )}
     <div className="flex h-full">
       {/* ------------------------------------------------------- Sidebar */}
@@ -441,7 +420,7 @@ export function Workspace({
             <p className="px-2.5 pb-2 text-xs font-medium text-[#8f8f8f]">Chats</p>
             {paused ? (
               <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">
-                Your conversations are paused. Unlock with your passkey to see them.
+                Your conversations are paused. Enter a verification code to see them.
               </p>
             ) : (
               conversations.length === 0 && (

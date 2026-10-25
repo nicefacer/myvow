@@ -8,11 +8,24 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/components/ui/use-toast'
-import { Loader2, Fingerprint, Building2 } from 'lucide-react'
-import { startAuthentication } from '@simplewebauthn/browser'
+import { Loader2, Building2 } from 'lucide-react'
 import { resolveDestination } from '@/lib/portal-home'
 import { encodeNext } from '@/lib/callback-url'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
+
+/** What to tell a member the code page returned here, keyed by its `reason` marker. */
+// A Map, not an object literal: the marker is attacker-controlled text, and a
+// plain object would answer `constructor` with a function React cannot render.
+const SIGNED_OUT_NOTICES = new Map<string, string>([
+  [
+    'code-expired',
+    'Your code expired, so you have not been signed in yet. Please sign in again and we will send you a new one.',
+  ],
+  [
+    'code-locked',
+    'There were too many attempts on that code, so you have not been signed in yet. Please sign in again and we will send you a new one.',
+  ],
+])
 
 interface LoginFormProps {
   /** Portal label shown above the form. */
@@ -31,6 +44,16 @@ interface LoginFormProps {
    * entirely rather than offering one that would dead-end.
    */
   ssoEnabled?: boolean
+  /**
+   * How many days a remembered browser stays trusted, as configured on the
+   * server (AUTH_TRUSTED_DEVICE_DAYS). Passed from the server page for the same
+   * reason as ssoEnabled: the window is server-side policy, so the label is
+   * derived from it and cannot disagree with it. 0 means device trust is off,
+   * and the checkbox is not offered at all rather than offered and inert. The
+   * default is 0, so a page that forgets to pass it offers nothing it cannot
+   * promise.
+   */
+  trustDays?: number
 }
 
 export function LoginForm({
@@ -40,12 +63,17 @@ export function LoginForm({
   registerPrompt,
   registerCta,
   ssoEnabled = false,
+  trustDays = 0,
 }: LoginFormProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaUnavailable, setCaptchaUnavailable] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Whether to remember this browser, so the next login can skip the emailed code.
+  // Opt-in: a first sign-in on a shared or library machine must not trust that
+  // browser unless the member chose it.
+  const [remember, setRemember] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
   const { toast } = useToast()
@@ -62,7 +90,10 @@ export function LoginForm({
   // the destination.
   const deepLink = searchParams.get('callbackUrl')
   const nextToken = encodeNext(deepLink)
-  const stepUpQuery = nextToken ? `?next=${nextToken}` : ''
+
+  // Set by the code page when it ended the session, so a member who is back
+  // here learns why rather than wondering what they did wrong.
+  const signedOutNotice = SIGNED_OUT_NOTICES.get(searchParams.get('reason') ?? '') ?? null
 
   // Only used for the SSO hand-off, which redirects through the provider.
   const destination = resolveDestination(hostname, 'MEMBER', deepLink, callbackUrl)
@@ -71,8 +102,8 @@ export function LoginForm({
 
   /**
    * Password is only the first factor. However this resolves, the user is sent
-   * to /auth/passkey, which enrols a passkey on first login and verifies it on
-   * every login after that.
+   * to /auth/verify, which checks whether this browser is remembered and asks
+   * for a code when it is not.
    */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -123,60 +154,17 @@ export function LoginForm({
         return
       }
 
-      // Hand off to the passkey gate — it decides enrol vs. verify. The
-      // destination is resolved from role + host at /auth/welcome; only an
-      // opaque deep-link token rides along, never the readable path.
-      router.push(`/auth/passkey${stepUpQuery}`)
+      // Hand off to the verification gate -- it decides remembered device vs.
+      // code. The destination is resolved from role + host at /auth/welcome;
+      // only an opaque deep-link token rides along, never the readable path.
+      const handoff = new URLSearchParams()
+      if (nextToken) handoff.set('next', nextToken)
+      handoff.set('remember', trustDays > 0 && remember ? '1' : '0')
+      router.push(`/auth/verify?${handoff.toString()}`)
     } catch {
       toast({
         title: 'Error',
         description: 'Something went wrong. Please try again.',
-        variant: 'destructive',
-      })
-      setLoading(false)
-    }
-  }
-
-  /** Passkey-only sign-in: satisfies both factors in one ceremony. */
-  const handlePasskeyLogin = async () => {
-    if (!email) {
-      toast({
-        title: 'Email required',
-        description: 'Enter your email first so we know which passkey to ask for.',
-        variant: 'destructive',
-      })
-      return
-    }
-
-    setLoading(true)
-    try {
-      const res = await fetch(
-        `/api/auth/passkey/generate-auth-options?email=${encodeURIComponent(email)}`
-      )
-      const options = await res.json()
-      if (options.error) throw new Error('No passkey is registered for that email.')
-
-      let authResp
-      try {
-        authResp = await startAuthentication({ optionsJSON: options })
-      } catch (error: any) {
-        if (error?.name === 'NotAllowedError') throw new Error('Authentication cancelled.')
-        throw error
-      }
-
-      const signInRes = await signIn('passkey', {
-        redirect: false,
-        email,
-        response: JSON.stringify(authResp),
-      })
-
-      if (signInRes?.error) throw new Error('Passkey login failed.')
-
-      router.push(`/auth/welcome${stepUpQuery}`)
-    } catch (err: any) {
-      toast({
-        title: 'Login failed',
-        description: err?.message ?? 'Passkey authentication failed.',
         variant: 'destructive',
       })
       setLoading(false)
@@ -188,9 +176,18 @@ export function LoginForm({
       <div>
         <h1 className="text-3xl font-serif font-bold tracking-tight text-mv-plum">{title}</h1>
         <p className="mt-2 text-sm text-mv-ink/60">
-          Sign in with your password, then confirm with your passkey.
+          Sign in with your password, then confirm with the code we send you.
         </p>
       </div>
+
+      {signedOutNotice && (
+        <p
+          role="status"
+          className="text-sm text-mv-ink/80 bg-mv-mist border border-mv-plum/15 rounded-xl px-4 py-3"
+        >
+          {signedOutNotice}
+        </p>
+      )}
 
       <form className="space-y-6" onSubmit={handleSubmit}>
         <div className="space-y-4">
@@ -223,15 +220,21 @@ export function LoginForm({
         </div>
 
         <div className="flex items-center justify-between">
-          <label htmlFor="remember-me" className="flex items-center gap-2 text-sm text-mv-ink/70">
-            <input
-              id="remember-me"
-              name="remember-me"
-              type="checkbox"
-              className="h-4 w-4 rounded border-mv-plum/30 text-mv-plum focus:ring-mv-rose"
-            />
-            Remember me
-          </label>
+          {trustDays > 0 ? (
+            <label htmlFor="remember-me" className="flex items-center gap-2 text-sm text-mv-ink/70">
+              <input
+                id="remember-me"
+                name="remember-me"
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="h-4 w-4 rounded border-mv-plum/30 text-mv-plum focus:ring-mv-rose"
+              />
+              {`Remember this device for ${trustDays} ${trustDays === 1 ? 'day' : 'days'}`}
+            </label>
+          ) : (
+            <span />
+          )}
 
           <Link
             href="/forgot-password"
@@ -256,42 +259,34 @@ export function LoginForm({
             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Sign in'}
           </Button>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-mv-plum/15" />
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="bg-white px-2 text-mv-ink/40">or</span>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full border-mv-plum/20 text-mv-plum hover:bg-mv-mist min-h-[48px]"
-            onClick={handlePasskeyLogin}
-            disabled={loading}
-          >
-            <Fingerprint className="mr-2 h-4 w-4" /> Sign in with passkey
-          </Button>
-
           {ssoEnabled && (
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full border-mv-plum/20 text-mv-plum hover:bg-mv-mist min-h-[48px]"
-              onClick={() => signIn('auth0', { callbackUrl: destination })}
-              disabled={loading}
-            >
-              <Building2 className="mr-2 h-4 w-4" /> Sign in with your organisation (SSO)
-            </Button>
+            <>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-mv-plum/15" />
+                </div>
+                <div className="relative flex justify-center text-sm">
+                  <span className="bg-white px-2 text-mv-ink/40">or</span>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full border-mv-plum/20 text-mv-plum hover:bg-mv-mist min-h-[48px]"
+                onClick={() => signIn('auth0', { callbackUrl: destination })}
+                disabled={loading}
+              >
+                <Building2 className="mr-2 h-4 w-4" /> Sign in with your organisation (SSO)
+              </Button>
+            </>
           )}
         </div>
       </form>
 
       {registerHref && (
         <p className="text-sm text-mv-ink/60 text-center">
-          {registerPrompt ?? 'Don’t have an account?'}{' '}
+          {registerPrompt ?? 'Don\u2019t have an account?'}{' '}
           <Link
             href={registerHref}
             className="font-semibold text-mv-plum hover:text-mv-rose transition"

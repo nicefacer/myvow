@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { headers } from 'next/headers'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { trustWindowDays } from '@/lib/trusted-device'
 import { coachSubdomainUrl } from '@/lib/portal-home'
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default async function CoachLoginPage() {
     >
       <Suspense fallback={null}>
         <LoginForm
+          trustDays={trustWindowDays()}
           title="Coach Portal"
           callbackUrl="/coach/provider-dashboard"
           registerHref={applyHref}

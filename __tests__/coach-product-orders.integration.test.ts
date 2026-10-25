@@ -64,8 +64,6 @@ function fakeStripe(over: Partial<Record<string, jest.Mock>> = {}): FakeStripe {
       chargeCurrency: 'usd',
       feeRef: 'txn_1',
     })),
-    paymentIntentForSession: jest.fn(async () => ({ paymentIntentId: 'pi_1', chargeId: 'ch_1' })),
-    createTransfer: jest.fn(async () => ({ id: `tr_${run}_${++n}` })),
     createRefund: jest.fn(async () => ({ id: `re_${run}_${++n}` })),
     reverseTransfer: jest.fn(async () => ({ id: `trr_${run}_${++n}` })),
     ...over,
@@ -373,7 +371,6 @@ describe('runProductOrderSweep', () => {
     expect(row.transferredAt).not.toBeNull()
     // Never straight to a bank (owner decision 2026-10-14).
     expect(row.stripeTransferId).toBeNull()
-    expect(stripe.createTransfer).not.toHaveBeenCalled()
     const credits = () => prisma.shopSellerLedgerEntry.findMany({ where: { sourceRef: `coach-order:${id}` } })
     expect(await credits()).toEqual([
       expect.objectContaining({ sellerUserId: f.coachUserId, kind: 'SERVICE_EARNING', amountCents: row.coachPayoutCents, walletKind: 'FIAT' }),
@@ -417,6 +414,58 @@ describe('runProductOrderSweep', () => {
     expect(row.coachPayoutCents).toBe(PRICE - row.platformTakeCents - 900)
   })
 
+  /**
+   * One order that throws rather than deferring must not cost the others their
+   * payout -- settleDueCourseSales already wraps each sale this way, and this
+   * sweep shares its cron route, so an unguarded throw here used to take the
+   * course half of that run down with it as well.
+   *
+   * The failure has to be injected somewhere payOne does NOT already catch. It
+   * wraps `settledProcessorFee` in its own try/catch and turns a throw there
+   * into a deferral, so stubbing Stripe to throw exercises the deferral path
+   * and leaves `failed` at 0. What is genuinely uncaught is the counselor
+   * lookup, the release transaction, and `defer`'s own write -- so this spies
+   * `prisma.coachProductOrder.update`, the single statement inside `defer`,
+   * and throws for the stuck order only. That reproduces "a failed defer()
+   * update", which is the example the production comment names.
+   */
+  it('carries on after one order throws, and logs its cause', async () => {
+    const stuck = await deliveredOrder(f)
+    await buyerMove(stuck, f.buyerId, 'accept')
+    const other = await makeFixture()
+    const healthy = await deliveredOrder(other)
+    await buyerMove(healthy, other.buyerId, 'accept')
+
+    // Route the stuck order into defer(), which is where the write below is.
+    const stuckSession = (await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: stuck } })).stripeCheckoutSessionId
+    const stripe = fakeStripe()
+    stripe.settledProcessorFee.mockImplementation(async (sessionId: string) => {
+      if (sessionId === stuckSession) throw new Error('Stripe refused, so this order defers')
+      return { status: 'settled', feeCents: 900, feeCurrency: 'usd', chargeAmountCents: PRICE, chargeCurrency: 'usd', feeRef: 'txn_1' }
+    })
+
+    // ... and make defer()'s own write fail for it, which payOne does not catch.
+    const realUpdate = prisma.coachProductOrder.update.bind(prisma.coachProductOrder)
+    const update = jest
+      .spyOn(prisma.coachProductOrder, 'update')
+      .mockImplementation((async (args: { where?: { id?: string } }) => {
+        if (args?.where?.id === stuck) throw new Error('could not record the deferral')
+        return realUpdate(args as never)
+      }) as never)
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const res = await runProductOrderSweep(stripe, { now: new Date(Date.now() + 8 * DAY) })
+
+    update.mockRestore()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+    expect(res.failed).toBeGreaterThanOrEqual(1)
+    // The healthy order was still released, whichever order the sweep saw first.
+    expect((await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: healthy } })).transferredAt).not.toBeNull()
+    expect((await prisma.coachProductOrder.findUniqueOrThrow({ where: { id: stuck } })).transferredAt).toBeNull()
+    // Two full checkout-to-accept fixtures, so longer than the 5s default.
+  }, 30_000)
+
   it('the payout never goes below zero', () => {
     expect(productPayoutCents({ grossCents: 100, platformTakeCents: 17 }, 500)).toBe(0)
   })
@@ -454,6 +503,80 @@ describe('refundOrder', () => {
   it('refuses an unpaid order', async () => {
     const { orderId } = await checkout(f)
     await expect(refundOrder(orderId, fakeStripe())).rejects.toMatchObject({ status: 409 })
+  })
+
+  /**
+   * The race a status-only WHERE cannot catch, and the mirror of the one
+   * refundSale already recovers from (src/lib/course-builder/sales.ts).
+   *
+   * Releasing a coach-product order does not change its status: payOne claims
+   * on (ACCEPTED, transferredAt null) and only sets transferredAt. So if the
+   * hourly sweep releases the order between the refund's read and its write, a
+   * WHERE naming the status alone still matches, the order ends REFUNDED, and
+   * the coach keeps an unreversed SERVICE_EARNING credit: buyer refunded and
+   * coach paid, silently. The sweep is run here from inside the Stripe refund
+   * call, which is exactly where it would land.
+   */
+  it('recovers when the sweep releases the order between the refund read and the write', async () => {
+    const id = await deliveredOrder(f)
+    await buyerMove(id, f.buyerId, 'accept')
+    const released = new Date(Date.now() + 8 * DAY)
+    const stripe = fakeStripe({
+      createRefund: jest.fn(async () => {
+        await runProductOrderSweep(fakeStripe(), { now: released })
+        return { id: `re_race_${run}` }
+      }),
+    })
+
+    expect(await refundOrder(id, stripe)).toEqual({ status: 'REFUNDED' })
+
+    const row = await prisma.coachProductOrder.findUniqueOrThrow({ where: { id } })
+    expect(row.status).toBe('REFUNDED')
+    expect(row.transferredAt).not.toBeNull()
+    const entries = await prisma.shopSellerLedgerEntry.findMany({
+      where: { sourceRef: `coach-order:${id}` },
+      orderBy: { createdAt: 'asc' },
+    })
+    // The credit the race created is taken back: the coach keeps nothing.
+    expect(entries.map((e) => [e.kind, e.amountCents])).toEqual([
+      ['SERVICE_EARNING', row.coachPayoutCents],
+      ['EARNING_REVERSAL', -(row.coachPayoutCents as number)],
+    ])
+  })
+
+  /**
+   * The second half of the same stale read: returnChargebackOfUnreleasedSale is
+   * only honest for an order that was never credited. On an order released
+   * during the race the debit must be kept -- reverseEarning has already netted
+   * it against the credit, and giving it back as well would hand the coach
+   * money for a sale that was both disputed and refunded.
+   */
+  it('keeps a card-dispute debit on an order the race released', async () => {
+    const id = await deliveredOrder(f)
+    await buyerMove(id, f.buyerId, 'accept')
+    await prisma.shopSellerLedgerEntry.create({
+      data: {
+        sellerUserId: f.coachUserId,
+        kind: 'CHARGEBACK',
+        amountCents: -5_000,
+        sourceRef: `chargeback:dp_race_${run}`,
+        disputedSaleRef: `coach-order:${id}`,
+        availableAt: new Date(Date.now() - DAY),
+      },
+    })
+    const stripe = fakeStripe({
+      createRefund: jest.fn(async () => {
+        await runProductOrderSweep(fakeStripe(), { now: new Date(Date.now() + 8 * DAY) })
+        return { id: `re_race2_${run}` }
+      }),
+    })
+
+    await refundOrder(id, stripe)
+
+    const reversals = await prisma.shopSellerLedgerEntry.findMany({
+      where: { kind: 'CHARGEBACK_REVERSAL', disputedSaleRef: `coach-order:${id}` },
+    })
+    expect(reversals).toEqual([])
   })
 })
 

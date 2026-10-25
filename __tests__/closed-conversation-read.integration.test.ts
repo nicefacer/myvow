@@ -211,7 +211,7 @@ async function listThreads(email: string | null) {
 function expectClosed(result: Result) {
   expect(result.status).toBe(423)
   expect(result.body).toEqual({
-    error: 'Your conversations are paused. Unlock them with your passkey to continue.',
+    error: 'Your conversations are paused. Enter a verification code to continue.',
     code: 'CONVERSATION_CLOSED',
   })
   expectNoSecrets(result)
@@ -343,7 +343,7 @@ describe('GET /api/chatrestore/conversations/[id]', () => {
     expectNoSecrets({ text: JSON.stringify(event) })
   })
 
-  it('returns the history again once the passkey unlock has reopened the threads', async () => {
+  it('returns the history again once the code unlock has reopened the threads', async () => {
     const m = await member('reopened')
     const id = await thread(m.id)
     await suspendConversations(m.id, undefined)

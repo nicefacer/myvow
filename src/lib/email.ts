@@ -1,14 +1,40 @@
 import nodemailer from 'nodemailer'
 
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
-  port: Number(process.env.SMTP_PORT ?? 587),
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-})
+/**
+ * True while Jest is running. Set by Jest itself in every worker, so it cannot
+ * be undone by env loading -- which matters, because next/jest loads .env
+ * AFTER jest.setup.ts and put SMTP_HOST back when the setup file deleted it.
+ */
+const IN_TEST = Boolean(process.env.JEST_WORKER_ID)
+
+/**
+ * A TEST RUN NEVER REACHES THE NETWORK. On a developer machine with mail
+ * configured -- which this one is, see npm run mail:check -- every
+ * notification a test produced was opening a real SMTP connection and
+ * delivering to whatever address the fixture invented. It also cost about a
+ * second each: four admins in the test database made notifyAdmins take 4.2s,
+ * which is what pushed the contact-form, testimonial, group-application,
+ * admin-broadcast and promotion-request suites past their timeout and produced
+ * a set of failures that moved between runs and looked like broken code.
+ *
+ * nodemailer's jsonTransport is the fix rather than a short-circuit in
+ * sendEmail: it serialises the message in process and sends nothing, so the
+ * mail is still COMPOSED and still handed to a transport. That is what a suite
+ * mocking nodemailer asserts on, and a short-circuit silently took it away --
+ * auth-code-email expects the verification code to reach sendMail, and it is
+ * the last mail on the platform that may never be got wrong.
+ */
+const transporter = IN_TEST
+  ? nodemailer.createTransport({ jsonTransport: true })
+  : nodemailer.createTransport({
+      host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
+      port: Number(process.env.SMTP_PORT ?? 587),
+      secure: false,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    })
 
 const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
 
@@ -314,6 +340,74 @@ export async function sendNotificationEmail({
           }
           <p style="font-size:13px; color:#666;">You can change which emails you receive in your MyVow settings.</p>
         </div>
+      </div>
+    `,
+  })
+}
+
+/**
+ * The verification code itself.
+ *
+ * Deliberately plain: a code, how long it lasts, and the one sentence that
+ * stops a phishing success -- that nobody from MyVow will ever ask for it.
+ * No link, because a code mail that contains a link teaches the member that a
+ * code mail contains a link, and the next one will not be ours.
+ *
+ * The words depend on why the code was asked for. A LOGIN code finishes a
+ * sign-in. A STEP_UP code re-confirms a member who is already signed in before
+ * a closed counseling conversation reopens -- one she shut with the panic
+ * control, or the safety pipeline locked. Telling her about signing in, and to
+ * change her password, in that moment would be wrong and alarming. So her mail
+ * says only that this continues where she left off: it names neither
+ * counseling nor panic, because the preview may be read by whoever she closed
+ * the screen against.
+ *
+ * Both keep the sentence that MyVow will never ask for the code, and both keep
+ * the subject generic and the code out of it.
+ */
+const CODE_EMAIL_WORDING = {
+  LOGIN: {
+    intro: 'Enter this code to finish signing in.',
+    expired: 'If it has expired, sign in again and we will send a new one.',
+    notYou: 'If you did not try to sign in, you can ignore this message -- and please change your password.',
+  },
+  STEP_UP: {
+    intro: 'Enter this code to continue where you left off.',
+    expired: 'If it has expired, go back to where you were and ask for a new one.',
+    notYou: 'If you did not ask for this code, you can ignore this message.',
+  },
+} as const
+
+export async function sendVerificationCodeEmail({
+  to,
+  code,
+  minutes,
+  purpose = 'LOGIN',
+}: {
+  to: string
+  code: string
+  minutes: number
+  purpose?: 'LOGIN' | 'STEP_UP'
+}) {
+  const wording = CODE_EMAIL_WORDING[purpose]
+  // sendEmail returns quietly when SMTP_HOST is unset. For every other mail that
+  // is a harmless dev convenience; for a code it would report a delivery that
+  // never happened, so refuse here instead.
+  if (!process.env.SMTP_HOST) {
+    throw new Error('SMTP_HOST is not set')
+  }
+  // The subject is generic on purpose: sendEmail logs subjects, and the code
+  // must appear only in the message body.
+  await sendEmail({
+    to,
+    subject: 'Your MyVow verification code',
+    html: `
+      <div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:24px">
+        <h1 style="font-size:18px;color:#3b1f3f;margin:0 0 16px">Your verification code</h1>
+        <p style="font-size:15px;color:#444;margin:0 0 20px">${wording.intro}</p>
+        <p style="font-size:34px;letter-spacing:8px;font-weight:700;color:#3b1f3f;margin:0 0 20px">${escapeHtml(code)}</p>
+        <p style="font-size:14px;color:#666;margin:0 0 16px">It expires in ${minutes} minutes. ${wording.expired}</p>
+        <p style="font-size:13px;color:#888;margin:0">MyVow will never ask you for this code. ${wording.notYou}</p>
       </div>
     `,
   })

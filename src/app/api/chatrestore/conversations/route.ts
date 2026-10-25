@@ -78,7 +78,7 @@ export async function GET() {
  *
  * Refused while counseling is closed, for the reason the chat route refuses
  * a turn on a fresh thread: a new thread is continuing to type, and the
- * member would come back from her passkey to an empty thread someone else
+ * member would come back from her code to an empty thread someone else
  * opened in her account.
  */
 export async function POST(request: NextRequest) {

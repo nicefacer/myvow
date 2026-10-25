@@ -6,7 +6,7 @@ import { getIdentity } from '@/lib/identity'
 
 /**
  * Current-user summary used by the login flow to decide where to send someone
- * next: passkey enrolment (first login), passkey step-up, or their dashboard.
+ * next: code verification, or straight to their dashboard.
  */
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -28,7 +28,6 @@ export async function GET() {
         isActive: true,
         isFirstLogin: true,
         emailVerified: true,
-        _count: { select: { passkeys: true } },
       },
     }),
     getIdentity(userId),
@@ -38,17 +37,14 @@ export async function GET() {
     return NextResponse.json({ error: 'User not found' }, { status: 404 })
   }
 
-  const { _count, ...rest } = user
-
   return NextResponse.json({
     user: {
-      ...rest,
+      ...user,
       email: identity.email,
       firstName: identity.firstName,
       lastName: identity.lastName,
-      hasPasskey: _count.passkeys > 0,
       // Reflected from the JWT so the client knows whether step-up is still due.
-      passkeyVerified: Boolean((session.user as any).passkeyVerified),
+      loginVerified: Boolean((session.user as any).loginVerified),
     },
   })
 }

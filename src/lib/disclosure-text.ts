@@ -285,8 +285,8 @@ that you accept the limits described here.
  * - Clergy are mandated reporters in many states. A member who believed abuse
  *   disclosed to a pastor stays confidential could be harmed by that belief.
  * - The safety lock is described as it is built: a phrase list, a classifier
- *   for unclear messages, the model's own emergency category, and a passkey to
- *   reopen (panic.ts, safety/matcher.ts, safety/classifier.ts). It is not
+ *   for unclear messages, the model's own emergency category, and a verification
+ *   code to reopen (panic.ts, safety/matcher.ts, safety/classifier.ts). It is not
  *   claimed to catch everything.
  * - CRISIS_FOOTER carries the real numbers, as v1 and v2 do.
  *
@@ -296,9 +296,11 @@ that you accept the limits described here.
  * Sealed like the others: registered in AI_COMPANION_DISCLOSURE_VERSIONS below
  * and hash-pinned in consent.test.ts. Plain ASCII only; non-ASCII is
  * transliterated in this repository and would move the hash. Edited in place
- * once, on 2026-09-16, while no consent pointed at it (the dev database had
- * been reset and nothing was in production); from the first consent on, a
- * change means a v4.
+ * on 2026-09-16, while no consent pointed at it (the dev database had been
+ * reset and nothing was in production), and once more on 2026-10-17 to say
+ * "verification code" where it named the earlier second factor, which an
+ * emailed code replaced before launch; engagement_consents was empty the second
+ * time. From the first consent on, a change means a v4.
  */
 export const CHATRESTORE_DISCLOSURE_V3 = {
   title: 'Using ChatRestore',
@@ -375,7 +377,7 @@ for phrases that clearly signal danger. When a message is unclear, a separate
 automated check judges it. The AI's own reply can also raise the alarm. When
 any of these finds serious danger, the conversation **freezes** and an
 emergency screen appears. Typing more will not dismiss it. To reopen the
-conversation later, you confirm it is you with your passkey.
+conversation later, you confirm it is you with a verification code.
 
 If that separate check cannot be reached, ChatRestore still answers you, and
 the message is flagged for a member of our team to look at.

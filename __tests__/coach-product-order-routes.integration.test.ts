@@ -43,8 +43,6 @@ jest.mock('@/lib/course-builder/sales', () => ({
     createCheckoutSession: (...a: unknown[]) => createCheckoutSession(...a),
     createRefund: (...a: unknown[]) => createRefund(...a),
     settledProcessorFee: jest.fn(async () => ({ status: 'pending', reason: 'test' })),
-    paymentIntentForSession: jest.fn(async () => null),
-    createTransfer: jest.fn(),
     reverseTransfer: jest.fn(),
   }),
 }))
@@ -270,6 +268,16 @@ describe('refund and cron', () => {
     expect((await cronRoute.POST(post())).status).toBe(401)
     const ok = await cronRoute.POST(post(undefined, { authorization: 'Bearer test-secret' }))
     expect(ok.status).toBe(200)
-    expect(await ok.json()).toEqual(expect.objectContaining({ examined: expect.any(Number) }))
+    // Both sweeps, reported separately: product orders and -- since the course
+    // cron was retired -- paid course sales released into the wallet. The
+    // assertion used to expect a TOP-LEVEL `examined`, which this route has
+    // never returned: when the course sweep was folded in, the response became
+    // { products, courses } and only half the expectation followed it. A
+    // sweep that threw reports { failed: true } instead of its counts, which
+    // is why each side is checked for its own `examined`.
+    expect(await ok.json()).toEqual({
+      products: expect.objectContaining({ examined: expect.any(Number) }),
+      courses: expect.objectContaining({ examined: expect.any(Number) }),
+    })
   })
 })

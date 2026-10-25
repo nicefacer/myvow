@@ -7,8 +7,8 @@ describe('requiresReentry', () => {
     expect(requiresReentry({ status: 'ACTIVE' }, NOW - 1000, NOW)).toBe(false)
   })
 
-  // An active thread is not gated even with no assertion at all: the passkey
-  // tap is the price of reopening something the user fled, not of ordinary use.
+  // An active thread is not gated even with no assertion at all: the code
+  // is the price of reopening something the user fled, not of ordinary use.
   it('is false for an active conversation with no assertion', () => {
     expect(requiresReentry({ status: 'ACTIVE' }, null, NOW)).toBe(false)
   })
@@ -17,7 +17,7 @@ describe('requiresReentry', () => {
     expect(requiresReentry({ status: 'SUSPENDED_BY_USER' }, null, NOW)).toBe(true)
   })
 
-  it('is false when the passkey assertion is inside the window', () => {
+  it('is false when the verification is inside the window', () => {
     expect(requiresReentry({ status: 'SUSPENDED_BY_USER' }, NOW - 1000, NOW)).toBe(false)
   })
 
@@ -48,14 +48,14 @@ describe('requiresReentry', () => {
   })
 })
 
-// The panic control and the safety lock close the same door; the same passkey
+// The panic control and the safety lock close the same door; the same code
 // opens it.
 describe('safety lock', () => {
   it('gates a conversation the safety pipeline locked', () => {
     expect(requiresReentry({ status: 'LOCKED_BY_SAFETY' }, null, NOW)).toBe(true)
   })
 
-  it('opens after a fresh passkey assertion', () => {
+  it('opens after a fresh verification', () => {
     expect(requiresReentry({ status: 'LOCKED_BY_SAFETY' }, NOW - 1000, NOW)).toBe(false)
   })
 

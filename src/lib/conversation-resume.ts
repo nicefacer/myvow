@@ -37,7 +37,7 @@ export function pickResumable<T extends { updatedAt: Date; contextClass: string 
  *
  * `closed` means the member's counseling is closed (a panic or a safety lock,
  * src/lib/closed-conversation.ts): there is then no id and no history, and the
- * screen shows the crisis screen, whose passkey is the only way back.
+ * screen shows the crisis screen, whose verification code is the only way back.
  */
 export type ResumedConversation =
   | { closed: false; id: string; messages: ResumableMessage[] }

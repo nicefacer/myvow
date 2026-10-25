@@ -2,34 +2,41 @@
  * Withdrawals from the seller balance (Slice 23c).
  *
  * Owner decision: selling needs no payout account, withdrawing does, and a
- * seller withdraws whenever they choose. The destination is a Stripe Connect
+ * seller asks to withdraw during the weekly window. The destination is a Stripe Connect
  * Express account -- Stripe holds the seller's identity and bank details, MyVow
  * never sees them. A coach who already onboarded as a counselor withdraws to
  * that account, so nobody onboards twice.
  *
- * A withdrawal, in order:
- *   1. under a per-seller advisory lock, read the AVAILABLE balance and refuse
- *      anything above it -- so two clicks cannot both spend the same money;
- *   2. in the same transaction, write the ShopPayout (REQUESTED) and a
- *      WITHDRAWAL ledger debit;
- *   3. create the Stripe transfer, keyed by the payout id so a retry can never
- *      pay twice; on success the payout is PAID;
- *   4. if Stripe refuses, the payout is FAILED and a WITHDRAWAL_RETURN entry
- *      puts the money back -- the ledger is append-only, so nothing is edited.
+ * A withdrawal is a request (money-safety core): src/lib/money/requests.ts
+ * claims the balance and queues a REQUESTED ShopPayout, inside the weekly
+ * window. This file holds the destination and onboarding. The Stripe transfer
+ * (keyed by the payout id so a retry can never pay twice) and the return of a
+ * failed one as a WITHDRAWAL_RETURN entry belong to the Friday run, never to
+ * the request.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import type Stripe from 'stripe'
 import { prisma } from '@/lib/prisma'
-import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { sellerBalance } from './ledger'
-import { walletLockKey } from '@/lib/wallet/lock'
 
 export interface PayoutStripe {
   createExpressAccount(email: string): Promise<{ id: string }>
   createOnboardingLink(accountId: string, returnUrl: string, refreshUrl: string): Promise<{ url: string }>
   retrieveAccountFlags(accountId: string): Promise<{ chargesEnabled: boolean; payoutsEnabled: boolean }>
+  /** The platform's own USD balance available to transfer (cents), not the seller's. */
+  retrieveBalance(): Promise<{ availableCents: number }>
   createTransfer(params: Stripe.TransferCreateParams, idempotencyKey: string): Promise<{ id: string }>
+  /**
+   * The transfers Stripe has already made for this payout (matched on
+   * metadata.payoutId), oldest first. Stripe forgets an idempotency key after 24
+   * hours and the Friday run is weekly, so this is the only thing that stops a
+   * transfer whose answer was lost from being sent a second time. Stripe cannot
+   * filter transfers by metadata, so the implementation lists the destination
+   * account's transfers since `createdAfter` (the payout cannot have been paid
+   * before it was requested) and matches in code.
+   */
+  listTransfersFor(query: { payoutId: string; destinationAccountId: string; createdAfter: Date }): Promise<Array<{ id: string }>>
 }
 
 export async function livePayoutStripe(): Promise<PayoutStripe> {
@@ -47,14 +54,33 @@ export async function livePayoutStripe(): Promise<PayoutStripe> {
       const a = await stripe.accounts.retrieve(accountId)
       return { chargesEnabled: a.charges_enabled === true, payoutsEnabled: a.payouts_enabled === true }
     },
+    async retrieveBalance() {
+      const balance = await stripe.balance.retrieve()
+      const availableCents = balance.available.filter((b) => b.currency === 'usd').reduce((sum, b) => sum + b.amount, 0)
+      return { availableCents }
+    },
     createTransfer: (params, key) => stripe.transfers.create(params, { idempotencyKey: key }),
+    async listTransfersFor({ payoutId, destinationAccountId, createdAfter }) {
+      // Whole seconds, rounded down, so a transfer made a moment after the
+      // request can never fall outside the window.
+      const gte = Math.floor(createdAfter.getTime() / 1000)
+      const found: Array<{ id: string; created: number }> = []
+      for await (const transfer of stripe.transfers.list({ destination: destinationAccountId, created: { gte }, limit: 100 })) {
+        if (transfer.metadata?.payoutId === payoutId) found.push({ id: transfer.id, created: transfer.created })
+      }
+      return found.sort((a, b) => a.created - b.created).map(({ id }) => ({ id }))
+    },
   }
 }
 
-/** The smallest withdrawal, so a transfer is never mostly fees. */
+/**
+ * The smallest withdrawal: the owner's $100 threshold (D3), which also keeps a
+ * transfer from ever being mostly fees. SHOP_MIN_WITHDRAWAL_CENTS overrides it
+ * with any whole number of cents >= 1; anything else falls back to 10000.
+ */
 export function minWithdrawalCents(env: NodeJS.ProcessEnv = process.env): number {
   const v = Number.parseInt(env.SHOP_MIN_WITHDRAWAL_CENTS ?? '', 10)
-  return Number.isInteger(v) && v >= 1 ? v : 100
+  return Number.isInteger(v) && v >= 1 ? v : 10_000
 }
 
 export type PayoutDestination =
@@ -107,71 +133,6 @@ export async function startPayoutOnboarding(
     }
   }
   return stripeApi.createOnboardingLink(accountId, input.returnUrl, input.refreshUrl)
-}
-
-export async function withdraw(
-  userId: string,
-  requestedCents: number | null,
-  stripeApi: PayoutStripe,
-  now: Date = new Date()
-): Promise<{ payoutId: string; amountCents: number; status: 'PAID' | 'FAILED' }> {
-  const destination = await payoutDestination(userId)
-  if (!destination.ready) throw new HttpError(409, 'Set up your payout account before withdrawing.')
-
-  const claim = await prisma.$transaction(async (tx) => {
-    // One withdrawal at a time per seller: the balance read and the debit are
-    // atomic against a double-click.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletLockKey(userId)}))`
-    const entries = await tx.shopSellerLedgerEntry.findMany({
-      where: { sellerUserId: userId, walletKind: 'FIAT', availableAt: { lte: now } },
-      select: { amountCents: true },
-    })
-    const available = entries.reduce((sum, e) => sum + e.amountCents, 0)
-    const amount = requestedCents ?? available
-    if (!Number.isInteger(amount) || amount <= 0) throw new HttpError(409, 'There is nothing available to withdraw yet.')
-    if (amount > available) throw new HttpError(409, 'That is more than your available balance.')
-    if (amount < minWithdrawalCents()) throw new HttpError(409, `The smallest withdrawal is $${(minWithdrawalCents() / 100).toFixed(2)}.`)
-
-    const payout = await tx.shopPayout.create({
-      data: { sellerUserId: userId, amountCents: amount, destinationAccountId: destination.accountId },
-      select: { id: true },
-    })
-    await tx.shopSellerLedgerEntry.create({
-      data: { sellerUserId: userId, kind: 'WITHDRAWAL', amountCents: -amount, payoutId: payout.id, availableAt: now },
-    })
-    return { payoutId: payout.id, amount }
-  })
-
-  try {
-    const transfer = await stripeApi.createTransfer(
-      {
-        amount: claim.amount,
-        currency: 'usd',
-        destination: destination.accountId,
-        metadata: { type: 'shop_withdrawal', payoutId: claim.payoutId },
-      },
-      // Stripe deduplicates on this key, so a retry cannot pay twice.
-      `shop-withdrawal-${claim.payoutId}`
-    )
-    await prisma.shopPayout.update({
-      where: { id: claim.payoutId },
-      data: { status: 'PAID', stripeTransferId: transfer.id, paidAt: new Date() },
-    })
-    return { payoutId: claim.payoutId, amountCents: claim.amount, status: 'PAID' }
-  } catch (err) {
-    // Money back to the balance, as a new entry: the ledger is append-only.
-    await prisma.$transaction([
-      prisma.shopPayout.update({
-        where: { id: claim.payoutId },
-        data: { status: 'FAILED', failureReason: (err instanceof Error ? err.message : 'transfer failed').slice(0, 300) },
-      }),
-      prisma.shopSellerLedgerEntry.create({
-        data: { sellerUserId: userId, kind: 'WITHDRAWAL_RETURN', amountCents: claim.amount, payoutId: claim.payoutId, availableAt: new Date() },
-      }),
-    ])
-    console.error('[shop-payouts] transfer failed', { payoutId: claim.payoutId })
-    return { payoutId: claim.payoutId, amountCents: claim.amount, status: 'FAILED' }
-  }
 }
 
 /** A seller's own withdrawals, newest first. */

@@ -104,7 +104,7 @@ describe('coachOwnRanking', () => {
     expect(mine).not.toBeNull()
     expect(mine!.position).toBeGreaterThanOrEqual(1)
     expect(mine!.position).toBeLessThanOrEqual(mine!.of)
-    expect(Object.keys(mine!.parts).sort()).toEqual(['activity', 'completed', 'engagement', 'rating', 'response'])
+    expect(Object.keys(mine!.parts).sort()).toEqual(['activity', 'completed', 'engagement', 'rating', 'refunds', 'response'])
 
     const hidden = await makeCoach({ isPublished: false })
     expect(await coachOwnRanking(hidden.profileId)).toBeNull()

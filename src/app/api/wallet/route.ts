@@ -11,7 +11,8 @@ import { NextResponse } from 'next/server'
 import { handle, requireActor } from '@/lib/coach-storefront/http'
 import { walletBalance, walletHistory } from '@/lib/wallet/wallet'
 import { activityMetrics, moneyActivity } from '@/lib/wallet/activity'
-import { listPayouts, minWithdrawalCents, payoutDestination } from '@/lib/shop/payouts'
+import { listPayouts, payoutDestination } from '@/lib/shop/payouts'
+import { buildPayoutsView } from '@/lib/money/payouts-view'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +33,8 @@ export async function GET() {
       // Metrics over everything; the list itself is the most recent 300.
       metrics: activityMetrics(activity, now),
       activity: activity.slice(0, 300),
-      payouts: { ready: destination.ready, via: destination.via, minWithdrawalCents: minWithdrawalCents(), history: payouts },
+      // Shared with GET /api/shop/seller, and carries the withdrawal window.
+      payouts: buildPayoutsView(destination, payouts, now),
     })
   })
 }

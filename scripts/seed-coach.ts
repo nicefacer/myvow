@@ -8,9 +8,9 @@
  * dashboards resolve names through the sealed record, and requireUser() bounces
  * an account that has a User row but no sealed identity straight back to login.
  *
- * The account signs in with email + password. The passkey second factor is
- * enrolled in the browser on first login (the /auth/passkey gate); there is no
- * way to pre-satisfy it from a script, and that is by design.
+ * The account signs in with email + password. The second factor is a six-digit
+ * code, emailed to the account and entered in the browser at the /auth/verify
+ * gate; there is no way to pre-satisfy it from a script, and that is by design.
  *
  * Idempotent: re-running upserts the account and re-seals the identity.
  */
@@ -58,7 +58,7 @@ async function main() {
   console.log('  Password: ', rawPassword)
   console.log('  Role:     ', user.role)
   console.log('  Login at: ', 'http://coach.localhost:3000/auth/o/login')
-  console.log('\nFirst login will prompt a one-time passkey enrolment.\n')
+  console.log('\nFirst login will ask for a six-digit code emailed to this account.\n')
 }
 
 main()

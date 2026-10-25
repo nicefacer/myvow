@@ -1,4 +1,11 @@
 import type { EscrowStatusName } from '@/lib/escrow/state'
+import { OPEN_CLAIM_STATUSES, type ClaimStatus } from '@/lib/disputes/claim-state'
+import {
+  RefundOutsideBandError,
+  isInRefundBand,
+  refundBandCeilingBps,
+  refundBandFloorBps,
+} from '@/lib/money/refund-band'
 
 /**
  * Dispute claim rules. Pure, so every bound is directly testable.
@@ -10,14 +17,39 @@ import type { EscrowStatusName } from '@/lib/escrow/state'
  */
 export type ClaimTypeName = 'SCOPE_FAILURE' | 'QUALITY_SHORTFALL' | 'MISREPRESENTATION'
 
+export type ClaimStatusName = ClaimStatus
+
+/**
+ * A claim still waiting on somebody, and so still a reason to hold the money.
+ *
+ * Re-exported from the claim state table (src/lib/disputes/claim-state.ts)
+ * rather than listed again here. It was a literal pair until the
+ * party-to-party stage landed, and the day AWAITING_CLIENT was added a second
+ * list would have gone stale silently: a claim waiting on the BUYER would have
+ * stopped counting as open, the escrow freeze would have lifted underneath
+ * them, and the money could have released while they were still deciding.
+ *
+ * This is the set /admin/disputes queues, and it is what decides whether a
+ * chargeback MyVow wins may return an escrow to HELD -- a live claim keeps it
+ * DISPUTED, because unfreezing would release money the claim is contesting.
+ */
+export { OPEN_CLAIM_STATUSES } from '@/lib/disputes/claim-state'
+
+export function isOpenClaim(claim: { status: string } | null | undefined): boolean {
+  if (!claim) return false
+  return (OPEN_CLAIM_STATUSES as readonly string[]).includes(claim.status)
+}
+
 /** How long a counselor has to reply before triage proceeds without them. */
 export const COUNSELOR_REPLY_HOURS = 48
 
 const MAX_BPS = 10_000
-/** Quality shortfalls are capped at 70%: some value was delivered. */
-const QUALITY_SHORTFALL_MAX_BPS = 7_000
 
-export function assertClaimBounds(claimType: ClaimTypeName, requestedRefundBps: number): void {
+export function assertClaimBounds(
+  claimType: ClaimTypeName,
+  requestedRefundBps: number,
+  env: NodeJS.ProcessEnv = process.env
+): void {
   if (
     !Number.isInteger(requestedRefundBps) ||
     requestedRefundBps < 0 ||
@@ -27,9 +59,19 @@ export function assertClaimBounds(claimType: ClaimTypeName, requestedRefundBps: 
   }
 
   if (claimType === 'QUALITY_SHORTFALL') {
-    if (requestedRefundBps < 1 || requestedRefundBps > QUALITY_SHORTFALL_MAX_BPS) {
-      throw new Error(
-        `A quality shortfall claim must be between 1 and ${QUALITY_SHORTFALL_MAX_BPS} bps`
+    // The band, and nothing else (amendment M1). A quality shortfall is the
+    // attended job: the counselor turned up and did the work, and the question
+    // is only how much of the fee survives the shortfall. Both extremes are
+    // other claims -- work not attended at all, or whose instructions were
+    // ignored, is a SCOPE_FAILURE at 100%, and work delivered as agreed is a
+    // claim that gets denied -- so neither is reachable from here. The old
+    // bound (1 to 7000 bps) allowed a token 1% ask and capped a buyer below
+    // the 80% the policy now lets them recover.
+    if (!isInRefundBand(requestedRefundBps, env)) {
+      throw new RefundOutsideBandError(
+        requestedRefundBps,
+        refundBandFloorBps(env),
+        refundBandCeilingBps(env)
       )
     }
     return

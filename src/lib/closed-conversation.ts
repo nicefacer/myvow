@@ -28,7 +28,7 @@ import { recordFirewallEvent } from '@/lib/firewall-events'
  * here rather than silently matching nothing in the where clause. Must stay
  * equal to LOCKED_STATUSES in src/lib/reentry.ts -- the code that reopens a
  * thread and the guard that refuses one have to agree on what "closed" means,
- * or a member could be refused on a thread the unlock route will never reopen.
+ * or a member could be refused on a thread the resume route will never reopen.
  * A test pins the two together.
  */
 export const CLOSED_STATUSES: AiConversationStatus[] = ['SUSPENDED_BY_USER', 'LOCKED_BY_SAFETY']
@@ -54,7 +54,7 @@ export interface ClosedConversation {
  *   screen that cannot be dismissed that way.
  *
  * The way back is the existing one: the code step-up, then
- * /api/chatrestore/unlock, whose unlockConversations reopens every closed
+ * /api/chatrestore/resume, whose reopenAfterStepUp reopens every closed
  * thread at once -- so a member who has done that is never caught here.
  *
  * Scoped by userId in both queries, so a guessed id belonging to someone else
@@ -162,7 +162,7 @@ export function recordClosedConversationRefusal(input: {
    the panic control on the chat screen suspends only the thread on screen,
    but the person fleeing is hiding her counseling, not one thread, and an
    active sibling's history or title says as much as the one she fled. The
-   way back is unchanged -- the code step-up, then /api/chatrestore/unlock,
+   way back is unchanged -- the code step-up, then /api/chatrestore/resume,
    which reopens every closed thread at once -- so there is one notion of
    "closed" and one key for it, and a member past that step is never caught
    here.

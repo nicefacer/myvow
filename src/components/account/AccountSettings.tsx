@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import {
-  Fingerprint,
   KeyRound,
   Mail,
   ShieldCheck,
@@ -69,7 +68,6 @@ export async function AccountSettings({
         emailVerified: true,
         createdAt: true,
         subjectId: true,
-        _count: { select: { passkeys: true } },
       },
     }),
     getIdentity(userId),
@@ -280,13 +278,12 @@ export async function AccountSettings({
         <h2 className="font-semibold text-lg text-mv-plum mb-5">Security</h2>
 
         <div className="flex items-start gap-4 py-3.5 border-b border-slate-100">
-          <Fingerprint className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          <Mail className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-slate-900">Passkeys</p>
+            <p className="text-sm font-medium text-slate-900">Verification code</p>
             <p className="text-sm text-slate-500 mt-0.5">
-              {user._count.passkeys > 0
-                ? `${user._count.passkeys} passkey${user._count.passkeys === 1 ? '' : 's'} registered. A passkey is required as the second layer every time you sign in.`
-                : 'No passkey yet. You will be asked to create one the next time you sign in.'}
+              When you sign in we email you a six-digit code as the second layer. It expires after
+              five minutes, and MyVow will never ask you for it by email, phone, text or chat.
             </p>
           </div>
         </div>
@@ -300,7 +297,8 @@ export async function AccountSettings({
               <Link href="/forgot-password" className="text-mv-plum underline hover:text-mv-rose">
                 password reset flow
               </Link>
-              .
+              . A password reset also stops us trusting every browser you have asked us to
+              remember, so each one will need a fresh code at its next sign-in.
             </p>
           </div>
         </div>

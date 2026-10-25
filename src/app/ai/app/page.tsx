@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 /**
  * The ChatRestore workspace.
  *
- * Middleware already guards /ai/app behind the member login and the passkey
+ * Middleware already guards /ai/app behind the member login and the code
  * step-up; requireUser is the second check that also hands us the record.
  */
 export default async function AiWorkspacePage() {
@@ -20,7 +20,7 @@ export default async function AiWorkspacePage() {
   // Closed counseling (a panic or a safety lock) lists nothing: thread titles
   // are generated from the member's first message, so the sidebar alone would
   // tell whoever holds the phone what she has been asking. The Workspace opens
-  // on the crisis screen instead, and its passkey unlock fetches the list.
+  // on the crisis screen instead, and its code unlock fetches the list.
   const locked = await isCounselingClosed(user.id)
 
   // ai_conversations and covenant_subscriptions are Phase-1 RLS tables

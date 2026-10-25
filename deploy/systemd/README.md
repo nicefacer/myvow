@@ -8,11 +8,14 @@ Nothing schedules the cron routes on the Contabo host except these units.
 | Route | Timer | Schedule | Why |
 |---|---|---|---|
 | `POST /api/cron/release-escrow` | `myvow-cron-release-escrow.timer` | hourly, on the hour | The old Vercel schedule. `ledger.ts` assumes hourly batches of up to 200. If this never runs, funds stay held and counselors go unpaid. |
+| `POST /api/cron/dispute-deadlines` | `myvow-cron-dispute-deadlines.timer` | hourly, at ten past | Escalates a dispute claim whose 48 hours has run out to a named reviewer. Moves NO money and can move none (the claim state table gives SYSTEM no edge to RESOLVED): silence escalates, it never awards. If this never runs, a claim whose deadline passed waits for ever on somebody who has stopped answering, with the buyer's money frozen. |
 | `POST /api/cron/sermon-jobs` | `myvow-cron-sermon-jobs.timer` | every 2 minutes | `docs/sermon-ingestion.md`: "every minute or two". Takes up to 10 jobs per run. |
 | `POST /api/cron/church-metrics` | `myvow-cron-church-metrics.timer` | daily, 00:30 UTC | Writes *yesterday* in UTC, so it must run after UTC midnight. |
-| `POST /api/cron/course-payouts` | `myvow-cron-course-payouts.timer` | hourly, at :20 | Transfers each coach's share of a course sale once the refund hold (`COURSE_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. If it never runs, coaches are not paid for course sales. |
-| `POST /api/cron/coach-product-payouts` | `myvow-cron-coach-product-payouts.timer` | hourly, at :40 | Accepts coach-product deliveries the buyer never answered (`COACH_PRODUCT_ACCEPTANCE_DAYS`, default 3), then transfers each coach's share once the refund hold (`COACH_PRODUCT_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. If it never runs, coaches are not paid for product sales. |
+| `POST /api/cron/coach-product-payouts` | `myvow-cron-coach-product-payouts.timer` | hourly, at :40 | Accepts coach-product deliveries the buyer never answered (`COACH_PRODUCT_ACCEPTANCE_DAYS`, default 3), then credits each coach's wallet with their share once the refund hold (`COACH_PRODUCT_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. It also credits the wallet for every paid course sale (and for older course sales once their original hold has passed). If it never runs, coaches are not paid for product or course sales. |
 | `POST /api/cron/course-ai-jobs` | `myvow-cron-course-ai-jobs.timer` | every minute | Resumes AI course builds and reviews that the queuing request did not finish (restart, deploy, a long course). Jobs are leased, so overlapping runs are harmless. If it never runs, a build interrupted by a restart stays stuck at its last step. |
+| `POST /api/cron/friday-settlement` | `myvow-cron-friday-settlement.timer` | weekly, Friday 13:30 UTC | The Friday run: settles refunds, then transfers every authorised seller withdrawal in the order it was requested (08:30 Eastern in winter, 09:30 in summer, after the withdrawal window closes at 08:00). Up to `MONEY_FRIDAY_RUN_LIMIT` payouts per run, default 100. If it never runs, sellers are not paid. |
+| `POST /api/cron/dormant-balances` | `myvow-cron-dormant-balances.timer` | daily, 04:20 UTC | The dormancy sweep: a seller whose wallet has had no activity for `MONEY_DORMANT_DAYS` (default 365) is sent a notice, and once the recorded notice is `MONEY_DORMANT_NOTICE_DAYS` old (default 30) the balance is queued as an ordinary REQUESTED payout, which still needs the Stripe check and a named administrator. Up to 100 sellers per run. Idempotent. If it never runs, a balance below the withdrawal minimum that nobody asks for is never queued. |
+| `POST /api/cron/payout-verification` | `myvow-cron-payout-verification.timer` | hourly, at :10 | Re-runs the automatic Stripe check on every withdrawal still waiting for it (a request runs its own on the way in, but by then the balance is already debited, so an outage leaves the payout REQUESTED with nothing else to move it). Hourly because the withdrawal window is open Thursday 16:00 to Friday 08:00 Eastern and the Friday run follows at 13:30 UTC. Up to 200 payouts per run. Idempotent. If it never runs, a request whose check hit an outage is never authorisable and the seller waits a week, and a payout queued by the dormancy sweep is never checked at all. |
 | `POST /api/cron/media-cleanup` | `myvow-cron-media-cleanup.timer` | daily, 03:15 UTC | Deletes course-media uploads that were started but never completed, or were rejected, more than 24 hours ago. If it never runs, abandoned objects accumulate in storage. |
 
 Each service runs `myvow-cron-call`, which POSTs to the route with
@@ -47,14 +50,23 @@ fails with a message saying so.
 
 ## Enable
 
+Every timer in the table above, and nothing omitted: a timer left out of this
+list is a feature that silently never runs. The money ones are the easiest to
+miss and the most expensive -- without `friday-settlement` no seller is ever
+paid, and without `payout-verification` no withdrawal is ever authorisable.
+
 ```sh
 sudo systemctl enable --now \
   myvow-cron-release-escrow.timer \
+  myvow-cron-dispute-deadlines.timer \
   myvow-cron-sermon-jobs.timer \
   myvow-cron-church-metrics.timer \
   myvow-cron-media-cleanup.timer \
   myvow-cron-course-ai-jobs.timer \
-  myvow-cron-course-payouts.timer \n  myvow-cron-coach-product-payouts.timer
+  myvow-cron-coach-product-payouts.timer \
+  myvow-cron-payout-verification.timer \
+  myvow-cron-friday-settlement.timer \
+  myvow-cron-dormant-balances.timer
 ```
 
 ## Verify
@@ -65,12 +77,18 @@ systemctl list-timers 'myvow-cron-*'
 
 # Run each one now, without waiting for its schedule
 sudo systemctl start myvow-cron-release-escrow.service
+sudo systemctl start myvow-cron-dispute-deadlines.service
 sudo systemctl start myvow-cron-sermon-jobs.service
 sudo systemctl start myvow-cron-church-metrics.service
 sudo systemctl start myvow-cron-media-cleanup.service
 sudo systemctl start myvow-cron-course-ai-jobs.service
-sudo systemctl start myvow-cron-course-payouts.service
 sudo systemctl start myvow-cron-coach-product-payouts.service
+sudo systemctl start myvow-cron-payout-verification.service
+sudo systemctl start myvow-cron-friday-settlement.service
+sudo systemctl start myvow-cron-dormant-balances.service
+# friday-settlement actually transfers money to sellers. On a host that is
+# already live, start it by hand only when you mean to pay the authorised
+# queue now; before launch there is nothing authorised and it is a safe 200.
 
 # Each run ends with the route's JSON and "HTTP 200 in ...s"
 journalctl -u 'myvow-cron-*' -n 50 --no-pager
@@ -113,3 +131,11 @@ Edit the `.timer` in this directory, reinstall it, then run
 Add `myvow-cron-<name>.service` and `myvow-cron-<name>.timer` here. Copy an
 existing service unchanged apart from the description, route, and timeouts.
 Add a row to the table above and to `docs/PRE-LAUNCH-CHECKLIST.md`.
+
+Then add the timer to the **Enable** block and the service to the **Verify**
+block. `cron-schedules.test.ts` cannot catch an omission there -- it checks
+that unit files exist, not that this file tells anyone to switch them on -- so
+an owner following these instructions would install the unit and never enable
+it. That has happened: `friday-settlement` and `dormant-balances` were added to
+the table and to the checklist and left out of both blocks, which would have
+meant no seller was ever paid.

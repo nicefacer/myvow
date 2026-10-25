@@ -56,13 +56,17 @@ model User {
   // Admin-initiated password reset flow (see api/admin/users/action)
   tempPassword      String?
   isFirstLogin      Boolean    @default(false)
-  // Passkey step-up: set by the passkey verify route once the second factor
-  // has been satisfied. The JWT callback compares this against the session's
-  // login time, so the client can never assert verification on its own.
-  passkeyVerifiedAt DateTime?
-  // In-flight WebAuthn challenge. Kept separate from `resetToken` so a
-  // password-reset flow and a passkey ceremony can never clobber each other.
-  webauthnChallenge String?
+  // The second factor, in two parts, because one timestamp cannot do both
+  // jobs. The JWT callback compares these against the session's login time,
+  // so the client can never assert verification on its own.
+  //
+  // loginVerifiedAt opens a dashboard and may be satisfied by a recognised
+  // trusted device. stepUpVerifiedAt reopens counseling that a panic or a
+  // safety lock closed, and is satisfied only by a fresh code -- never by a
+  // device, or fleeing a screen would cost the member nothing on the browser
+  // they fled it on.
+  loginVerifiedAt   DateTime?
+  stepUpVerifiedAt  DateTime?
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
@@ -99,7 +103,8 @@ model User {
   streak               Streak?
   userBadges           UserBadge[]
   xpEvents             XPEvent[]
-  passkeys             PasskeyCredential[]
+  authCodes            AuthCode[]
+  trustedDevices       TrustedDevice[]
   referralLinks        ReferralLink[]
   coachProfile         CoachProfile?
   coachApplications    CoachApplication[]
@@ -698,6 +703,11 @@ model OrderItem {
   /// fees are kept.
   refundedCents      Int     @default(0)
   refundedAt         DateTime?
+  /// Set while a claim on this line is open (plan task B4). The money stops
+  /// being withdrawable the moment a dispute opens -- decision D5 requires
+  /// that freeze on every surface, and for the shop it is a hold against the
+  /// seller's balance rather than a status, because the ledger is append-only.
+  disputedAt         DateTime?
 
   @@index([sellerUserId])
   @@map("order_items")
@@ -1665,7 +1675,7 @@ model XPEvent {
 
 // === COACH SUBSYSTEM ===
 // A separate identity space for the /coach subdomain product. Intentionally NOT wired to the
-// main `User` model — coach lives behind its own passkey/WebAuthn auth and its own XP/journey
+// main `User` model — coach lives behind its own auth and its own XP/journey
 // mechanics. Keeping the tables independent avoids cross-cutting coupling and lets coach ship
 // on its own release cadence.
 
@@ -1677,10 +1687,6 @@ model CoachUser {
   name             String? // display name shortcut used by some UIs
   avatar           String?
   passwordHash     String?
-  // WebAuthn / passkey state
-  passkeyEnabled   Boolean         @default(false)
-  currentChallenge String?
-  authenticators   Authenticator[]
   // Journey + gamification
   xp               Int             @default(0)
   currentStreak    Int             @default(0)
@@ -1694,23 +1700,6 @@ model CoachUser {
   updatedAt        DateTime        @updatedAt
 
   @@map("coach_users")
-}
-
-model Authenticator {
-  id                   String    @id @default(cuid())
-  credentialID         String    @unique
-  credentialPublicKey  Bytes
-  counter              BigInt
-  transports           String? // comma-separated list persisted from WebAuthn
-  credentialDeviceType String?
-  credentialBackedUp   Boolean   @default(false)
-  userId               String
-  user                 CoachUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-
-  @@index([userId])
-  @@map("authenticators")
 }
 
 model CommunityGroup {
@@ -1888,21 +1877,54 @@ model LedgerTransaction {
   @@map("ledger_transactions")
 }
 
-// === PASSKEY / WEBAUTHN CREDENTIALS FOR MAIN USER MODEL ===
-// (Coach subsystem has its own Authenticator model tied to CoachUser.)
-model PasskeyCredential {
-  id           String   @id @default(cuid())
-  userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  credentialID String   @unique
-  publicKey    Bytes
-  counter      BigInt
-  transports   String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+// === VERIFICATION CODES AND TRUSTED DEVICES ===
+// The second factor. A code is hashed under an environment pepper before it is
+// stored (see src/lib/auth-code.ts), so a stolen dump yields nothing
+// redeemable; only the hash of a trusted-device cookie is kept, so a database
+// reader cannot mint one either.
+
+enum AuthCodePurpose {
+  /// Opens a dashboard. May also be satisfied by a trusted device.
+  LOGIN
+  /// Reopens counseling a panic or a safety lock closed. Never a device.
+  STEP_UP
+}
+
+model AuthCode {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    AuthCodePurpose
+  codeHash   String
+  /// Which channels it actually went out on, comma separated, for support
+  /// questions. Never the code and never the address.
+  channels   String
+  expiresAt  DateTime
+  attempts   Int             @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime        @default(now())
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("auth_codes")
+}
+
+model TrustedDevice {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the cookie's token. Unique so a rotation collision fails
+  /// loudly rather than silently sharing trust between two browsers.
+  tokenHash  String    @unique
+  /// Coarse label for the member's own device list: "Chrome on Windows".
+  label      String?
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([userId])
-  @@map("passkey_credentials")
+  @@map("trusted_devices")
 }
 
 // === CAP CAPTCHA ===
@@ -2834,8 +2856,8 @@ enum AiConversationStatus {
   SUSPENDED_BY_USER
   /// Set by the safety pipeline when severe danger language is detected. The
   /// difference from SUSPENDED_BY_USER is who decided: the user chose to hide
-  /// the screen, this one the system closed. Both need the same passkey to
-  /// reopen.
+  /// the screen, this one the system closed. Both need the same verification
+  /// code to reopen.
   LOCKED_BY_SAFETY
 }
 
@@ -3601,6 +3623,26 @@ model EscrowTransaction {
   refundedAt           DateTime? @db.Timestamptz(6)
   refundedCents        Int       @default(0)
 
+  /// Set when a card dispute took the money while the escrow was still
+  /// MyVow's to pay out (HELD or DISPUTED), which freezes it at DISPUTED with
+  /// autoReleaseAt cleared. Non-null means the buyer already has their money
+  /// from the card network and nothing was credited to the counselor, so
+  /// nobody is paid from here: releaseEscrow and refundEscrow both refuse. It
+  /// is also the only thing that distinguishes a frozen escrow from one a
+  /// client's own claim put in DISPUTED, which is what an administrator
+  /// deciding a claim needs to see. Cleared when the network returns the
+  /// money; kept on a lost dispute as the record of the loss.
+  chargebackAt                  DateTime? @db.Timestamptz(6)
+  /// The gateway dispute that froze it (Stripe: dp_...), so the network's own
+  /// later decision can find the escrow it froze, and so the refusal can name
+  /// the dispute.
+  chargebackDisputeId           String?   @db.VarChar(100)
+  /// The release window the freeze cleared, restored if the dispute is won.
+  /// Kept rather than recomputed because autoReleaseAt has two sources: a
+  /// booking's is the counselor's delivery plus the client window, a
+  /// retainer's is its period end.
+  chargebackFrozenAutoReleaseAt DateTime? @db.Timestamptz(6)
+
   auditTrail   EscrowAuditTrail[]
   feedback     SessionFeedback?
   disputeClaim DisputeClaim?
@@ -3611,6 +3653,9 @@ model EscrowTransaction {
   @@index([subjectId, createdAt])
   @@index([counselorId, status])
   @@index([status, autoReleaseAt])
+  /// The card network's outcome arrives knowing only the dispute, and has to
+  /// find the escrow that dispute froze.
+  @@index([chargebackDisputeId])
   @@index([packagePurchaseId, packageSessionIndex])
   @@index([retainerSubscriptionId])
   @@map("escrow_transactions")
@@ -3683,6 +3728,10 @@ enum DisputeClaimType {
 
 enum DisputeStatus {
   AWAITING_COUNSELOR
+  /// The seller has answered with a counter-offer and the buyer has to accept
+  /// or reject it (decision D10). As OPEN as AWAITING_COUNSELOR: the money
+  /// stays frozen and a won chargeback must not unfreeze the escrow under it.
+  AWAITING_CLIENT
   AWAITING_REVIEW
   RESOLVED
   WITHDRAWN
@@ -3696,9 +3745,19 @@ enum DisputeStatus {
 model DisputeClaim {
   id String @id @default(uuid()) @db.Uuid
 
-  /// One open claim per booking.
-  escrowId String            @unique @db.Uuid
-  escrow   EscrowTransaction @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+  /// Which purchase this claim is against (plan task B4). The pipeline began
+  /// as counseling-only and now covers every surface, so the claim names one
+  /// the way RefundRequest does rather than growing four nullable relations.
+  surface   RefundSurface @default(ESCROW)
+  /// The row on that surface: an EscrowTransaction, an OrderItem, a
+  /// CoachCourseSale or a CoachProductOrder.
+  surfaceId String        @db.VarChar(64)
+
+  /// Kept for counseling, where the relation earns its place: the escrow's own
+  /// state machine, audit trail and freeze are all reached through it. Null on
+  /// every other surface, where surfaceId is the only key.
+  escrowId String?            @unique @db.Uuid
+  escrow   EscrowTransaction? @relation(fields: [escrowId], references: [id], onDelete: Restrict)
 
   claimType          DisputeClaimType
   requestedRefundBps Int
@@ -3708,6 +3767,21 @@ model DisputeClaim {
   counselorRepliedAt       DateTime? @db.Timestamptz(6)
   counselorReplyDueAt      DateTime  @db.Timestamptz(6)
   keyVersion               Int       @default(1)
+
+  /// The seller's counter-offer, in basis points of the price, and when they
+  /// made it. One counter-offer only: a second is refused, because an open
+  /// negotiation is a pressure tactic against whichever party needs the money
+  /// more (amendment M4).
+  counterOfferBps Int?
+  counterOfferAt  DateTime? @db.Timestamptz(6)
+  /// The buyer's own deadline to accept or reject, the same 48 hours the seller
+  /// gets. Symmetric on purpose: two different numbers are harder to publish
+  /// and give one side longer to apply pressure.
+  clientDecisionDueAt DateTime? @db.Timestamptz(6)
+  /// Who ended it: the two parties agreeing, or a named administrator. A
+  /// settlement weighs less than a decision in the ranking (resolution R6) and
+  /// this is what tells them apart.
+  settledBy DisputeSettledBy?
 
   status DisputeStatus @default(AWAITING_COUNSELOR)
 
@@ -3723,13 +3797,71 @@ model DisputeClaim {
   /// with a different counselor, carrying their original brief.
   rematchOffered Boolean @default(false)
 
-  triage DisputeTriage?
+  triage   DisputeTriage?
+  messages DisputeMessage[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
+  /// One claim per purchase, ever -- the rule escrowId's unique constraint
+  /// carried before this model covered four surfaces. A withdrawn claim cannot
+  /// be refiled, which is deliberate: it stops a buyer freezing a seller's
+  /// money again and again while they think about it.
+  @@unique([surface, surfaceId])
   @@index([status, createdAt])
+  /// What the deadline cron asks for: claims whose clock has run out.
+  @@index([status, counselorReplyDueAt])
+  @@index([status, clientDecisionDueAt])
   @@map("dispute_claims")
+}
+
+/// How a claim ended.
+enum DisputeSettledBy {
+  /// The buyer and the seller agreed between themselves, with no staff
+  /// involvement at all. The ordinary path (amendment M6).
+  PARTIES
+  /// A named administrator decided an escalation.
+  ADMIN
+}
+
+/// Who wrote a message in a claim thread.
+enum DisputeMessageAuthor {
+  BUYER
+  SELLER
+  /// A named member of staff, once the claim has escalated.
+  ADMIN
+}
+
+/// A message inside a dispute claim (plan task B3, amendment M4).
+///
+/// The chat lives in the CLAIM rather than in a support ticket, for two
+/// reasons: agreement happens where the evidence is, and a reviewer reading an
+/// escalation sees what the two of them actually said to each other instead of
+/// a summary written afterwards.
+///
+/// Encrypted with the same treatment as the claim's own statements. A buyer
+/// explaining why counseling fell short will describe the counseling, and a
+/// coach answering will describe it back, so this column holds the same class
+/// of material as CounselingMessage. SupportMessage is deliberately NOT used
+/// here: it stores its body in plain text.
+model DisputeMessage {
+  id      String       @id @default(uuid()) @db.Uuid
+  claimId String       @db.Uuid
+  claim   DisputeClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  authorRole DisputeMessageAuthor
+  /// A real user id, deliberately and with no relation, as
+  /// DisputeClaim.resolvedByUserId: a message in a money dispute has to name
+  /// the person who wrote it.
+  authorUserId String @db.VarChar(64)
+
+  encryptedBody Bytes
+  keyVersion    Int    @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([claimId, createdAt])
+  @@map("dispute_messages")
 }
 
 /// The AI's structured brief on a claim.
@@ -3826,6 +3958,177 @@ enum QuoteKind {
   /// product checkout its acceptance depends on. A coach must not be able to
   /// send an offer a buyer cannot accept.
   PRODUCT_LINK
+  /// More work on a job that has already started (plan task C1, decision D12).
+  /// The seller's price for something the buyer asked for after the fact, and
+  /// the reason scope growth is a purchase here rather than a refund claim.
+  ADD_ON
+}
+
+enum AddOnRequestStatus {
+  /// The buyer has asked; the seller has not answered.
+  ASKED
+  /// The seller will do it at no charge, and said so.
+  OFFERED_FREE
+  /// The seller named a price: the quote carries it.
+  QUOTED
+  /// Free work the buyer accepted, or a priced add-on they paid for.
+  AGREED
+  /// The seller will not do it, or the buyer did not want it after all.
+  DECLINED
+  /// The buyer withdrew the request before it was answered.
+  WITHDRAWN
+}
+
+/// A buyer asking for more than was agreed, on work already started
+/// (plan task C1, decision D12, amendment M8).
+///
+/// This is the preventive half of the whole refund design. Without somewhere
+/// to put a scope request, scope growth arrives as a refund claim -- and the
+/// policy denies that claim, because the work as agreed was delivered. The
+/// request is what makes that denial fair rather than a trap.
+///
+/// The seller decides: do it free, or name a price. A price is a ServiceQuote
+/// of kind ADD_ON, which is the machinery that already turns a bespoke figure
+/// into money -- checkout, escrow, release, refunds and disputes all follow the
+/// paths they follow for any other purchase. Nothing about an add-on's money
+/// is new, and that is deliberate.
+///
+/// The text is encrypted: a buyer describing what they want adds to what the
+/// original brief said, which on this platform can be counseling.
+model AddOnRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The work this extends: a counseling session or a coach service order.
+  /// The surfaces where work happens over time; a course or a shop line is
+  /// bought finished and has nothing to extend.
+  parentSurface   RefundSurface
+  parentSurfaceId String        @db.VarChar(64)
+
+  /// Real user ids, as elsewhere in the money system: an add-on is a deal
+  /// between two named people.
+  buyerUserId  String @db.VarChar(64)
+  sellerUserId String @db.VarChar(64)
+
+  encryptedRequest Bytes
+  /// The seller's answer in their own words: what they will do, or why not.
+  encryptedReply   Bytes?
+  keyVersion       Int    @default(1)
+
+  status AddOnRequestStatus @default(ASKED)
+  /// Set when the seller agrees to do it for nothing. A free add-on moves no
+  /// money and needs no quote, so this is the whole record of it.
+  freeAgreed Boolean @default(false)
+
+  /// The priced answer, when there is one.
+  quote ServiceQuote?
+
+  askedAt    DateTime  @default(now()) @db.Timestamptz(6)
+  answeredAt DateTime? @db.Timestamptz(6)
+  settledAt  DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([parentSurface, parentSurfaceId])
+  @@index([sellerUserId, status])
+  @@index([buyerUserId, status])
+  @@map("add_on_requests")
+}
+
+enum ConductReportStatus {
+  OPEN
+  /// A named human read it and took an action.
+  ACTIONED
+  /// A named human read it and decided it needed none.
+  DISMISSED
+}
+
+enum ConductActionKind {
+  WARNING
+  /// Kept on the platform, but stopped from doing something: messaging,
+  /// posting, buying, selling.
+  RESTRICTION
+  REMOVAL
+}
+
+/// Somebody reporting how another person behaved (plan task C2, amendment M3).
+///
+/// THIS TRACK NEVER TOUCHES MONEY. A report cannot change a refund, a payout,
+/// or who wins a dispute, and a dispute cannot be decided on anything in here.
+/// The reason is in the amendment: if conduct could void a refund, an
+/// accusation would become a bargaining chip in every disagreement -- a seller
+/// losing a claim would have reason to report the buyer, and a buyer who
+/// wanted free work would have reason to provoke a reply they could report.
+/// A test asserts that no money module imports this one.
+///
+/// It is a separate model rather than a kind of support ticket because a
+/// report is about a PERSON, in the context of a piece of work, and a ticket
+/// is a conversation about an account.
+model ConductReport {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Both are real user ids with no relation, as elsewhere: a report names two
+  /// people and outlives either account's other rows.
+  reporterUserId String @db.VarChar(64)
+  aboutUserId    String @db.VarChar(64)
+
+  /// Where it happened, when it happened somewhere: an order, a session, a
+  /// claim thread. Free-form so a surface added later needs no migration.
+  contextKind String? @db.VarChar(40)
+  contextId   String? @db.VarChar(64)
+
+  encryptedDetail Bytes
+  keyVersion      Int   @default(1)
+
+  status ConductReportStatus @default(OPEN)
+  /// The person who decided it, by name. Nothing here is automatic.
+  reviewedByUserId String?   @db.VarChar(64)
+  reviewedAt       DateTime? @db.Timestamptz(6)
+  encryptedOutcome Bytes?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  actions ConductAction[]
+
+  @@index([status, createdAt])
+  @@index([aboutUserId, createdAt])
+  @@index([reporterUserId, createdAt])
+  @@map("conduct_reports")
+}
+
+/// What a named human did about somebody's conduct (plan task C2).
+///
+/// A warning, a restriction or removal -- the three consequences section 5a of
+/// the terms names. Never a fine, never a forfeiture, never a refund that
+/// moves because of it.
+model ConductAction {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String            @db.VarChar(64)
+  kind   ConductActionKind
+
+  /// The report it came from, where it came from one. A moderator may also
+  /// act on something they saw themselves.
+  reportId String?        @db.Uuid
+  report   ConductReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+
+  encryptedReason Bytes
+  keyVersion      Int    @default(1)
+
+  /// A real user id: accountability for taking somebody's account away has to
+  /// name a person, exactly as a money decision does.
+  appliedByUserId String   @db.VarChar(64)
+  appliedAt       DateTime @default(now()) @db.Timestamptz(6)
+  /// When a restriction ends. Null on a warning or a removal.
+  expiresAt       DateTime? @db.Timestamptz(6)
+  /// Set when the action was lifted early, by whom.
+  liftedByUserId  String?   @db.VarChar(64)
+  liftedAt        DateTime? @db.Timestamptz(6)
+
+  @@index([userId, appliedAt])
+  @@index([kind, appliedAt])
+  @@map("conduct_actions")
 }
 
 /// A discount code, scoped to whoever owns it.
@@ -3948,6 +4251,12 @@ model ServiceQuote {
   /// offer's text looks off-policy, e.g. soliciting payment outside MyVow.
   /// Advisory only: flagged for an admin, never used to refuse the send.
   moderationFlag String? @db.Text
+
+  /// ADD_ON only: the buyer's request this answers (plan task C1). An add-on
+  /// is the one quote a BUYER starts, so the price is a reply rather than an
+  /// opening.
+  addOnRequestId String? @unique @db.Uuid
+  addOnRequest   AddOnRequest? @relation(fields: [addOnRequestId], references: [id], onDelete: SetNull)
 
   /// PRODUCT_LINK only: the coach's own listed product and package the offer
   /// points at, sold at amountCents through the ordinary product checkout.
@@ -5193,6 +5502,16 @@ model SupportTicket {
   status   SupportTicketStatus   @default(OPEN)
   priority SupportTicketPriority @default(NORMAL)
 
+  /// What this ticket is about (plan task B3). GENERAL is every ticket Slice 6
+  /// ever made, so the default keeps the existing queue exactly as it was.
+  /// DISPUTE links a complaint to the money claim it concerns; CONDUCT is a
+  /// report about how somebody behaved, which routes to moderation and NEVER
+  /// to the money path (amendment M3).
+  kind SupportTicketKind @default(GENERAL)
+  /// The claim a DISPUTE ticket is about. No relation: a ticket outlives the
+  /// claim in the queue and must not be deleted with it.
+  disputeClaimId String? @db.Uuid
+
   /// Slice 6: which staff member has this ticket in the queue. Null means
   /// unclaimed. Staff claim before replying so two staff do not collide on
   /// the same ticket in the queue.
@@ -5207,7 +5526,16 @@ model SupportTicket {
   @@index([userId, createdAt])
   @@index([status, priority, createdAt])
   @@index([claimedByUserId])
+  @@index([kind, status, createdAt])
+  @@index([disputeClaimId])
   @@map("support_tickets")
+}
+
+/// What a support ticket is about. See SupportTicket.kind.
+enum SupportTicketKind {
+  GENERAL
+  DISPUTE
+  CONDUCT
 }
 
 model SupportMessage {
@@ -6208,6 +6536,10 @@ model CoachCourseSale {
   transferAfter DateTime? @db.Timestamptz(6)
   transferredAt DateTime? @db.Timestamptz(6)
   refundedAt    DateTime? @db.Timestamptz(6)
+  /// Set while a claim on this sale is open (plan task B4): the settlement
+  /// sweep skips it, so a disputed sale is not credited to the coach while the
+  /// two of them are still settling it.
+  disputedAt    DateTime? @db.Timestamptz(6)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
   lastTransferError String? @db.VarChar(300)
 
@@ -6477,6 +6809,15 @@ model CoachProductOrder {
   transferAfter DateTime? @db.Timestamptz(6)
   transferredAt DateTime? @db.Timestamptz(6)
   refundedAt    DateTime? @db.Timestamptz(6)
+  /// Set while a claim on this order is open (plan task B4): the hourly sweep
+  /// neither auto-accepts it nor pays it out, so the money stays MyVow's to
+  /// refund while the buyer and the coach settle.
+  disputedAt    DateTime? @db.Timestamptz(6)
+  /// How much of this order has been refunded, in basis points (plan task B4).
+  /// The band settles attended work at 30-80%, and a gig is attended work, so
+  /// a coach order has to be refundable in part. The release pays the coach
+  /// the share this leaves: productPayoutCents reads it.
+  refundedBps   Int       @default(0)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
   lastTransferError String? @db.VarChar(300)
 
@@ -6607,6 +6948,13 @@ enum ShopLedgerKind {
   SERVICE_EARNING
   /// A refund of something already released: the earning taken back.
   EARNING_REVERSAL
+  /// A card dispute on a sale this wallet was credited for. Whoever the money
+  /// came from bears it: applied in full even past zero, repaid by the next
+  /// earnings, one per dispute (sourceRef "chargeback:<disputeId>").
+  CHARGEBACK
+  /// The platform won the dispute: the card network returned the money, so the
+  /// debit is given back (sourceRef "chargeback-reversal:<disputeId>").
+  CHARGEBACK_REVERSAL
 }
 
 /// Which wallet an entry belongs to. FIAT is the one in use; CRYPTO is
@@ -6638,12 +6986,18 @@ model ShopSellerLedgerEntry {
   /// "coach-order:<id>"). One of each kind per source, so a retried release
   /// cannot credit twice.
   sourceRef    String?        @db.VarChar(100)
+  /// The sale a CHARGEBACK or CHARGEBACK_REVERSAL is against ("course-sale:<id>",
+  /// "coach-order:<id>", "shop-item:<orderItemId>"). Lets a refund of that sale
+  /// see the dispute that already took the money back, and the other way round,
+  /// so one transaction is never debited twice.
+  disputedSaleRef String?     @db.VarChar(100)
   availableAt  DateTime       @db.Timestamptz(6)
   createdAt    DateTime       @default(now()) @db.Timestamptz(6)
 
   @@unique([orderItemId, kind])
   @@unique([sourceRef, kind])
   @@index([sellerUserId, availableAt])
+  @@index([disputedSaleRef])
   @@map("shop_seller_ledger")
 }
 
@@ -6671,9 +7025,12 @@ model ShopPayoutAccount {
 }
 
 enum ShopPayoutStatus {
-  REQUESTED // ledger debited, transfer not yet confirmed
-  PAID      // transfer created
-  FAILED    // transfer refused; the amount was returned to the balance
+  REQUESTED  // ledger debited, transfer not yet confirmed
+  VERIFIED   // Stripe confirmed the destination account can receive the transfer
+  AUTHORISED // a named administrator approved it for the next Friday run
+  PAID       // transfer created
+  FAILED     // transfer refused; the amount was returned to the balance
+  REJECTED   // an administrator refused it; the amount was returned to the balance
 }
 
 model ShopPayout {
@@ -6688,6 +7045,111 @@ model ShopPayout {
   createdAt            DateTime         @default(now()) @db.Timestamptz(6)
   paidAt               DateTime?        @db.Timestamptz(6)
 
+  /// When the seller's request entered the queue. Timestamptz(6) on purpose:
+  /// the first-come-first-served payout queue is ordered by it, and a
+  /// millisecond createdAt can tie.
+  queuedAt                  DateTime  @default(now()) @db.Timestamptz(6)
+  verifiedAt                DateTime? @db.Timestamptz(6)
+  verificationFailureReason String?   @db.VarChar(300)
+  /// Real user ids, deliberately and with no relation, as
+  /// DisputeClaim.resolvedByUserId: accountability for a money decision has to
+  /// name a person.
+  authorisedByUserId        String?
+  authorisedAt              DateTime? @db.Timestamptz(6)
+  rejectedByUserId          String?
+  rejectedAt                DateTime? @db.Timestamptz(6)
+
   @@index([sellerUserId, createdAt])
+  @@index([status, queuedAt])
   @@map("shop_payouts")
+}
+
+/// Which purchase a refund is against. One enum rather than four nullable
+/// relations: the Friday run settles every surface in one ordered pass, and a
+/// query that has to UNION four tables to find what is due cannot be ordered
+/// by one clock.
+enum RefundSurface {
+  ESCROW
+  SHOP_ITEM
+  COURSE_SALE
+  COACH_ORDER
+}
+
+enum RefundRequestStatus {
+  AGREED    // the parties agreed, or a named human decided; waiting for a run
+  QUEUED    // dated for a Friday run
+  SENT      // the gateway refunded the buyer
+  FAILED    // the gateway refused; the next run tries again
+  CANCELLED // an administrator stopped it, with a reason
+}
+
+/// A refund that is owed and not yet sent.
+///
+/// The weekly cycle (decision D5, amendment M5) needs somewhere to hold a
+/// figure between the moment it is agreed and the Friday it goes out, and the
+/// Friday run needs one ordered list of what is due across every surface. This
+/// is both. The row is created AGREED, dated for a run by refundRunFor(), and
+/// moved only by the system and by administrators -- the state table in
+/// src/lib/money/refund-state.ts owns the edges.
+///
+/// It is NOT the ledger. The seller's side of a refund is a ledger entry
+/// written when the money actually moves, never here.
+model RefundRequest {
+  id      String        @id @default(uuid()) @db.Uuid
+  surface RefundSurface
+  /// The id of the row on that surface: an EscrowTransaction, an OrderItem, a
+  /// CoachCourseSale or a CoachProductOrder. No relation, because a relation
+  /// per surface would mean four nullable columns and four indexes to keep in
+  /// step; the adapter in src/lib/disputes/surfaces.ts resolves it.
+  surfaceId String      @db.VarChar(64)
+
+  /// Real user ids with no relation, as DisputeClaim.resolvedByUserId: who
+  /// gets the money back and who bears it. The seller is null on a MyVow sale.
+  buyerUserId  String  @db.VarChar(64)
+  sellerUserId String? @db.VarChar(64)
+
+  /// What was agreed, in basis points of the price, and the money it works out
+  /// to. Both are stored: the percentage is what the parties agreed and what a
+  /// policy argument is about later, the cents are what the gateway is asked
+  /// for, and recomputing one from the other after a price edit would change a
+  /// settled figure.
+  refundBps        Int
+  refundCents      Int
+  /// The transaction fee the buyer does not get back (decision D6), kept so a
+  /// receipt can say which part was retained and why.
+  retainedFeeCents Int @default(0)
+  currency         String @default("USD") @db.VarChar(3)
+
+  status RefundRequestStatus @default(AGREED)
+  /// When the figure became owed, which is what decides its run.
+  agreedAt DateTime @default(now()) @db.Timestamptz(6)
+  /// The Friday run this is for, from refundRunFor(agreedAt). Stored rather
+  /// than recomputed so that a change to the window cannot silently move money
+  /// that was already promised for a date.
+  dueRunAt DateTime @db.Timestamptz(6)
+
+  /// The claim it came out of, where there was one. A 7-hour digital refund
+  /// has none.
+  disputeClaimId String? @db.Uuid
+
+  gatewayRefundRef String?   @db.VarChar(255)
+  failureReason    String?   @db.VarChar(300)
+  attempts         Int       @default(0)
+  sentAt           DateTime? @db.Timestamptz(6)
+  /// A named person, for the one move that is not the system's.
+  cancelledByUserId String?  @db.VarChar(64)
+  cancelledAt       DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  /// One refund per surface row per claim: a replayed route cannot queue the
+  /// same money twice. A second, later refund of the same row is possible only
+  /// through a second claim, which is the behaviour the policy intends.
+  @@unique([surface, surfaceId, disputeClaimId])
+  /// What the Friday run asks for: everything due, oldest first.
+  @@index([status, dueRunAt])
+  @@index([buyerUserId, createdAt])
+  @@index([sellerUserId, createdAt])
+  @@map("refund_requests")
 }

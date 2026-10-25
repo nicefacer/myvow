@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import Stripe from 'stripe'
-import { transitionEscrow } from '@/lib/escrow/ledger'
+import {
+  recordChargeback,
+  recordEscrowChargeback,
+  reverseChargeback,
+  settleEscrowForLostChargeback,
+  unfreezeEscrowForWonChargeback,
+} from '@/lib/money/chargeback'
 import { syncConnectAccountState } from '@/lib/escrow/connect-sync'
 import { recordProcessorFeeQuietly } from '@/lib/escrow/processor-fee'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
@@ -17,6 +23,17 @@ import {
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
+
+/** The payment intent and charge ids of a dispute, whether Stripe sent bare ids or expanded objects. */
+function disputeRefs(dispute: Stripe.Dispute): { paymentIntentId: string | null; chargeId: string | null } {
+  const charge = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id
+  const paymentIntent = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id
+  return { paymentIntentId: paymentIntent ?? null, chargeId: charge ?? null }
+}
+
+function disputeInput(dispute: Stripe.Dispute) {
+  return { ...disputeRefs(dispute), amountCents: dispute.amount, disputeId: dispute.id }
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.text()
@@ -114,40 +131,101 @@ export async function POST(request: NextRequest) {
       break
     }
 
+    // Disputes. Money moves on the events that say money moved, not on
+    // "created": an inquiry (warning_*) moves none, and an inquiry that
+    // escalates keeps its dispute id and sends funds_withdrawn, never a second
+    // "created". Chargeback rights cannot be contracted away -- card networks
+    // allow roughly 120 days whatever our terms say -- so a loss has to land
+    // somewhere: whoever the money came from bears it (see recordChargeback).
+    //
+    //   created          no seller money; a counseling escrow still moves to
+    //                    CHARGED_BACK as it always has.
+    //   funds_withdrawn  the card network took the money: debit the seller, or
+    //                    freeze a counseling escrow nobody was paid for yet.
+    //   funds_reinstated the money came back: give the debit back and lift the
+    //                    freeze (won only).
+    //   closed           bookkeeping, a backstop for the two above, and the
+    //                    one moment a frozen escrow closes as CHARGED_BACK.
+    //
+    // A frozen escrow is the one case the outcome decides rather than a
+    // person: the buyer already has the money and the counselor was credited
+    // nothing, so nobody is paid until the network says who kept it.
+    //
+    // The endpoint must be subscribed to funds_withdrawn and funds_reinstated
+    // in the Stripe dashboard; an event it is not subscribed to is never sent,
+    // so "created" says a debit is expected and "closed (lost)" records one that
+    // never arrived, loudly.
     case 'charge.dispute.created': {
       const dispute = event.data.object as Stripe.Dispute
-      // Chargeback rights cannot be contracted away -- card networks allow
-      // roughly 120 days whatever our terms say. Recording it keeps the loss
-      // visible instead of surfacing later as a reconciliation hole.
-      const charge =
-        typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id
-      const paymentIntent =
-        typeof dispute.payment_intent === 'string'
-          ? dispute.payment_intent
-          : dispute.payment_intent?.id
+      const { paymentIntentId, chargeId } = disputeRefs(dispute)
+      const escrow = await recordEscrowChargeback({ paymentIntentId, chargeId })
+      console.info(
+        '[webhook] dispute opened; any seller debit is recorded when charge.dispute.funds_withdrawn arrives (the endpoint must be subscribed to it)',
+        dispute.id,
+        dispute.status,
+        { escrow: escrow.matched === 'escrow' }
+      )
+      break
+    }
 
-      const escrow = await prisma.escrowTransaction.findFirst({
-        where: {
-          status: { in: ['RELEASED', 'PARTIALLY_REFUNDED'] },
-          OR: [
-            { gatewayPaymentRef: paymentIntent ?? '__none__' },
-            { gatewayPaymentRef: charge ?? '__none__' },
-          ],
-        },
-        select: { id: true },
-      })
-
-      if (escrow) {
-        await transitionEscrow({
-          escrowId: escrow.id,
-          to: 'CHARGED_BACK',
-          action: 'CHARGEBACK_RECEIVED',
-          actorClass: 'SYSTEM',
-        })
-      } else {
+    case 'charge.dispute.funds_withdrawn': {
+      const dispute = event.data.object as Stripe.Dispute
+      const { matched } = await recordChargeback(disputeInput(dispute))
+      if (matched === null) {
         // Worth knowing about even when it is not one of ours: an unmatched
         // chargeback is money leaving with no ledger row to explain it.
-        console.warn('[webhook] chargeback with no matching escrow', dispute.id)
+        console.warn('[webhook] chargeback with no matching sale', dispute.id)
+      }
+      break
+    }
+
+    case 'charge.dispute.funds_reinstated': {
+      const dispute = event.data.object as Stripe.Dispute
+      // Funds are also reinstated on a LOST dispute over a partly refunded
+      // charge (the refunded part), which is no win; only a won dispute gives
+      // the debit back.
+      if (dispute.status === 'won') {
+        const { reversed } = await reverseChargeback({ disputeId: dispute.id })
+        // A counseling escrow frozen before it was released has no seller
+        // debit to give back; what it needs is the freeze lifted, so that the
+        // ordinary release path can pay a session that was delivered after
+        // all. Separate call, because the two surfaces hold different things.
+        const { unfrozen, keptDisputed } = await unfreezeEscrowForWonChargeback({ disputeId: dispute.id })
+        console.info('[webhook] dispute funds reinstated', dispute.id, { reversed, unfrozen, keptDisputed })
+      } else {
+        console.info('[webhook] dispute funds reinstated without a win; no debit given back', dispute.id, dispute.status)
+      }
+      break
+    }
+
+    case 'charge.dispute.closed': {
+      const dispute = event.data.object as Stripe.Dispute
+      if (dispute.status === 'won') {
+        // Backstop for funds_reinstated. Both ask for the same reversal, which
+        // the ledger applies once (one CHARGEBACK_REVERSAL per debit, on the
+        // unique index and an existence check under the wallet lock).
+        const { reversed } = await reverseChargeback({ disputeId: dispute.id })
+        const { unfrozen, keptDisputed } = await unfreezeEscrowForWonChargeback({ disputeId: dispute.id })
+        console.info('[webhook] dispute won', dispute.id, { reversed, unfrozen, keptDisputed })
+      } else if (dispute.status === 'lost') {
+        // A lost dispute's debit already stands, recorded when funds_withdrawn
+        // arrived. If it did not (the endpoint is not subscribed), this records
+        // it now, once, and says so.
+        const { debited } = await recordChargeback(disputeInput(dispute))
+        if (debited > 0) {
+          console.warn('[webhook] dispute lost with no seller debit recorded: charge.dispute.funds_withdrawn was not received; subscribe the endpoint to it', dispute.id)
+        }
+        // Then, and only now, a frozen counseling escrow closes as
+        // CHARGED_BACK: the money is gone for good and the dispute is over, so
+        // terminal is the right answer. Deliberately after recordChargeback,
+        // which freezes and marks an escrow whose funds_withdrawn never
+        // arrived -- so a missed event still lands in the right final state.
+        const { chargedBack } = await settleEscrowForLostChargeback({ disputeId: dispute.id })
+        console.info('[webhook] dispute lost', dispute.id, { chargedBack })
+      } else {
+        // Any other closing status (an inquiry closed, a charge refunded) changes
+        // no money; recorded so it is visible if one ever needs a decision.
+        console.info('[webhook] dispute closed without a reversal', dispute.id, dispute.status)
       }
       break
     }

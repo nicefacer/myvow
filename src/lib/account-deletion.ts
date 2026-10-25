@@ -83,7 +83,8 @@ export async function deleteAccount(userId: string) {
     await tx.covenantPayment.deleteMany({ where: { userId } })
 
     // Credentials and sessions — nothing should survive that could sign in.
-    await tx.passkeyCredential.deleteMany({ where: { userId } })
+    await tx.trustedDevice.deleteMany({ where: { userId } })
+    await tx.authCode.deleteMany({ where: { userId } })
     await tx.session.deleteMany({ where: { userId } })
     await tx.account.deleteMany({ where: { userId } })
 
@@ -104,7 +105,6 @@ export async function deleteAccount(userId: string) {
         resetToken: null,
         resetTokenExp: null,
         tempPassword: null,
-        webauthnChallenge: null,
         loginVerifiedAt: null,
         stepUpVerifiedAt: null,
       },

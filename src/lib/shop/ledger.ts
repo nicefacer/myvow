@@ -15,13 +15,28 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { prisma } from '@/lib/prisma'
+import { clearsAt, digitalClearingDays } from '@/lib/money/clearing'
 
-const DAY_MS = 86_400_000
+/**
+ * The environment the digital-sale clearing window is read from. An operator
+ * who set the older SHOP_EARNING_HOLD_DAYS keeps that window; MONEY_DIGITAL_CLEARING_DAYS
+ * wins when both are set.
+ */
+function digitalClearingEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env.MONEY_DIGITAL_CLEARING_DAYS === undefined && env.SHOP_EARNING_HOLD_DAYS !== undefined) {
+    return { ...env, MONEY_DIGITAL_CLEARING_DAYS: env.SHOP_EARNING_HOLD_DAYS }
+  }
+  return env
+}
 
-/** Days after payment before a sale can be withdrawn, so a refund is still possible. */
+/**
+ * Days after payment before a sale can be withdrawn. The hold used to be 7
+ * days so a refund was still possible; decision D7 now closes the refund
+ * window after 7 hours, so a digital sale clears the same day (default 0, see
+ * src/lib/money/clearing.ts). SHOP_EARNING_HOLD_DAYS is still honoured.
+ */
 export function shopEarningHoldDays(env: NodeJS.ProcessEnv = process.env): number {
-  const v = Number.parseInt(env.SHOP_EARNING_HOLD_DAYS ?? '', 10)
-  return Number.isInteger(v) && v >= 0 && v <= 90 ? v : 7
+  return digitalClearingDays(digitalClearingEnv(env))
 }
 
 /**
@@ -36,7 +51,7 @@ export async function creditSales(orderId: string, paidAt: Date = new Date()): P
     select: { id: true, sellerUserId: true, unitPriceCents: true, quantity: true },
   })
   if (items.length === 0) return 0
-  const availableAt = new Date(paidAt.getTime() + shopEarningHoldDays() * DAY_MS)
+  const availableAt = clearsAt('DIGITAL_SALE', paidAt, digitalClearingEnv(process.env))
   const res = await prisma.shopSellerLedgerEntry.createMany({
     data: items.map((i) => ({
       sellerUserId: i.sellerUserId as string,
@@ -57,6 +72,7 @@ export type SellerBalance = {
   pendingCents: number
   /** Everything earned (shop sales, released sessions, courses, services), before refunds. */
   lifetimeSalesCents: number
+  /** Refunds, earnings taken back after release, and card-dispute chargebacks (net of any won). */
   refundedCents: number
   withdrawnCents: number
   /** Taken by an admin for money owed to MyVow, less admin credits. */
@@ -65,6 +81,20 @@ export type SellerBalance = {
   spentCents: number
   /** When the next pending sale becomes available, if any. */
   nextAvailableAt: Date | null
+  /**
+   * Money inside `availableCents` that a live claim is holding (plan task B4,
+   * decision D5): the unrefunded value of this seller's shop lines with an open
+   * dispute on them.
+   *
+   * It is reported ALONGSIDE the balance rather than taken out of it, and that
+   * is deliberate. The ledger is append-only and its identity --
+   * available + pending = lifetime - refunded - withdrawn - adjusted - spent --
+   * is the thing that makes the wallet auditable; a hold is not a transaction
+   * and must not pretend to be one. What it does instead is bind the paths
+   * where money LEAVES: requestWithdrawal refuses to pay it out and the Friday
+   * run will not transfer against it.
+   */
+  disputedHoldCents: number
 }
 
 export async function sellerBalance(sellerUserId: string, now: Date = new Date()): Promise<SellerBalance> {
@@ -90,13 +120,55 @@ export async function sellerBalance(sellerUserId: string, now: Date = new Date()
     if (e.kind === 'SALE' || e.kind === 'SESSION_EARNING' || e.kind === 'COURSE_EARNING' || e.kind === 'SERVICE_EARNING') {
       lifetimeSalesCents += e.amountCents
     }
-    if (e.kind === 'REFUND' || e.kind === 'EARNING_REVERSAL') refundedCents += -e.amountCents
+    // A chargeback is money taken back like a refund, and a won dispute gives it
+    // back (positive), so both sit with refunds and the identity
+    // available + pending = lifetime - refunded - withdrawn - adjusted - spent holds.
+    if (e.kind === 'REFUND' || e.kind === 'EARNING_REVERSAL' || e.kind === 'CHARGEBACK' || e.kind === 'CHARGEBACK_REVERSAL') {
+      refundedCents += -e.amountCents
+    }
     if (e.kind === 'WITHDRAWAL') withdrawnCents += -e.amountCents
     if (e.kind === 'WITHDRAWAL_RETURN') withdrawnCents -= e.amountCents
     if (e.kind === 'ADMIN_DEBIT' || e.kind === 'ADMIN_CREDIT') adjustedCents += -e.amountCents
     if (e.kind === 'PAYMENT') spentCents += -e.amountCents
   }
-  return { availableCents, pendingCents, lifetimeSalesCents, refundedCents, withdrawnCents, adjustedCents, spentCents, nextAvailableAt }
+  return {
+    availableCents,
+    pendingCents,
+    lifetimeSalesCents,
+    refundedCents,
+    withdrawnCents,
+    adjustedCents,
+    spentCents,
+    nextAvailableAt,
+    disputedHoldCents: await disputedHoldCents(sellerUserId),
+  }
+}
+
+/**
+ * What a live claim is holding back of this seller's money.
+ *
+ * The unrefunded value of every shop line of theirs with an open dispute on
+ * it. Counseling, courses and coach orders need no entry here: each of those
+ * freezes at its own source -- the escrow's state machine, the settlement
+ * sweep, the order sweep -- so the money never reaches the wallet while a
+ * claim is open. A shop sale is already credited by the time anybody disputes
+ * it, which is why it is the one surface that needs a hold.
+ */
+export async function disputedHoldCents(sellerUserId: string): Promise<number> {
+  const lines = await prisma.orderItem.findMany({
+    where: { sellerUserId, disputedAt: { not: null }, refundedAt: null },
+    select: { unitPriceCents: true, quantity: true, refundedCents: true },
+  })
+  return lines.reduce(
+    (sum, l) => sum + Math.max(0, (l.unitPriceCents ?? 0) * l.quantity - l.refundedCents),
+    0
+  )
+}
+
+/** What this seller may actually withdraw: available, less what a claim holds. */
+export async function withdrawableCents(sellerUserId: string, now: Date = new Date()): Promise<number> {
+  const balance = await sellerBalance(sellerUserId, now)
+  return balance.availableCents - balance.disputedHoldCents
 }
 
 /** A seller's own sold lines, newest first. No buyer identity. */

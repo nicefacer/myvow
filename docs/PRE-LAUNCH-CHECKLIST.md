@@ -38,6 +38,55 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   `AZURE_STORAGE_CONTAINER_NAME`, and `AZURE_STORAGE_ACCOUNT_KEY` unless the
   service principal from 1.2 is used; see 1.3), and SMTP. The old `S3_*`
   Contabo storage variables are no longer read; do not set them.
+- [ ] **SMTP is launch-blocking.** Every sign-in ends with a six-digit code
+  emailed to the member, so with `SMTP_HOST` unset nobody can reach any
+  dashboard. Set all of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and
+  `EMAIL_FROM`, then sign in once end to end to prove a code actually arrives.
+  Delivery fails loudly rather than silently when mail is not configured.
+- [ ] **Reseed the AI-companion disclosure (v3). Required, and the database
+  still says "passkey".** The text members read comes from the
+  `disclosure_documents` table, not from `src/lib/disclosure-text.ts`. v3 was
+  edited in place when the passkey was replaced by an emailed code, so the
+  source says "you confirm it is you with a verification code" but any database
+  seeded before that still tells members they will confirm with a passkey -- a
+  mechanism this release deleted. `npm run disclosures:seed` does NOT fix an
+  existing row (it only reports DRIFT and leaves it alone). For a database that
+  already has v3: confirm `engagement_consents` is empty (the foreign key is
+  `Restrict`, so the delete is refused otherwise), delete the AI_COMPANION
+  ENGAGEMENT v3 row from `disclosure_documents`, then run
+  `npm run disclosures:seed` and confirm it reports no DRIFT. A brand-new
+  production database just needs the seed run once. If consents already exist
+  against v3 by the time this is read, do not edit it: add a v4.
+- [ ] **Reseed the Business Associate Agreement (v1) the same way.** Section 3
+  of `src/lib/baa-text.ts` was edited in place to name the emailed verification
+  code as the platform's second factor, and the pin in `baa-text.test.ts`
+  moved with it. A database seeded earlier still holds the old sealed text and
+  hash. Confirm `business_associate_agreements` is empty (a signature points
+  at the hash), remove the sealed v1 row, and run `npm run disclosures:seed`.
+  If any signature exists, do not edit: add a v2.
+- [ ] Set `AUTH_CODE_PEPPER` to its own value, **distinct from `NEXTAUTH_SECRET`**.
+  The code hashes fall back to `NEXTAUTH_SECRET` (and `src/lib/auth-code.ts`
+  throws in production if neither is set), but a dedicated pepper means rotating
+  the session secret does not invalidate every verification code in flight.
+- [ ] **Never set `AUTH_CODE_DEV_ECHO` in production.** It prints verification
+  codes to the server log and exists for local development only. The code
+  already ignores it when `NODE_ENV === 'production'`, so this is defence in
+  depth, not the only guard; keep it out of the production env anyway.
+- [ ] **Decide `AUTH_TRUSTED_DEVICE_DAYS`.** It is the one lever on login
+  friction: how many days a browser the member ticked "Remember this device"
+  for may skip the emailed login code. **Unset, it defaults to 30 days of
+  trust**, so leaving it alone is a policy decision made by accident. `0`
+  switches device trust off entirely (a code on every sign-in, and the sign-in
+  form stops offering the checkbox); a malformed value or one above 3650 falls
+  back to 30 rather than to 0. The sign-in form states whatever this is set to,
+  so no copy needs editing when it changes. A remembered browser only ever
+  satisfies the login code, never the code that reopens counseling after a
+  panic or a safety lock.
+- [ ] **Do not set `SMS_PROVIDER_URL` or `SMS_PROVIDER_TOKEN` yet.** Setting the
+  URL silently switches on the SMS leg in `src/lib/auth-code-delivery.ts`, which
+  is untested against a real provider, has no timeout, and **posts the
+  plaintext verification code to that URL**. Leave both unset until the SMS leg
+  is built, reviewed and given a timeout; email is the only channel until then.
 
 ### 0.2 Legal / policy pages
 
@@ -75,6 +124,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   a route has no timer:
   - `POST /api/cron/release-escrow`: hourly, on the hour. If it never runs,
     escrow is never auto-released and counselors go unpaid.
+  - `POST /api/cron/dispute-deadlines`: hourly, at ten past. Escalates a claim
+    whose 48 hours has run out to a named reviewer, and moves no money (the
+    claim state table gives SYSTEM no edge to RESOLVED). If it never runs, a
+    claim whose deadline passed waits for ever on somebody who has stopped
+    answering, with the buyer's money frozen and the seller unpaid.
   - `POST /api/cron/sermon-jobs`: every 2 minutes. If it never runs, uploaded
     sermons stay queued forever, and Azure-pipeline sermons waiting on the
     scripture check never become READY.
@@ -84,11 +138,21 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
     abandoned course-media uploads accumulate in object storage.
   - `POST /api/cron/course-ai-jobs`: every minute. If it never runs, an AI
     course build or review interrupted by a restart never finishes.
-  - `POST /api/cron/course-payouts`: hourly at :20. If it never runs, coaches
-    are never paid for course sales.
+  - `POST /api/cron/friday-settlement`: weekly, Friday 13:30 UTC. If it never
+    runs, authorised seller withdrawals are never transferred and no seller is
+    paid.
+  - `POST /api/cron/dormant-balances`: daily, 04:20 UTC. If it never runs,
+    dormant seller balances are never noticed or queued, so a balance below
+    the withdrawal minimum that nobody asks for stays unreachable (the other
+    two routes out, account closure and an admin-initiated payout, still work).
+  - `POST /api/cron/payout-verification`: hourly at :10. Re-runs the automatic
+    Stripe check on every withdrawal still waiting for it. If it never runs, a
+    request whose check hit a Stripe outage stays unverified, so no
+    administrator can authorise it and the seller's debited balance waits a
+    week; a payout queued by the dormancy sweep is never checked at all.
   - `POST /api/cron/coach-product-payouts`: hourly at :40. If it never runs,
     unanswered deliveries are never accepted and coaches are never paid for
-    product sales.
+    product sales or course sales (it credits the wallet for both).
   Each timer calls its route with the `CRON_SECRET` bearer token, read from
   `/etc/myvow/cron.env` (root, 0600). Set `CRON_SECRET` in the app too: while
   it is empty every route answers 401. Then check with
@@ -114,9 +178,13 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   `COURSE_READING_GRADE_GENERAL` (8), `COURSE_READING_GRADE_PROFESSIONAL` (14).
 - [ ] Coach course sales (Slice 11): add `checkout.session.async_payment_succeeded`
   and `checkout.session.expired` to the Stripe webhook's events (alongside
-  `checkout.session.completed`). Optional: `COURSE_PAYOUT_HOLD_DAYS` (7).
-  Run a test-mode purchase, wait out (or shorten) the hold, and confirm the
-  transfer lands in a test connected account and a refund reverses it.
+  `checkout.session.completed`). `COURSE_PAYOUT_HOLD_DAYS` is retired: a new
+  sale has no hold on it and its wallet entry clears after
+  `MONEY_SERVICE_CLEARING_DAYS` (3); only a sale made before the wallet took
+  over still waits out the hold it was sold under. Run a test-mode purchase,
+  run `coach-product-payouts` once, and confirm a `COURSE_EARNING` entry lands
+  in the coach's wallet (no transfer to a connected account) and that a refund
+  takes it back.
 - [ ] Point DNS + TLS at the host (the app sets HSTS; a CAA record is the
   operative pinning control).
 
@@ -216,8 +284,27 @@ passes.
   and set `STRIPE_WEBHOOK_SECRET` from it. Subscribe at minimum to:
   `checkout.session.completed`, `invoice.payment_succeeded`,
   `invoice.payment_failed`, `customer.subscription.deleted`,
-  `charge.dispute.created`, and **`account.updated`** (without this, counselor
-  payout onboarding never completes and no booking can be taken).
+  `charge.dispute.created`, **`charge.dispute.funds_withdrawn`**,
+  **`charge.dispute.funds_reinstated`**, **`charge.dispute.closed`**, and
+  **`account.updated`** (without this last one, counselor payout onboarding
+  never completes and no booking can be taken).
+- [ ] **All four dispute events, not just `created`.** Stripe never sends an
+  event the endpoint is not subscribed to, and every money consequence of a
+  chargeback hangs off the other three, so `created` on its own makes the whole
+  feature inert: no seller is ever debited and MyVow silently bears every loss
+  that spec A2 puts on the seller. The split matters in both directions:
+  - `funds_withdrawn` is when the card network has actually taken the money, and
+    is the only event that debits the selling coach, course coach or shop
+    seller, or freezes a counseling escrow so it cannot still pay out.
+  - `funds_reinstated` and `closed` are **what give a seller their money back**
+    on a dispute MyVow wins. Subscribing `funds_withdrawn` without them fails
+    asymmetrically and in the worst direction: sellers are debited, and a
+    dispute MyVow wins never returns a penny of it.
+  - `created` moves no money by itself and is kept for the record (and for a
+    counseling escrow already released, which it still marks).
+  After going live, confirm in the Stripe dashboard that all four are on the
+  endpoint, and that a test dispute's `funds_withdrawn` produced a `CHARGEBACK`
+  ledger entry.
 - [ ] **Test-mode end-to-end run** *(manual, in Stripe test mode first)*:
   1. A counselor completes Express onboarding → confirm `account.updated`
      fires and the counselor's `payoutsEnabled` flips true.
@@ -234,6 +321,47 @@ passes.
 - [ ] Only after all the above pass in test mode: repeat one live-mode booking
   with a real card and a real (your own) connected account, then refund it.
 
+### 3.1 The money policy settings
+
+Every threshold, window and percentage the money system enforces is an
+env-backed accessor with a documented default and a validated range, so the
+whole published policy can be read in one place and nothing is hardcoded at a
+call site. `.env*` is gitignored, so this is the tracked list; each one falls
+back to its default when unset or out of range, because a money control that
+refuses to load is worse than one running its published figure.
+
+| Setting | Default | Range | What it decides |
+|---|---|---|---|
+| `MONEY_SERVICE_CLEARING_DAYS` | 3 | 0-90 | Days a service, session or course earning waits before it can be withdrawn |
+| `MONEY_DIGITAL_CLEARING_DAYS` | 0 | 0-90 | The same for a digital shop sale |
+| `MONEY_WINDOW_OPEN_DAY` / `_HOUR` | `THU` / 16 | day name / 0-23 | When the withdrawal window opens, in America/New_York. **This instant is also the weekly refund cutoff.** |
+| `MONEY_WINDOW_CLOSE_DAY` / `_HOUR` | `FRI` / 8 | day name / 0-23 | When it shuts. **The close day is the day refunds and payouts are sent.** |
+| `MONEY_REFUND_RUN_HOUR` | 9 | 0-23 | The hour a queued refund is promised for on the sending day (the timer itself fires 13:30 UTC) |
+| `SHOP_MIN_WITHDRAWAL_CENTS` | 10000 | cents | Smallest withdrawal a seller may request |
+| `MONEY_FRIDAY_RUN_LIMIT` | 100 | count | Most payouts one Friday run transfers |
+| `MONEY_REFUND_BAND_FLOOR_BPS` | 3000 | 0-10000 | Least a buyer is refunded on attended work |
+| `MONEY_REFUND_BAND_CEILING_BPS` | 8000 | 0-10000 | Most they are refunded (so the seller keeps 70% down to 20%) |
+| `MONEY_DISPUTE_FEE_CENTS` | 1500 | 0-10000 | The processor's dispute fee, which the seller bears with the pulled amount |
+| `MONEY_DIGITAL_REFUND_HOURS` | 7 | 0-720 | How long a digital product stays refundable |
+| `MONEY_REFUND_POLICY_EFFECTIVE_AT` | `2026-11-01T04:00:00Z` | ISO instant | When the revised refund policy starts binding purchases |
+
+- [ ] Set `MONEY_DISPUTE_FEE_CENTS` to the fee your Stripe account is actually
+  charged. It is wrong in one direction or the other on every account but a US
+  one, and the seller is debited it, so a stale figure takes money from a coach
+  that MyVow was never charged.
+- [ ] Decide `MONEY_REFUND_POLICY_EFFECTIVE_AT` **before the default passes**.
+  Purchases made before it keep the terms published at the time, including the
+  14-day cooling-off period the live page promised for digital products, so
+  moving the date backwards changes the terms of completed sales. Do not.
+- [ ] Send the 30-day notice to active subscribers that section 19 of the
+  refund policy promises, before the effective date.
+- [ ] Have the refund policy page and the conduct list in the terms reviewed by
+  a lawyer, particularly the transaction-fee retention on a full refund and the
+  supersession of the 14-day promise.
+- [ ] Confirm `/refund` renders the figures you intend: every percentage, hour
+  and day on that page is read from the settings above, so a change here is
+  published without a code change.
+
 ---
 
 ## Phase 4 — Launch readiness
@@ -244,13 +372,20 @@ passes.
   (HIPAA §164.312(b)).
 - [ ] Confirm the escrow release cron is actually firing in production (check
   the route's `{considered, released, failed}` response in logs).
-- [ ] Smoke-test auth (passkeys + email), a booking, an AI chat, and a sermon
+- [ ] Smoke-test auth (password + emailed code), a booking, an AI chat, and a sermon
   upload against production.
 - [ ] Confirm backups: production Postgres, and the KEK/DEK material.
 
 ---
 
 ## Known follow-ups (not launch blockers, but track them)
+
+- [ ] **No pruning job for `auth_codes` or `trusted_devices`.** Consumed and
+  expired verification codes, and expired or revoked trusted-device rows, are
+  never deleted. Correctness does not depend on it (every read filters by
+  expiry), so this is table growth, not a security gap; add a scheduled delete
+  of rows past their expiry (plus a short retention for audit) before volume
+  makes it matter.
 
 - [x] ~~STANDER/MIRACLE chat subscription is a stub.~~ **Done** — the checkout
   route now creates a real Stripe subscription session, the tier is granted only
@@ -310,7 +445,7 @@ crisis, and signing someone out mid-disclosure is its own harm.
 
 The panic control (`PanicAnchor`) is deliberately **not** a logoff: it suspends
 the conversation and swaps the view while leaving authentication intact.
-Re-opening counseling content requires a passkey tap (`src/lib/reentry.ts`). No
+Re-opening counseling content requires a fresh verification code (`src/lib/reentry.ts`). No
 statute requires a user-initiated panic control to terminate a session, and
 terminating one would cost the user their place in a conversation they may need
 to return to.

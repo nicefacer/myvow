@@ -6,8 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
 import { hasActivePlatformConsent } from '@/lib/consent'
 import { requiresReentry } from '@/lib/reentry'
-import { reopenAfterStepUp } from '@/lib/panic'
-import { stepUpUrl, RESUME_PARAM, RESUME_UNLOCK } from '@/lib/step-up-url'
+import { stepUpUrl } from '@/lib/step-up-url'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { ChatSessionContainer } from '@/components/chatrestore/ChatSessionContainer'
@@ -26,18 +25,12 @@ import { ChatSessionContainer } from '@/components/chatrestore/ChatSessionContai
  * login one on purpose: a remembered browser satisfies the login factor, and
  * must never be enough to reopen a conversation the member fled.
  *
- * `?resume=unlock` is how the crisis screen comes back from the code gate. It
- * asks this page to reopen what a safety lock closed; the server decides, from
- * the stamp on the member's own row, and then redirects to the clean URL so a
- * reload cannot spend the same marker twice.
+ * A safety lock is not gated here. The crisis screen it raises has its own way
+ * back, through the step-up gate and /api/chatrestore/resume.
  */
 export const dynamic = 'force-dynamic'
 
-export default async function MyVowAISessionPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ [RESUME_PARAM]?: string | string[] }>
-}) {
+export default async function MyVowAISessionPage() {
   const session = await getServerSession(authOptions)
   const email = session?.user?.email
   if (!email) redirect('/auth/c/login?callbackUrl=/chatrestore/chat')
@@ -49,17 +42,6 @@ export default async function MyVowAISessionPage({
   if (!user?.subjectId) redirect('/auth/c/login?callbackUrl=/chatrestore/chat')
 
   if (!(await hasActivePlatformConsent(user.subjectId))) redirect('/chatrestore/consent')
-
-  // Back from the code gate on behalf of the crisis screen. A safety lock is
-  // not gated below -- this page has not earned the right to lift one -- so the
-  // reopening happens here, once, and only if the stamp on the member's own
-  // row says a code was entered inside the window. Either way the marker is
-  // spent by the redirect: a reload must not replay it.
-  const { [RESUME_PARAM]: resume } = await searchParams
-  if (resume === RESUME_UNLOCK) {
-    await reopenAfterStepUp(user.id)
-    redirect('/chatrestore/chat')
-  }
 
   // Most recently suspended thread, if any. Only a suspended one is gated:
   // the code is the price of reopening something the user fled, not of
@@ -89,7 +71,7 @@ export default async function MyVowAISessionPage({
   // (src/lib/closed-conversation.ts). Reopening only one would send a member
   // who has just re-authenticated straight into the crisis screen. Safety
   // locks are left alone -- this page does not gate them, so it has not
-  // earned the right to lift them; /api/chatrestore/unlock does that.
+  // earned the right to lift them; /api/chatrestore/resume does that.
   if (suspended) {
     await withRls(user.id, user.role, (tx) =>
       tx.aiConversation.updateMany({

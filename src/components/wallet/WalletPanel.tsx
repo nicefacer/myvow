@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { WITHDRAWAL_ZONE } from '@/lib/money/window'
 
 /**
  * The user's fiat wallet, shown on the Earnings page of every dashboard
@@ -31,6 +32,10 @@ type Payouts = {
   ready: boolean
   via: 'counselor' | 'shop' | 'none'
   minWithdrawalCents: number
+  /** Whether the weekly withdrawal window is open as of this response. */
+  windowOpen: boolean
+  /** When it next opens. Null while it is open: only ever show it when it is shut. */
+  nextWindowOpensAt: string | null
   history: { id: string; amountCents: number; status: string; createdAt: string }[]
 }
 type Activity = {
@@ -59,6 +64,35 @@ const CATEGORY_LABEL: Record<Activity['category'], string> = {
   adjustment: 'MyVow adjustments',
 }
 const VIA_LABEL: Record<Activity['via'], string> = { wallet: 'Wallet', card: 'Card', bank: 'Bank' }
+
+/**
+ * What a seller reads for each stage of a withdrawal. A withdrawal is asked for,
+ * checked against Stripe, approved by a named administrator, and then paid in
+ * the Friday run -- so "waiting" and "refused" must never read alike. FAILED and
+ * REJECTED both put the money back in the balance, and say so.
+ */
+const PAYOUT_STATUS: Record<string, { text: string; bad: boolean }> = {
+  REQUESTED: { text: 'requested, being checked', bad: false },
+  VERIFIED: { text: 'checked, waiting for approval', bad: false },
+  AUTHORISED: { text: 'approved, goes out on Friday', bad: false },
+  PAID: { text: 'sent', bad: false },
+  FAILED: { text: 'could not be sent, returned to your balance', bad: true },
+  REJECTED: { text: 'declined by MyVow, returned to your balance', bad: true },
+}
+/** A status this build does not know yet is shown as in progress, never as a raw enum. */
+const payoutStatus = (status: string) => PAYOUT_STATUS[status] ?? { text: 'in progress', bad: false }
+
+/** "Thursday, October 22 at 4:00 PM EDT": in the withdrawal zone, never the browser's. */
+const opensAt = (iso: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: WITHDRAWAL_ZONE,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(new Date(iso))
 
 const cents = (c: number) => formatCurrency(c / 100)
 const day = (iso: string) => new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -187,7 +221,8 @@ function PayoutBox({ payouts, availableCents, onChanged }: { payouts: Payouts; a
     }
   }
 
-  const canWithdraw = payouts.ready && availableCents >= payouts.minWithdrawalCents
+  // A greyed-out button is a courtesy: the server refuses an out-of-window request too.
+  const canWithdraw = payouts.ready && payouts.windowOpen && availableCents >= payouts.minWithdrawalCents
   return (
     <section aria-labelledby="payouts-heading" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
       <h2 id="payouts-heading" className="font-semibold text-slate-900">
@@ -217,9 +252,17 @@ function PayoutBox({ payouts, availableCents, onChanged }: { payouts: Payouts; a
             disabled={busy !== null || !canWithdraw}
             className="rounded-lg bg-mv-plum px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {busy === 'withdraw' ? 'Sending' : `Withdraw ${cents(Math.max(0, availableCents))}`}
+            {busy === 'withdraw' ? 'Requesting' : `Withdraw ${cents(Math.max(0, availableCents))}`}
           </button>
-          {!canWithdraw && (
+          {!payouts.windowOpen && (
+            // nextWindowOpensAt is the next opening AFTER now: this is the only branch that may show it.
+            <p className="text-sm text-slate-500">
+              {payouts.nextWindowOpensAt
+                ? `Withdrawals open ${opensAt(payouts.nextWindowOpensAt)}.`
+                : 'Withdrawals are closed right now.'}
+            </p>
+          )}
+          {availableCents < payouts.minWithdrawalCents && (
             <p className="text-sm text-slate-500">
               {availableCents < 0
                 ? 'Your wallet is below zero (a refund or an amount owed to MyVow); new earnings repay it first.'
@@ -235,9 +278,7 @@ function PayoutBox({ payouts, availableCents, onChanged }: { payouts: Payouts; a
               <span className="text-slate-600">{day(p.createdAt)}</span>
               <span className="tabular-nums">
                 {cents(p.amountCents)}{' '}
-                <span className={p.status === 'FAILED' ? 'text-red-700' : 'text-slate-500'}>
-                  {p.status === 'PAID' ? 'sent' : p.status === 'FAILED' ? 'failed, returned to balance' : 'processing'}
-                </span>
+                <span className={payoutStatus(p.status).bad ? 'text-red-700' : 'text-slate-500'}>{payoutStatus(p.status).text}</span>
               </span>
             </li>
           ))}

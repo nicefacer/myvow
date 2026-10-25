@@ -54,8 +54,9 @@ export default function PrivacyPolicyPage() {
         </li>
         <li>
           <strong>Authentication data</strong> — a hashed password (we never store the password
-          itself) and passkey public keys. A passkey&apos;s private key never leaves your device and
-          is never transmitted to us.
+          itself) and the six-digit verification codes we email you at sign-in. Each code is stored
+          only as a one-way hash, expires after five minutes, and can be used once. MyVow will never
+          ask you for a code by email, phone, text or chat.
         </li>
         <li>
           <strong>Conversations with ChatRestore</strong> — the messages you send and the structured
@@ -111,7 +112,7 @@ export default function PrivacyPolicyPage() {
           </tr>
           <tr>
             <td>Authentication</td>
-            <td>Password hash, passkey public keys, session tokens, sign-in timestamps</td>
+            <td>Password hash, verification-code hashes, trusted-device token hashes, session tokens, sign-in timestamps</td>
             <td>No</td>
           </tr>
           <tr>
@@ -282,7 +283,7 @@ export default function PrivacyPolicyPage() {
         <li>
           <strong>Erase</strong> your data. The <em>Delete account</em> control in your settings
           removes your journal, conversations, community posts, case profile, subscription records
-          and passkeys, and anonymises your remaining account record.
+          and sign-in verification records, and anonymises your remaining account record.
         </li>
         <li>
           <strong>Restrict</strong> or <strong>object to</strong> processing based on legitimate
@@ -336,8 +337,8 @@ export default function PrivacyPolicyPage() {
       <ul>
         <li>Passwords are hashed with bcrypt; we never store them in a readable form.</li>
         <li>
-          A passkey is required as a second factor before any dashboard can be reached. Passkeys are
-          phishing-resistant and their private keys never leave your device.
+          A six-digit code, emailed to you, is required as a second factor before any dashboard can be
+          reached. It expires after five minutes and works once, and MyVow will never ask you for it.
         </li>
         <li>Sensitive fields are encrypted at rest, and all traffic is encrypted in transit.</li>
         <li>Access to production data is limited to staff who need it, and is audit-logged.</li>
@@ -401,7 +402,7 @@ export default function PrivacyPolicyPage() {
         <tbody>
           <tr>
             <td>Session token</td>
-            <td>Keeps you signed in and carries your passkey verification state</td>
+            <td>Keeps you signed in and carries your verification state</td>
             <td>Session, or 30 days with &ldquo;remember me&rdquo;</td>
           </tr>
           <tr>

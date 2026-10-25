@@ -44,8 +44,9 @@ export default async function CourseSalesPage() {
       <div>
         <h1 className="font-serif text-2xl">Course sales</h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-600">
-          The coach&apos;s share is transferred by the payouts cron once the refund hold has passed, net of the platform take and Stripe&apos;s actual fee.
-          A refund before payout returns the money directly; after payout it also reverses the coach&apos;s transfer.
+          The coach&apos;s share is credited to their wallet once the sale settles, net of the platform take and Stripe&apos;s actual fee; it can be withdrawn
+          after the clearing period. A refund before settlement returns the money directly; after settlement it also takes the earning back from the wallet
+          (or reverses the transfer, for a sale paid out before wallets).
         </p>
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">

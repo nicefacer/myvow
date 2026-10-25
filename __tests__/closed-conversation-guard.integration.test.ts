@@ -299,7 +299,7 @@ describe('an active thread', () => {
   })
 })
 
-describe('a thread reopened through the passkey unlock', () => {
+describe('a thread reopened through the code unlock', () => {
   it('is answered again after unlockConversations', async () => {
     const user = await member('unlocked')
     const id = await thread(user.id)
@@ -359,9 +359,9 @@ describe('while any of the member\'s threads is closed', () => {
 })
 
 describe('what "closed" means', () => {
-  // The guard and the passkey gate must agree, or a member could be refused on
-  // a thread the unlock route will never reopen.
-  it('is exactly the set the passkey re-entry gate reopens', () => {
+  // The guard and the code gate must agree, or a member could be refused on
+  // a thread the resume route will never reopen.
+  it('is exactly the set the code re-entry gate reopens', () => {
     expect([...CLOSED_STATUSES].sort()).toEqual([...LOCKED_STATUSES].sort())
   })
 })

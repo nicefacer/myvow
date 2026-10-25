@@ -30,8 +30,10 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
+import { clearsAt } from '@/lib/money/clearing'
 import { sellerBalance, type SellerBalance } from '@/lib/shop/ledger'
-import { walletLockKey } from './lock'
+import { giveBackChargebackDebits } from './chargeback-reversal'
+import { lockWallets, walletLockKey, WALLET_TX_OPTIONS } from './lock'
 
 export type WalletBalance = SellerBalance
 
@@ -130,8 +132,10 @@ export async function walletHistory(userId: string, take = 50) {
 export type EarningKind = 'SESSION_EARNING' | 'COURSE_EARNING' | 'SERVICE_EARNING'
 
 /**
- * Credits a released earning to the user's wallet, available at once (the
- * escrow or hold that preceded it was the waiting period). Runs inside the
+ * Credits a released earning to the user's wallet. It clears for withdrawal
+ * 3 days after the credit (decision D2, the service clearing window in
+ * src/lib/money/clearing.ts), not at once. `input.now` is the credit instant,
+ * not the availability instant. Runs inside the
  * caller's transaction, beside the claim that released the money, so a
  * release and its credit happen together or not at all. One per (sourceRef,
  * kind): a second call for the same source returns the first entry's id.
@@ -155,7 +159,7 @@ export async function creditEarning(
       walletKind: 'FIAT',
       sourceRef: input.sourceRef,
       note: input.note.slice(0, 300),
-      availableAt: input.now ?? new Date(),
+      availableAt: clearsAt('SERVICE', input.now ?? new Date()),
     },
     select: { id: true },
   })
@@ -166,26 +170,78 @@ export async function creditEarning(
  * Takes back an earning that was already released, for a refund. Applied in
  * full even past zero, like an admin debit: the next earnings repay it. One
  * per source, so a repeated refund cannot debit twice.
+ *
+ * A reversal of money still inside its clearing window is itself held until
+ * that credit clears, so the two net to zero at once and again when they
+ * clear, instead of leaving a phantom negative available balance beside a
+ * pending credit. A reversal of money that has already cleared is available
+ * immediately, which is what drives the balance negative.
  */
 export async function reverseEarning(
   input: { userId: string; amountCents: number; sourceRef: string; note: string; now?: Date },
-  tx: Prisma.TransactionClient = prisma
+  tx?: Prisma.TransactionClient
 ): Promise<void> {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) return
+  if (tx) return reverseEarningIn(tx, input)
+  await prisma.$transaction((inner) => reverseEarningIn(inner, input), WALLET_TX_OPTIONS)
+}
+
+/**
+ * A card dispute on this sale may already have taken the money back from the
+ * wallet (src/lib/money/chargeback.ts, linked by disputedSaleRef); only what it
+ * has not is reversed here, so one transaction is never debited twice. The
+ * check and the write are under the wallet lock a chargeback takes too, so the
+ * two cannot both read "not yet taken".
+ */
+async function reverseEarningIn(
+  tx: Prisma.TransactionClient,
+  input: { userId: string; amountCents: number; sourceRef: string; note: string; now?: Date }
+): Promise<void> {
+  await lockWallets(tx, [input.userId])
   const existing = await tx.shopSellerLedgerEntry.findUnique({
     where: { sourceRef_kind: { sourceRef: input.sourceRef, kind: 'EARNING_REVERSAL' } },
     select: { id: true },
   })
   if (existing) return
+  const disputed = await tx.shopSellerLedgerEntry.aggregate({
+    where: { disputedSaleRef: input.sourceRef, kind: { in: ['CHARGEBACK', 'CHARGEBACK_REVERSAL'] } },
+    _sum: { amountCents: true },
+  })
+  const alreadyTaken = Math.max(0, -(disputed._sum.amountCents ?? 0))
+  const amountCents = input.amountCents - alreadyTaken
+  if (amountCents <= 0) return
+  const now = input.now ?? new Date()
+  const credit = await tx.shopSellerLedgerEntry.findFirst({
+    where: { sourceRef: input.sourceRef, kind: { in: ['SESSION_EARNING', 'COURSE_EARNING', 'SERVICE_EARNING'] }, walletKind: 'FIAT' },
+    select: { availableAt: true },
+  })
+  const availableAt = credit && credit.availableAt > now ? credit.availableAt : now
   await tx.shopSellerLedgerEntry.create({
     data: {
       sellerUserId: input.userId,
       kind: 'EARNING_REVERSAL',
-      amountCents: -input.amountCents,
+      amountCents: -amountCents,
       walletKind: 'FIAT',
       sourceRef: input.sourceRef,
       note: input.note.slice(0, 300),
-      availableAt: input.now ?? new Date(),
+      availableAt,
     },
   })
+}
+
+/**
+ * A sale was refunded before it was ever released, so the seller will never be
+ * credited the share a card dispute on it already took from their wallet. Give
+ * that debit back. A released sale is different: its debit and its refund
+ * reversal were netted against each other by reverseEarning, and the seller
+ * does owe it, so callers use this only for a sale that was never credited.
+ * Once per debit, and a later "dispute won" cannot give it back again.
+ */
+export async function returnChargebackOfUnreleasedSale(saleRef: string, now: Date = new Date()): Promise<number> {
+  const returned = await giveBackChargebackDebits(
+    { disputedSaleRef: saleRef },
+    now,
+    'Sale refunded before it was released; the card-dispute debit is returned'
+  )
+  return returned.length
 }

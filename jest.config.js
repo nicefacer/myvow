@@ -23,6 +23,22 @@ const customJestConfig = {
   // workerIdleMemoryLimit below.
   maxWorkers: 1,
 
+  // Jest's default per-test timeout is 5 seconds, which is the wrong budget
+  // for this suite: most files here are INTEGRATION tests that create rows in
+  // a real Postgres, and a few of them legitimately take longer than that on a
+  // loaded machine -- a testimonial with media, a contact form with its
+  // durable rate limit, a group application and its approval.
+  //
+  // The symptom was a set of failures that moved between runs and looked like
+  // broken code: "Exceeded timeout of 5000 ms" on a test that passes when run
+  // alone. Suites that set their own jest.setTimeout(30_000) were immune,
+  // which is why about a third of the integration files have that line -- each
+  // one added after somebody chased the same ghost.
+  //
+  // This is the floor under all of them. It only changes how long a genuinely
+  // hung test waits before failing; a passing test is not slowed by it.
+  testTimeout: 30_000,
+
   // React's scheduler creates a MessageChannel per render, and jsdom has no
   // MessagePort so jest.setup.ts polyfills one from worker_threads. Those
   // ports hold Node's event loop open and the scheduler never closes them, so

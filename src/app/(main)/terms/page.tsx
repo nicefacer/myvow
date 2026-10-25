@@ -38,8 +38,9 @@ export default function TermsPage() {
       <ul>
         <li>You must verify your email address before your account becomes fully active.</li>
         <li>
-          You must register a <strong>passkey</strong>. It is required as a second factor every time
-          you sign in. Keep the device holding it secure.
+          You must enter a <strong>verification code</strong> that we email to you. It is required as a
+          second factor when you sign in, expires after five minutes, and MyVow will never ask you for
+          it. Keep access to your email account secure.
         </li>
         <li>
           You are responsible for activity under your account. Tell us at{' '}
@@ -146,8 +147,49 @@ export default function TermsPage() {
         <li>Resell, sublicense, or provide the Service to third parties.</li>
       </ul>
       <p>
-        We may suspend or terminate an account that breaches this section, without refund where the
-        breach is serious.
+        We may suspend or terminate an account that breaches this section, without refund of a
+        subscription where the breach is serious. That is the one money consequence of conduct, and
+        section 5a sets out the limit of it.
+      </p>
+
+      <h2 id="conduct">5a. How you treat other people</h2>
+      <p>
+        MyVow puts people who need help in contact with people who do difficult, draining work.
+        Both sides are owed decency. The following are offences under these Terms, whether aimed at
+        a coach, a client, a community member or our own staff:
+      </p>
+      <ul>
+        <li>Abuse, bullying, insults, name-calling, or threats of any kind.</li>
+        <li>Stalking, or persistent unwanted contact after being asked to stop.</li>
+        <li>Provoking or inciting someone, including to get a reaction you can report.</li>
+        <li>
+          Knowingly false accusations, and lying about what was agreed, delivered or said.
+        </li>
+        <li>
+          Antisemitic, racist, tribal or ethnic abuse, and hatred directed at anyone&apos;s faith,
+          nationality or background.
+        </li>
+        <li>Anything else unworthy of a working partnership between two people.</li>
+      </ul>
+      <p>
+        <strong>What this costs you is your place here.</strong> Depending on what happened, a
+        person at MyVow may give you a warning, restrict what you can do, or remove you from the
+        Service. A human being decides it, every time, and we will tell you what we decided and
+        why.
+      </p>
+      <p>
+        <strong>What it never does is change who gets the money.</strong> A report about conduct has
+        no bearing on a refund, a dispute between a buyer and a seller, or a payout, and a decision
+        about money does not take conduct into account. The two are kept apart deliberately: if
+        behaviour could void a refund, an accusation would become a bargaining chip in every
+        disagreement &mdash; a seller losing a claim would have reason to report the buyer, and a
+        buyer who wanted free work would have reason to provoke a reply they could report. Disputes
+        are decided on the evidence of the work, under our{' '}
+        <Link href="/refund">Refund Policy</Link>, and nothing else.
+      </p>
+      <p>
+        Nothing in this section is applied automatically. No system here forfeits anyone&apos;s
+        money, or blocks anyone, because software judged their words.
       </p>
 
       <h2 id="your-content">6. Your content</h2>

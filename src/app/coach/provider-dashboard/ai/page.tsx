@@ -47,7 +47,7 @@ export default async function CoachAIPage() {
         </p>
       </div>
 
-      {/* Keyed on the thread, so the refresh after a passkey unlock remounts
+      {/* Keyed on the thread, so the refresh after a code unlock remounts
           the chat with the history the closed state withheld. */}
       <ChatInterface
         key={resumed.id ?? 'closed'}

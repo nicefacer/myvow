@@ -139,6 +139,39 @@ describe('cron schedules', () => {
     expect(directive(read('myvow-cron-church-metrics.timer'), 'OnCalendar')).toEqual([
       '*-*-* 00:30:00 UTC',
     ])
+    // After the withdrawal window closes Friday 08:00 Eastern, in winter and summer.
+    expect(directive(read('myvow-cron-friday-settlement.timer'), 'OnCalendar')).toEqual([
+      'Fri *-*-* 13:30:00 UTC',
+    ])
+    // Daily and off-peak: dormancy is measured in days, and the run is idempotent.
+    expect(directive(read('myvow-cron-dormant-balances.timer'), 'OnCalendar')).toEqual(['*-*-* 04:20:00 UTC'])
+    // Hourly, not daily: a daily sweep would miss most of the withdrawal window
+    // (Thursday 16:00 to Friday 08:00 Eastern) and cost a seller a whole week.
+    expect(directive(read('myvow-cron-payout-verification.timer'), 'OnCalendar')).toEqual(['*-*-* *:10:00'])
+  })
+
+  /**
+   * The README is what an owner follows on the host, and nothing above can
+   * catch a timer that exists but is never switched on: `friday-settlement`
+   * and `dormant-balances` were once in the table and in the checklist and
+   * missing from both of these blocks, which would have meant no seller was
+   * ever paid. So every route must appear in the enable block (as its timer)
+   * and the verify block (as its service).
+   */
+  it('tells the host to enable and to start every timer', () => {
+    const readme = fs.readFileSync(path.join(SYSTEMD_DIR, 'README.md'), 'utf8')
+    const section = (heading: string) => {
+      const from = readme.indexOf(`## ${heading}`)
+      expect(from).toBeGreaterThan(-1)
+      const next = readme.indexOf('\n## ', from + 1)
+      return readme.slice(from, next === -1 ? undefined : next)
+    }
+    const enable = section('Enable')
+    const verify = section('Verify')
+    for (const route of routes) {
+      expect(enable).toContain(`myvow-cron-${route}.timer`)
+      expect(verify).toContain(`systemctl start myvow-cron-${route}.service`)
+    }
   })
 
   it('keeps the secret off the command line in the helper', () => {

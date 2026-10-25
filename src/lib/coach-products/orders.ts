@@ -50,7 +50,7 @@ import type { CourseSalesStripe } from '@/lib/course-builder/sales'
 // module pulls next-auth into the Stripe webhook's import graph.
 import { CourseBuilderError as HttpError } from '@/lib/course-builder/errors'
 import { notify } from '@/lib/notifications/notify'
-import { creditEarning, reverseEarning } from '@/lib/wallet/wallet'
+import { creditEarning, returnChargebackOfUnreleasedSale, reverseEarning } from '@/lib/wallet/wallet'
 import { recordEvent } from '@/lib/coach-storefront/events'
 import { acceptanceDays, payoutHoldDays, sourcesFor, type OrderStatus } from './order-state'
 
@@ -403,7 +403,14 @@ export async function buyerMove(orderId: string, buyerUserId: string, action: Bu
 // 4. The sweep: acceptance lapse, then payouts
 // ---------------------------------------------------------------------------
 
-export type SweepResult = { autoAccepted: number; examined: number; transferred: number; deferred: number }
+export type SweepResult = {
+  autoAccepted: number
+  examined: number
+  transferred: number
+  deferred: number
+  /** Orders that threw rather than deferring. Each is logged with its cause; the rest of the run went on. */
+  failed: number
+}
 
 export async function runProductOrderSweep(
   stripeApi: ProductSalesStripe,
@@ -412,26 +419,43 @@ export async function runProductOrderSweep(
   const now = opts.now ?? new Date()
 
   // A buyer who never returns must not strand a coach's payout.
+  //
+  // `disputedAt: null` on both queries is the freeze a claim applies (plan
+  // task B4, decision D5): an order under dispute is neither auto-accepted nor
+  // paid out, so the money stays MyVow's to refund while the buyer and the
+  // coach settle it. Without it a claim filed on day six of the acceptance
+  // window would be overtaken by this sweep and the money gone.
   const lapsed = await prisma.coachProductOrder.updateMany({
     where: {
       status: { in: sourcesFor('ACCEPTED', 'SYSTEM') },
       deliveredAt: { lte: new Date(now.getTime() - acceptanceDays() * DAY_MS) },
+      disputedAt: null,
     },
     data: { status: 'ACCEPTED', acceptedAt: now, transferAfter: new Date(now.getTime() + payoutHoldDays() * DAY_MS) },
   })
 
   const due = await prisma.coachProductOrder.findMany({
-    where: { status: 'ACCEPTED', transferAfter: { lte: now }, transferredAt: null },
+    where: { status: 'ACCEPTED', transferAfter: { lte: now }, transferredAt: null, disputedAt: null },
     orderBy: { transferAfter: 'asc' },
     take: opts.limit ?? 100,
   })
   let transferred = 0
   let deferred = 0
+  let failed = 0
   for (const order of due) {
-    if ((await payOne(order, stripeApi, now)) === 'transferred') transferred += 1
-    else deferred += 1
+    // One order per try, as settleDueCourseSales already does for each sale.
+    // payOne reaches Stripe, a transaction and a defer() write, any of which
+    // can throw; unguarded, one order that reliably does would cost every
+    // later order in this run its payout, every hour, for ever.
+    try {
+      if ((await payOne(order, stripeApi, now)) === 'transferred') transferred += 1
+      else deferred += 1
+    } catch (err) {
+      console.error('[coach-products] releasing an order failed', { orderId: order.id }, err)
+      failed += 1
+    }
   }
-  return { autoAccepted: lapsed.count, examined: due.length, transferred, deferred }
+  return { autoAccepted: lapsed.count, examined: due.length, transferred, deferred, failed }
 }
 
 async function defer(orderId: string, reason: string): Promise<'deferred'> {
@@ -440,11 +464,21 @@ async function defer(orderId: string, reason: string): Promise<'deferred'> {
 }
 
 /** Gross less the frozen take less the actual processor fee, never below zero. Pure. */
-export function productPayoutCents(order: { grossCents: number; platformTakeCents: number }, processorFeeCents: number): number {
+export function productPayoutCents(
+  order: { grossCents: number; platformTakeCents: number; refundedBps?: number },
+  processorFeeCents: number
+): number {
+  // What a partial refund leaves the coach (plan task B4). Their share is
+  // reduced in the same proportion the buyer was refunded, and the processor
+  // fee is split the way escrow splits it -- the platform bears the refunded
+  // portion of the fee, the coach bears the rest of it out of what they keep.
+  const refundBps = order.refundedBps ?? 0
+  const retained = order.grossCents - order.platformTakeCents
+  const keptRetained = retained - Math.floor((retained * refundBps) / 10_000)
   return settleProcessorFee({
-    counselorRetainedCents: order.grossCents - order.platformTakeCents,
+    counselorRetainedCents: keptRetained,
     processorFeeCents,
-    refundBps: 0,
+    refundBps,
   }).counselorPayoutCents
 }
 
@@ -455,6 +489,7 @@ async function payOne(
     grossCents: number
     taxCents: number
     platformTakeCents: number
+    refundedBps: number
     currency: string
     stripeCheckoutSessionId: string | null
   },
@@ -519,33 +554,113 @@ export async function refundOrder(orderId: string, stripeApi: ProductSalesStripe
   if (!order.stripePaymentIntentId) throw new HttpError(409, 'This order has no recorded payment to refund.')
 
   // Money back from the coach's side first, so the platform is never out of
-  // pocket. An order released into the wallet has its earning taken back
-  // there (the wallet may go negative; the next earnings repay it); one paid
-  // by bank transfer before the wallet existed has that transfer reversed.
-  if (order.transferredAt && (order.coachPayoutCents ?? 0) > 0) {
-    if (order.stripeTransferId) {
-      await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
-    } else {
-      const counselor = await prisma.counselor.findUnique({ where: { id: order.counselorId }, select: { userId: true } })
-      if (counselor?.userId) {
-        await reverseEarning({
-          userId: counselor.userId,
-          amountCents: order.coachPayoutCents as number,
-          sourceRef: `coach-order:${order.id}`,
-          note: 'Service order refunded',
-          now,
-        })
-      }
-    }
-  }
+  // pocket.
+  await takeBackCoachShare(order, stripeApi, now)
   // The whole charge, tax included: the buyer gets back what they paid.
   const refund = await stripeApi.createRefund({ payment_intent: order.stripePaymentIntentId }, `coach-product-refund-${order.id}`)
-  await prisma.coachProductOrder.updateMany({
-    where: { id: order.id, status: { in: sources } },
-    data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
+
+  // Record the refund only if the order is still as it was read. The hourly
+  // sweep can release it between the read above and this write, and releasing
+  // does NOT change the status -- payOne claims on (ACCEPTED, transferredAt
+  // null) and only sets transferredAt -- so a WHERE naming the status alone
+  // would still match, the order would end REFUNDED, and the coach would keep
+  // an unreversed SERVICE_EARNING credit: buyer refunded and coach paid.
+  // transferredAt is therefore part of the claim. It relies on READ COMMITTED,
+  // under which the WHERE is re-evaluated against the committed row, so an
+  // order that moved gives count 0. This mirrors refundSale in
+  // src/lib/course-builder/sales.ts, where the same race is claimed on status.
+  const recordRefund = (transferredAt: Date | null) =>
+    prisma.coachProductOrder
+      .updateMany({
+        where: { id: order.id, status: { in: sources }, transferredAt },
+        data: { status: 'REFUNDED', refundedAt: now, stripeRefundId: refund.id },
+      })
+      .then((r) => r.count === 1)
+
+  if (await recordRefund(order.transferredAt)) {
+    await finishRefund(order, now)
+    return { status: 'REFUNDED' as const }
+  }
+
+  // The buyer has already been refunded, so this cannot be aborted: either the
+  // order is finished off correctly or it is flagged loudly.
+  const current = await prisma.coachProductOrder.findUnique({ where: { id: order.id } })
+  if (current?.status === 'REFUNDED') return { status: 'REFUNDED' as const } // a concurrent refund finished first
+  if (current && current.transferredAt && !order.transferredAt && sources.includes(current.status)) {
+    // Released underneath us: take the share back now, then claim against what
+    // the order actually is.
+    await takeBackCoachShare(current, stripeApi, now)
+    if (await recordRefund(current.transferredAt)) {
+      await finishRefund(current, now)
+      return { status: 'REFUNDED' as const }
+    }
+  }
+  console.error('[coach-products] order changed underneath a refund after Stripe refunded the buyer', {
+    orderId: order.id,
+    readAs: order.status,
+    readTransferred: order.transferredAt !== null,
+    nowStatus: current?.status ?? null,
+    nowTransferred: current?.transferredAt !== null && current !== null,
   })
+  throw new HttpError(409, 'The buyer was refunded, but the order changed while it was being refunded and needs manual review.')
+}
+
+/**
+ * The coach's side of a refund. An order released into the wallet has its
+ * earning taken back there (the wallet may go negative; the next earnings repay
+ * it); one paid by bank transfer before the wallet existed has that transfer
+ * reversed. An order that was never released owes nothing yet.
+ *
+ * Idempotent: reverseEarning is one per source, and the Stripe reversal carries
+ * a fixed idempotency key, so the recovery branch above can call this a second
+ * time safely.
+ */
+async function takeBackCoachShare(
+  order: { id: string; counselorId: string; transferredAt: Date | null; coachPayoutCents: number | null; stripeTransferId: string | null },
+  stripeApi: ProductSalesStripe,
+  now: Date
+): Promise<void> {
+  if (!order.transferredAt || (order.coachPayoutCents ?? 0) <= 0) return
+  if (order.stripeTransferId) {
+    await stripeApi.reverseTransfer(order.stripeTransferId, { amount: order.coachPayoutCents as number }, `coach-product-reversal-${order.id}`)
+    return
+  }
+  const counselor = await prisma.counselor.findUnique({ where: { id: order.counselorId }, select: { userId: true } })
+  if (!counselor?.userId) {
+    // Released, but there is no wallet the credit can have gone to. Loud rather
+    // than silent: this is money the coach was paid that nothing is taking back.
+    console.error('[coach-products] a released order is being refunded but the coach has no MyVow account to take the earning back from; needs manual review', { orderId: order.id })
+    return
+  }
+  await reverseEarning({
+    userId: counselor.userId,
+    amountCents: order.coachPayoutCents as number,
+    sourceRef: `coach-order:${order.id}`,
+    note: 'Service order refunded',
+    now,
+  })
+}
+
+/**
+ * After the refund is recorded: give back a card-dispute debit the coach can no
+ * longer be repaid by, and tell the buyer.
+ *
+ * The giveback is for an order that was never released, so it is decided by the
+ * order the claim actually matched, never the stale read: an order released
+ * during the refund had its debit and reversal netted by reverseEarning, and
+ * handing the debit back as well would pay the coach for a sale that was both
+ * disputed and refunded. The refund is done and cannot be undone, so a failure
+ * here is logged with its cause for a person to finish rather than failing it.
+ */
+async function finishRefund(order: { id: string; transferredAt: Date | null; buyerUserId: string }, now: Date): Promise<void> {
+  if (!order.transferredAt) {
+    try {
+      await returnChargebackOfUnreleasedSale(`coach-order:${order.id}`, now)
+    } catch (err) {
+      console.error('[coach-products] the refund is recorded but the card-dispute debit on this order was not returned to the coach; needs manual review', { orderId: order.id }, err)
+    }
+  }
   await tell(order.buyerUserId, 'Your order was refunded', 'A refund for your service order is on its way.', BUYER_ORDERS)
-  return { status: 'REFUNDED' as const }
 }
 
 // ---------------------------------------------------------------------------
@@ -593,4 +708,82 @@ export async function listCoachOrders(coachUserId: string) {
     take: 200,
     select: { ...orderRowSelect, platformTakeCents: true, coachPayoutCents: true, transferredAt: true },
   })
+}
+
+/**
+ * Refunds PART of a coach order, because the band settles attended work at
+ * 30% to 80% and a gig is attended work (plan task B4, amendment M1).
+ *
+ * refundOrder above is the whole-order path: it refunds everything, takes the
+ * coach's whole share back and closes the order REFUNDED. That is right for a
+ * job never attended and wrong for one that was: the coach keeps a share, so
+ * the order stays alive and payable for the remainder.
+ *
+ * Three things happen, in this order, and the order matters:
+ *
+ *   THE BUYER IS REFUNDED FIRST, through Stripe, with an idempotency key tied
+ *   to the order so a repeated call refunds once.
+ *   THE SHARE IS RECORDED on the order (refundedBps), which is what makes the
+ *   later release pay the coach the remainder instead of the whole.
+ *   THE COACH'S SIDE IS TAKEN BACK only if they have already been paid, and
+ *   only in proportion.
+ *
+ * One partial settlement per order, matching one claim per purchase: a second
+ * is refused rather than compounded, because two partial refunds of a charge
+ * that is already part-refunded is how a buyer ends up with more back than
+ * they paid.
+ */
+export async function refundOrderPartially(
+  orderId: string,
+  refundBps: number,
+  stripeApi: ProductSalesStripe,
+  now: Date = new Date()
+): Promise<{ refundedCents: number; coachClawbackCents: number }> {
+  if (!UUID.test(orderId)) throw new HttpError(404, 'Order not found.')
+  if (!Number.isInteger(refundBps) || refundBps <= 0 || refundBps >= 10_000) {
+    throw new HttpError(400, 'A partial refund is between 1 and 9999 basis points; use refundOrder for the whole order.')
+  }
+  const order = await prisma.coachProductOrder.findUnique({ where: { id: orderId } })
+  if (!order) throw new HttpError(404, 'Order not found.')
+  if (order.status === 'REFUNDED') throw new HttpError(409, 'This order has already been refunded in full.')
+  if (order.refundedBps > 0) throw new HttpError(409, 'This order has already been partly refunded.')
+  if (!order.stripePaymentIntentId) throw new HttpError(409, 'This order has no recorded payment to refund.')
+
+  // The buyer paid the price plus the tax, and a share of a refund returns a
+  // share of both.
+  const chargedCents = order.grossCents + order.taxCents
+  const refundedCents = Math.floor((chargedCents * refundBps) / 10_000)
+  if (refundedCents <= 0) throw new HttpError(409, 'That share of this order rounds to nothing.')
+
+  await stripeApi.createRefund(
+    { payment_intent: order.stripePaymentIntentId, amount: refundedCents },
+    `coach-product-partial-refund-${order.id}`
+  )
+
+  // Recorded conditionally: a concurrent refund of the same order loses here
+  // and the buyer is not refunded twice, because Stripe deduplicated the call
+  // above on its key.
+  const recorded = await prisma.coachProductOrder.updateMany({
+    where: { id: order.id, refundedBps: 0 },
+    data: { refundedBps: refundBps, disputedAt: null },
+  })
+  if (recorded.count === 0) {
+    console.warn('[coach-products] a partial refund was already recorded for this order', { orderId: order.id })
+    return { refundedCents: 0, coachClawbackCents: 0 }
+  }
+
+  let coachClawbackCents = 0
+  if (order.transferredAt && (order.coachPayoutCents ?? 0) > 0) {
+    coachClawbackCents = Math.floor(((order.coachPayoutCents as number) * refundBps) / 10_000)
+    if (coachClawbackCents > 0) {
+      await takeBackCoachShare(
+        { ...order, coachPayoutCents: coachClawbackCents },
+        stripeApi,
+        now
+      )
+    }
+  }
+
+  console.info('[coach-products] an order was partly refunded', { orderId: order.id, refundBps })
+  return { refundedCents, coachClawbackCents }
 }

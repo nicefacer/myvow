@@ -1,4 +1,4 @@
-// Routing, role authorisation, and the passkey second-factor gate.
+// Routing, role authorisation, and the code second-factor gate.
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { COMPANY } from '@/lib/company'
@@ -148,7 +148,7 @@ function isAiTree(pathname: string): boolean {
 
 /**
  * Routes a signed-in-but-not-stepped-up user is still allowed to reach, so the
- * passkey gate itself is never caught by its own guard.
+ * verification gate itself is never caught by its own guard.
  */
 function isStepUpExempt(pathname: string): boolean {
   return (
@@ -383,14 +383,16 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     return NextResponse.redirect(new URL('/unauthorized', request.url))
   }
 
-  // --- Passkey second factor ----------------------------------------------
+  // --- Code second factor -------------------------------------------------
   // A password session alone is not enough to reach a dashboard. The gate
-  // enrols a passkey on first login, then verifies it on every later one.
-  if (!token.passkeyVerified && !isStepUpExempt(pathname)) {
+  // sends a six-digit code to the address the account already proved it
+  // controls -- unless this browser is one the member asked us to remember,
+  // which the gate itself checks before it sends anything.
+  if (!token.loginVerified && !isStepUpExempt(pathname)) {
     if (isAdminApi) {
-      return NextResponse.json({ error: 'Passkey verification required' }, { status: 401 })
+      return NextResponse.json({ error: 'Verification required' }, { status: 401 })
     }
-    const gateUrl = new URL('/auth/passkey', request.url)
+    const gateUrl = new URL('/auth/verify', request.url)
     // Opaque marker, not the readable path: the gate URL must not announce the
     // dashboard it is about to open. Decoded and re-validated at /auth/welcome.
     const next = encodeNext(pathname)
@@ -399,7 +401,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   }
 
   // Contact address and phone are NOT gated at login. Everyone lands on their
-  // dashboard straight after the passkey ceremony; the details are added or
+  // dashboard straight after verification; the details are added or
   // edited in Settings whenever the member chooses. The requirement for paid
   // clients, ambassadors, coaches and staff is enforced at the paid/role action
   // itself (checkout, applications, staff onboarding), never here.

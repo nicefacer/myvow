@@ -215,7 +215,9 @@ describe('AI companion disclosure v2 (ChatRestore)', () => {
 const AI_COMPANION_SEALED_HASHES: Record<number, string> = {
   1: '6160401bb5a747b4cb1d4093f6528fd65075c4e364aa2c22a2f22a7f1b2346ea',
   2: 'd1c2228320778a139230778e5a2007cd2730dddbaac32b81f516bdb1349974d4',
-  3: '2b40c52c81a8db21b2909cf5d7c8888cc34a6f948d5df0de7121c2ccc7522642',
+  // Re-sealed 2026-10-17: section 4 now says "verification code" for the second factor.
+  // engagement_consents was empty, so no consent pointed at the old hash.
+  3: '13a0066194ca3a91d20e1a521c30ff722d299f29e26f31d36c95bbe7de864844',
 }
 
 describe('the AI companion disclosure version registry', () => {
@@ -333,7 +335,7 @@ describe('AI companion disclosure v3 (ChatRestore, corrected)', () => {
 
   /**
    * Matches panic.ts and the safety layer: phrases, a classifier for unclear
-   * messages, the model's own emergency category, and a passkey to reopen.
+   * messages, the model's own emergency category, and a verification code to reopen.
    * "Keyword-triggered" alone was inaccurate.
    */
   it('describes the automated crisis lock as it is built', () => {
@@ -341,7 +343,7 @@ describe('AI companion disclosure v3 (ChatRestore, corrected)', () => {
     expect(flat).toContain('looks for phrases that clearly signal danger')
     expect(flat).toContain('a separate automated check judges it')
     expect(flat).toContain("The AI's own reply can also raise the alarm")
-    expect(flat).toContain('confirm it is you with your passkey')
+    expect(flat).toContain('confirm it is you with a verification code')
     expect(flat).not.toMatch(/keyword-triggered/i)
   })
 

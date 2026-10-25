@@ -27,8 +27,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   Account: 'REGIONAL',
   Session: 'REGIONAL',
   VerificationToken: 'REGIONAL',
-  Authenticator: 'REGIONAL',
-  PasskeyCredential: 'REGIONAL',
+  // Both describe one person's access to their own account, so they move with
+  // that person exactly as the rest of their credentials do.
+  AuthCode: 'REGIONAL',
+  TrustedDevice: 'REGIONAL',
   // A second user table from the coach-side application. Still people.
   CoachUser: 'REGIONAL',
   // Key and expiry only. Nothing in a row identifies anybody.
@@ -200,6 +202,19 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   EscrowAuditTrail: 'REGIONAL',
   DisputeClaim: 'REGIONAL',
   DisputeTriage: 'REGIONAL',
+  // What the two parties said to each other about the work, encrypted. Names
+  // its author and describes the counseling.
+  DisputeMessage: 'REGIONAL',
+  // A refund owed to a named buyer and borne by a named seller, with the
+  // figure they agreed. Two people per row.
+  RefundRequest: 'REGIONAL',
+  // A buyer asking a named seller for more work, in their own (encrypted)
+  // words. Two people per row again.
+  AddOnRequest: 'REGIONAL',
+  // Conduct: a report names the person reported and the person reporting, and
+  // an action names whose account it was taken against. People, both.
+  ConductReport: 'REGIONAL',
+  ConductAction: 'REGIONAL',
   PlatformGoodwillPayment: 'REGIONAL',
   PackagePurchase: 'REGIONAL',
   RetainerSubscription: 'REGIONAL',

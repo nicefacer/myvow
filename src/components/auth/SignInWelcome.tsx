@@ -91,7 +91,7 @@ export function SignInWelcome() {
           </h1>
 
           <p className="text-sm text-mv-ink/65 leading-relaxed mb-8">
-            Your password and your passkey both checked out. We are taking you to your{' '}
+            Your password and your verification code both checked out. We are taking you to your{' '}
             <span className="font-semibold text-mv-plum">{label}</span>.
           </p>
 

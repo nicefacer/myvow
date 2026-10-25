@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { trustWindowDays } from '@/lib/trusted-device'
 import { isSsoEnabled } from '@/lib/auth'
 import { safeNextPath } from '@/lib/safe-next'
 
@@ -57,6 +58,7 @@ export default async function ClientLoginPage({
     >
       <Suspense fallback={null}>
         <LoginForm
+          trustDays={trustWindowDays()}
           title="Member Portal"
           callbackUrl={callbackUrl}
           registerHref={registerHref}

@@ -1,0 +1,18 @@
+# Code owners for the money paths. Every outbound movement of money passes
+# through these files, so a change to any of them needs the owner's review.
+#
+# This file enforces nothing on its own. GitHub only requires a review from a
+# code owner once branch protection on the remote is set to "Require review
+# from Code Owners" for the protected branch. That is an owner-owned setting
+# on the GitHub remote and is not configured by this repository (decision D15).
+
+/src/lib/money/                          @nicefacer
+/src/lib/shop/ledger.ts                  @nicefacer
+/src/lib/shop/payouts.ts                 @nicefacer
+/src/lib/wallet/                         @nicefacer
+/src/lib/escrow/                         @nicefacer
+/src/lib/course-builder/sales.ts         @nicefacer
+/src/lib/coach-products/orders.ts        @nicefacer
+/src/app/api/webhooks/stripe/            @nicefacer
+/src/app/api/cron/                       @nicefacer
+/prisma/schema.prisma                    @nicefacer
