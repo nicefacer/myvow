@@ -88,6 +88,14 @@ export async function deleteAccount(userId: string) {
     await tx.session.deleteMany({ where: { userId } })
     await tx.account.deleteMany({ where: { userId } })
 
+    // Admin pages handed to this person. The `User` row is anonymised rather
+    // than deleted, so the cascade on admin_page_grants never fired, and a
+    // deleted account kept the standing access it had been given. Access has to
+    // be withdrawn explicitly. The admin_page_grant_events rows stay: they are
+    // append-only (the trigger would refuse the delete), and they name the
+    // person only by id, which the anonymisation below de-identifies.
+    await tx.adminPageGrant.deleteMany({ where: { userId } })
+
     // Anonymise the surviving user row.
     await tx.user.update({
       where: { id: userId },

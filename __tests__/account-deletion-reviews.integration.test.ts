@@ -33,6 +33,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
 const { deleteAccount } = require('@/lib/account-deletion')
+const { setGrantedPages } = require('@/lib/admin-pages/grants')
 const {
   claimReview,
   completeReview,
@@ -261,5 +262,36 @@ describe('an account deletion whose withdrawal cannot be recorded', () => {
     expect(row).toMatchObject({ status: 'CLAIMED', reviewerId: reviewer, submittedSummary: MEMBER_WORDS })
     const account = await prisma.user.findUnique({ where: { id: member.userId } })
     expect(account.status).not.toBe('DELETED')
+  })
+})
+
+/**
+ * deleteAccount anonymises the User row instead of deleting it, so the
+ * onDelete: Cascade on admin_page_grants never fires. Left alone, a deleted
+ * account would keep its standing admin-page grants -- and a grant is access.
+ * The history of those grants is a different matter: the events are append-only
+ * and name the person only by id, so the anonymised row de-identifies them.
+ */
+describe('deleting an account that holds admin pages', () => {
+  it('withdraws the grants and keeps the record of them', async () => {
+    const admin = await user('page-admin', 'ADMIN')
+    const holder = await user('page-holder', 'STAFF')
+    await setGrantedPages({
+      userId: holder.id,
+      pageKeys: ['events', 'chatrestore-cases'],
+      actorId: admin.id,
+    })
+    // A second person's grant must not go with it.
+    const bystander = await user('page-bystander', 'STAFF')
+    await setGrantedPages({ userId: bystander.id, pageKeys: ['events'], actorId: admin.id })
+
+    await deleteAccount(holder.id)
+
+    expect(await prisma.adminPageGrant.count({ where: { userId: holder.id } })).toBe(0)
+    expect(await prisma.adminPageGrant.count({ where: { userId: bystander.id } })).toBe(1)
+    expect(await prisma.adminPageGrantEvent.count({ where: { userId: holder.id } })).toBe(2)
+    expect(await prisma.user.findUnique({ where: { id: holder.id } })).toMatchObject({
+      status: 'DELETED',
+    })
   })
 })
