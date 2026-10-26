@@ -30,7 +30,7 @@ function testDatabaseUrl(): string {
 process.env.DATABASE_URL = testDatabaseUrl()
 
 const { prisma } = require('@/lib/prisma')
-const { grantedPageKeys, setGrantedPages } = require('@/lib/admin-pages/grants')
+const { grantedPageKeys, setGrantedPages, GrantsError } = require('@/lib/admin-pages/grants')
 
 const RUN = Date.now()
 
@@ -164,11 +164,70 @@ describe('setGrantedPages', () => {
     expect(await grantedPageKeys(other.id)).toEqual(['events'])
   })
 
+  describe('expectedHeld', () => {
+    // The caller decided what to allow from one read of what the person holds;
+    // this function reads again to work out what changes. If those two reads
+    // differ, the decision was about a different set from the one being written.
+    it('writes when the person holds exactly what the caller expected', async () => {
+      await setGrantedPages({ userId: staff.id, pageKeys: ['reports', 'events'], actorId: admin.id })
+
+      const r = await setGrantedPages({
+        userId: staff.id,
+        pageKeys: ['payroll'],
+        actorId: admin.id,
+        expectedHeld: ['reports', 'events'],
+      })
+      expect(r).toEqual({ granted: ['payroll'], revoked: ['events', 'reports'] })
+    })
+
+    it('refuses, and writes nothing, when the person holds something else', async () => {
+      await setGrantedPages({ userId: staff.id, pageKeys: ['events'], actorId: admin.id })
+      const eventsBefore = (await eventsFor(staff.id)).length
+
+      // The caller saw nothing held, as if the grant had been revoked between
+      // its read and this call: payroll would be created without anyone having
+      // approved it against the held set that is really there.
+      const attempt = setGrantedPages({
+        userId: staff.id,
+        pageKeys: ['payroll', 'events'],
+        actorId: admin.id,
+        expectedHeld: [],
+      })
+      await expect(attempt).rejects.toBeInstanceOf(GrantsError)
+      await expect(attempt).rejects.toMatchObject({ code: 'HELD_SET_CHANGED' })
+
+      expect(await grantedPageKeys(staff.id)).toEqual(['events'])
+      expect(await eventsFor(staff.id)).toHaveLength(eventsBefore)
+    })
+
+    it('refuses when the person gained a grant the caller did not see', async () => {
+      await setGrantedPages({ userId: staff.id, pageKeys: ['events'], actorId: admin.id })
+
+      await expect(
+        setGrantedPages({
+          userId: staff.id,
+          pageKeys: [],
+          actorId: admin.id,
+          expectedHeld: ['events', 'reports'],
+        })
+      ).rejects.toMatchObject({ code: 'HELD_SET_CHANGED' })
+      expect(await grantedPageKeys(staff.id)).toEqual(['events'])
+    })
+  })
+
   describe('a page key that is not in the registry', () => {
     it('is refused', async () => {
       await expect(
         setGrantedPages({ userId: staff.id, pageKeys: ['users'], actorId: admin.id })
       ).rejects.toThrow(/not assignable/i)
+    })
+
+    // Callers match on the code, not on the sentence, so rewording the message
+    // cannot turn a caller's mistake into a server fault.
+    it('is identified by a code, not by its wording', async () => {
+      await expect(
+        setGrantedPages({ userId: staff.id, pageKeys: ['users'], actorId: admin.id })
+      ).rejects.toMatchObject({ name: 'GrantsError', code: 'NOT_ASSIGNABLE' })
     })
 
     // Rejected before the transaction opens, so a valid key beside a bad one is

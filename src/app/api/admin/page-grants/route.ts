@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { grantedPageKeys, setGrantedPages } from '@/lib/admin-pages/grants'
+import { GrantsError, grantedPageKeys, setGrantedPages } from '@/lib/admin-pages/grants'
 import { ADMIN_PAGES, adminPageByKey, type AdminPagePortal } from '@/lib/admin-pages/registry'
 
 /**
@@ -16,9 +16,11 @@ import { ADMIN_PAGES, adminPageByKey, type AdminPagePortal } from '@/lib/admin-p
  * setGrantedPages is storage and already refuses a key the registry does not
  * list. What it cannot know is whether the *person* may hold the page, so those
  * checks live here, and only ever on grants being added. Taking a grant away is
- * always allowed: a suspended account or a demoted staff member is exactly where
- * stale grants turn up, and refusing the revocation would make them impossible
- * to clean up.
+ * allowed: a suspended account or a demoted staff member is exactly where stale
+ * grants turn up, and refusing the revocation would make them impossible to
+ * clean up. "Always" holds for a request that adds nothing. One that also adds a
+ * key is refused whole, so a stale grant is cleared by sending the set without
+ * the new key, not alongside it.
  */
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN']
@@ -114,9 +116,14 @@ export async function GET(request: Request) {
   // checkbox that grants nothing, and a page for the other portal would be one
   // the PUT refuses. Only what a checkbox renders is sent, not the registry's
   // routing detail.
-  const pages = ADMIN_PAGES.filter((p) => p.wired && p.portals.includes(target.role as AdminPagePortal)).map(
-    ({ key, label, description }) => ({ key, label, description })
-  )
+  // A person PUT refuses every add for gets none either: ticking a box that is
+  // always answered with an error is a worse panel than an empty one.
+  const pages =
+    target.status !== 'ACTIVE'
+      ? []
+      : ADMIN_PAGES.filter((p) => p.wired && p.portals.includes(target.role as AdminPagePortal)).map(
+          ({ key, label, description }) => ({ key, label, description })
+        )
 
   return NextResponse.json({ pages, granted: await grantedPageKeys(userId) })
 }
@@ -140,11 +147,16 @@ export async function PUT(request: Request) {
   }
 
   try {
-    return NextResponse.json(await setGrantedPages({ userId, pageKeys, actorId }))
+    return NextResponse.json(await setGrantedPages({ userId, pageKeys, actorId, expectedHeld: held }))
   } catch (err) {
-    // The one failure that is the caller's: setGrantedPages names it before it
-    // opens a transaction. Anything else is a real fault and must stay a 500.
-    if (err instanceof Error && /^Not assignable/.test(err.message)) return refuse(err.message, 400)
+    if (err instanceof GrantsError) {
+      // The request was well-formed and lost a race, not a mistake: 409 tells
+      // the panel to reload and look again rather than to fix its input.
+      if (err.code === 'HELD_SET_CHANGED') {
+        return refuse("This person's pages were changed by someone else while you were saving. Reload and try again.", 409)
+      }
+      return refuse(err.message, 400)
+    }
     throw err
   }
 }

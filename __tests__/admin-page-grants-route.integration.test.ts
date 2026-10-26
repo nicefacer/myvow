@@ -248,6 +248,66 @@ describe('PUT /api/admin/page-grants', () => {
     expect(await grantedPageKeys(target.id)).toEqual([])
   })
 
+  it('refuses an unwired page that both portals share, for an ambassador', async () => {
+    // The staff-only loop above never reaches the ambassador side of the check.
+    const target = await createUser('unwired-ambassador', 'VOLUNTEER')
+
+    const res = await put({ userId: target.id, pageKeys: ['content-approval'] })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('Content Approval')
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('treats a duplicate key in one body as one grant, and refuses it as one', async () => {
+    const staffTarget = await createUser('duplicate-staff', 'STAFF')
+    const ok = await put({ userId: staffTarget.id, pageKeys: ['events', 'events'] })
+    expect(await ok.json()).toEqual({ granted: ['events'], revoked: [] })
+
+    const ambassador = await createUser('duplicate-ambassador', 'VOLUNTEER')
+    const refused = await put({ userId: ambassador.id, pageKeys: ['payroll', 'payroll'] })
+    expect(refused.status).toBe(400)
+    expect(await grantedPageKeys(ambassador.id)).toEqual([])
+  })
+
+  it.each(['Events', 'EVENTS', ' events', 'events ', 'events/'])(
+    'does not take %j for the page it resembles',
+    async (key) => {
+      const target = await createUser('near-miss', 'STAFF')
+
+      const res = await put({ userId: target.id, pageKeys: [key] })
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/not assignable/i)
+      expect(await grantedPageKeys(target.id)).toEqual([])
+    }
+  )
+
+  it('answers 409 and creates nothing when the held set changes under it', async () => {
+    // An ambassador carrying a stale payroll grant: held, so not an add, so the
+    // cross-portal refusal never looks at it. Another admin then revokes it
+    // between this route's read and the write, which would turn the retained
+    // key into a brand new payroll grant for an ambassador that no refusal saw.
+    const target = await createUser('race', 'VOLUNTEER')
+    await prisma.adminPageGrant.create({
+      data: { userId: target.id, pageKey: 'payroll', grantedById: admin.id },
+    })
+
+    const delegate = prisma.adminPageGrant
+    const realFindMany = delegate.findMany.bind(delegate)
+    const spy = jest.spyOn(delegate, 'findMany').mockImplementationOnce(async (args: unknown) => {
+      const rows = await realFindMany(args)
+      await delegate.deleteMany({ where: { userId: target.id } })
+      return rows
+    })
+    try {
+      const res = await put({ userId: target.id, pageKeys: ['payroll', 'events'] })
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toMatch(/changed/i)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
   it('still lets an admin revoke a grant that sits on an unwired page', async () => {
     const target = await createUser('revoke-unwired', 'STAFF')
     await prisma.adminPageGrant.create({
@@ -388,6 +448,20 @@ describe('GET /api/admin/page-grants', () => {
     const res = await get(target.id)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ pages: [], granted: [] })
+  })
+
+  it.each([
+    ['an administrator', 'ADMIN', 'ACTIVE'],
+    ['a super admin', 'SUPER_ADMIN', 'ACTIVE'],
+    ['a suspended staff member', 'STAFF', 'SUSPENDED'],
+    ['a banned ambassador', 'VOLUNTEER', 'BANNED'],
+    ['a deleted staff member', 'STAFF', 'DELETED'],
+  ])('offers nothing for %s, since every tick would be refused', async (_name, role, status) => {
+    const target = await createUser(`get-${status}-${role}`, role, { status })
+
+    const res = await get(target.id)
+    expect(res.status).toBe(200)
+    expect((await res.json()).pages).toEqual([])
   })
 
   it('answers 400 without a userId and 404 for a person who does not exist', async () => {

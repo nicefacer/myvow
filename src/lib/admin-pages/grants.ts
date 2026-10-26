@@ -17,6 +17,29 @@ import { adminPageByKey } from '@/lib/admin-pages/registry'
  */
 
 /**
+ * A refusal setGrantedPages makes on purpose, as opposed to a fault.
+ *
+ * Callers match on `code`, never on the message. The message is a sentence for a
+ * person to read and gets reworded; a caller that matched on its first words
+ * would turn every such rewording into a 500.
+ *
+ * - NOT_ASSIGNABLE: a key the registry does not list. The caller's mistake.
+ * - HELD_SET_CHANGED: the person's grants are not what the caller decided
+ *   against. Nothing was written; the caller should read again and re-decide.
+ */
+export type GrantsErrorCode = 'NOT_ASSIGNABLE' | 'HELD_SET_CHANGED'
+
+export class GrantsError extends Error {
+  constructor(
+    readonly code: GrantsErrorCode,
+    message: string
+  ) {
+    super(message)
+    this.name = 'GrantsError'
+  }
+}
+
+/**
  * Page keys the person holds, sorted so the same set always reads the same way.
  *
  * Keys are returned as stored, not filtered against the registry: a key the
@@ -45,11 +68,21 @@ export async function grantedPageKeys(userId: string): Promise<string[]> {
  * A revoke that loses its race can find the row already gone and still write
  * its event; the log then shows two revocations of one grant, which overstates
  * what happened but never hides it.
+ *
+ * A caller that decides whether a grant is allowed -- the route does, from the
+ * person's role, status and the page -- passes the set it decided against as
+ * `expectedHeld`. This function reads what is held for itself, so without it the
+ * decision and the write hang off two reads with nothing between them: an admin
+ * who revokes a stale grant in the gap turns a key the caller treated as
+ * already held into a brand new grant that no check saw. When the two reads
+ * differ nothing is written and HELD_SET_CHANGED says so, which also stops the
+ * unique-index race above from being the only thing that notices.
  */
 export async function setGrantedPages(input: {
   userId: string
   pageKeys: string[]
   actorId: string
+  expectedHeld?: string[]
 }): Promise<{ granted: string[]; revoked: string[] }> {
   const { userId, actorId } = input
   const wanted = [...new Set(input.pageKeys)]
@@ -58,10 +91,18 @@ export async function setGrantedPages(input: {
   // caller never gets half of what it asked for.
   const unknown = wanted.filter((key) => !adminPageByKey(key))
   if (unknown.length > 0) {
-    throw new Error(`Not assignable: ${unknown.join(', ')} is not an admin page that can be granted`)
+    throw new GrantsError('NOT_ASSIGNABLE', `Not assignable: ${unknown.join(', ')} is not an admin page that can be granted`)
   }
 
   const held = await grantedPageKeys(userId)
+  if (input.expectedHeld) {
+    // As sets, not element by element: the database orders by its own collation,
+    // which need not agree with JavaScript's on keys containing hyphens.
+    const expected = new Set(input.expectedHeld)
+    if (expected.size !== held.length || held.some((key) => !expected.has(key))) {
+      throw new GrantsError('HELD_SET_CHANGED', "This person's pages changed while the request was being handled")
+    }
+  }
   const granted = wanted.filter((key) => !held.includes(key)).sort()
   const revoked = held.filter((key) => !wanted.includes(key)).sort()
 
