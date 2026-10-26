@@ -19,11 +19,8 @@ jest.mock('@/lib/admin-pages/grants', () => ({ grantedPageKeys: jest.fn() }))
 
 import { render, screen, within } from '@testing-library/react'
 import { HeartHandshake, ShieldCheck } from 'lucide-react'
-import {
-  ADMIN_PAGE_ICONS,
-  grantedAdminSection,
-  type GrantedPageView,
-} from '@/components/layout/granted-admin-section'
+import { ADMIN_PAGE_ICONS, grantedAdminSection } from '@/components/layout/granted-admin-section'
+import type { GrantedPageView } from '@/lib/admin-pages/granted-nav'
 import { StaffPortalChrome } from '@/components/layout/StaffPortalChrome'
 import { AmbassadorPortalChrome } from '@/components/layout/AmbassadorPortalChrome'
 import { ADMIN_PAGES } from '@/lib/admin-pages/registry'

@@ -19,10 +19,8 @@ import {
   Wallet,
 } from 'lucide-react'
 import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
-import {
-  withGrantedAdminSection,
-  type GrantedPageView,
-} from '@/components/layout/granted-admin-section'
+import { withGrantedAdminSection } from '@/components/layout/granted-admin-section'
+import type { GrantedPageView } from '@/lib/admin-pages/granted-nav'
 
 const SECTIONS: PortalNavSection[] = [
   {

@@ -16,21 +16,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { PortalNavSection } from '@/components/layout/PortalShell'
+import type { GrantedPageView } from '@/lib/admin-pages/granted-nav'
 
-/**
- * One admin page a person has been given, as the sidebar needs it.
- *
- * `icon` is a lucide export NAME. The server layouts build these from the
- * registry and hand them to a client component, and a component is a function:
- * it does not serialise, so passing one would fail at runtime while typechecking
- * fine. The name is turned into the component here, on the client side.
- */
-export interface GrantedPageView {
-  key: string
-  href: string
-  label: string
-  icon: string
-}
+// Re-exported so the brief's interface (`GrantedPageView` from this module) still holds.
+export type { GrantedPageView }
 
 /**
  * Listed by hand, not `import * as icons`, so the bundle carries these twelve
