@@ -84,6 +84,16 @@ function refusalFor(target: { role: string; status: string }, pageKeys: string[]
     const offered = [...new Set(wrongPortal.flatMap((p) => p!.portals))].map((p) => PORTAL_NOUN[p])
     return `${names} can only be given to ${offered.join(' or ')}, and this account's role is ${target.role}.`
   }
+
+  // A page whose guard does not honour grants yet. The grant would open nothing
+  // today and then go live the day the page is wired, with nobody having decided
+  // it: an access change that arrives as a side effect of unrelated work. The
+  // panel never lists these, so this closes the path that skips the panel.
+  const dormant = pageKeys.map((key) => adminPageByKey(key)).filter((page) => page && !page.wired)
+  if (dormant.length > 0) {
+    const names = dormant.map((p) => p!.label).join(', ')
+    return `${names} cannot be granted yet: the page does not honour grants, so a grant would open nothing now and switch on without anyone deciding when the page is wired.`
+  }
   return null
 }
 

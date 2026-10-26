@@ -231,6 +231,37 @@ describe('PUT /api/admin/page-grants', () => {
     expect(await grantedPageKeys(target.id)).toEqual([])
   })
 
+  it('refuses a page whose guard does not honour grants yet, naming it', async () => {
+    // A grant on an unwired page opens nothing today, then goes live the day
+    // that page is wired, with nobody having decided it. The panel never offers
+    // these; this is the API-level path.
+    const target = await createUser('unwired', 'STAFF')
+    const unwired = ADMIN_PAGES.filter((p: { wired: boolean }) => !p.wired)
+    expect(unwired.length).toBeGreaterThan(0)
+
+    for (const page of unwired.filter((p: { portals: string[] }) => p.portals.includes('STAFF'))) {
+      const res = await put({ userId: target.id, pageKeys: ['events', page.key] })
+      expect([page.key, res.status]).toEqual([page.key, 400])
+      expect((await res.json()).error).toContain(page.label)
+    }
+    // The wired page in the same set is not granted on the side.
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('still lets an admin revoke a grant that sits on an unwired page', async () => {
+    const target = await createUser('revoke-unwired', 'STAFF')
+    await prisma.adminPageGrant.create({
+      data: { userId: target.id, pageKey: 'volunteers', grantedById: admin.id },
+    })
+    await put({ userId: target.id, pageKeys: ['volunteers', 'events'] })
+    expect(await grantedPageKeys(target.id)).toEqual(['events', 'volunteers'])
+
+    const res = await put({ userId: target.id, pageKeys: ['events'] })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ granted: [], revoked: ['volunteers'] })
+    expect(await grantedPageKeys(target.id)).toEqual(['events'])
+  })
+
   it('refuses a MEMBER who merely has isStaff set, naming the role', async () => {
     const target = await createUser('member-staff-flag', 'MEMBER', { isStaff: true })
 
