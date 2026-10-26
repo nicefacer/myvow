@@ -1,89 +1,29 @@
-'use client'
-
 import { ReactNode } from 'react'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import '../../globals.css'
-import {
-  LayoutDashboard,
-  Users,
-  CalendarDays,
-  ClipboardList,
-  Wallet,
-  BookMarked,
-  MessagesSquare,
-  Sparkles,
-  LifeBuoy,
-  Quote,
-  HeartHandshake,
-  FileText,
-  Target,
-  UsersRound,
-  Store,
-} from 'lucide-react'
-import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
+import { requireUser } from '@/lib/session'
+import { grantedPageKeys } from '@/lib/admin-pages/grants'
+import { ADMIN_PAGES } from '@/lib/admin-pages/registry'
+import { StaffPortalChrome } from '@/components/layout/StaffPortalChrome'
+import type { GrantedPageView } from '@/components/layout/granted-admin-section'
 
-const SECTIONS: PortalNavSection[] = [
-  {
-    label: 'My Work',
-    items: [
-      { name: 'Overview', href: '/staff/dashboard', icon: LayoutDashboard },
-      { name: 'ChatRestore', href: '/staff/dashboard/chatrestore', icon: Sparkles },
-      { name: 'Journal', href: '/staff/dashboard/journal', icon: BookMarked },
-      { name: 'Community', href: '/staff/dashboard/community', icon: MessagesSquare },
-      { name: 'Groups', href: '/staff/dashboard/groups', icon: UsersRound },
-      { name: 'Prayer Circles', href: '/staff/dashboard/prayer-circles', icon: HeartHandshake },
-      { name: 'Friends', href: '/staff/dashboard/friends', icon: Users },
-    ],
-  },
-  {
-    label: 'Explore',
-    items: [
-      { name: 'My Shop', href: '/staff/dashboard/shop', icon: Store },
-      { name: 'Earnings', href: '/staff/dashboard/earnings', icon: Wallet },
-      { name: 'Blog', href: '/staff/dashboard/blog', icon: FileText },
-      { name: 'Events', href: '/staff/dashboard/events', icon: CalendarDays },
-      { name: 'Programs', href: '/staff/dashboard/programs', icon: Target },
-    ],
-  },
-  {
-    label: 'Administration',
-    items: [
-      { name: 'Beneficiaries', href: '/admin/beneficiaries', icon: Users },
-      { name: 'Events', href: '/admin/events', icon: CalendarDays },
-      { name: 'Programs', href: '/admin/reports', icon: ClipboardList },
-      { name: 'My Payroll', href: '/admin/payroll', icon: Wallet },
-    ],
-  },
-  {
-    label: 'Community & Care',
-    items: [
-      { name: 'Testimonials', href: '/staff/dashboard/testimonials', icon: Quote },
-      { name: 'Support', href: '/staff/dashboard/support', icon: LifeBuoy },
-      {
-        name: 'Start Your Restoration',
-        href: '/staff/dashboard/start-your-restoration',
-        icon: HeartHandshake,
-        soon: true,
-      },
-    ],
-  },
-]
+export default async function StaffDashboardLayout({ children }: { children: ReactNode }) {
+  const user = await requireUser('/auth/s/login')
+  const held = new Set(await grantedPageKeys(user.id))
 
-export default function StaffDashboardLayout({ children }: { children: ReactNode }) {
+  // Filtering ADMIN_PAGES, not the held keys, is what puts the rows in registry
+  // order. A page only shows if it is wired and offered to this role: a grant row
+  // can exist for a page the guard will refuse, and a link that lands on
+  // /unauthorized is the dead link this section replaced.
+  // `icon` stays a string: this prop crosses to a client component.
+  const granted: GrantedPageView[] = ADMIN_PAGES.filter(
+    (p) => held.has(p.key) && p.wired && (p.portals as readonly string[]).includes(user.role)
+  ).map(({ key, href, label, icon }) => ({ key, href, label, icon }))
+
   return (
     <AuthProvider>
-      <PortalShell
-        portalName="Staff"
-        homeHref="/staff/dashboard"
-        settingsHref="/staff/dashboard/settings"
-        roleLabel="Staff"
-        sections={SECTIONS}
-        upgradeHref="/staff/dashboard/upgrade"
-        notificationsHref="/staff/dashboard/notifications"
-      >
-        {children}
-      </PortalShell>
+      <StaffPortalChrome granted={granted}>{children}</StaffPortalChrome>
       <Toaster />
     </AuthProvider>
   )

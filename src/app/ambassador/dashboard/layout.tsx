@@ -1,80 +1,29 @@
-'use client'
-
 import { ReactNode } from 'react'
 import { AuthProvider } from '@/components/auth-provider'
 import { Toaster } from '@/components/ui/toaster'
 import '../../globals.css'
-import {
-  LayoutDashboard,
-  FileText,
-  CalendarDays,
-  Target,
-  Users,
-  BookMarked,
-  MessagesSquare,
-  Sparkles,
-  LifeBuoy,
-  Quote,
-  HeartHandshake,
-  UsersRound,
-  ShieldCheck,
-  Store,
-  Wallet,
-} from 'lucide-react'
-import { PortalShell, type PortalNavSection } from '@/components/layout/PortalShell'
+import { requireUser } from '@/lib/session'
+import { grantedPageKeys } from '@/lib/admin-pages/grants'
+import { ADMIN_PAGES } from '@/lib/admin-pages/registry'
+import { AmbassadorPortalChrome } from '@/components/layout/AmbassadorPortalChrome'
+import type { GrantedPageView } from '@/components/layout/granted-admin-section'
 
-const SECTIONS: PortalNavSection[] = [
-  {
-    label: 'My Space',
-    items: [
-      { name: 'Overview', href: '/ambassador/dashboard', icon: LayoutDashboard },
-      { name: 'ChatRestore', href: '/ambassador/dashboard/chatrestore', icon: Sparkles },
-      { name: 'Journal', href: '/ambassador/dashboard/journal', icon: BookMarked },
-      { name: 'Community', href: '/ambassador/dashboard/community', icon: MessagesSquare },
-      { name: 'Groups', href: '/ambassador/dashboard/groups', icon: UsersRound },
-      { name: 'Prayer Circles', href: '/ambassador/dashboard/prayer-circles', icon: HeartHandshake },
-      { name: 'Friends', href: '/ambassador/dashboard/friends', icon: Users },
-      { name: 'Group Oversight', href: '/ambassador/dashboard/group-oversight', icon: ShieldCheck },
-    ],
-  },
-  {
-    label: 'Outreach',
-    items: [
-      { name: 'Referrals', href: '/ambassador/dashboard/referrals', icon: Users },
-      { name: 'Blog Drafts', href: '/ambassador/dashboard/blog', icon: FileText },
-      { name: 'Host Events', href: '/ambassador/dashboard/events', icon: CalendarDays },
-      { name: 'My Shop', href: '/ambassador/dashboard/shop', icon: Store },
-      { name: 'Earnings', href: '/ambassador/dashboard/earnings', icon: Wallet },
-      { name: 'Programs', href: '/ambassador/dashboard/programs', icon: Target },
-      { name: 'Testimonials', href: '/ambassador/dashboard/testimonials', icon: Quote },
-      {
-        name: 'Start Your Restoration',
-        href: '/ambassador/dashboard/start-your-restoration',
-        icon: HeartHandshake,
-        soon: true,
-      },
-    ],
-  },
-  {
-    label: 'Help',
-    items: [{ name: 'Support', href: '/ambassador/dashboard/support', icon: LifeBuoy }],
-  },
-]
+export default async function AmbassadorDashboardLayout({ children }: { children: ReactNode }) {
+  const user = await requireUser('/auth/a/login')
+  const held = new Set(await grantedPageKeys(user.id))
 
-export default function AmbassadorDashboardLayout({ children }: { children: ReactNode }) {
+  // Filtering ADMIN_PAGES, not the held keys, is what puts the rows in registry
+  // order. A page only shows if it is wired and offered to this role: a grant row
+  // can exist for a page the guard will refuse, and a link that lands on
+  // /unauthorized is the dead link this section replaced.
+  // `icon` stays a string: this prop crosses to a client component.
+  const granted: GrantedPageView[] = ADMIN_PAGES.filter(
+    (p) => held.has(p.key) && p.wired && (p.portals as readonly string[]).includes(user.role)
+  ).map(({ key, href, label, icon }) => ({ key, href, label, icon }))
+
   return (
     <AuthProvider>
-      <PortalShell
-        portalName="Ambassador"
-        homeHref="/ambassador/dashboard"
-        settingsHref="/ambassador/dashboard/settings"
-        roleLabel="Ambassador"
-        sections={SECTIONS}
-        upgradeHref="/ambassador/dashboard/upgrade"
-        notificationsHref="/ambassador/dashboard/notifications"
-      >
-        {children}
-      </PortalShell>
+      <AmbassadorPortalChrome granted={granted}>{children}</AmbassadorPortalChrome>
       <Toaster />
     </AuthProvider>
   )
