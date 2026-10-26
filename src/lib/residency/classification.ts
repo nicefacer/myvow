@@ -400,6 +400,12 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // reviewer whose claim was released: a row about two identifiable people,
   // the same reasoning as CaseAccessEvent. It moves with the member.
   ReviewClaimEvent: 'REGIONAL',
+  // A grant names the person who holds an admin page and the administrator who
+  // gave it; the event row names the same two people and says whether access
+  // was given or taken away. Both describe identifiable people's access to
+  // staff surfaces, so both move with the holder.
+  AdminPageGrant: 'REGIONAL',
+  AdminPageGrantEvent: 'REGIONAL',
   // A couple's milestones, keyed on their pseudonymous subject token.
   MarriageMilestone: 'REGIONAL',
 

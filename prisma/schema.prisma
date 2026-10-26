@@ -92,6 +92,17 @@ model User {
   /// relation above because the two answer different questions: what did this
   /// reviewer do, and what was undone to them.
   claimsReleased       ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
+  /// Admin pages an administrator has handed to this person. Cascades with the
+  /// user: a grant is only meaningful while its holder exists.
+  adminPageGrants      AdminPageGrant[]           @relation("AdminPageGrantHolder")
+  /// Grants this person issued as an administrator. Restrict, so an admin who
+  /// still has grants standing under their name cannot be deleted out from
+  /// under the record of who authorised them.
+  adminGrantsIssued    AdminPageGrant[]           @relation("AdminPageGrantIssuer")
+  /// Grants and revocations that concerned this person as the holder.
+  adminGrantChanges    AdminPageGrantEvent[]      @relation("AdminPageGrantSubject")
+  /// Grants and revocations this person made as an administrator.
+  adminGrantMoves      AdminPageGrantEvent[]      @relation("AdminPageGrantActor")
   // Community + journal + payments + gamification
   communityPosts       CovenantCommunityPost[]
   communityComments    CovenantCommunityComment[]
@@ -1394,6 +1405,95 @@ model ReviewClaimEvent {
   @@index([previousHolderId, createdAt])
   @@index([staffUserId, createdAt])
   @@map("review_claim_events")
+}
+
+/// One /admin page an administrator has handed to one named staff member or
+/// ambassador. The pages that may be handed out are named in code
+/// (src/lib/admin-pages/registry.ts); this table says only who holds which.
+///
+/// Revocation deletes the row rather than marking it, so "who holds this page
+/// now" is a plain read and a revoked page cannot linger as a column somebody
+/// forgets to filter on. The cost is that this table cannot say a revocation
+/// ever happened, which is what AdminPageGrantEvent is for: both are written in
+/// one transaction.
+///
+/// `pageKey` is not a foreign key because the registry is code, not a table.
+/// A key the registry later drops is left standing here and simply stops
+/// matching a page, which is the safe direction to fail in.
+model AdminPageGrant {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Who holds the page. Cascade, because a grant belongs to its holder; the
+  /// history of it survives in AdminPageGrantEvent.
+  userId String
+  user   User   @relation("AdminPageGrantHolder", fields: [userId], references: [id], onDelete: Cascade)
+
+  pageKey String @db.VarChar(64)
+
+  /// The administrator who handed it over. Restrict, because a standing grant
+  /// whose issuer has been deleted accounts for nobody.
+  grantedById String
+  grantedBy   User   @relation("AdminPageGrantIssuer", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  // One standing grant per person per page. It is also what lets a repeated
+  // grant be refused rather than doubled, and it covers the holder foreign key.
+  @@unique([userId, pageKey])
+  // "Everyone who holds this page", read when a page is reviewed for removal.
+  @@index([pageKey])
+  @@map("admin_page_grants")
+}
+
+/// Whether an AdminPageGrantEvent records a page being handed over or taken
+/// back.
+enum AdminPageGrantAction {
+  GRANTED
+  REVOKED
+}
+
+/// The record of every admin page granted or revoked.
+///
+/// AdminPageGrant deletes a row to revoke, so once a page is taken back nothing
+/// on that table shows it was ever held. This is the only trace, which makes
+/// it the thing to answer "did this person have that page when they did that",
+/// and the thing a person with a database session and a reason to hide a
+/// grant would reach for first.
+///
+/// Append-only by trigger with no exception, the same as CaseAccessEvent: "this
+/// admin revoked that page at that time" has no later revision, and the people
+/// able to reach the table are the people it records.
+///
+/// Both users are Restrict, for the reason CaseAccessEvent gives: an audit row
+/// whose actor has been deleted accounts for nobody. Unlike the grant itself,
+/// the holder is Restrict here too: a cascade would run into the trigger
+/// halfway through deleting the user, and a plain foreign-key refusal says
+/// what is wrong where an "append-only" error from that cascade would not.
+model AdminPageGrantEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  action AdminPageGrantAction
+
+  /// Whose access changed.
+  userId String
+  user   User   @relation("AdminPageGrantSubject", fields: [userId], references: [id], onDelete: Restrict)
+
+  /// Copied as a string, not a reference, so the row still says which page it
+  /// was after the registry has dropped the key.
+  pageKey String @db.VarChar(64)
+
+  /// The administrator who made the change.
+  actorId String
+  actor   User   @relation("AdminPageGrantActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  // One person's history, and it also covers the holder foreign key.
+  @@index([userId, createdAt])
+  // One page's history. The actor foreign key is left unindexed: "everything
+  // this admin did" is an occasional audit read, not a hot path.
+  @@index([pageKey, createdAt])
+  @@map("admin_page_grant_events")
 }
 
 // === COMMUNITY (Safe Rooms) — covenathelp.md §community ===
