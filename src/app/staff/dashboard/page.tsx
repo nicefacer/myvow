@@ -66,7 +66,7 @@ export default async function StaffDashboardPage() {
       label: 'Cases awaiting review',
       value: openReviews,
       icon: ClipboardList,
-      href: '/staff/dashboard/reviews',
+      href: '/admin/chatrestore-cases',
       // Said in words, not in colour alone, for the reason the queue itself
       // marks a breached row in words: a tile whose only signal is that it
       // turned red says nothing to a colour-blind reader or in a screenshot.
@@ -131,7 +131,7 @@ export default async function StaffDashboardPage() {
             risk level, and the reason for escalation) so you never start cold.
           </p>
           <Link
-            href="/staff/dashboard/reviews"
+            href="/admin/chatrestore-cases"
             className="inline-flex items-center gap-1.5 bg-white text-plum-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-mv-mist transition-colors"
           >
             Open the review queue

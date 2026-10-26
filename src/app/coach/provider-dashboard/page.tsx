@@ -343,7 +343,7 @@ export default async function ProviderDashboardPage() {
                   routing one.
                 */}
                 <Link
-                  href="/staff/dashboard/reviews"
+                  href="/admin/chatrestore-cases"
                   className="shrink-0 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors shadow-sm"
                 >
                   Review case profile

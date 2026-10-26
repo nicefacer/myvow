@@ -22,12 +22,6 @@ interface AdminNavItem {
   href: string
   icon: LucideIcon
   label: string
-  /**
-   * Set on the one destination that is outside the /admin layout, so the row
-   * can say so before it is clicked rather than the chrome changing unexplained
-   * afterwards.
-   */
-  leavesAdmin?: boolean
 }
 
 const ADMIN_NAV: AdminNavItem[] = [
@@ -35,24 +29,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/mission-critical', icon: BarChart3, label: 'Mission-Critical Metrics' },
   { href: '/admin/chatrestore-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
   { href: '/admin/chatrestore-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
-  // The queue itself lives in the staff tree, because STAFF works it and the
-  // /admin tree admits only ADMIN and SUPER_ADMIN. Linked directly rather than
-  // through the /admin/chatrestore-cases redirect so the sidebar does not cost
-  // an extra hop.
-  //
-  // `leavesAdmin` is why it is marked. This is the one item that navigates out
-  // of the /admin layout, so following it takes the admin sidebar away and puts
-  // the staff chrome in its place. That is the accepted cost of having one
-  // queue instead of two, but an admin who clicks a sidebar link and watches
-  // the sidebar disappear has every reason to read it as a bug and go looking
-  // for the page that broke -- so the row says beforehand that it is going
-  // somewhere else.
-  {
-    href: '/staff/dashboard/reviews',
-    icon: HeartHandshake,
-    label: 'ChatRestore: Case Reviews',
-    leavesAdmin: true,
-  },
+  { href: '/admin/chatrestore-cases', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },
   // The supply side of the case-review queue above: approved pastoral coaches
   // and their caseloads. Kept inside /admin (ADMIN and SUPER_ADMIN only) because
   // it is read-only oversight, not a step staff take to route a case.
@@ -167,31 +144,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     : 'hover:bg-gray-800 hover:text-white',
                   collapsed && 'justify-center px-2'
                 )}
-                title={
-                  item.leavesAdmin
-                    ? `${item.label} (opens in the staff area, outside the admin panel)`
-                    : collapsed
-                      ? item.label
-                      : undefined
-                }
+                title={collapsed ? item.label : undefined}
               >
                 <item.icon className="h-4 w-4 flex-shrink-0" />
                 {!collapsed && <span>{item.label}</span>}
-                {/*
-                  The affordance for the one link that changes the chrome. It
-                  reads as "this goes somewhere else" the way an external-link
-                  mark does, so the admin sidebar vanishing on arrival is the
-                  announced outcome rather than a page that looks broken. The
-                  title above says it in words for anyone who cannot see the
-                  mark, and it is kept when collapsed because that is exactly
-                  when the label is not there to explain it.
-                */}
-                {item.leavesAdmin && (
-                  <ArrowUpRight
-                    aria-hidden="true"
-                    className={cn('h-3 w-3 flex-shrink-0 opacity-60', !collapsed && 'ml-auto')}
-                  />
-                )}
               </Link>
             )
           })}

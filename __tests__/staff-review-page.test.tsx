@@ -1,12 +1,13 @@
 /**
- * The three server surfaces the queue is reached through, and what each of them
+ * The server surfaces the queue is reached through, and what each of them
  * decides before it renders anything.
  *
  * The component the reviewer touches has its own suite in queue-table.test.tsx.
  * What is asserted here is everything that happens above it: who is allowed to
  * see the queue at all, what a hand-edited `?status=` is read as, whether the
- * staff dashboard's tile counts what it claims to count, and whether the old
- * address still leads anywhere.
+ * staff dashboard's tile counts what it claims to count. Where the queue is
+ * addressed, and that the old address still leads to it, is
+ * review-queue-address.test.ts.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 
@@ -44,9 +45,8 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { listQueue, type QueueRow } from '@/lib/reviews/queue'
 import { describeHolders } from '@/lib/reviews/holders'
-import StaffReviewQueuePage from '@/app/staff/dashboard/reviews/page'
+import StaffReviewQueuePage from '@/app/admin/chatrestore-cases/page'
 import StaffDashboardPage from '@/app/staff/dashboard/page'
-import ChatRestoreCasesRedirect from '@/app/admin/chatrestore-cases/page'
 import { GET as listReviews } from '@/app/api/admin/reviews/route'
 
 const asRedirect = () => redirect as unknown as jest.Mock
@@ -287,60 +287,12 @@ describe('the staff dashboard review tile', () => {
     expect(screen.queryByText(/past their deadline/)).not.toBeInTheDocument()
   })
 
-  it('points the tile at the queue in the staff tree, not at the admin address', async () => {
+  it('points the tile at the queue where it is served, not at the address that forwards to it', async () => {
     counts(4, 0)
     render(await StaffDashboardPage())
 
     const tile = screen.getByText('Cases awaiting review').closest('a')
-    expect(tile).toHaveAttribute('href', '/staff/dashboard/reviews')
-  })
-})
-
-/**
- * The old address. The admin sidebar, the staff dashboard and the provider
- * dashboard all pointed at /admin/chatrestore-cases, and a dead link there
- * sends a reviewer to a 404 instead of to the queue.
- */
-describe('/admin/chatrestore-cases', () => {
-  async function follow(status?: string): Promise<string> {
-    try {
-      await ChatRestoreCasesRedirect({
-        searchParams: Promise.resolve(status === undefined ? {} : { status }),
-      })
-    } catch (error) {
-      const match = /^NEXT_REDIRECT:(.*)$/.exec((error as Error).message)
-      if (match) return match[1]
-      throw error
-    }
-    throw new Error('the old address rendered instead of redirecting')
-  }
-
-  it('forwards to the queue rather than rendering a second copy of it', async () => {
-    expect(await follow()).toBe('/staff/dashboard/reviews')
-  })
-
-  // A bookmarked or shared link to one view of the queue has to land on that
-  // view, not on the default one.
-  it('carries the status filter across', async () => {
-    expect(await follow('CANCELLED')).toBe('/staff/dashboard/reviews?status=CANCELLED')
-  })
-
-  // The value goes into a URL this server hands to the browser, so it is
-  // encoded rather than pasted.
-  it('encodes what it carries', async () => {
-    expect(await follow('a b&c=d')).toBe('/staff/dashboard/reviews?status=a%20b%26c%3Dd')
-  })
-
-  it('carries nothing when a repeated parameter makes the filter ambiguous', async () => {
-    try {
-      await ChatRestoreCasesRedirect({
-        searchParams: Promise.resolve({ status: ['PENDING', 'CANCELLED'] }),
-      })
-    } catch (error) {
-      expect((error as Error).message).toBe('NEXT_REDIRECT:/staff/dashboard/reviews')
-      return
-    }
-    throw new Error('the old address rendered instead of redirecting')
+    expect(tile).toHaveAttribute('href', '/admin/chatrestore-cases')
   })
 })
 
