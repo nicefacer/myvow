@@ -1,0 +1,43 @@
+import { ADMIN_PAGES, adminPageForPath } from '@/lib/admin-pages/registry'
+
+describe('adminPageForPath', () => {
+  it('matches a registry page at its exact path', () => {
+    expect(adminPageForPath('/admin/chatrestore-cases')?.key).toBe('chatrestore-cases')
+  })
+  it('matches a sub-path of a registry page', () => {
+    expect(adminPageForPath('/admin/course-reviews/abc')?.key).toBe('course-reviews')
+  })
+  it('does not match a path that merely starts with the same string', () => {
+    expect(adminPageForPath('/admin/eventsomething')).toBeUndefined()
+  })
+  it('does not match a page outside the registry', () => {
+    expect(adminPageForPath('/admin/users')).toBeUndefined()
+  })
+})
+
+describe('ADMIN_PAGES', () => {
+  // The spec's "never assignable" list made mechanical: these are money,
+  // identity and access-control surfaces, where a grant is close to ADMIN. The
+  // point is that adding one stops being a one-line edit and becomes a red test.
+  it('never lists a money, identity or access-control surface', () => {
+    const forbidden = ['users', 'staff', 'settings', 'audit-log', 'access-grants',
+      'payouts', 'wallets', 'shop-fee', 'boost-pricing', 'chatrestore-revenue',
+      'mission-critical', 'disputes', 'platform-fee']
+    expect(ADMIN_PAGES.filter((p) => forbidden.includes(p.key))).toEqual([])
+  })
+  it('gives every page a unique key and a unique href', () => {
+    expect(new Set(ADMIN_PAGES.map((p) => p.key)).size).toBe(ADMIN_PAGES.length)
+    expect(new Set(ADMIN_PAGES.map((p) => p.href)).size).toBe(ADMIN_PAGES.length)
+  })
+  it('wires exactly the round-one pages', () => {
+    expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
+      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'payroll', 'reports'])
+  })
+  it('never labels a page the same as a row the portal sidebars already carry', () => {
+    const taken = ['Overview', 'ChatRestore', 'Journal', 'Community', 'Groups',
+      'Prayer Circles', 'Friends', 'My Shop', 'Earnings', 'Blog', 'Events',
+      'Programs', 'Referrals', 'Blog Drafts', 'Host Events', 'Testimonials',
+      'Support', 'Group Oversight']
+    expect(ADMIN_PAGES.filter((p) => taken.includes(p.label))).toEqual([])
+  })
+})
