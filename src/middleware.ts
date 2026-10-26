@@ -5,6 +5,7 @@ import { COMPANY } from '@/lib/company'
 import { objectStoreOrigin } from '@/lib/storage/object-store-origin'
 import { imgSrcHostList } from '@/lib/security/image-sources'
 import { encodeNext } from '@/lib/callback-url'
+import { adminPageForDataPath, adminPageForPath } from '@/lib/admin-pages/registry'
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -58,7 +59,8 @@ const PORTALS = [
 const ADMIN_API_PREFIX = '/api/admin'
 
 /**
- * The part of the admin API that staff are supposed to reach.
+ * The part of the admin API that staff are supposed to reach -- now written
+ * down in the admin-page registry (src/lib/admin-pages/registry.ts), not here.
  *
  * The human review queue is worked by STAFF. Every one of its handlers says so
  * -- listing, claiming, completing and revealing all gate on STAFF_ROLES in
@@ -71,13 +73,13 @@ const ADMIN_API_PREFIX = '/api/admin'
  * The blanket ADMIN floor on /api/admin therefore did not add a layer to those
  * checks; it contradicted them. STAFF never reached the endpoints at all, the
  * STAFF branch of four handlers was unreachable, and the queue built for
- * pastors could only be worked by administrators. This exception drops the
- * floor to STAFF for this subtree and nothing else, leaving each handler's own
- * gate as the thing that actually decides.
+ * pastors could only be worked by administrators. The exception drops the
+ * floor to STAFF for /api/admin/reviews and /api/admin/escalations and nothing
+ * else, leaving each handler's own gate as the thing that actually decides.
  *
- * /api/admin/escalations is here for the same reason and was missed the first
- * time. Its handler gates on the same STAFF_ROLES, and the list it serves --
- * cases the safety layer flagged, and the one endpoint anywhere that can mark
+ * /api/admin/escalations is in the list for the same reason and was missed the
+ * first time. Its handler gates on the same STAFF_ROLES, and the list it serves
+ * -- cases the safety layer flagged, and the one endpoint anywhere that can mark
  * one handled -- is pastoral triage work, the same job as the queue beside it.
  * Left out, that handler's STAFF branch was unreachable: the widening was done
  * precisely to remove branches like it, and stopped one endpoint short. It
@@ -88,13 +90,25 @@ const ADMIN_API_PREFIX = '/api/admin'
  * they hold already, and narrowing would take the endpoint away from the people
  * whose job it is.
  *
- * Matched as a path segment and never as a bare string prefix, so a future
- * /api/admin/reviewsomething does not inherit this audience by accident.
+ * Those two paths are the `dataPaths` of the registry's chatrestore-cases
+ * entry. What used to be a hard-coded list here is now one registry field, so
+ * the page, the people it is offered to and the API it calls are written down
+ * in one place and cannot drift apart. The matching rules did not move: a path
+ * segment and never a bare string prefix, so a future /api/admin/reviewsomething
+ * does not inherit this audience by accident.
+ *
+ * Only data paths under /api/admin are ever seen by this check. The registry
+ * lists a few outside it (/api/events, /api/reports, ...); those never reach
+ * the role check below, because the middleware guards no API namespace but
+ * /api/admin, so their only gate is the handler's own.
+ *
+ * What this stage does for a registry path is an outer filter and no more: it
+ * admits the roles the page is offered to plus the two admin roles, and the
+ * server-side guard (src/lib/admin-pages/access.ts) reads the database to
+ * decide whether this particular person holds the grant.
  */
-const STAFF_API_PREFIXES = ['/api/admin/reviews', '/api/admin/escalations']
-
-function isStaffApi(pathname: string): boolean {
-  return STAFF_API_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))
+function registryPageFor(pathname: string, routePath: string, isAdminApi: boolean) {
+  return isAdminApi ? adminPageForDataPath(pathname) : adminPageForPath(routePath)
 }
 
 /**
@@ -363,17 +377,27 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   }
 
   const userRole = (token.role as string) || 'GUEST'
-  const requiredRoles: readonly string[] = portal
-    ? portal.roles
-    : isStaffApi(pathname)
-      ? ['STAFF', 'ADMIN', 'SUPER_ADMIN']
+  const registryPage = registryPageFor(pathname, routePath, isAdminApi)
+  const requiredRoles: readonly string[] = registryPage
+    ? [...registryPage.portals, 'ADMIN', 'SUPER_ADMIN']
+    : portal
+      ? portal.roles
       : ['ADMIN', 'SUPER_ADMIN']
 
   // --- Role check ----------------------------------------------------------
+  // A registry path is decided by membership alone. The rank comparison below
+  // admits anyone at or above the lowest required level, and STAFF (4) outranks
+  // VOLUNTEER (3): a page offered to ambassadors only would be open to every
+  // staff member through it, though its portals do not name them. The rank
+  // comparison stays for every other path; a registry page lists exactly who
+  // may enter and means it.
   const userLevel = ROLE_HIERARCHY[userRole] ?? 0
   const requiredLevel = Math.min(...requiredRoles.map((r) => ROLE_HIERARCHY[r] ?? 0))
+  const refused = registryPage
+    ? !requiredRoles.includes(userRole)
+    : !requiredRoles.includes(userRole) && userLevel < requiredLevel
 
-  if (!requiredRoles.includes(userRole) && userLevel < requiredLevel) {
+  if (refused) {
     if (isAdminApi) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
