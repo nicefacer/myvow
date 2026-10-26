@@ -1,0 +1,368 @@
+/**
+ * @jest-environment node
+ */
+
+/**
+ * The route that hands out admin pages, against a real Postgres.
+ *
+ * Every refusal here is checked twice: that the response says no, and that no
+ * grant row was written. A route that answered 400 after saving would pass the
+ * first check alone, and "refused" would then mean "told off, but given it".
+ * That is why the database is read back after each one rather than the status
+ * code being trusted.
+ *
+ * Nothing is torn down, for the reason admin-page-grants.integration gives:
+ * the event rows are append-only and hold Restrict keys on both users. Every
+ * test makes its own target so none depends on another's rows.
+ */
+
+const TEST_DB = 'myvow_test'
+
+function testDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is not set; cannot derive the test database URL.')
+  const url = new URL(raw)
+  url.pathname = `/${TEST_DB}`
+  return url.toString()
+}
+
+process.env.DATABASE_URL = testDatabaseUrl()
+
+let currentSession: any = null
+jest.mock('next-auth', () => ({ getServerSession: jest.fn(async () => currentSession) }))
+
+const { NextRequest } = require('next/server')
+const { prisma } = require('@/lib/prisma')
+const { GET, PUT } = require('@/app/api/admin/page-grants/route')
+const { grantedPageKeys } = require('@/lib/admin-pages/grants')
+const { ADMIN_PAGES } = require('@/lib/admin-pages/registry')
+
+const RUN = Date.now()
+
+let sequence = 0
+let admin: { id: string }
+
+async function createUser(
+  label: string,
+  role: string,
+  extra: { isStaff?: boolean; status?: string } = {}
+): Promise<{ id: string }> {
+  sequence += 1
+  return prisma.user.create({
+    data: {
+      email: `admin-page-grants-route-${label}-${RUN}-${sequence}@test.invalid`,
+      firstName: 'Fixture',
+      lastName: label,
+      role,
+      ...extra,
+    },
+    select: { id: true },
+  })
+}
+
+function signedInAs(user: { id: string }, role: string) {
+  currentSession = { user: { id: user.id, role } }
+}
+
+function put(body: unknown) {
+  return PUT(
+    new NextRequest('http://localhost/api/admin/page-grants', {
+      method: 'PUT',
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    })
+  )
+}
+
+function get(userId?: string) {
+  const query = userId === undefined ? '' : `?userId=${encodeURIComponent(userId)}`
+  return GET(new NextRequest(`http://localhost/api/admin/page-grants${query}`))
+}
+
+beforeAll(async () => {
+  const rows = await prisma.$queryRawUnsafe('SELECT current_database()')
+  if (rows[0].current_database !== TEST_DB) {
+    throw new Error(`connected to ${rows[0].current_database}, refusing to write`)
+  }
+  admin = await createUser('admin', 'ADMIN')
+})
+
+beforeEach(() => {
+  signedInAs(admin, 'ADMIN')
+})
+
+afterAll(async () => {
+  await prisma.$disconnect()
+})
+
+describe('who may use the route', () => {
+  it('refuses a caller who is not signed in', async () => {
+    currentSession = null
+    const target = await createUser('anon-target', 'STAFF')
+    expect((await get(target.id)).status).toBe(401)
+    expect((await put({ userId: target.id, pageKeys: ['payroll'] })).status).toBe(401)
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses a caller who is not an admin', async () => {
+    const staff = await createUser('staff-caller', 'STAFF')
+    const target = await createUser('staff-target', 'STAFF')
+    signedInAs(staff, 'STAFF')
+
+    const res = await put({ userId: target.id, pageKeys: ['chatrestore-cases'] })
+    expect(res.status).toBe(401)
+    expect(typeof (await res.json()).error).toBe('string')
+    expect((await get(target.id)).status).toBe(401)
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('goes by the role in the database, not the one the token still carries', async () => {
+    // A demoted administrator's token says ADMIN until they sign in again.
+    const demoted = await createUser('demoted', 'STAFF')
+    const target = await createUser('demoted-target', 'STAFF')
+    signedInAs(demoted, 'ADMIN')
+
+    expect((await put({ userId: target.id, pageKeys: ['chatrestore-cases'] })).status).toBe(401)
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses an administrator whose account is no longer active', async () => {
+    const suspended = await createUser('suspended-admin', 'ADMIN', { status: 'SUSPENDED' })
+    const target = await createUser('suspended-admin-target', 'STAFF')
+    signedInAs(suspended, 'ADMIN')
+
+    expect((await put({ userId: target.id, pageKeys: ['chatrestore-cases'] })).status).toBe(401)
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('lets a super admin through', async () => {
+    const superAdmin = await createUser('super', 'SUPER_ADMIN')
+    const target = await createUser('super-target', 'STAFF')
+    signedInAs(superAdmin, 'SUPER_ADMIN')
+
+    expect((await put({ userId: target.id, pageKeys: ['events'] })).status).toBe(200)
+  })
+})
+
+describe('PUT /api/admin/page-grants', () => {
+  it('grants a page to a staff member and records who did it', async () => {
+    const target = await createUser('grant-staff', 'STAFF')
+
+    const res = await put({ userId: target.id, pageKeys: ['chatrestore-cases'] })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ granted: ['chatrestore-cases'], revoked: [] })
+
+    const rows = await prisma.adminPageGrant.findMany({ where: { userId: target.id } })
+    expect(rows.map((r: { pageKey: string; grantedById: string }) => [r.pageKey, r.grantedById])).toEqual([
+      ['chatrestore-cases', admin.id],
+    ])
+  })
+
+  it('takes the actor from the session, not from the body', async () => {
+    const target = await createUser('actor-target', 'STAFF')
+    const someoneElse = await createUser('someone-else', 'ADMIN')
+
+    await put({ userId: target.id, pageKeys: ['events'], actorId: someoneElse.id })
+
+    const rows = await prisma.adminPageGrant.findMany({ where: { userId: target.id } })
+    expect(rows[0].grantedById).toBe(admin.id)
+  })
+
+  it('is a replacement: what is not listed is revoked, and saving again changes nothing', async () => {
+    const target = await createUser('replace', 'STAFF')
+    await put({ userId: target.id, pageKeys: ['events', 'reports'] })
+
+    const swapped = await put({ userId: target.id, pageKeys: ['events', 'payroll'] })
+    expect(await swapped.json()).toEqual({ granted: ['payroll'], revoked: ['reports'] })
+    expect(await grantedPageKeys(target.id)).toEqual(['events', 'payroll'])
+
+    const again = await put({ userId: target.id, pageKeys: ['events', 'payroll'] })
+    expect(again.status).toBe(200)
+    expect(await again.json()).toEqual({ granted: [], revoked: [] })
+  })
+
+  it('revokes everything for an empty list', async () => {
+    const target = await createUser('revoke-all', 'STAFF')
+    await put({ userId: target.id, pageKeys: ['events', 'reports'] })
+
+    const res = await put({ userId: target.id, pageKeys: [] })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ granted: [], revoked: ['events', 'reports'] })
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('grants a page both portals share to an ambassador', async () => {
+    const target = await createUser('grant-ambassador', 'VOLUNTEER')
+
+    const res = await put({ userId: target.id, pageKeys: ['beneficiaries'] })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ granted: ['beneficiaries'], revoked: [] })
+  })
+
+  it('refuses a page that is not in the registry, and grants none of the set', async () => {
+    const target = await createUser('unknown-key', 'STAFF')
+
+    const res = await put({ userId: target.id, pageKeys: ['events', 'users'] })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/not assignable/i)
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses a staff-only page for an ambassador, and says which', async () => {
+    const target = await createUser('cross-portal', 'VOLUNTEER')
+
+    const res = await put({ userId: target.id, pageKeys: ['beneficiaries', 'payroll'] })
+    expect(res.status).toBe(400)
+    const { error } = await res.json()
+    expect(error).toContain('Staff Payroll')
+    expect(error).not.toContain('Beneficiaries')
+    // The page both portals share is not granted on the side.
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses every staff-only page for an ambassador, decided from the registry', async () => {
+    const target = await createUser('cross-portal-all', 'VOLUNTEER')
+    const staffOnly = ADMIN_PAGES.filter((p: { portals: string[] }) => !p.portals.includes('VOLUNTEER'))
+    expect(staffOnly.length).toBeGreaterThan(0)
+
+    for (const page of staffOnly) {
+      const res = await put({ userId: target.id, pageKeys: [page.key] })
+      expect([page.key, res.status]).toEqual([page.key, 400])
+    }
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses a MEMBER who merely has isStaff set, naming the role', async () => {
+    const target = await createUser('member-staff-flag', 'MEMBER', { isStaff: true })
+
+    const res = await put({ userId: target.id, pageKeys: ['events'] })
+    expect(res.status).toBe(400)
+    const { error } = await res.json()
+    expect(error).toMatch(/role/i)
+    expect(error).toContain('MEMBER')
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses a coach, who has no admin portal either', async () => {
+    const target = await createUser('coach', 'COACH')
+    expect((await put({ userId: target.id, pageKeys: ['events'] })).status).toBe(400)
+    expect(await grantedPageKeys(target.id)).toEqual([])
+  })
+
+  it('refuses to grant a page to an administrator, who already holds them all', async () => {
+    const other = await createUser('other-admin', 'ADMIN')
+
+    const res = await put({ userId: other.id, pageKeys: ['events'] })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/administrator/i)
+    expect(await grantedPageKeys(other.id)).toEqual([])
+  })
+
+  it.each(['SUSPENDED', 'BANNED', 'DELETED'])(
+    'refuses a new grant to a %s account, naming the status',
+    async (status) => {
+      const target = await createUser(`status-${status}`, 'STAFF', { status })
+
+      const res = await put({ userId: target.id, pageKeys: ['events'] })
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain(status)
+      expect(await grantedPageKeys(target.id)).toEqual([])
+    }
+  )
+
+  it('still lets an admin take grants away from an account that is no longer active', async () => {
+    // The refusal is about handing access out. Refusing the revocation too
+    // would leave a suspended person's grants impossible to clean up.
+    const target = await createUser('revoke-suspended', 'STAFF')
+    await put({ userId: target.id, pageKeys: ['events', 'reports'] })
+    await prisma.user.update({ where: { id: target.id }, data: { status: 'SUSPENDED' } })
+
+    const res = await put({ userId: target.id, pageKeys: ['events'] })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ granted: [], revoked: ['reports'] })
+    expect(await grantedPageKeys(target.id)).toEqual(['events'])
+  })
+
+  it('still lets an admin clear grants that a role change left on the wrong portal', async () => {
+    const target = await createUser('revoke-demoted', 'STAFF')
+    await put({ userId: target.id, pageKeys: ['payroll', 'events'] })
+    await prisma.user.update({ where: { id: target.id }, data: { role: 'VOLUNTEER' } })
+
+    const res = await put({ userId: target.id, pageKeys: ['events'] })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ granted: [], revoked: ['payroll'] })
+  })
+
+  it('answers 404 for a person who does not exist', async () => {
+    const res = await put({ userId: 'no-such-user', pageKeys: ['events'] })
+    expect(res.status).toBe(404)
+    expect(typeof (await res.json()).error).toBe('string')
+  })
+
+  it.each([
+    ['pageKeys is not an array', { userId: 'x', pageKeys: 'events' }],
+    ['pageKeys holds a non-string', { userId: 'x', pageKeys: [1] }],
+    ['pageKeys is missing', { userId: 'x' }],
+    ['userId is missing', { pageKeys: [] }],
+    ['userId is empty', { userId: '', pageKeys: [] }],
+    ['the body is an array', []],
+    ['the body is not JSON', 'not json'],
+  ])('refuses a malformed body: %s', async (_name, body) => {
+    const res = await put(body)
+    expect(res.status).toBe(400)
+    expect(typeof (await res.json()).error).toBe('string')
+  })
+})
+
+describe('GET /api/admin/page-grants', () => {
+  it('lists the pages a staff member may hold, with what the panel needs to label them', async () => {
+    const target = await createUser('get-staff', 'STAFF')
+    await put({ userId: target.id, pageKeys: ['events', 'chatrestore-cases'] })
+
+    const res = await get(target.id)
+    expect(res.status).toBe(200)
+    const { pages, granted } = await res.json()
+
+    expect(granted).toEqual(['chatrestore-cases', 'events'])
+    const keys = pages.map((p: { key: string }) => p.key)
+    expect(keys).toEqual(
+      expect.arrayContaining(['chatrestore-cases', 'payroll', 'reports', 'events', 'beneficiaries'])
+    )
+    expect(Object.keys(pages[0]).sort()).toEqual(['description', 'key', 'label'])
+  })
+
+  it('offers only wired pages, because a grant on any other opens nothing', async () => {
+    const target = await createUser('get-wired', 'STAFF')
+
+    const { pages } = await (await get(target.id)).json()
+    const keys = pages.map((p: { key: string }) => p.key)
+    const unwired = ADMIN_PAGES.filter((p: { wired: boolean }) => !p.wired).map((p: { key: string }) => p.key)
+    expect(unwired.length).toBeGreaterThan(0)
+    for (const key of unwired) expect(keys).not.toContain(key)
+  })
+
+  it('offers an ambassador only the pages their portal may hold', async () => {
+    const target = await createUser('get-ambassador', 'VOLUNTEER')
+
+    const { pages } = await (await get(target.id)).json()
+    const keys = pages.map((p: { key: string }) => p.key)
+    expect(keys).toEqual(expect.arrayContaining(['beneficiaries', 'events']))
+    for (const staffOnly of ['chatrestore-cases', 'payroll', 'reports']) {
+      expect(keys).not.toContain(staffOnly)
+    }
+  })
+
+  it('offers nothing to a role that cannot reach /admin', async () => {
+    const target = await createUser('get-member', 'MEMBER', { isStaff: true })
+
+    const res = await get(target.id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ pages: [], granted: [] })
+  })
+
+  it('answers 400 without a userId and 404 for a person who does not exist', async () => {
+    expect((await get()).status).toBe(400)
+    expect((await get('no-such-user')).status).toBe(404)
+  })
+})
+
+export {}
