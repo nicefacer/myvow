@@ -40,10 +40,16 @@ describe('ADMIN_PAGES', () => {
     expect(adminPageByKey('payroll')?.portals).toEqual(['STAFF'])
   })
   it('never labels a page the same as a row the portal sidebars already carry', () => {
+    // The labels that will still exist in a portal sidebar once this plan removes
+    // the four hardcoded Administration rows (Beneficiaries, Events, Programs,
+    // My Payroll at staff/dashboard/layout.tsx). "Beneficiaries" and "My Payroll"
+    // are absent on purpose: the registry entries replace those rows, so no other
+    // one remains. "Events" and "Programs" stay because the Explore section has
+    // its own rows with those names. Do not add the removed rows back.
     const taken = ['Overview', 'ChatRestore', 'Journal', 'Community', 'Groups',
       'Prayer Circles', 'Friends', 'My Shop', 'Earnings', 'Blog', 'Events',
       'Programs', 'Referrals', 'Blog Drafts', 'Host Events', 'Testimonials',
-      'Support', 'Group Oversight']
+      'Support', 'Group Oversight', 'Start Your Restoration']
     expect(ADMIN_PAGES.filter((p) => taken.includes(p.label))).toEqual([])
   })
 })

@@ -58,7 +58,8 @@ export interface AdminPage {
 //  - volunteers is the page that manages ambassadors, so granting it to one is
 //    a governance problem, not a convenience.
 //  - church-briefings and contact-messages are inbound leads that staff follow
-//    up, and some contact messages are marked as counseling or prayer requests.
+//    up, and some contact messages are marked as counseling or prayer requests
+//    (see the contact-messages row in src/app/admin/layout.tsx).
 //  - bookings and course-reviews are staff operations with no ambassador
 //    counterpart.
 // Widening any of these is a decision, which is why the registry test pins the
