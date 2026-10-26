@@ -98,17 +98,27 @@ const ADMIN_API_PREFIX = '/api/admin'
  * does not inherit this audience by accident.
  *
  * Only data paths under /api/admin are ever seen by this check. The registry
- * lists a few outside it (/api/events, /api/reports, ...); those never reach
- * the role check below, because the middleware guards no API namespace but
- * /api/admin, so their only gate is the handler's own.
+ * currently lists none outside it; if one is added, it never reaches the role
+ * check below, because the middleware guards no API namespace but /api/admin.
+ * The handlers behind pages like events, reports, payroll and beneficiaries
+ * gate themselves, and that gate is their only one.
  *
  * What this stage does for a registry path is an outer filter and no more: it
  * admits the roles the page is offered to plus the two admin roles, and the
  * server-side guard (src/lib/admin-pages/access.ts) reads the database to
  * decide whether this particular person holds the grant.
+ *
+ * That is only safe for a page whose guard exists, which is what `wired` says.
+ * An unwired entry has nothing downstream checking anything -- several render
+ * their data on the server with no check of their own -- so the ADMIN floor is
+ * still the only thing between it and a reader. Dropping the floor there does
+ * not defer the decision, it removes it. Unwired entries are therefore treated
+ * as if they were not in the registry at all, and a page starts being admitted
+ * here the moment it is marked wired.
  */
 function registryPageFor(pathname: string, routePath: string, isAdminApi: boolean) {
-  return isAdminApi ? adminPageForDataPath(pathname) : adminPageForPath(routePath)
+  const page = isAdminApi ? adminPageForDataPath(pathname) : adminPageForPath(routePath)
+  return page?.wired ? page : undefined
 }
 
 /**

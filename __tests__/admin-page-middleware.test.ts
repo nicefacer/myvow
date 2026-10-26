@@ -123,6 +123,15 @@ describe('a registry page', () => {
     }
   })
 
+  // COACH and VOLUNTEER both sit at level 3, so on a page listed for STAFF and
+  // VOLUNTEER the lowest required level is 3 and a rank comparison would admit
+  // every COACH. This is the real-world case of the synthetic fixture below:
+  // no mock needed, the registry's own portals are enough to show it.
+  it('refuses COACH on a page listed for STAFF and VOLUNTEER, although COACH ranks with VOLUNTEER', async () => {
+    signedInAs('COACH')
+    expect(refusedToUnauthorized(await get(BOTH_PAGE))).toBe(true)
+  })
+
   // Not a role check, but the exception must not turn the second factor off for
   // the people it newly admits.
   it('still requires the code step-up for the roles it newly admits', async () => {
@@ -136,6 +145,34 @@ describe('a registry page', () => {
     asToken.mockResolvedValue(null)
     const res = await get(STAFF_PAGE)
     expect(res.headers.get('location')).toContain('/auth/d/login')
+  })
+})
+
+/**
+ * `wired: false` means no grant guard honours the page yet. Until one does, the
+ * ADMIN floor is the only thing between such a page and a reader -- several of
+ * them render their data on the server with no check of their own -- so
+ * dropping the floor for one would remove the decision rather than defer it.
+ */
+describe('a registry page that is not wired to the grant guard yet', () => {
+  const unwired = ADMIN_PAGES.filter((p) => !p.wired)
+
+  it('has at least one such page to test against', () => {
+    expect(unwired.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the ADMIN floor: STAFF and VOLUNTEER are refused on every one', async () => {
+    for (const role of ['STAFF', 'VOLUNTEER']) {
+      signedInAs(role)
+      for (const page of unwired) {
+        expect(refusedToUnauthorized(await get(page.href))).toBe(true)
+      }
+    }
+  })
+
+  it('still admits an admin', async () => {
+    signedInAs('ADMIN')
+    expect(passedThrough(await get('/admin/content-approval'))).toBe(true)
   })
 })
 

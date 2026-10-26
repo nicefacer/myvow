@@ -260,7 +260,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
 ]
 
 // Exact or followed by "/", never a bare string prefix: /admin/events must not
-// claim /admin/eventsomething. Same rule as isStaffApi in the middleware.
+// claim /admin/eventsomething. Same rule the middleware applies to the review API.
 function underPath(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(base + '/')
 }
