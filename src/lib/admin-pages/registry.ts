@@ -49,6 +49,22 @@ export interface AdminPage {
   wired: boolean
 }
 
+// Offered to staff only, because handing it to an ambassador is the wrong kind
+// of grant rather than a bigger one:
+//  - chatrestore-cases is pseudonymous clinical triage, pastoral work.
+//  - payroll is the team's pay, not outreach work.
+//  - reports is programme reporting, and ambassadors already have their own
+//    Programs page.
+//  - volunteers is the page that manages ambassadors, so granting it to one is
+//    a governance problem, not a convenience.
+//  - church-briefings and contact-messages are inbound leads that staff follow
+//    up, and some contact messages are marked as counseling or prayer requests.
+//  - bookings and course-reviews are staff operations with no ambassador
+//    counterpart.
+// Widening any of these is a decision, which is why the registry test pins the
+// clinical queue and payroll.
+const STAFF_ONLY: readonly AdminPagePortal[] = ['STAFF']
+
 const BOTH_PORTALS: readonly AdminPagePortal[] = ['STAFF', 'VOLUNTEER']
 
 export const ADMIN_PAGES: readonly AdminPage[] = [
@@ -64,7 +80,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     // them by a hard-coded list in the middleware; this entry is now the only
     // place that list is written down.
     dataPaths: ['/api/admin/reviews', '/api/admin/escalations'],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: true,
   },
   {
@@ -94,7 +110,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Platform-wide programme reporting.',
     icon: 'BarChart3',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: true,
   },
   {
@@ -104,7 +120,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Payroll administration across the team, not your own payslips.',
     icon: 'Wallet',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: true,
   },
 
@@ -117,7 +133,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Leads from the public church form.',
     icon: 'HeartHandshake',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: false,
   },
   {
@@ -127,7 +143,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Messages from the public contact form.',
     icon: 'Mail',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: false,
   },
   {
@@ -197,7 +213,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Volunteer applications and records.',
     icon: 'HeartHandshake',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: false,
   },
   {
@@ -227,7 +243,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Session bookings across the platform.',
     icon: 'CalendarCheck',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: false,
   },
   {
@@ -237,7 +253,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'Courses waiting for review.',
     icon: 'ShieldCheck',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    portals: STAFF_ONLY,
     wired: false,
   },
 ]

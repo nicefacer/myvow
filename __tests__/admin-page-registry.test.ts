@@ -1,4 +1,4 @@
-import { ADMIN_PAGES, adminPageForPath } from '@/lib/admin-pages/registry'
+import { ADMIN_PAGES, adminPageByKey, adminPageForPath } from '@/lib/admin-pages/registry'
 
 describe('adminPageForPath', () => {
   it('matches a registry page at its exact path', () => {
@@ -32,6 +32,12 @@ describe('ADMIN_PAGES', () => {
   it('wires exactly the round-one pages', () => {
     expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
       .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'payroll', 'reports'])
+  })
+  // The clinical queue and everyone's pay are not ambassador work. This is what
+  // stops either being widened to VOLUNTEER without someone noticing.
+  it('keeps the clinical case queue and payroll staff-only', () => {
+    expect(adminPageByKey('chatrestore-cases')?.portals).toEqual(['STAFF'])
+    expect(adminPageByKey('payroll')?.portals).toEqual(['STAFF'])
   })
   it('never labels a page the same as a row the portal sidebars already carry', () => {
     const taken = ['Overview', 'ChatRestore', 'Journal', 'Community', 'Groups',
