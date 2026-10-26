@@ -2,10 +2,12 @@ import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { grantedPageKeys } from '@/lib/admin-pages/grants'
+import { adminPageByKey } from '@/lib/admin-pages/registry'
 
 /**
- * Whether a person may open an admin page: the role floor, the account being
- * live, and -- for everyone below ADMIN -- an admin having put their name on it.
+ * Whether a person may open an admin page: the account being live and, for
+ * everyone below ADMIN, their portal being one the page is offered to and an
+ * admin having put their name on it.
  *
  * Nothing in this file is cached, and nothing should be. Not React `cache()`,
  * not `unstable_cache`, not a module-level map. Each is an obvious saving on a
@@ -16,44 +18,49 @@ import { grantedPageKeys } from '@/lib/admin-pages/grants'
  * is access that outlives the decision to take it away.
  */
 
-/**
- * ADMIN and SUPER_ADMIN hold every admin page by role. Everyone else needs a
- * grant, and only the two roles middleware lets through to registry paths can
- * use one.
- */
+/** ADMIN and SUPER_ADMIN hold every admin page by role. */
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN']
-const GRANTABLE_ROLES = ['STAFF', 'VOLUNTEER']
 
 /**
  * Whether `user` may open the admin page `pageKey`.
  *
- * `role` is taken from the caller (the session) and `id` is what is looked up,
- * so the question is asked of the database for the account's standing but of
- * the session for its role -- the same trust the rest of the admin surface
- * places in the session role.
+ * Only `user.id` is used. The role is read from the database in the same query
+ * as the account's status, and the decision is made on that, never on the role
+ * the caller passes. A role handed in by an API handler comes from the session
+ * token, which a demotion does not touch until the person signs in again, so
+ * trusting it would let a demoted administrator keep the admin shortcut -- an
+ * authorisation fact outliving the change to it, the same failure the absence
+ * of caching below exists to prevent. The `role` on the argument is kept so the
+ * callers' shape does not change; it is not consulted.
  */
 export async function canOpenAdminPage(
   user: { id: string; role: string },
   pageKey: string
 ): Promise<boolean> {
+  const account = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { status: true, role: true },
+  })
+
   // A grant is a row; it says nothing about the account holding it. Suspending
   // or banning someone, or deleting their account, leaves their grant rows
   // standing -- setGrantedPages does not refuse such a target and nothing sweeps
   // them -- so without this check the person keeps every admin page they were
   // ever given. It sits ahead of the role shortcut on purpose: a banned
   // administrator has no business in an admin page either.
-  const account = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { status: true },
-  })
   if (account?.status !== 'ACTIVE') return false
 
-  if (ADMIN_ROLES.includes(user.role)) return true
+  if (ADMIN_ROLES.includes(account.role)) return true
 
-  // A MEMBER with a grant row stays out. Middleware admits only these roles to
-  // a registry path, and a row in admin_page_grants must not be a way round
-  // that: the guard agrees with the door rather than relying on it.
-  if (!GRANTABLE_ROLES.includes(user.role)) return false
+  // The page has to be offered to the person's portal as well as granted to
+  // them. setGrantedPages does not check this, so a grant row can exist for a
+  // volunteer on a staff-only page, and middleware refusing it at the door is
+  // only the outer filter: this is the check that decides. It is also what
+  // keeps a MEMBER or COACH out, since no page lists either, rather than a
+  // second list of roles to keep in step with the registry. A key the registry
+  // does not know lists no portal, so it opens for nobody below ADMIN.
+  const portals: readonly string[] = adminPageByKey(pageKey)?.portals ?? []
+  if (!portals.includes(account.role)) return false
 
   // Compared by key, so a grant on one page opens that page and no other.
   return (await grantedPageKeys(user.id)).includes(pageKey)
@@ -87,8 +94,9 @@ export async function adminPageActorFrom(
   pageKey: string
 ): Promise<string | null> {
   const user = (session as { user?: { id?: string; role?: string } } | null)?.user
-  // Both are required, as in staffUserIdFrom: the id is what the handler writes
-  // as the actor on whatever it goes on to do.
-  if (!user?.id || !user.role) return null
-  return (await canOpenAdminPage({ id: user.id, role: user.role }, pageKey)) ? user.id : null
+  // Only the id is taken from the session. The role it carries is as old as the
+  // sign-in, so canOpenAdminPage reads the live one instead; the id is what the
+  // handler writes as the actor on whatever it goes on to do.
+  if (!user?.id) return null
+  return (await canOpenAdminPage({ id: user.id, role: user.role ?? '' }, pageKey)) ? user.id : null
 }

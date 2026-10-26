@@ -48,7 +48,7 @@ const {
 
 const RUN = Date.now()
 
-type TestRole = 'SUPER_ADMIN' | 'ADMIN' | 'STAFF' | 'VOLUNTEER' | 'MEMBER'
+type TestRole = 'SUPER_ADMIN' | 'ADMIN' | 'STAFF' | 'COACH' | 'VOLUNTEER' | 'MEMBER'
 
 let sequence = 0
 let admin: { id: string }
@@ -140,6 +140,48 @@ describe('canOpenAdminPage', () => {
     expect(await canOpenAdminPage({ id: member.id, role: 'MEMBER' }, 'events')).toBe(false)
   })
 
+  // The portals rule: a grant row can exist for a volunteer on a staff-only page
+  // (setGrantedPages does not stop it), and the clinical case queue and payroll
+  // are exactly the staff-only pages.
+  it.each(['chatrestore-cases', 'payroll'])(
+    'refuses a volunteer holding a grant on the staff-only page %s',
+    async (pageKey) => {
+      const volunteer = await createUser('volunteer-staff-only', 'VOLUNTEER')
+      await setGrantedPages({ userId: volunteer.id, pageKeys: [pageKey], actorId: admin.id })
+      expect(await canOpenAdminPage({ id: volunteer.id, role: 'VOLUNTEER' }, pageKey)).toBe(false)
+    }
+  )
+
+  it.each(['events', 'beneficiaries'])(
+    'lets a volunteer in to the both-portals page %s when granted',
+    async (pageKey) => {
+      const volunteer = await createUser('volunteer-both', 'VOLUNTEER')
+      await setGrantedPages({ userId: volunteer.id, pageKeys: [pageKey], actorId: admin.id })
+      expect(await canOpenAdminPage({ id: volunteer.id, role: 'VOLUNTEER' }, pageKey)).toBe(true)
+    }
+  )
+
+  it('refuses a COACH even with a grant row', async () => {
+    const coach = await createUser('coach', 'COACH')
+    await setGrantedPages({ userId: coach.id, pageKeys: ['events'], actorId: admin.id })
+    expect(await canOpenAdminPage({ id: coach.id, role: 'COACH' }, 'events')).toBe(false)
+  })
+
+  // The session says ADMIN; the account was demoted since. Only the stored role
+  // counts, so the shortcut is gone and the missing grant now matters.
+  it('gives no admin shortcut to a session claiming ADMIN for a stored STAFF', async () => {
+    expect(await canOpenAdminPage({ id: staff.id, role: 'ADMIN' }, 'events')).toBe(false)
+  })
+
+  it('still honours a grant when the session role is stale', async () => {
+    await setGrantedPages({ userId: staff.id, pageKeys: ['events'], actorId: admin.id })
+    expect(await canOpenAdminPage({ id: staff.id, role: 'MEMBER' }, 'events')).toBe(true)
+  })
+
+  it('refuses a page the registry does not know to anyone below ADMIN', async () => {
+    expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'no-such-page')).toBe(false)
+  })
+
   it('refuses someone who has no account at all', async () => {
     expect(
       await canOpenAdminPage({ id: 'no-such-user', role: 'ADMIN' }, 'chatrestore-cases')
@@ -218,11 +260,19 @@ describe('adminPageActorFrom', () => {
     expect(await adminPageActorFrom(session, 'events')).toBeNull()
   })
 
+  it('returns null for a stale ADMIN session on a demoted account', async () => {
+    const session = { user: { id: staff.id, role: 'ADMIN' } }
+    expect(await adminPageActorFrom(session, 'events')).toBeNull()
+  })
+
   it('returns null, not an error, when there is no usable session', async () => {
     expect(await adminPageActorFrom(null, 'events')).toBeNull()
     expect(await adminPageActorFrom({}, 'events')).toBeNull()
     expect(await adminPageActorFrom({ user: { role: 'ADMIN' } }, 'events')).toBeNull()
-    expect(await adminPageActorFrom({ user: { id: admin.id } }, 'events')).toBeNull()
+  })
+
+  it('decides on the stored role when the session carries none', async () => {
+    expect(await adminPageActorFrom({ user: { id: admin.id } }, 'events')).toBe(admin.id)
   })
 
   it('returns null once the grant is revoked', async () => {
