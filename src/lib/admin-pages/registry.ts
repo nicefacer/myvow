@@ -59,7 +59,7 @@ export interface AdminPage {
 //    a governance problem, not a convenience.
 //  - church-briefings and contact-messages are inbound leads that staff follow
 //    up, and some contact messages are marked as counseling or prayer requests
-//    (see the contact-messages row in src/app/admin/layout.tsx).
+//    (see the contact-messages row in src/components/layout/AdminShell.tsx).
 //  - bookings and course-reviews are staff operations with no ambassador
 //    counterpart.
 // Widening any of these is a decision, which is why the registry test pins the
