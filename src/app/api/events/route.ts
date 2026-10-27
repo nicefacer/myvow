@@ -31,6 +31,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions)
+  // FIXME(access): this session-only check is NOT intentional -- any signed-in
+  // member passes it, whatever their role -- and it needs a real role gate. It
+  // is masked today only by a separate pre-existing bug: `gallery: []` below is
+  // written to a non-null String column, so every create throws before a row is
+  // written. Fixing that bug without adding the gate would open event creation
+  // to every member, so the two have to be fixed together.
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await request.json()
@@ -40,6 +46,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
   }
 
+  // No grant branch here, deliberately. The Events page only reads the public
+  // listing above, so holding it needs nothing from this handler -- and treating
+  // a grant as "admin" here would let its holder publish past the approval step.
   const userRole = (session.user as any).role
   const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
   const finalStatus = isAdmin ? (status ?? 'DRAFT') : (status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL')

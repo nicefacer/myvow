@@ -10,6 +10,7 @@ import { formatDate } from '@/lib/utils'
 import { Briefcase, Search, ShieldBan, PauseCircle, Trash2, KeyRound, UserRoundSearch, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
 import { RevealMemberIdentity } from '@/components/identity/RevealMemberIdentity'
+import { AssignedPages } from '@/components/admin/AssignedPages'
 
 export default function AdminStaffPage() {
   const [users, setUsers] = useState<any[]>([])
@@ -84,6 +85,9 @@ export default function AdminStaffPage() {
             columns={[
               // Name and email revealed on demand and recorded, never listed.
               { header: 'Identity', accessorKey: 'id', cell: (d: any) => <RevealMemberIdentity userId={d.id} surface="staff" /> },
+              // DataTable passes a cell { row: { original } }, not the row itself, so the id is read
+              // from there: the panel would otherwise ask the API about userId=undefined.
+              { header: 'Assigned pages', accessorKey: 'assignedPages', cell: (d: any) => <AssignedPages userId={d.row.original.id} portal="STAFF" /> },
               { header: 'Joined', accessorKey: 'createdAt', cell: (d: any) => formatDate(d.createdAt) },
               { header: 'Actions', accessorKey: 'actions', cell: (d: any) => (
                 <div className="flex items-center gap-2">

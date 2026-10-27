@@ -1,12 +1,13 @@
 /**
- * The three server surfaces the queue is reached through, and what each of them
+ * The server surfaces the queue is reached through, and what each of them
  * decides before it renders anything.
  *
  * The component the reviewer touches has its own suite in queue-table.test.tsx.
  * What is asserted here is everything that happens above it: who is allowed to
  * see the queue at all, what a hand-edited `?status=` is read as, whether the
- * staff dashboard's tile counts what it claims to count, and whether the old
- * address still leads anywhere.
+ * staff dashboard's tile counts what it claims to count. Where the queue is
+ * addressed, and that the old address still leads to it, is
+ * review-queue-address.test.ts.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 
@@ -28,6 +29,9 @@ jest.mock('@/lib/reviews/queue', () => ({ listQueue: jest.fn() }))
 // The one place the page reads a staff name. Mocked so the assertions below can
 // say exactly who it was asked about -- and that a STAFF viewer asks nothing.
 jest.mock('@/lib/reviews/holders', () => ({ describeHolders: jest.fn() }))
+// The dashboard asks whether the viewer holds the two admin pages its tiles link
+// to; the grant lookup itself is covered against a real database elsewhere.
+jest.mock('@/lib/admin-pages/access', () => ({ canOpenAdminPage: jest.fn() }))
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 jest.mock('@/lib/prisma', () => ({
@@ -44,9 +48,9 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { listQueue, type QueueRow } from '@/lib/reviews/queue'
 import { describeHolders } from '@/lib/reviews/holders'
-import StaffReviewQueuePage from '@/app/staff/dashboard/reviews/page'
+import { canOpenAdminPage } from '@/lib/admin-pages/access'
+import StaffReviewQueuePage from '@/app/admin/chatrestore-cases/page'
 import StaffDashboardPage from '@/app/staff/dashboard/page'
-import ChatRestoreCasesRedirect from '@/app/admin/chatrestore-cases/page'
 import { GET as listReviews } from '@/app/api/admin/reviews/route'
 
 const asRedirect = () => redirect as unknown as jest.Mock
@@ -287,60 +291,60 @@ describe('the staff dashboard review tile', () => {
     expect(screen.queryByText(/past their deadline/)).not.toBeInTheDocument()
   })
 
-  it('points the tile at the queue in the staff tree, not at the admin address', async () => {
+  it('points the tile at the queue where it is served, not at the address that forwards to it', async () => {
     counts(4, 0)
     render(await StaffDashboardPage())
 
     const tile = screen.getByText('Cases awaiting review').closest('a')
-    expect(tile).toHaveAttribute('href', '/staff/dashboard/reviews')
-  })
-})
-
-/**
- * The old address. The admin sidebar, the staff dashboard and the provider
- * dashboard all pointed at /admin/chatrestore-cases, and a dead link there
- * sends a reviewer to a 404 instead of to the queue.
- */
-describe('/admin/chatrestore-cases', () => {
-  async function follow(status?: string): Promise<string> {
-    try {
-      await ChatRestoreCasesRedirect({
-        searchParams: Promise.resolve(status === undefined ? {} : { status }),
-      })
-    } catch (error) {
-      const match = /^NEXT_REDIRECT:(.*)$/.exec((error as Error).message)
-      if (match) return match[1]
-      throw error
-    }
-    throw new Error('the old address rendered instead of redirecting')
-  }
-
-  it('forwards to the queue rather than rendering a second copy of it', async () => {
-    expect(await follow()).toBe('/staff/dashboard/reviews')
+    expect(tile).toHaveAttribute('href', '/admin/chatrestore-cases')
   })
 
-  // A bookmarked or shared link to one view of the queue has to land on that
-  // view, not on the default one.
-  it('carries the status filter across', async () => {
-    expect(await follow('CANCELLED')).toBe('/staff/dashboard/reviews?status=CANCELLED')
-  })
+  // These two tiles link into /admin, where a staff member without the page is
+  // sent to /unauthorized. The number is shown to everyone; the link only to
+  // whoever can follow it.
+  describe('the Beneficiaries and Upcoming events tiles', () => {
+    const grants = (held: string[]) =>
+      (canOpenAdminPage as jest.Mock).mockImplementation(async (_user, key: string) =>
+        held.includes(key)
+      )
 
-  // The value goes into a URL this server hands to the browser, so it is
-  // encoded rather than pasted.
-  it('encodes what it carries', async () => {
-    expect(await follow('a b&c=d')).toBe('/staff/dashboard/reviews?status=a%20b%26c%3Dd')
-  })
+    it('link to the page when the viewer holds it', async () => {
+      counts(4, 0)
+      grants(['beneficiaries', 'events'])
+      render(await StaffDashboardPage())
 
-  it('carries nothing when a repeated parameter makes the filter ambiguous', async () => {
-    try {
-      await ChatRestoreCasesRedirect({
-        searchParams: Promise.resolve({ status: ['PENDING', 'CANCELLED'] }),
-      })
-    } catch (error) {
-      expect((error as Error).message).toBe('NEXT_REDIRECT:/staff/dashboard/reviews')
-      return
-    }
-    throw new Error('the old address rendered instead of redirecting')
+      expect(screen.getByText('Beneficiaries').closest('a')).toHaveAttribute(
+        'href',
+        '/admin/beneficiaries'
+      )
+      expect(screen.getByText('Upcoming events').closest('a')).toHaveAttribute(
+        'href',
+        '/admin/events'
+      )
+    })
+
+    it('show the number without a link when the viewer does not', async () => {
+      counts(4, 0)
+      grants([])
+      render(await StaffDashboardPage())
+
+      expect(screen.getByText('Beneficiaries').closest('a')).toBeNull()
+      expect(screen.getByText('Upcoming events').closest('a')).toBeNull()
+      expect(screen.getByText('12')).toBeInTheDocument()
+      expect(screen.getByText('3')).toBeInTheDocument()
+    })
+
+    it('decide each tile on its own page', async () => {
+      counts(4, 0)
+      grants(['events'])
+      render(await StaffDashboardPage())
+
+      expect(screen.getByText('Beneficiaries').closest('a')).toBeNull()
+      expect(screen.getByText('Upcoming events').closest('a')).toHaveAttribute(
+        'href',
+        '/admin/events'
+      )
+    })
   })
 })
 

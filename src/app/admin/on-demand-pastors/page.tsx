@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * The supply side of pastoral triage. The demand side is the staff review
- * queue at /staff/dashboard/reviews.
+ * queue at /admin/chatrestore-cases.
  *
  * Every figure here is a count of rows that exist. Nothing claims a pastor is
  * online or ready, because nothing in the schema records that; see

@@ -25,8 +25,20 @@ export async function GET(request: NextRequest) {
   const where: any = {}
   if (role) where.role = role
   if (isStaff === 'true') where.isStaff = true
-  if (isCoach === 'true') where.isCoach = true
-  if (isAmbassador === 'true') where.isAmbassador = true
+  // isCoach and isAmbassador were written as `where.isCoach` / `where.isAmbassador`,
+  // columns that never existed on User. Prisma rejected the query and
+  // /admin/volunteers' own `.catch` swallowed it, so the list silently rendered
+  // empty. A coach or an ambassador is a role, so filter on the role enum.
+  // The flags write the same `where.role` key as the explicit `role` param, so
+  // an explicit role wins: otherwise `?role=STAFF&isAmbassador=true` would be
+  // answered for VOLUNTEER, a filter the caller never asked for. Both flags at
+  // once can match nobody (one role per user), which `in: []` says directly
+  // instead of letting the second flag overwrite the first.
+  if (!role) {
+    const flagRoles = [isCoach === 'true' && 'COACH', isAmbassador === 'true' && 'VOLUNTEER'].filter(Boolean)
+    if (flagRoles.length === 1) where.role = flagRoles[0]
+    else if (flagRoles.length > 1) where.role = { in: [] }
+  }
   if (search) {
     // Substring name/email search cannot survive the plaintext drop: sealed
     // names are AES ciphertext, not substring-searchable, and the email blind

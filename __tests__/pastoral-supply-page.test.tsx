@@ -23,7 +23,7 @@ jest.mock('@/lib/session', () => ({ requireUser: jest.fn() }))
 jest.mock('@/lib/prisma', () => ({
   prisma: { counselor: { findMany: jest.fn() } },
 }))
-// The admin layout's chrome pulls in next-auth and a role switcher; neither is
+// The admin shell's chrome pulls in next-auth and a role switcher; neither is
 // what the navigation assertion is about.
 jest.mock('@/components/layout/RoleSwitcher', () => ({ RoleSwitcher: () => null }))
 jest.mock('@/components/auth-provider', () => ({
@@ -36,7 +36,7 @@ import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import OnDemandPastorsPage from '@/app/admin/on-demand-pastors/page'
-import AdminLayout from '@/app/admin/layout'
+import { AdminShell } from '@/components/layout/AdminShell'
 import {
   PASTORAL_CASELOAD_GUIDELINE,
   PASTORAL_SUPPLY_ROLES,
@@ -303,9 +303,9 @@ describe('who may see it', () => {
 describe('admin navigation', () => {
   it('lists the page inside the admin panel, not as a link that leaves it', () => {
     render(
-      <AdminLayout>
+      <AdminShell>
         <div />
-      </AdminLayout>
+      </AdminShell>
     )
     const link = screen.getByRole('link', { name: 'Pastoral Coach Supply' })
     expect(link).toHaveAttribute('href', '/admin/on-demand-pastors')

@@ -1,5 +1,8 @@
 'use client'
 
+// Access: the layout.tsx beside this file holds this page's access check (requireAdminPage);
+// moving or converting this page moves it out from under that check.
+
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
