@@ -42,7 +42,15 @@ ALTER TABLE "identity_access_events" ADD CONSTRAINT "identity_access_events_staf
 -- A stated reason, and a real one. The route asks Zod for the same floor, but
 -- the route is not the only way a row can be written -- a script or a console
 -- reaches the table directly. btrim before counting, so a row cannot buy its
--- ten characters with spaces. The same floor case_access_events enforces.
+-- ten characters with spaces.
+--
+-- This said it was "the same floor case_access_events enforces", and that was
+-- not true when it was written: 20260915010000_case_access_subject_required had
+-- replaced that floor eight days earlier, because plain btrim strips the ASCII
+-- space alone and ten tabs or ten no-break spaces passed a check whose whole
+-- purpose is to refuse padding. This table was created from the version before
+-- that fix. 20261027221822_identity_access_reason_floor makes the two agree, by
+-- the codepoint list spelled out in the earlier migration.
 ALTER TABLE "identity_access_events"
   ADD CONSTRAINT "identity_access_events_reason_stated"
   CHECK (length(btrim("reason")) >= 10);

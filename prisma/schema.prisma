@@ -1302,7 +1302,10 @@ model IdentityAccessEvent {
   surface String @db.VarChar(64)
 
   /// Why, in the staff member's own words. A CHECK enforces the same
-  /// ten-character floor the route and UI do.
+  /// ten-character floor the route and UI do, counted after trimming the
+  /// whitespace String.prototype.trim removes -- so ten tabs or ten no-break
+  /// spaces are not a stated reason, in the database and not only in the
+  /// route. See 20261027221822_identity_access_reason_floor.
   reason String @db.VarChar(500)
 
   ipAddress String? @db.VarChar(45)

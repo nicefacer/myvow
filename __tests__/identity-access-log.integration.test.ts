@@ -219,6 +219,61 @@ describe('identity_access_events stated reason', () => {
       prisma.identityAccessEvent.create({ data: accessEvent({ reason: '   hi     ' }) })
     ).rejects.toThrow(/identity_access_events_reason_stated/)
   })
+
+  /**
+   * REGRESSION: padding is not only the ASCII space.
+   *
+   * The constraint was `length(btrim("reason")) >= 10`, and btrim with no
+   * character set strips the ASCII space alone, so twelve tabs satisfied a
+   * floor whose whole purpose is to refuse padding -- and so did twelve
+   * no-break spaces, which is what a reason pasted out of a document arrives
+   * as. The route was never the hole, because JS `.trim()` removes all of
+   * them; the hole was that this constraint exists precisely for the callers
+   * that do not go through the route, and for those it was checking almost
+   * nothing.
+   *
+   * These are the same cases case-access-log.integration.test.ts asserts, and
+   * that is the point: this table was created eight days after that floor was
+   * raised and copied the version from before the fix, so for five weeks the
+   * two reveal logs disagreed about what counts as a reason. See
+   * 20261027221822_identity_access_reason_floor.
+   *
+   * Every case below is whitespace only, so each is a row that would have been
+   * accepted as a stated reason and read back by an investigation as one.
+   * Codepoints are written as escapes so the test names what it means and the
+   * file stays plain ASCII.
+   */
+  it.each([
+    ['tabs', 0x09],
+    ['line feeds', 0x0a],
+    ['vertical tabs', 0x0b],
+    ['form feeds', 0x0c],
+    ['carriage returns', 0x0d],
+    ['no-break spaces', 0x00a0],
+    ['en quads', 0x2000],
+    ['narrow no-break spaces', 0x202f],
+    ['ideographic spaces', 0x3000],
+    ['byte order marks', 0xfeff],
+  ])('refuses a reason made of twelve %s', async (_label, codePoint) => {
+    await expect(
+      prisma.identityAccessEvent.create({
+        data: accessEvent({ reason: String.fromCodePoint(codePoint as number).repeat(12) }),
+      })
+    ).rejects.toThrow(/identity_access_events_reason_stated/)
+  })
+
+  // The other half of "matches .trim() exactly": the constraint trims the ends
+  // and does not strip whitespace from the middle. A stripping check would put
+  // "three words here" below the floor, so a reason the route accepted would
+  // come back as a 500 from the database -- the same drift, reached from the
+  // opposite side.
+  it('admits a reason whose ten characters include interior spaces', async () => {
+    const event = await prisma.identityAccessEvent.create({
+      data: accessEvent({ reason: '  a b c d e f  ' }),
+    })
+
+    expect(event.reason).toBe('  a b c d e f  ')
+  })
 })
 
 export {}
