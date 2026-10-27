@@ -37,8 +37,8 @@ import { grantedPageKeys } from '@/lib/admin-pages/grants'
 import AdminLayout from '@/app/admin/layout'
 import { AdminShell } from '@/components/layout/AdminShell'
 
-async function renderLayout(role: string, held: string[] = []) {
-  ;(requireUser as jest.Mock).mockResolvedValue({ id: 'u1', role })
+async function renderLayout(role: string, held: string[] = [], status = 'ACTIVE') {
+  ;(requireUser as jest.Mock).mockResolvedValue({ id: 'u1', role, status })
   ;(grantedPageKeys as jest.Mock).mockResolvedValue(held)
   render(await AdminLayout({ children: <p>page body</p> }))
 }
@@ -105,6 +105,21 @@ describe('the admin layout for a granted staff member', () => {
     await renderLayout('STAFF', [])
     expect(adminHrefs()).toEqual([])
   })
+
+  // The grant rows outlive the account's standing, and a row that leads to
+  // /unauthorized is the padlock this work exists to remove.
+  it.each(['SUSPENDED', 'BANNED', 'DELETED'])(
+    'shows no admin link to an account that is %s, whatever it holds',
+    async (status) => {
+      await renderLayout('STAFF', ['events', 'beneficiaries'], status)
+      expect(adminHrefs()).toEqual([])
+    }
+  )
+
+  it('leaves out a held page whose guard does not enforce a grant yet', async () => {
+    await renderLayout('STAFF', ['events', 'chatrestore-cases'])
+    expect(adminHrefs()).toEqual(['/admin/events'])
+  })
 })
 
 describe('the admin layout for a granted ambassador', () => {
@@ -117,8 +132,13 @@ describe('the admin layout for a granted ambassador', () => {
   })
 
   it('leaves out a held page that is not offered to ambassadors', async () => {
-    await renderLayout('VOLUNTEER', ['events', 'payroll'])
+    await renderLayout('VOLUNTEER', ['events', 'payroll', 'beneficiaries'])
     expect(adminHrefs()).toEqual(['/admin/events'])
+  })
+
+  it('shows no admin link to a suspended ambassador', async () => {
+    await renderLayout('VOLUNTEER', ['events'], 'SUSPENDED')
+    expect(adminHrefs()).toEqual([])
   })
 })
 

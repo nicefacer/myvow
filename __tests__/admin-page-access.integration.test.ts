@@ -109,8 +109,16 @@ describe('canOpenAdminPage', () => {
   })
 
   it('lets a granted staff member in', async () => {
+    await setGrantedPages({ userId: staff.id, pageKeys: ['reports'], actorId: admin.id })
+    expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'reports')).toBe(true)
+  })
+
+  // The case queue's own guard still admits every STAFF member by role, so a
+  // grant row on it is neither required nor sufficient to be told yes by this
+  // function: answering true would claim an enforcement the page does not make.
+  it('does not treat a grant on a page whose guard ignores grants as access', async () => {
     await setGrantedPages({ userId: staff.id, pageKeys: ['chatrestore-cases'], actorId: admin.id })
-    expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'chatrestore-cases')).toBe(true)
+    expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'chatrestore-cases')).toBe(false)
   })
 
   it('lets a granted volunteer in', async () => {
@@ -122,17 +130,17 @@ describe('canOpenAdminPage', () => {
   // The same user object is asked twice, so the only thing that can change the
   // answer is the database. A cached answer would still say true here.
   it('refuses again as soon as the grant is revoked', async () => {
-    await setGrantedPages({ userId: staff.id, pageKeys: ['chatrestore-cases'], actorId: admin.id })
+    await setGrantedPages({ userId: staff.id, pageKeys: ['reports'], actorId: admin.id })
     const person = { id: staff.id, role: 'STAFF' }
-    expect(await canOpenAdminPage(person, 'chatrestore-cases')).toBe(true)
+    expect(await canOpenAdminPage(person, 'reports')).toBe(true)
 
     await setGrantedPages({ userId: staff.id, pageKeys: [], actorId: admin.id })
-    expect(await canOpenAdminPage(person, 'chatrestore-cases')).toBe(false)
+    expect(await canOpenAdminPage(person, 'reports')).toBe(false)
   })
 
   it('does not let a grant on one page open another', async () => {
     await setGrantedPages({ userId: staff.id, pageKeys: ['events'], actorId: admin.id })
-    expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'chatrestore-cases')).toBe(false)
+    expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'reports')).toBe(false)
   })
 
   it('refuses a MEMBER even with a grant row', async () => {
@@ -141,9 +149,10 @@ describe('canOpenAdminPage', () => {
   })
 
   // The portals rule: a grant row can exist for a volunteer on a staff-only page
-  // (setGrantedPages does not stop it), and the clinical case queue and payroll
-  // are exactly the staff-only pages.
-  it.each(['chatrestore-cases', 'payroll'])(
+  // (setGrantedPages does not stop it). Reports, beneficiaries and payroll are
+  // staff-only pages; the case queue is too, but it is not grant-enforced yet and
+  // so refuses everyone below ADMIN here for that reason instead.
+  it.each(['reports', 'beneficiaries', 'payroll'])(
     'refuses a volunteer holding a grant on the staff-only page %s',
     async (pageKey) => {
       const volunteer = await createUser('volunteer-staff-only', 'VOLUNTEER')
@@ -152,7 +161,7 @@ describe('canOpenAdminPage', () => {
     }
   )
 
-  it.each(['events', 'beneficiaries'])(
+  it.each(['events'])(
     'lets a volunteer in to the both-portals page %s when granted',
     async (pageKey) => {
       const volunteer = await createUser('volunteer-both', 'VOLUNTEER')

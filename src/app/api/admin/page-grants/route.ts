@@ -87,10 +87,15 @@ function refusalFor(target: { role: string; status: string }, pageKeys: string[]
     return `${names} can only be given to ${offered.join(' or ')}, and this account's role is ${target.role}.`
   }
 
-  // A page whose guard does not honour grants yet. The grant would open nothing
-  // today and then go live the day the page is wired, with nobody having decided
-  // it: an access change that arrives as a side effect of unrelated work. The
-  // panel never lists these, so this closes the path that skips the panel.
+  // A page middleware does not admit yet. The grant would open nothing today
+  // and then go live the day the page is wired, with nobody having decided it:
+  // an access change that arrives as a side effect of unrelated work. The panel
+  // never lists these, so this closes the path that skips the panel.
+  //
+  // This keys on `wired`, not `grantEnforced`, and that is a choice: the case
+  // queue is wired but not enforced, and the deploy-day sequence assigns it to
+  // its reviewers (by API, as the panel does not offer it) before the gate
+  // flips. Refusing it here would leave nobody holding it on the day it does.
   const dormant = pageKeys.map((key) => adminPageByKey(key)).filter((page) => page && !page.wired)
   if (dormant.length > 0) {
     const names = dormant.map((p) => p!.label).join(', ')
@@ -112,16 +117,18 @@ export async function GET(request: Request) {
   const target = await findTarget(userId)
   if (!target) return refuse('That person was not found.', 404)
 
-  // Wired pages for this person's portal only: an unwired page would be a
-  // checkbox that grants nothing, and a page for the other portal would be one
-  // the PUT refuses. Only what a checkbox renders is sent, not the registry's
-  // routing detail.
+  // Pages whose guard enforces a grant, for this person's portal only: any other
+  // would be a checkbox that grants nothing, and unticking one would record a
+  // revocation that closes nothing. That is why this keys on `grantEnforced` and
+  // not `wired`: the case queue is wired and still admits every STAFF member by
+  // role. A page for the other portal would be one the PUT refuses. Only what a
+  // checkbox renders is sent, not the registry's routing detail.
   // A person PUT refuses every add for gets none either: ticking a box that is
   // always answered with an error is a worse panel than an empty one.
   const pages =
     target.status !== 'ACTIVE'
       ? []
-      : ADMIN_PAGES.filter((p) => p.wired && p.portals.includes(target.role as AdminPagePortal)).map(
+      : ADMIN_PAGES.filter((p) => p.grantEnforced && p.portals.includes(target.role as AdminPagePortal)).map(
           ({ key, label, description }) => ({ key, label, description })
         )
 

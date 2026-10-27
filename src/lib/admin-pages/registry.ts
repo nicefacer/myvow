@@ -42,11 +42,27 @@ export interface AdminPage {
   dataPaths: readonly string[]
   portals: readonly AdminPagePortal[]
   /**
-   * True once the page's guard honours a grant. Registered-but-unwired pages
-   * stay out of the assignment panel: offering a grant that opens nothing would
-   * be worse than not offering it.
+   * Middleware may admit this page's portal roles (and its `dataPaths`). It is
+   * the outer filter's switch and says nothing about what the page then does
+   * with them: a `wired` page whose own guard still admits by role lets every
+   * member of the portal in. An unwired page is treated by middleware as if it
+   * were not in the registry, so the ADMIN floor stays in force.
    */
   wired: boolean
+  /**
+   * The page's own guard requires an administrator's grant. This is the claim
+   * that makes a grant mean something: a grant on a page where it is false is
+   * a row that opens nothing today and whose removal closes nothing. Whatever
+   * offers or acts on grants (the assignment panel, canOpenAdminPage, the
+   * portal sidebar rows) keys on this, never on `wired`, so that a control is
+   * never shown that the page does not obey.
+   *
+   * Implies `wired`. The reverse is the case this field exists for:
+   * chatrestore-cases is `wired` so middleware admits STAFF, and still
+   * `grantEnforced: false` because its guard is still a role check; Task 13
+   * flips it to true together with that guard.
+   */
+  grantEnforced: boolean
 }
 
 // Offered to staff only, because handing it to an ambassador is the wrong kind
@@ -55,6 +71,8 @@ export interface AdminPage {
 //  - payroll is the team's pay, not outreach work.
 //  - reports is programme reporting, and ambassadors already have their own
 //    Programs page.
+//  - beneficiaries is in plaintext with no reveal log, and was never an
+//    ambassador's dead link, so granting it to one would be new reach.
 //  - volunteers is the page that manages ambassadors, so granting it to one is
 //    a governance problem, not a convenience.
 //  - church-briefings and contact-messages are inbound leads that staff follow
@@ -83,6 +101,10 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: ['/api/admin/reviews', '/api/admin/escalations'],
     portals: STAFF_ONLY,
     wired: true,
+    // Its guard (src/app/admin/chatrestore-cases/page.tsx) still admits every
+    // STAFF member by role, so a grant here changes nothing and unticking one
+    // would remove nothing. Task 13 flips the guard and this to true together.
+    grantEnforced: false,
   },
   {
     key: 'beneficiaries',
@@ -91,8 +113,14 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     description: 'People and organisations receiving support.',
     icon: 'UserCheck',
     dataPaths: [],
-    portals: BOTH_PORTALS,
+    // Staff only. The six dead links this plan repairs were all staff sidebar
+    // rows, so offering this to ambassadors would be new reach rather than a
+    // repair -- and the page shows beneficiary names, email, phone, demographics
+    // and needs assessments in plaintext with no reveal log, unlike the member
+    // lists beside it. Widening it is a decision for whoever reviews that.
+    portals: STAFF_ONLY,
     wired: true,
+    grantEnforced: true,
   },
   {
     key: 'events',
@@ -103,16 +131,19 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: true,
+    grantEnforced: true,
   },
   {
     key: 'reports',
     href: '/admin/reports',
     label: 'Programme Reports',
-    description: 'Platform-wide programme reporting.',
+    description:
+      'Platform-wide head counts: total users and volunteers. Revenue, orders and payments stay with administrators.',
     icon: 'BarChart3',
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: true,
+    grantEnforced: true,
   },
 
   // Round two: registered so the list is complete, but each still needs its
@@ -135,6 +166,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'church-briefings',
@@ -145,6 +177,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'contact-messages',
@@ -155,6 +188,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'content-approval',
@@ -165,6 +199,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'community-moderation',
@@ -175,6 +210,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'group-applications',
@@ -185,6 +221,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'group-oversight',
@@ -195,6 +232,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'prayer-circles',
@@ -205,6 +243,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'promotions',
@@ -215,6 +254,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'volunteers',
@@ -225,6 +265,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'media',
@@ -235,6 +276,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'blog',
@@ -245,6 +287,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: BOTH_PORTALS,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'bookings',
@@ -255,6 +298,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: false,
+    grantEnforced: false,
   },
   {
     key: 'course-reviews',
@@ -265,6 +309,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     dataPaths: [],
     portals: STAFF_ONLY,
     wired: false,
+    grantEnforced: false,
   },
 ]
 

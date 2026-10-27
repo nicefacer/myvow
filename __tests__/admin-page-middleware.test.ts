@@ -219,6 +219,7 @@ describe('a registry page listed for ambassadors only', () => {
     dataPaths: ['/api/admin/ambassadors-only-fixture'],
     portals: ['VOLUNTEER'],
     wired: true,
+    grantEnforced: true,
   }
 
   beforeEach(() => {

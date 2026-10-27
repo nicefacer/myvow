@@ -137,11 +137,15 @@ describe('/api/beneficiaries', () => {
     expect(Array.isArray((await res.json()).beneficiaries)).toBe(true)
   })
 
-  it('lets a granted volunteer read beneficiaries', async () => {
+  // Beneficiaries is offered to staff only: it shows names, contact details and
+  // needs assessments in plaintext with no reveal log, and no dead link this work
+  // repairs was an ambassador's. A grant row for one (setGrantedPages does not
+  // check portals) must open nothing.
+  it('refuses a volunteer holding a beneficiaries grant row', async () => {
     const volunteer = await createUser('ben-granted-volunteer', 'VOLUNTEER')
     await grant(volunteer, 'beneficiaries')
     signedInAs(volunteer, 'VOLUNTEER')
-    expect((await beneficiaries.GET(getReq('/api/beneficiaries'))).status).toBe(200)
+    expect((await beneficiaries.GET(getReq('/api/beneficiaries'))).status).toBe(403)
   })
 
   it('does not let a grant on another page read beneficiaries', async () => {
@@ -229,6 +233,34 @@ describe('/api/reports', () => {
     const res = await reports.GET(getReq('/api/reports?type=overview'))
     expect(res.status).toBe(200)
     expect((await res.json()).overview).toBeDefined()
+  })
+
+  // The registry offers this page as programme reporting, and the spec keeps
+  // revenue off the assignable list. The overview is the platform's revenue
+  // summary beside two head counts, so a grantee gets the counts and an
+  // administrator gets everything. Asserted by key, both ways: an allow-list
+  // for the grantee and the full set for the admin, so a field added to the
+  // handler later has to be placed in one audience on purpose.
+  it('gives a granted staff member the head counts and no revenue', async () => {
+    const staff = await createUser('rep-granted-shape', 'STAFF')
+    await grant(staff, 'reports')
+    signedInAs(staff, 'STAFF')
+    const body = await (await reports.GET(getReq('/api/reports?type=overview'))).json()
+
+    expect(Object.keys(body).sort()).toEqual(['overview'])
+    expect(Object.keys(body.overview).sort()).toEqual(['users', 'volunteers'])
+    expect(typeof body.overview.users).toBe('number')
+    expect(typeof body.overview.volunteers).toBe('number')
+  })
+
+  it('gives an administrator the full overview, revenue included', async () => {
+    signedInAs(admin, 'ADMIN')
+    const body = await (await reports.GET(getReq('/api/reports?type=overview'))).json()
+
+    expect(Object.keys(body).sort()).toEqual(['monthlyRevenue', 'overview', 'recentPayments'])
+    expect(Object.keys(body.overview).sort()).toEqual(['orders', 'subscriptions', 'users', 'volunteers'])
+    expect(Array.isArray(body.recentPayments)).toBe(true)
+    expect(Array.isArray(body.monthlyRevenue)).toBe(true)
   })
 
   // The page asks for the overview only. The subscriber listing is cross-user

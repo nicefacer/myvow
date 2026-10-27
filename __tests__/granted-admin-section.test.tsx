@@ -174,9 +174,10 @@ describe('the ambassador sidebar', () => {
 async function chromePropsFrom(
   Layout: (p: { children: React.ReactNode }) => Promise<React.ReactElement>,
   role: string,
-  held: string[]
+  held: string[],
+  status = 'ACTIVE'
 ) {
-  ;(requireUser as jest.Mock).mockResolvedValue({ id: 'u1', role })
+  ;(requireUser as jest.Mock).mockResolvedValue({ id: 'u1', role, status })
   ;(grantedPageKeys as jest.Mock).mockResolvedValue(held)
   const tree = await Layout({ children: null })
   // AuthProvider > [Chrome, Toaster]
@@ -192,8 +193,8 @@ describe('the server layouts', () => {
   })
 
   it('list the pages in registry order, not in the order they were granted', async () => {
-    const { granted } = await chromePropsFrom(StaffDashboardLayout, 'STAFF', ['reports', 'events', 'chatrestore-cases'])
-    expect(granted.map((g) => g.key)).toEqual(['chatrestore-cases', 'events', 'reports'])
+    const { granted } = await chromePropsFrom(StaffDashboardLayout, 'STAFF', ['reports', 'events', 'beneficiaries'])
+    expect(granted.map((g) => g.key)).toEqual(['beneficiaries', 'events', 'reports'])
   })
 
   it('hand over nothing for a person with no grants', async () => {
@@ -204,6 +205,26 @@ describe('the server layouts', () => {
     // A grant row can outlive a registry change; the guard would refuse the page.
     const { granted } = await chromePropsFrom(AmbassadorDashboardLayout, 'VOLUNTEER', ['reports', 'events'])
     expect(granted.map((g) => g.key)).toEqual(['events'])
+  })
+
+  it('leave out a granted page whose guard does not enforce a grant yet', async () => {
+    // The case queue admits every staff member by role until its gate flips, so
+    // a row for it would imply a restriction the page does not make.
+    const { granted } = await chromePropsFrom(StaffDashboardLayout, 'STAFF', ['chatrestore-cases', 'events'])
+    expect(granted.map((g) => g.key)).toEqual(['events'])
+  })
+
+  it.each(['SUSPENDED', 'BANNED', 'DELETED'])('hand over nothing to an account that is %s', async (status) => {
+    expect((await chromePropsFrom(StaffDashboardLayout, 'STAFF', ['events'], status)).granted).toEqual([])
+    expect((await chromePropsFrom(AmbassadorDashboardLayout, 'VOLUNTEER', ['events'], status)).granted).toEqual([])
+  })
+
+  it('hand over nothing when the viewer carries no status, rather than assuming active', async () => {
+    ;(requireUser as jest.Mock).mockResolvedValue({ id: 'u1', role: 'STAFF' })
+    ;(grantedPageKeys as jest.Mock).mockResolvedValue(['events'])
+    const tree = await StaffDashboardLayout({ children: null })
+    const [chrome] = (tree.props as { children: React.ReactElement[] }).children
+    expect((chrome.props as { granted: GrantedPageView[] }).granted).toEqual([])
   })
 
   it('leave out a granted page that is registered but not wired', async () => {

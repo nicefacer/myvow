@@ -193,9 +193,9 @@ describe('PUT /api/admin/page-grants', () => {
   it('grants a page both portals share to an ambassador', async () => {
     const target = await createUser('grant-ambassador', 'VOLUNTEER')
 
-    const res = await put({ userId: target.id, pageKeys: ['beneficiaries'] })
+    const res = await put({ userId: target.id, pageKeys: ['events'] })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ granted: ['beneficiaries'], revoked: [] })
+    expect(await res.json()).toEqual({ granted: ['events'], revoked: [] })
   })
 
   it('refuses a page that is not in the registry, and grants none of the set', async () => {
@@ -210,11 +210,11 @@ describe('PUT /api/admin/page-grants', () => {
   it('refuses a staff-only page for an ambassador, and says which', async () => {
     const target = await createUser('cross-portal', 'VOLUNTEER')
 
-    const res = await put({ userId: target.id, pageKeys: ['beneficiaries', 'reports'] })
+    const res = await put({ userId: target.id, pageKeys: ['events', 'reports'] })
     expect(res.status).toBe(400)
     const { error } = await res.json()
     expect(error).toContain('Programme Reports')
-    expect(error).not.toContain('Beneficiaries')
+    expect(error).not.toContain('All Events')
     // The page both portals share is not granted on the side.
     expect(await grantedPageKeys(target.id)).toEqual([])
   })
@@ -415,9 +415,7 @@ describe('GET /api/admin/page-grants', () => {
 
     expect(granted).toEqual(['chatrestore-cases', 'events'])
     const keys = pages.map((p: { key: string }) => p.key)
-    expect(keys).toEqual(
-      expect.arrayContaining(['chatrestore-cases', 'reports', 'events', 'beneficiaries'])
-    )
+    expect(keys).toEqual(expect.arrayContaining(['reports', 'events', 'beneficiaries']))
     expect(Object.keys(pages[0]).sort()).toEqual(['description', 'key', 'label'])
   })
 
@@ -431,13 +429,30 @@ describe('GET /api/admin/page-grants', () => {
     for (const key of unwired) expect(keys).not.toContain(key)
   })
 
+  // wired is what lets middleware admit the portal; it says nothing about the
+  // page asking for the grant. The case queue is wired and still admits every
+  // STAFF member by role, so a checkbox for it would write a grant that opens
+  // nothing -- and unticking it would toast "Pages updated" while removing no
+  // access at all, which an admin would take as having closed a clinical queue.
+  it('does not offer a page that is wired but whose guard does not enforce a grant', async () => {
+    const target = await createUser('get-unenforced', 'STAFF')
+    const unenforced = ADMIN_PAGES.filter(
+      (p: { wired: boolean; grantEnforced: boolean }) => p.wired && !p.grantEnforced
+    ).map((p: { key: string }) => p.key)
+    expect(unenforced).toContain('chatrestore-cases')
+
+    const { pages } = await (await get(target.id)).json()
+    const keys = pages.map((p: { key: string }) => p.key)
+    for (const key of unenforced) expect(keys).not.toContain(key)
+  })
+
   it('offers an ambassador only the pages their portal may hold', async () => {
     const target = await createUser('get-ambassador', 'VOLUNTEER')
 
     const { pages } = await (await get(target.id)).json()
     const keys = pages.map((p: { key: string }) => p.key)
-    expect(keys).toEqual(expect.arrayContaining(['beneficiaries', 'events']))
-    for (const staffOnly of ['chatrestore-cases', 'reports']) {
+    expect(keys).toContain('events')
+    for (const staffOnly of ['chatrestore-cases', 'reports', 'beneficiaries']) {
       expect(keys).not.toContain(staffOnly)
     }
   })

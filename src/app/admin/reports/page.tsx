@@ -36,6 +36,15 @@ export default function ReportsPage() {
 
   const overview = data?.overview
   const monthly = data?.monthlyRevenue ?? []
+  // A granted staff member is sent the head counts only, with no revenue fields
+  // at all, and the page has to read that as "not for you" rather than "none":
+  // a $0.00 card or a "No payments yet" list would state a fact about the
+  // business that is really an absence of permission. Each section is therefore
+  // drawn only when the field behind it came back.
+  const showSubscriptions = overview?.subscriptions !== undefined
+  const showOrders = overview?.orders !== undefined
+  const showMonthly = data?.monthlyRevenue !== undefined
+  const showPayments = data?.recentPayments !== undefined
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -54,7 +63,7 @@ export default function ReportsPage() {
       <div className="container mx-auto px-4 py-8">
         {/* KPI Cards */}
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <Card>
+          {showSubscriptions && <Card>
             <CardContent className="flex items-center gap-4 pt-6">
               <div className="p-3 bg-rose-100 rounded-lg"><DollarSign className="h-6 w-6 text-plum-800" /></div>
               <div>
@@ -63,8 +72,8 @@ export default function ReportsPage() {
                 <p className="text-xs text-gray-400">{overview?.subscriptions?.count ?? 0} payments</p>
               </div>
             </CardContent>
-          </Card>
-          <Card>
+          </Card>}
+          {showOrders && <Card>
             <CardContent className="flex items-center gap-4 pt-6">
               <div className="p-3 bg-blue-100 rounded-lg"><ShoppingBag className="h-6 w-6 text-blue-600" /></div>
               <div>
@@ -73,7 +82,7 @@ export default function ReportsPage() {
                 <p className="text-xs text-gray-400">{overview?.orders?.count ?? 0} orders</p>
               </div>
             </CardContent>
-          </Card>
+          </Card>}
           <Card>
             <CardContent className="flex items-center gap-4 pt-6">
               <div className="p-3 bg-green-100 rounded-lg"><Users className="h-6 w-6 text-green-600" /></div>
@@ -95,7 +104,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Monthly subscription revenue */}
-        <Card className="mb-8">
+        {showMonthly && <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><BarChart3 className="h-5 w-5" />Monthly ChatRestore Revenue (12 Months)</CardTitle>
           </CardHeader>
@@ -118,10 +127,10 @@ export default function ReportsPage() {
               )}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
 
         {/* Recent subscription payments */}
-        <Card>
+        {showPayments && <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><TrendingUp className="h-5 w-5" />Recent Payments</CardTitle>
           </CardHeader>
@@ -145,7 +154,7 @@ export default function ReportsPage() {
               )) ?? <p className="text-gray-400 text-center py-6">No payments yet</p>}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
     </div>
   )

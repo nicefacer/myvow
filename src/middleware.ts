@@ -108,13 +108,18 @@ const ADMIN_API_PREFIX = '/api/admin'
  * server-side guard (src/lib/admin-pages/access.ts) reads the database to
  * decide whether this particular person holds the grant.
  *
- * That is only safe for a page whose guard exists, which is what `wired` says.
- * An unwired entry has nothing downstream checking anything -- several render
- * their data on the server with no check of their own -- so the ADMIN floor is
- * still the only thing between it and a reader. Dropping the floor there does
- * not defer the decision, it removes it. Unwired entries are therefore treated
- * as if they were not in the registry at all, and a page starts being admitted
- * here the moment it is marked wired.
+ * `wired` is what this stage keys on, and it means only that: middleware may
+ * admit the portal roles to this page. It does not say the page then asks for a
+ * grant -- that is the page's own business, recorded separately as
+ * `grantEnforced`. The case queue is the live example: wired, so STAFF reach it,
+ * and its guard still admits every STAFF member by role until Task 13 flips it.
+ *
+ * An unwired entry has nothing downstream that was written for this audience --
+ * several render their data on the server with no check of their own -- so the
+ * ADMIN floor is still the only thing between it and a reader. Dropping the
+ * floor there does not defer the decision, it removes it. Unwired entries are
+ * therefore treated as if they were not in the registry at all, and a page
+ * starts being admitted here the moment it is marked wired.
  */
 function registryPageFor(pathname: string, routePath: string, isAdminApi: boolean) {
   const page = isAdminApi ? adminPageForDataPath(pathname) : adminPageForPath(routePath)

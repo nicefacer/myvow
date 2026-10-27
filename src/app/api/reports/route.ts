@@ -34,6 +34,18 @@ export async function GET(request: NextRequest) {
   if (endDate) dateFilter.lte = new Date(endDate)
 
   if (type === 'overview') {
+    // The overview is the platform's revenue summary with two head counts beside
+    // it. A grantee holds this page as programme reporting, and the spec keeps
+    // revenue off the assignable list, so they get the counts and nothing
+    // financial: no totals, no monthly series, no payment rows. The money is not
+    // queried for them at all, rather than fetched and stripped, and a field
+    // added to the admin response later stays administrator-only until someone
+    // adds it here.
+    if (!isAdmin) {
+      const [users, volunteers] = await Promise.all([prisma.user.count(), prisma.volunteer.count()])
+      return NextResponse.json({ overview: { users, volunteers } })
+    }
+
     const [subscriptionRevenue, totalOrders, totalUsers, totalVolunteers, recentPayments, monthlyRevenue] =
       await Promise.all([
         prisma.covenantPayment.aggregate({

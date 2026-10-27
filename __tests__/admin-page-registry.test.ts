@@ -38,6 +38,29 @@ describe('ADMIN_PAGES', () => {
       .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'reports'])
     expect(adminPageByKey('payroll')?.wired).toBe(false)
   })
+  // `wired` and `grantEnforced` are different claims and must stay different.
+  // wired lets middleware admit the portal roles; grantEnforced says the page's
+  // own guard then requires the grant. The case queue is wired and not enforced
+  // until the gate flips (Task 13): offering a checkbox for it would write a
+  // grant that opens nothing and whose removal closes nothing.
+  it('enforces a grant on exactly the three pages whose guards ask for one', () => {
+    expect(ADMIN_PAGES.filter((p) => p.grantEnforced).map((p) => p.key).sort())
+      .toEqual(['beneficiaries', 'events', 'reports'])
+  })
+  it('wires the case queue for middleware without enforcing a grant on it', () => {
+    const queue = adminPageByKey('chatrestore-cases')
+    expect(queue?.wired).toBe(true)
+    expect(queue?.grantEnforced).toBe(false)
+  })
+  it('never enforces a grant on a page middleware does not admit', () => {
+    expect(ADMIN_PAGES.filter((p) => p.grantEnforced && !p.wired)).toEqual([])
+  })
+  // Beneficiary names, contact details, demographics and needs assessments are
+  // shown in plaintext with no reveal log. No dead link this plan repairs was an
+  // ambassador's, so offering it to ambassadors would be new reach.
+  it('offers beneficiaries to staff only', () => {
+    expect(adminPageByKey('beneficiaries')?.portals).toEqual(['STAFF'])
+  })
   // The clinical queue and everyone's pay are not ambassador work. This is what
   // stops either being widened to VOLUNTEER without someone noticing.
   it('keeps the clinical case queue and payroll staff-only', () => {

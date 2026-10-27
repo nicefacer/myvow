@@ -26,6 +26,9 @@ export async function requireUser(loginPath = '/auth/c/login') {
     select: {
       id: true,
       role: true,
+      // Read here so a layout can tell a live account from a suspended one
+      // without a second query.
+      status: true,
       avatar: true,
     },
   })

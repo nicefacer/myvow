@@ -31,6 +31,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions)
+  // FIXME(access): this session-only check is NOT intentional -- any signed-in
+  // member passes it, whatever their role -- and it needs a real role gate. It
+  // is masked today only by a separate pre-existing bug: `gallery: []` below is
+  // written to a non-null String column, so every create throws before a row is
+  // written. Fixing that bug without adding the gate would open event creation
+  // to every member, so the two have to be fixed together.
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await request.json()
