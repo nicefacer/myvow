@@ -7,7 +7,24 @@ interface Column<T> {
   accessorKey?: string
   header: string | React.ReactNode
   id?: string
-  cell?: (data: { row: { original: T } }) => React.ReactNode
+  /**
+   * Renders one cell. Receives THE ROW ITSELF, so a renderer reads its fields
+   * directly: `cell: (staff) => staff.id`.
+   *
+   * Deliberately NOT TanStack Table's `{ row: { original } }` shape. This table
+   * is a plain `<table>` with no TanStack dependency, so the wrapper carried no
+   * row index, no table instance and no meta -- nothing a renderer could use.
+   * It was pure ceremony, and every call site in the app ignored it and reached
+   * for the field directly, which silently resolved to `undefined`: identity
+   * reveals were handed `userId={undefined}`, "Joined" columns formatted
+   * `undefined`, and the ban/suspend/reset-password/delete buttons on
+   * /admin/staff and /admin/volunteers posted `userId: undefined`.
+   *
+   * __tests__/data-table-cell-contract.test.tsx pins this so it cannot drift
+   * back: the wrapper is the kind of shape that gets reintroduced from muscle
+   * memory by anyone who has used TanStack Table.
+   */
+  cell?: (row: T) => React.ReactNode
 }
 
 interface DataTableProps<T> {
@@ -64,7 +81,7 @@ export function DataTable<T extends Record<string, any>>({ columns, data, isLoad
               <tr key={rowIndex} className="border-b transition-colors hover:bg-muted/50">
                 {columns.map((col, colIndex) => (
                   <td key={col.id ?? col.accessorKey ?? colIndex} className="p-4 align-middle text-sm">
-                    {col.cell ? col.cell({ row: { original: row } }) : col.accessorKey ? row[col.accessorKey] : null}
+                    {col.cell ? col.cell(row) : col.accessorKey ? row[col.accessorKey] : null}
                   </td>
                 ))}
               </tr>
