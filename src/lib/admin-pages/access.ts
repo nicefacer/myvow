@@ -52,6 +52,15 @@ export async function canOpenAdminPage(
 
   if (ADMIN_ROLES.includes(account.role)) return true
 
+  // An unwired page has no guard behind it: nothing on the page or its handlers
+  // honours a grant, so a grant row on one must not open anything. Rows on such
+  // pages can exist (a page that was wired and then withdrawn, as payroll was,
+  // or one written straight to the table). Middleware already refuses unwired
+  // entries, but it is only the outer filter; this is the check that decides, and
+  // a caller that asks it directly (a dashboard tile, say) must get the same
+  // answer. Admins are unaffected: they hold every page by role, above.
+  if (adminPageByKey(pageKey)?.wired !== true) return false
+
   // The page has to be offered to the person's portal as well as granted to
   // them. setGrantedPages does not check this, so a grant row can exist for a
   // volunteer on a staff-only page, and middleware refusing it at the door is

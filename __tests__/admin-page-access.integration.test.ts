@@ -178,6 +178,22 @@ describe('canOpenAdminPage', () => {
     expect(await canOpenAdminPage({ id: staff.id, role: 'MEMBER' }, 'events')).toBe(true)
   })
 
+  // A registered page whose guard is not switched on has nothing behind it, so a
+  // grant row on one (setGrantedPages writes it; payroll was wired once and is
+  // not now) must open nothing. Middleware refuses these too, but it is the outer
+  // filter and this is the check that decides.
+  it.each(['payroll', 'media'])(
+    'refuses a staff member holding a grant row on the unwired page %s',
+    async (pageKey) => {
+      await setGrantedPages({ userId: staff.id, pageKeys: [pageKey], actorId: admin.id })
+      expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, pageKey)).toBe(false)
+    }
+  )
+
+  it('still lets an admin open a page that is not wired', async () => {
+    expect(await canOpenAdminPage({ id: admin.id, role: 'ADMIN' }, 'payroll')).toBe(true)
+  })
+
   it('refuses a page the registry does not know to anyone below ADMIN', async () => {
     expect(await canOpenAdminPage({ id: staff.id, role: 'STAFF' }, 'no-such-page')).toBe(false)
   })
