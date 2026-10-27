@@ -159,6 +159,36 @@ describe('earnings', () => {
     await expect(prisma.shopSellerLedgerEntry.delete({ where: { id: entry.id } })).rejects.toThrow()
   })
 
+  /**
+   * REGRESSION: nor can the ledger be emptied.
+   *
+   * The guard above is FOR EACH ROW and Postgres never offers a TRUNCATE to a
+   * row-level trigger, so no entry could be edited while all of them could be
+   * removed in one statement -- which leaves a seller's balance explained by
+   * nothing. Refused since
+   * 20261027214040_remaining_append_only_logs_refuse_truncate.
+   *
+   * Inside a transaction that always rolls back, so a missing guard fails this
+   * test instead of emptying myvow_test for the suites that follow.
+   */
+  it('REGRESSION: the ledger cannot be truncated', async () => {
+    const buyer = await makeUser()
+    const seller = await makeUser('COACH')
+    const p = await makeProduct(seller, 10)
+    await paidOrder(buyer, [{ productId: p.id, quantity: 1 }])
+    const before = await prisma.shopSellerLedgerEntry.count()
+    expect(before).toBeGreaterThan(0)
+
+    await expect(
+      prisma.$transaction(async (tx: { $executeRawUnsafe(sql: string): Promise<number> }) => {
+        await tx.$executeRawUnsafe('TRUNCATE shop_seller_ledger')
+        throw new Error('TRUNCATE was not refused')
+      })
+    ).rejects.toThrow(/shop_seller_ledger is append-only \(attempted TRUNCATE\)/)
+
+    expect(await prisma.shopSellerLedgerEntry.count()).toBe(before)
+  })
+
   it("the seller API returns only the caller's own shop, and refuses non-sellers", async () => {
     const seller = await makeUser('COACH')
     const other = await makeUser('COACH')

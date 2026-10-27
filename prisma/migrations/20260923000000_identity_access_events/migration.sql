@@ -47,12 +47,23 @@ ALTER TABLE "identity_access_events"
   ADD CONSTRAINT "identity_access_events_reason_stated"
   CHECK (length(btrim("reason")) >= 10);
 
--- Append-only, with no exception at all -- the same guarantee case_access_events
+-- Append-only: no permitted mutation -- the same guarantee case_access_events
 -- makes. "this person read that name at that time" either happened or did not,
 -- and there is no later fact that revises it, so the trigger refuses every
 -- UPDATE and DELETE without inspecting the row. The people this guards against
 -- are the people who can reach it: staff with a database session deleting the
 -- row that says they looked up someone they had no business looking up.
+--
+-- This said "with no exception at all", and that was broader than Postgres
+-- enforced: a FOR EACH ROW trigger is never offered a TRUNCATE, so the whole
+-- log could be emptied in one statement by the sessions it exists to hold to
+-- account. 20261027214040_remaining_append_only_logs_refuse_truncate refuses
+-- TRUNCATE here. The earlier migration that day closed the same hole on
+-- case_access_events and left this one open, so for a few hours the two reveal
+-- logs made different promises -- which is what that migration's own comment
+-- warns against. What no trigger can reach is DDL: a role that owns this table
+-- can drop the guards and then do as it likes, so the claim is about
+-- statements, not about everything.
 CREATE OR REPLACE FUNCTION reject_identity_access_mutation() RETURNS TRIGGER AS $fn$
 BEGIN
   RAISE EXCEPTION 'identity_access_events is append-only (attempted %)', TG_OP;

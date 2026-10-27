@@ -524,6 +524,33 @@ describe('audit trail', () => {
       prisma.$executeRawUnsafe(`DELETE FROM escrow_audit_trail WHERE id = '${entry.id}'`)
     ).rejects.toThrow()
   })
+
+  /**
+   * REGRESSION: the trail could not be edited, but it could be emptied.
+   *
+   * The guard asserted above is FOR EACH ROW, and Postgres never offers a
+   * TRUNCATE to a row-level trigger. So the statement that removes every entry
+   * at once was the one a financial audit trail did not refuse. Refused since
+   * 20261027214040_remaining_append_only_logs_refuse_truncate.
+   *
+   * The attempt runs in a transaction that always rolls back: TRUNCATE is
+   * transactional in Postgres, so if the guard ever goes missing this fails as
+   * a test rather than emptying myvow_test for every suite that follows.
+   */
+  it('REGRESSION: the trail cannot be truncated', async () => {
+    await bookAndFund()
+    const before = await prisma.escrowAuditTrail.count()
+    expect(before).toBeGreaterThan(0)
+
+    await expect(
+      prisma.$transaction(async (tx: { $executeRawUnsafe(sql: string): Promise<number> }) => {
+        await tx.$executeRawUnsafe('TRUNCATE escrow_audit_trail')
+        throw new Error('TRUNCATE was not refused')
+      })
+    ).rejects.toThrow(/escrow_audit_trail is append-only \(attempted TRUNCATE\)/)
+
+    expect(await prisma.escrowAuditTrail.count()).toBe(before)
+  })
 })
 
 // Makes this file a module. Without it TypeScript treats it as a global

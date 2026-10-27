@@ -314,6 +314,43 @@ describe('business_associate_agreements append-only trigger', () => {
   })
 
   /**
+   * REGRESSION: one exception to what may be CHANGED is not one exception
+   * overall.
+   *
+   * The trigger above is FOR EACH ROW, and Postgres never offers a TRUNCATE to
+   * a row-level trigger, so emptying the ledger was not a change to any row and
+   * was not refused by anything. Every signature a regulator might ask for went
+   * in one statement.
+   *
+   * The message is the plain append-only wording rather than "only admits
+   * revocation", because this guard runs a function of its own: a
+   * statement-level trigger has no NEW or OLD for the revocation comparison to
+   * read, and a TRUNCATE is not a candidate revocation that failed to qualify.
+   * See 20261027214040_remaining_append_only_logs_refuse_truncate.
+   *
+   * Inside a transaction that always rolls back: TRUNCATE is transactional in
+   * Postgres, so if the guard ever goes missing this fails as a test rather
+   * than emptying myvow_test for every suite that follows. The agreement rows
+   * cannot be restored any other way -- that is the guarantee under test.
+   */
+  it('refuses a TRUNCATE of the ledger', async () => {
+    await prisma.businessAssociateAgreement.create({
+      data: signature({ churchId: await disposableChurch(), signerEmail: 'truncate@test.invalid' }),
+    })
+    const before = await prisma.businessAssociateAgreement.count()
+    expect(before).toBeGreaterThan(0)
+
+    await expect(
+      prisma.$transaction(async (tx: { $executeRawUnsafe(sql: string): Promise<number> }) => {
+        await tx.$executeRawUnsafe('TRUNCATE "business_associate_agreements"')
+        throw new Error('TRUNCATE was not refused')
+      })
+    ).rejects.toThrow(/business_associate_agreements is append-only \(attempted TRUNCATE\)/)
+
+    expect(await prisma.businessAssociateAgreement.count()).toBe(before)
+  })
+
+  /**
    * Both timestamps are pinned, and both come from this process.
    *
    * signedAt defaults to CURRENT_TIMESTAMP -- the Postgres container's clock --

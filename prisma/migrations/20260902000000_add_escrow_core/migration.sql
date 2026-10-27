@@ -168,6 +168,11 @@ ALTER TABLE "session_feedback" ADD CONSTRAINT "session_feedback_escrowId_fkey" F
 
 -- Append-only, the same guarantee engagement_consents has. A financial audit
 -- trail that can be edited after the fact is not evidence of anything.
+--
+-- It inherited the gap in that guarantee too: FOR EACH ROW means no TRUNCATE
+-- ever reached this guard, so the trail could be emptied in one statement
+-- rather than edited. Refused since
+-- 20261027214040_remaining_append_only_logs_refuse_truncate.
 CREATE OR REPLACE FUNCTION reject_escrow_audit_mutation() RETURNS TRIGGER AS $fn$
 BEGIN
   RAISE EXCEPTION 'escrow_audit_trail is append-only (attempted %)', TG_OP;

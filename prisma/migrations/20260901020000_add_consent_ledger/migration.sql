@@ -81,6 +81,12 @@ ALTER TABLE "engagement_consents" ADD CONSTRAINT "engagement_consents_disclosure
 -- Append-only enforcement. Evidence that can be edited is not evidence, so
 -- this is a database guarantee rather than an application convention. The
 -- escrow audit trail will reuse the same pattern.
+--
+-- FOR EACH ROW, so this guard was never offered a TRUNCATE and one statement
+-- emptied the ledger past it. Refused since
+-- 20261027214040_remaining_append_only_logs_refuse_truncate, which added a
+-- statement-level guard here and to the four other tables that copied this
+-- pattern.
 CREATE OR REPLACE FUNCTION reject_consent_mutation() RETURNS TRIGGER AS $fn$
 BEGIN
   RAISE EXCEPTION 'engagement_consents is append-only (attempted %)', TG_OP;

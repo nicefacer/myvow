@@ -31,6 +31,11 @@ ALTER TABLE "shop_seller_ledger" ADD CONSTRAINT "shop_seller_ledger_sellerUserId
 
 -- The seller ledger is append-only: a balance is explained by its entries,
 -- never edited. Corrections are new entries (REFUND, WITHDRAWAL_RETURN).
+--
+-- FOR EACH ROW, so a TRUNCATE was never offered to this guard: a balance could
+-- not be edited, but every entry explaining it could be removed at once, which
+-- leaves a seller's balance explained by nothing. Refused since
+-- 20261027214040_remaining_append_only_logs_refuse_truncate.
 CREATE OR REPLACE FUNCTION reject_shop_ledger_mutation() RETURNS TRIGGER AS $fn$
 BEGIN
   RAISE EXCEPTION 'shop_seller_ledger is append-only (attempted %)', TG_OP;

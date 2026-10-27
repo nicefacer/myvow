@@ -1276,7 +1276,10 @@ model CaseAccessEvent {
 /// and holds no name itself -- only who asked, whose identity, from which
 /// surface, why, from where, and when.
 ///
-/// Append-only by trigger, with no exception, exactly like CaseAccessEvent.
+/// Append-only by trigger, exactly like CaseAccessEvent -- UPDATE, DELETE and
+/// TRUNCATE all refused, with no permitted mutation. As with that table, what
+/// no trigger can stop is a role that owns this one dropping the guards first,
+/// which is DDL rather than a statement.
 model IdentityAccessEvent {
   id String @id @default(uuid()) @db.Uuid
 

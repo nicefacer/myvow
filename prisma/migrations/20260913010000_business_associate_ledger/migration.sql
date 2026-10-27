@@ -71,6 +71,14 @@ CREATE UNIQUE INDEX "business_associate_agreements_live_church"
 -- Append-only, with one exception: revoking. Everything else about a signature
 -- is frozen, because evidence that can be edited is not evidence.
 --
+-- One exception to what may be CHANGED, which is not the same as one exception
+-- overall: FOR EACH ROW meant a TRUNCATE was never offered to this guard, and
+-- emptying the table is not a change to any row.
+-- 20261027214040_remaining_append_only_logs_refuse_truncate refuses it, through
+-- a function of its own rather than this one -- the row comparison below has no
+-- NEW or OLD to read in a statement-level trigger, and that migration says what
+-- reusing it anyway would have reported instead.
+--
 -- The comparison below subtracts "revokedAt" -- the one column under change --
 -- from a jsonb image of the whole row, rather than listing the columns that
 -- must stay put. A list would be a silent-failure construction: an
