@@ -60,8 +60,8 @@ ALTER TABLE "admin_page_grant_events" ADD CONSTRAINT "admin_page_grant_events_us
 -- AddForeignKey
 ALTER TABLE "admin_page_grant_events" ADD CONSTRAINT "admin_page_grant_events_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Append-only, with no exception at all, for the reason case_access_events and
--- review_claim_events give: "this admin revoked that page at that time" has no
+-- Append-only -- no permitted mutation -- for the reason case_access_events
+-- and review_claim_events give: "this admin revoked that page at that time" has no
 -- later revision, and the people able to reach this table with a database
 -- session are the admins it records. The realistic misuse is deleting the row
 -- that says a page was ever granted, or flipping a REVOKED row to GRANTED, and
@@ -69,6 +69,11 @@ ALTER TABLE "admin_page_grant_events" ADD CONSTRAINT "admin_page_grant_events_ac
 -- happened. It has to fail in the database, where application code cannot be
 -- routed around. Refusing every UPDATE without inspecting the row also means a
 -- column added later is frozen the moment it exists.
+--
+-- A FOR EACH ROW trigger does not fire on TRUNCATE, so this guard could be
+-- stepped over by one statement until
+-- 20261027154735_append_only_logs_refuse_truncate, which refuses TRUNCATE on
+-- this table as well.
 --
 -- Both user foreign keys on the events table are RESTRICT, so deleting a user
 -- the log names is refused as a plain foreign-key violation instead of a

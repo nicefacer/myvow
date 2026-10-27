@@ -15,7 +15,11 @@
  *    is still visible afterwards, the event was not in its transaction, and a
  *    release could succeed while its only evidence was lost. A mock cannot show
  *    this; a mocked insert that throws proves nothing about what Postgres kept;
- *  - that the table is append-only, by trigger, for every UPDATE and DELETE;
+ *  - that the table is append-only, by trigger, for every UPDATE, DELETE and
+ *    TRUNCATE. TRUNCATE is the one that was missing: the UPDATE and DELETE
+ *    guard is FOR EACH ROW, and a row-level trigger never fires on a TRUNCATE,
+ *    so the whole history could be dropped in one statement until
+ *    20261027154735_append_only_logs_refuse_truncate;
  *  - that the CHECKs refuse a reason made of padding -- tabs, no-break spaces,
  *    ideographic spaces -- and a release that forgot whom it released.
  *
@@ -108,6 +112,24 @@ async function claimedReview(holder: string): Promise<string> {
 
 function eventsFor(reviewId: string) {
   return prisma.reviewClaimEvent.findMany({ where: { reviewId }, orderBy: { createdAt: 'asc' } })
+}
+
+/** The narrowest shape of the raw-SQL escape hatch the TRUNCATE tests need. */
+type RawClient = { $executeRawUnsafe(sql: string): Promise<number> }
+
+/**
+ * Runs statements in a transaction that never commits.
+ *
+ * Each caller asserts one of them is refused; the throw at the end is what
+ * fails the test if none was. The rollback matters either way: TRUNCATE is
+ * transactional in Postgres, so a missing guard shows up as a failing test
+ * here rather than as an emptied myvow_test for every suite that follows.
+ */
+async function truncateAttempt(...statements: string[]): Promise<void> {
+  await prisma.$transaction(async (tx: RawClient) => {
+    for (const statement of statements) await tx.$executeRawUnsafe(statement)
+    throw new Error(`Not refused: ${statements.join('; ')}`)
+  })
 }
 
 function request(body?: unknown): Request {
@@ -448,6 +470,56 @@ describe('review_claim_events is append-only', () => {
     await expect(
       prisma.$executeRaw`DELETE FROM "review_claim_events" WHERE "id" = ${release.id}::uuid`
     ).rejects.toThrow(trigger)
+  })
+
+  /**
+   * REGRESSION: the statement the row-level guard above never sees.
+   *
+   * Postgres offers a TRUNCATE only to statement-level triggers, so the two
+   * refusals above -- both FOR EACH ROW -- let it through. One line emptied
+   * every claim, completion, cancellation and release this table exists to
+   * remember, which is the only record that a named reviewer ever held a
+   * member's clinical case.
+   *
+   * No row is needed for this one, because the guard is statement-level: an
+   * empty table is refused too. The claim below is here so the count has
+   * something to prove.
+   */
+  it('refuses a TRUNCATE of the table', async () => {
+    const reviewId = await claimedReview(reviewerA)
+    const before = await prisma.reviewClaimEvent.count()
+    expect(await eventsFor(reviewId)).toHaveLength(1)
+
+    await expect(truncateAttempt('TRUNCATE "review_claim_events"')).rejects.toThrow(
+      /review_claim_events is append-only \(attempted TRUNCATE\)/
+    )
+
+    expect(await prisma.reviewClaimEvent.count()).toBe(before)
+  })
+
+  /**
+   * And the route that never names this table: human_reviews is truncatable,
+   * and the reviewId foreign key means a CASCADE from there arrives here.
+   * Postgres fires the guard for a cascaded truncation as well, and the
+   * refusal takes the whole statement with it, so human_reviews keeps its rows
+   * too.
+   *
+   * The refusal is matched without a table name, unlike the one above.
+   * case_access_events hangs off human_reviews as well, Postgres fires the
+   * guards in trigger-name order, and the first refusal ends the statement --
+   * so the table that reports it is an accident of alphabet rather than
+   * anything this test means to assert. The counts are the claim.
+   */
+  it('refuses a TRUNCATE that reaches the table by cascade from human_reviews', async () => {
+    await claimedReview(reviewerA)
+    const before = await prisma.reviewClaimEvent.count()
+
+    await expect(truncateAttempt('TRUNCATE "human_reviews" CASCADE')).rejects.toThrow(
+      /is append-only \(attempted TRUNCATE\)/
+    )
+
+    expect(await prisma.reviewClaimEvent.count()).toBe(before)
+    expect(await prisma.humanReview.count()).toBeGreaterThan(0)
   })
 })
 

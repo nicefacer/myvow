@@ -1216,10 +1216,12 @@ model HumanReview {
 /// every performance leaves a row saying who looked, whose case, why, from
 /// where, and when.
 ///
-/// Append-only by trigger, with no exception whatsoever -- not even the
+/// Append-only by trigger: no permitted mutation whatsoever -- not even the
 /// revocation that business_associate_agreements admits. There is no
 /// legitimate edit to "this person read that name at that time", and a log its
-/// own readers can rewrite is not a log.
+/// own readers can rewrite is not a log. UPDATE, DELETE and TRUNCATE are all
+/// refused in the database; what no trigger can stop is a role that owns the
+/// table dropping the guards first, which is DDL rather than a statement.
 model CaseAccessEvent {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1350,9 +1352,10 @@ enum ReviewClaimEventActor {
 /// UPDATE it describes, and the transition fails if the row cannot be written.
 /// A move that cannot be accounted for does not happen.
 ///
-/// Append-only by trigger with no exception, the same as CaseAccessEvent:
-/// "this person released that reviewer's claim at that time" has no later
-/// revision, and the people able to reach the table are the people it records.
+/// Append-only by trigger, the same as CaseAccessEvent -- UPDATE, DELETE and
+/// TRUNCATE all refused, with no permitted mutation: "this person released
+/// that reviewer's claim at that time" has no later revision, and the people
+/// able to reach the table are the people it records.
 model ReviewClaimEvent {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1460,9 +1463,10 @@ enum AdminPageGrantAction {
 /// and the thing a person with a database session and a reason to hide a
 /// grant would reach for first.
 ///
-/// Append-only by trigger with no exception, the same as CaseAccessEvent: "this
-/// admin revoked that page at that time" has no later revision, and the people
-/// able to reach the table are the people it records.
+/// Append-only by trigger, the same as CaseAccessEvent -- UPDATE, DELETE and
+/// TRUNCATE all refused, with no permitted mutation: "this admin revoked that
+/// page at that time" has no later revision, and the people able to reach the
+/// table are the people it records.
 ///
 /// Both users are Restrict, for the reason CaseAccessEvent gives: an audit row
 /// whose actor has been deleted accounts for nobody. Unlike the grant itself,

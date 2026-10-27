@@ -54,13 +54,22 @@ ALTER TABLE "case_access_events"
   ADD CONSTRAINT "case_access_events_reason_stated"
   CHECK (length(btrim("reason")) >= 10);
 
--- Append-only, with no exception at all.
+-- Append-only: no permitted mutation, and no row-by-row exception.
 --
 -- business_associate_agreements admits exactly one mutation, a revocation,
 -- because a relationship genuinely can end. Nothing equivalent is true here:
 -- "this person read that name at that time" either happened or did not, and
 -- there is no later fact that revises it. So the trigger refuses every UPDATE
 -- and every DELETE without inspecting the row.
+--
+-- This said "with no exception at all" until
+-- 20261027154735_append_only_logs_refuse_truncate, and that was broader than
+-- Postgres enforced: a FOR EACH ROW trigger does not fire on TRUNCATE, so one
+-- statement emptied the table past this guard. TRUNCATE is refused by a
+-- statement-level trigger added there. What remains outside any trigger's
+-- reach is DDL -- a role that owns this table can DROP TRIGGER or disable the
+-- guards and then do as it likes -- so the claim here is about statements, not
+-- about everything.
 --
 -- That also removes the failure mode the BAA trigger has to work around with
 -- its `to_jsonb(NEW) - 'col'` comparison. There, a column added later could

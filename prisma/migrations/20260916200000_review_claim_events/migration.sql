@@ -170,7 +170,7 @@ ALTER TABLE "review_claim_events"
     END
   );
 
--- Append-only, with no exception at all, for the reason case_access_events
+-- Append-only -- no permitted mutation -- for the reason case_access_events
 -- gives: "this supervisor released that reviewer's claim at that time" has no
 -- later revision. The people able to reach this table with a database session
 -- are the people it records, and the realistic misuse is deleting the row that
@@ -178,6 +178,10 @@ ALTER TABLE "review_claim_events"
 -- where application code cannot be routed around. Refusing every UPDATE
 -- without inspecting the row also means a column added later is frozen the
 -- moment it exists.
+--
+-- A FOR EACH ROW trigger does not fire on TRUNCATE, so until
+-- 20261027154735_append_only_logs_refuse_truncate this guard could be stepped
+-- over by one statement. That migration refuses TRUNCATE here too.
 CREATE OR REPLACE FUNCTION reject_review_claim_event_mutation() RETURNS TRIGGER AS $fn$
 BEGIN
   RAISE EXCEPTION 'review_claim_events is append-only (attempted %)', TG_OP;
