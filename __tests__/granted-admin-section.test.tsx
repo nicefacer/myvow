@@ -192,8 +192,8 @@ describe('the server layouts', () => {
   })
 
   it('list the pages in registry order, not in the order they were granted', async () => {
-    const { granted } = await chromePropsFrom(StaffDashboardLayout, 'STAFF', ['payroll', 'events', 'chatrestore-cases'])
-    expect(granted.map((g) => g.key)).toEqual(['chatrestore-cases', 'events', 'payroll'])
+    const { granted } = await chromePropsFrom(StaffDashboardLayout, 'STAFF', ['reports', 'events', 'chatrestore-cases'])
+    expect(granted.map((g) => g.key)).toEqual(['chatrestore-cases', 'events', 'reports'])
   })
 
   it('hand over nothing for a person with no grants', async () => {
@@ -202,7 +202,7 @@ describe('the server layouts', () => {
 
   it('leave out a granted page that is not offered to the ambassador portal', async () => {
     // A grant row can outlive a registry change; the guard would refuse the page.
-    const { granted } = await chromePropsFrom(AmbassadorDashboardLayout, 'VOLUNTEER', ['payroll', 'events'])
+    const { granted } = await chromePropsFrom(AmbassadorDashboardLayout, 'VOLUNTEER', ['reports', 'events'])
     expect(granted.map((g) => g.key)).toEqual(['events'])
   })
 

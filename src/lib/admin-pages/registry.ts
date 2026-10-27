@@ -114,6 +114,18 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     portals: STAFF_ONLY,
     wired: true,
   },
+
+  // Round two: registered so the list is complete, but each still needs its
+  // own "who must be granted first" answer before its guard is switched on.
+
+  // Payroll was a round-one page until its data was read. GET /api/payroll
+  // returns every employee's record -- staffId is an optional filter, never a scope -- and the
+  // page also reads /api/staff, which lists every salary and is ADMIN-only, so a
+  // grantee would get a half-working page besides. The staff sidebar's old
+  // "My Payroll" row pointed here, but "My Payroll" and this page are two
+  // different things: granting this one hands the grantee their colleagues' pay.
+  // It stays ADMIN-only until a version scoped to the signed-in person exists,
+  // and switching it on then is a deliberate act with a handler to match.
   {
     key: 'payroll',
     href: '/admin/payroll',
@@ -122,11 +134,8 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     icon: 'Wallet',
     dataPaths: [],
     portals: STAFF_ONLY,
-    wired: true,
+    wired: false,
   },
-
-  // Round two: registered so the list is complete, but each still needs its
-  // own "who must be granted first" answer before its guard is switched on.
   {
     key: 'church-briefings',
     href: '/admin/church-briefings',

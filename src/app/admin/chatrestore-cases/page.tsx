@@ -32,7 +32,7 @@ import { describeHolders } from '@/lib/reviews/holders'
  *
  * The fix that holds is to correct the gate rather than the address. /admin
  * keeps its ADMIN floor for every page except a named registry, and this page
- * is in it: middleware admits STAFF and VOLUNTEER here and leaves the decision
+ * is in it: middleware admits STAFF here and leaves the decision
  * to the page. The queue is therefore back where the admin sidebar, the admin
  * dashboard and its endpoints expect it, and the audience of the page and the
  * audience of its endpoints are again meant to be the same set.

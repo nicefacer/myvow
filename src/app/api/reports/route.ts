@@ -3,18 +3,29 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
+import { adminPageActorFrom } from '@/lib/admin-pages/access'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  // Beside the admin check, not in place of it: a staff member the Reports page
+  // was granted to passes, a plain signed-in member still does not.
   const user = session.user as any
-  if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
+  const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
+  if (!isAdmin && !(await adminPageActorFrom(session, 'reports'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
   const { searchParams } = new URL(request.url)
   const type = searchParams.get('type') ?? 'overview'
+
+  // A grantee gets what the Reports page asks for and nothing the endpoint
+  // happens to offer beside it. The page only ever requests the overview; the
+  // cross-user subscriber listing is not part of what the grant was for.
+  if (!isAdmin && type !== 'overview') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
   const startDate = searchParams.get('startDate')
   const endDate = searchParams.get('endDate')
 

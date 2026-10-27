@@ -29,6 +29,9 @@ jest.mock('@/lib/reviews/queue', () => ({ listQueue: jest.fn() }))
 // The one place the page reads a staff name. Mocked so the assertions below can
 // say exactly who it was asked about -- and that a STAFF viewer asks nothing.
 jest.mock('@/lib/reviews/holders', () => ({ describeHolders: jest.fn() }))
+// The dashboard asks whether the viewer holds the two admin pages its tiles link
+// to; the grant lookup itself is covered against a real database elsewhere.
+jest.mock('@/lib/admin-pages/access', () => ({ canOpenAdminPage: jest.fn() }))
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
 jest.mock('@/lib/auth', () => ({ authOptions: {} }))
 jest.mock('@/lib/prisma', () => ({
@@ -45,6 +48,7 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { listQueue, type QueueRow } from '@/lib/reviews/queue'
 import { describeHolders } from '@/lib/reviews/holders'
+import { canOpenAdminPage } from '@/lib/admin-pages/access'
 import StaffReviewQueuePage from '@/app/admin/chatrestore-cases/page'
 import StaffDashboardPage from '@/app/staff/dashboard/page'
 import { GET as listReviews } from '@/app/api/admin/reviews/route'
@@ -293,6 +297,54 @@ describe('the staff dashboard review tile', () => {
 
     const tile = screen.getByText('Cases awaiting review').closest('a')
     expect(tile).toHaveAttribute('href', '/admin/chatrestore-cases')
+  })
+
+  // These two tiles link into /admin, where a staff member without the page is
+  // sent to /unauthorized. The number is shown to everyone; the link only to
+  // whoever can follow it.
+  describe('the Beneficiaries and Upcoming events tiles', () => {
+    const grants = (held: string[]) =>
+      (canOpenAdminPage as jest.Mock).mockImplementation(async (_user, key: string) =>
+        held.includes(key)
+      )
+
+    it('link to the page when the viewer holds it', async () => {
+      counts(4, 0)
+      grants(['beneficiaries', 'events'])
+      render(await StaffDashboardPage())
+
+      expect(screen.getByText('Beneficiaries').closest('a')).toHaveAttribute(
+        'href',
+        '/admin/beneficiaries'
+      )
+      expect(screen.getByText('Upcoming events').closest('a')).toHaveAttribute(
+        'href',
+        '/admin/events'
+      )
+    })
+
+    it('show the number without a link when the viewer does not', async () => {
+      counts(4, 0)
+      grants([])
+      render(await StaffDashboardPage())
+
+      expect(screen.getByText('Beneficiaries').closest('a')).toBeNull()
+      expect(screen.getByText('Upcoming events').closest('a')).toBeNull()
+      expect(screen.getByText('12')).toBeInTheDocument()
+      expect(screen.getByText('3')).toBeInTheDocument()
+    })
+
+    it('decide each tile on its own page', async () => {
+      counts(4, 0)
+      grants(['events'])
+      render(await StaffDashboardPage())
+
+      expect(screen.getByText('Beneficiaries').closest('a')).toBeNull()
+      expect(screen.getByText('Upcoming events').closest('a')).toHaveAttribute(
+        'href',
+        '/admin/events'
+      )
+    })
   })
 })
 

@@ -171,11 +171,11 @@ describe('PUT /api/admin/page-grants', () => {
     const target = await createUser('replace', 'STAFF')
     await put({ userId: target.id, pageKeys: ['events', 'reports'] })
 
-    const swapped = await put({ userId: target.id, pageKeys: ['events', 'payroll'] })
-    expect(await swapped.json()).toEqual({ granted: ['payroll'], revoked: ['reports'] })
-    expect(await grantedPageKeys(target.id)).toEqual(['events', 'payroll'])
+    const swapped = await put({ userId: target.id, pageKeys: ['events', 'chatrestore-cases'] })
+    expect(await swapped.json()).toEqual({ granted: ['chatrestore-cases'], revoked: ['reports'] })
+    expect(await grantedPageKeys(target.id)).toEqual(['chatrestore-cases', 'events'])
 
-    const again = await put({ userId: target.id, pageKeys: ['events', 'payroll'] })
+    const again = await put({ userId: target.id, pageKeys: ['events', 'chatrestore-cases'] })
     expect(again.status).toBe(200)
     expect(await again.json()).toEqual({ granted: [], revoked: [] })
   })
@@ -210,10 +210,10 @@ describe('PUT /api/admin/page-grants', () => {
   it('refuses a staff-only page for an ambassador, and says which', async () => {
     const target = await createUser('cross-portal', 'VOLUNTEER')
 
-    const res = await put({ userId: target.id, pageKeys: ['beneficiaries', 'payroll'] })
+    const res = await put({ userId: target.id, pageKeys: ['beneficiaries', 'reports'] })
     expect(res.status).toBe(400)
     const { error } = await res.json()
-    expect(error).toContain('Staff Payroll')
+    expect(error).toContain('Programme Reports')
     expect(error).not.toContain('Beneficiaries')
     // The page both portals share is not granted on the side.
     expect(await grantedPageKeys(target.id)).toEqual([])
@@ -264,7 +264,7 @@ describe('PUT /api/admin/page-grants', () => {
     expect(await ok.json()).toEqual({ granted: ['events'], revoked: [] })
 
     const ambassador = await createUser('duplicate-ambassador', 'VOLUNTEER')
-    const refused = await put({ userId: ambassador.id, pageKeys: ['payroll', 'payroll'] })
+    const refused = await put({ userId: ambassador.id, pageKeys: ['reports', 'reports'] })
     expect(refused.status).toBe(400)
     expect(await grantedPageKeys(ambassador.id)).toEqual([])
   })
@@ -282,13 +282,13 @@ describe('PUT /api/admin/page-grants', () => {
   )
 
   it('answers 409 and creates nothing when the held set changes under it', async () => {
-    // An ambassador carrying a stale payroll grant: held, so not an add, so the
+    // An ambassador carrying a stale reports grant: held, so not an add, so the
     // cross-portal refusal never looks at it. Another admin then revokes it
     // between this route's read and the write, which would turn the retained
-    // key into a brand new payroll grant for an ambassador that no refusal saw.
+    // key into a brand new reports grant for an ambassador that no refusal saw.
     const target = await createUser('race', 'VOLUNTEER')
     await prisma.adminPageGrant.create({
-      data: { userId: target.id, pageKey: 'payroll', grantedById: admin.id },
+      data: { userId: target.id, pageKey: 'reports', grantedById: admin.id },
     })
 
     const delegate = prisma.adminPageGrant
@@ -299,7 +299,7 @@ describe('PUT /api/admin/page-grants', () => {
       return rows
     })
     try {
-      const res = await put({ userId: target.id, pageKeys: ['payroll', 'events'] })
+      const res = await put({ userId: target.id, pageKeys: ['reports', 'events'] })
       expect(res.status).toBe(409)
       expect((await res.json()).error).toMatch(/changed/i)
     } finally {
@@ -375,12 +375,12 @@ describe('PUT /api/admin/page-grants', () => {
 
   it('still lets an admin clear grants that a role change left on the wrong portal', async () => {
     const target = await createUser('revoke-demoted', 'STAFF')
-    await put({ userId: target.id, pageKeys: ['payroll', 'events'] })
+    await put({ userId: target.id, pageKeys: ['reports', 'events'] })
     await prisma.user.update({ where: { id: target.id }, data: { role: 'VOLUNTEER' } })
 
     const res = await put({ userId: target.id, pageKeys: ['events'] })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ granted: [], revoked: ['payroll'] })
+    expect(await res.json()).toEqual({ granted: [], revoked: ['reports'] })
   })
 
   it('answers 404 for a person who does not exist', async () => {
@@ -416,7 +416,7 @@ describe('GET /api/admin/page-grants', () => {
     expect(granted).toEqual(['chatrestore-cases', 'events'])
     const keys = pages.map((p: { key: string }) => p.key)
     expect(keys).toEqual(
-      expect.arrayContaining(['chatrestore-cases', 'payroll', 'reports', 'events', 'beneficiaries'])
+      expect.arrayContaining(['chatrestore-cases', 'reports', 'events', 'beneficiaries'])
     )
     expect(Object.keys(pages[0]).sort()).toEqual(['description', 'key', 'label'])
   })
@@ -437,7 +437,7 @@ describe('GET /api/admin/page-grants', () => {
     const { pages } = await (await get(target.id)).json()
     const keys = pages.map((p: { key: string }) => p.key)
     expect(keys).toEqual(expect.arrayContaining(['beneficiaries', 'events']))
-    for (const staffOnly of ['chatrestore-cases', 'payroll', 'reports']) {
+    for (const staffOnly of ['chatrestore-cases', 'reports']) {
       expect(keys).not.toContain(staffOnly)
     }
   })

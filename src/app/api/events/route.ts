@@ -40,6 +40,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
   }
 
+  // No grant branch here, deliberately. The Events page only reads the public
+  // listing above, so holding it needs nothing from this handler -- and treating
+  // a grant as "admin" here would let its holder publish past the approval step.
   const userRole = (session.user as any).role
   const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
   const finalStatus = isAdmin ? (status ?? 'DRAFT') : (status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL')

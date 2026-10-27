@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/session'
 import { AlertsStrip } from '@/components/notifications/AlertsStrip'
 import { loadAlerts } from '@/lib/notifications/alerts'
+import { canOpenAdminPage } from '@/lib/admin-pages/access'
 
 export const metadata: Metadata = {
   title: 'Staff Dashboard | MyVow',
@@ -59,9 +60,36 @@ export default async function StaffDashboardPage() {
     }),
   ])
 
-  const stats = [
-    { label: 'Beneficiaries', value: beneficiaries, icon: Users, href: '/admin/beneficiaries', note: null },
-    { label: 'Upcoming events', value: upcomingEvents, icon: CalendarDays, href: '/admin/events', note: null },
+  // These two tiles link into /admin, whose gate is a grant, not the STAFF role.
+  // Linked unconditionally they sent every staff member without the page straight
+  // to /unauthorized -- the same dead link the sidebar had. The number stays for
+  // everyone, as it always was; only the link needs the page to be theirs.
+  const [canOpenBeneficiaries, canOpenEvents] = await Promise.all([
+    canOpenAdminPage(user, 'beneficiaries'),
+    canOpenAdminPage(user, 'events'),
+  ])
+
+  const stats: Array<{
+    label: string
+    value: number
+    icon: typeof Users
+    href: string | null
+    note: string | null
+  }> = [
+    {
+      label: 'Beneficiaries',
+      value: beneficiaries,
+      icon: Users,
+      href: canOpenBeneficiaries ? '/admin/beneficiaries' : null,
+      note: null,
+    },
+    {
+      label: 'Upcoming events',
+      value: upcomingEvents,
+      icon: CalendarDays,
+      href: canOpenEvents ? '/admin/events' : null,
+      note: null,
+    },
     {
       label: 'Cases awaiting review',
       value: openReviews,
@@ -90,33 +118,49 @@ export default async function StaffDashboardPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {stats.map((stat) => (
-          <Link
-            key={stat.label}
-            href={stat.href}
-            className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-mv-rose/40 hover:shadow-md transition-all group"
-          >
-            <div className="flex items-start justify-between">
-              <div className="w-10 h-10 rounded-lg bg-plum-50 flex items-center justify-center group-hover:scale-105 transition-transform">
-                <stat.icon className="w-5 h-5 text-plum-800" />
+        {stats.map((stat) => {
+          const tile = (
+            <>
+              <div className="flex items-start justify-between">
+                <div className="w-10 h-10 rounded-lg bg-plum-50 flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <stat.icon className="w-5 h-5 text-plum-800" />
+                </div>
+                {stat.href ? (
+                  <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-mv-rose transition-colors" />
+                ) : null}
               </div>
-              <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-mv-rose transition-colors" />
+              <div className="mt-4">
+                <p className="text-sm font-medium text-slate-500">{stat.label}</p>
+                <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
+                {stat.note ? (
+                  <p
+                    className={`text-xs mt-1 ${
+                      overdueReviews > 0 ? 'font-bold text-red-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {stat.note}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          )
+          return stat.href ? (
+            <Link
+              key={stat.label}
+              href={stat.href}
+              className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-mv-rose/40 hover:shadow-md transition-all group"
+            >
+              {tile}
+            </Link>
+          ) : (
+            <div
+              key={stat.label}
+              className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm"
+            >
+              {tile}
             </div>
-            <div className="mt-4">
-              <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-              <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
-              {stat.note ? (
-                <p
-                  className={`text-xs mt-1 ${
-                    overdueReviews > 0 ? 'font-bold text-red-700' : 'text-slate-500'
-                  }`}
-                >
-                  {stat.note}
-                </p>
-              ) : null}
-            </div>
-          </Link>
-        ))}
+          )
+        })}
       </div>
 
       {/* ChatRestore escalations hero */}

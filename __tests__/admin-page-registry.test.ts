@@ -29,9 +29,14 @@ describe('ADMIN_PAGES', () => {
     expect(new Set(ADMIN_PAGES.map((p) => p.key)).size).toBe(ADMIN_PAGES.length)
     expect(new Set(ADMIN_PAGES.map((p) => p.href)).size).toBe(ADMIN_PAGES.length)
   })
-  it('wires exactly the round-one pages', () => {
+  // Payroll is absent on purpose. Its endpoint returns every employee's record,
+  // so a grant would hand the holder the team's salaries; the staff sidebar's
+  // "My Payroll" was a different page from this one. Adding it back is for
+  // whoever builds the version scoped to the signed-in person.
+  it('wires exactly the round-one pages, and not payroll', () => {
     expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'payroll', 'reports'])
+      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'reports'])
+    expect(adminPageByKey('payroll')?.wired).toBe(false)
   })
   // The clinical queue and everyone's pay are not ambassador work. This is what
   // stops either being widened to VOLUNTEER without someone noticing.
