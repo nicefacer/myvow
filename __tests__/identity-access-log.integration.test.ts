@@ -24,9 +24,17 @@
  * with the UPDATE and DELETE ones that were never tested here, and the insert
  * they must not break.
  *
- * What is NOT covered here: revealMemberIdentity itself, which has no test in
- * this tree. This suite is about the table's guarantees, not about the route
- * that writes to it.
+ * The writer is covered at the bottom. src/lib/identity-reveal.ts is the only
+ * thing that writes to this table and had no test anywhere in the tree, which
+ * left its two load-bearing decisions unproved: that the log row is written
+ * FIRST and the name read SECOND inside one transaction, so a failed insert
+ * yields no name rather than a name with no record of it; and that what comes
+ * back is three fields chosen one at a time, never a spread of getIdentity's
+ * Identity -- which carries the pseudonym and the phone number. A mock can
+ * assert the calls happened in order; only a real transaction can show that a
+ * failed log write left nothing behind.
+ *
+ * What is still NOT covered here: the HTTP routes that call it.
  *
  * Every rejection is matched against the constraint or trigger message that
  * should have produced it, so a broken fixture cannot keep a test green by
@@ -59,6 +67,15 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
+// Required, not imported, and only after the repoint above: @/lib/identity-reveal
+// pulls in the @/lib/prisma singleton, which constructs PrismaClient at import
+// time and reads DATABASE_URL once. A top-of-file `import` would be hoisted
+// above the assignment and point the module under test at the development
+// database.
+const {
+  revealMemberIdentity,
+  REASON_MAX_LENGTH,
+} = require('@/lib/identity-reveal')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
@@ -97,6 +114,29 @@ async function truncateAttempt(...statements: string[]): Promise<void> {
   await prisma.$transaction(async (tx: RawClient) => {
     for (const statement of statements) await tx.$executeRawUnsafe(statement)
     throw new Error(`Not refused: ${statements.join('; ')}`)
+  })
+}
+
+let memberSequence = 0
+
+/**
+ * A member to be named, and the pseudonym the log must record for them.
+ *
+ * No users_phi row is created, so getIdentity takes the plaintext fallback it
+ * still keeps for un-backfilled rows. That keeps this suite independent of
+ * whether PHI keys are configured in the environment it runs in, while still
+ * exercising the real getIdentity rather than a stand-in -- the same choice
+ * case-access-log.integration.test.ts makes and for the same reason.
+ */
+async function disposableMember(): Promise<{ id: string; subjectId: string }> {
+  memberSequence += 1
+  return prisma.user.create({
+    data: {
+      email: `identity-access-member-${RUN}-${memberSequence}@test.invalid`,
+      firstName: 'Ada',
+      lastName: 'Okonkwo',
+    },
+    select: { id: true, subjectId: true },
   })
 }
 
@@ -273,6 +313,205 @@ describe('identity_access_events stated reason', () => {
     })
 
     expect(event.reason).toBe('  a b c d e f  ')
+  })
+})
+
+/**
+ * The writer, against the real database.
+ *
+ * src/lib/identity-reveal.ts is the only caller that writes this table, and
+ * until this block existed nothing exercised it at all.
+ */
+describe('revealMemberIdentity against the real database', () => {
+  it('writes the access row and returns the three identity fields', async () => {
+    const member = await disposableMember()
+
+    const identity = await revealMemberIdentity({
+      userId: member.id,
+      staffUserId,
+      surface: 'payroll',
+      reason: REASON,
+      ipAddress: '203.0.113.7',
+      userAgent: 'Mozilla/5.0',
+    })
+
+    expect(identity).toEqual({
+      firstName: 'Ada',
+      lastName: 'Okonkwo',
+      email: expect.stringContaining('identity-access-member-'),
+    })
+
+    const logged = await prisma.identityAccessEvent.findMany({
+      where: { subjectId: member.subjectId },
+      select: { staffUserId: true, surface: true, reason: true, ipAddress: true },
+    })
+    expect(logged).toEqual([
+      { staffUserId, surface: 'payroll', reason: REASON, ipAddress: '203.0.113.7' },
+    ])
+  })
+
+  /**
+   * The pairing the whole pseudonymisation scheme exists to keep apart.
+   *
+   * getIdentity returns an Identity carrying subjectId and the phone number;
+   * RevealedIdentity is narrower on purpose, and identity-reveal.ts builds it
+   * field by field with a comment saying a spread is how the pseudonym joins
+   * the response silently the day getIdentity grows a field. toEqual above
+   * would catch an extra key today, so this names the claim directly: whatever
+   * else that function learns to return, a reveal answers with these three and
+   * never with the token that stands in for the name.
+   */
+  it('REGRESSION: never returns the pseudonym or the phone number beside the name', async () => {
+    const member = await disposableMember()
+
+    const identity = await revealMemberIdentity({
+      userId: member.id,
+      staffUserId,
+      surface: 'admin_users',
+      reason: REASON,
+      ipAddress: null,
+      userAgent: null,
+    })
+
+    expect(Object.keys(identity).sort()).toEqual(['email', 'firstName', 'lastName'])
+    expect(Object.values(identity)).not.toContain(member.subjectId)
+  })
+
+  // The pseudonym comes from "User", which is NOT NULL and generated for every
+  // account, so the row can always be written and is always findable by the
+  // index that answers "every time anybody was told who this person is".
+  it('logs the pseudonym the accounting index is keyed on', async () => {
+    const member = await disposableMember()
+
+    await revealMemberIdentity({
+      userId: member.id,
+      staffUserId,
+      surface: 'reports',
+      reason: REASON,
+      ipAddress: null,
+      userAgent: null,
+    })
+
+    expect(await prisma.identityAccessEvent.count({ where: { subjectId: member.subjectId } })).toBe(1)
+  })
+
+  /**
+   * The guarantee the whole design rests on, proved where it can be proved.
+   *
+   * The staff user named here does not exist, so the log insert violates its
+   * foreign key -- a failure raised by the database inside the transaction,
+   * which is the realistic shape of "the log write failed". What must follow is
+   * that no name comes back and no partial row is left behind. Written the
+   * other way round -- name first, log second -- this would have returned a
+   * name while the record saying it was read rolled back.
+   */
+  it('REGRESSION: returns no identity and leaves no row when the log write fails', async () => {
+    const member = await disposableMember()
+
+    await expect(
+      revealMemberIdentity({
+        userId: member.id,
+        staffUserId: 'no-such-staff-user',
+        surface: 'payroll',
+        reason: REASON,
+        ipAddress: null,
+        userAgent: null,
+      })
+    ).rejects.toThrow(/[Ff]oreign key/)
+
+    expect(await prisma.identityAccessEvent.count({ where: { subjectId: member.subjectId } })).toBe(0)
+  })
+
+  // Refused before the database is touched at all, which is why there is no row
+  // to look for afterwards -- asserted anyway, because "throws" and "wrote
+  // nothing" are the same claim only if nothing else drifts.
+  it('refuses a reason below the floor without writing a row', async () => {
+    const member = await disposableMember()
+
+    await expect(
+      revealMemberIdentity({
+        userId: member.id,
+        staffUserId,
+        surface: 'payroll',
+        reason: 'because',
+        ipAddress: null,
+        userAgent: null,
+      })
+    ).rejects.toMatchObject({ name: 'RevealReasonError' })
+
+    expect(await prisma.identityAccessEvent.count({ where: { subjectId: member.subjectId } })).toBe(0)
+  })
+
+  // The floor is measured after trimming, the way the CHECK measures it since
+  // 20261027221822_identity_access_reason_floor. Twelve no-break spaces is a
+  // reason the route's own Zod length check would have passed.
+  it('refuses a reason made of padding, and stores a real one trimmed', async () => {
+    const padded = await disposableMember()
+
+    await expect(
+      revealMemberIdentity({
+        userId: padded.id,
+        staffUserId,
+        surface: 'payroll',
+        reason: '\u00a0'.repeat(12),
+        ipAddress: null,
+        userAgent: null,
+      })
+    ).rejects.toMatchObject({ name: 'RevealReasonError' })
+    expect(await prisma.identityAccessEvent.count({ where: { subjectId: padded.subjectId } })).toBe(0)
+
+    const member = await disposableMember()
+    await revealMemberIdentity({
+      userId: member.id,
+      staffUserId,
+      surface: 'payroll',
+      reason: `  ${REASON}  `,
+      ipAddress: null,
+      userAgent: null,
+    })
+
+    const [logged] = await prisma.identityAccessEvent.findMany({
+      where: { subjectId: member.subjectId },
+      select: { reason: true },
+    })
+    expect(logged.reason).toBe(REASON)
+  })
+
+  it('refuses a reason longer than the column holds, without writing a row', async () => {
+    const member = await disposableMember()
+
+    await expect(
+      revealMemberIdentity({
+        userId: member.id,
+        staffUserId,
+        surface: 'payroll',
+        reason: 'a'.repeat(REASON_MAX_LENGTH + 1),
+        ipAddress: null,
+        userAgent: null,
+      })
+    ).rejects.toMatchObject({ name: 'RevealReasonError' })
+
+    expect(await prisma.identityAccessEvent.count({ where: { subjectId: member.subjectId } })).toBe(0)
+  })
+
+  // Nobody to name, so nothing is logged. Raised inside the transaction, after
+  // the lookup that resolves an account to its pseudonym and before anything is
+  // written.
+  it('refuses an unknown user, writing nothing', async () => {
+    const before = await prisma.identityAccessEvent.count()
+
+    await expect(
+      revealMemberIdentity({
+        userId: 'no-such-user',
+        staffUserId,
+        surface: 'payroll',
+        reason: REASON,
+        ipAddress: null,
+        userAgent: null,
+      })
+    ).rejects.toMatchObject({ name: 'RevealUserNotFoundError' })
+
+    expect(await prisma.identityAccessEvent.count()).toBe(before)
   })
 })
 
