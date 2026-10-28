@@ -85,9 +85,7 @@ export default function AdminAmbassadorsPage() {
             columns={[
               // Name and email revealed on demand and recorded, never listed.
               { header: 'Identity', accessorKey: 'id', cell: (d: any) => <RevealMemberIdentity userId={d.id} surface="volunteers" /> },
-              // DataTable passes a cell { row: { original } }, not the row itself, so the id is read
-              // from there: the panel would otherwise ask the API about userId=undefined.
-              { header: 'Assigned pages', accessorKey: 'assignedPages', cell: (d: any) => <AssignedPages userId={d.row.original.id} portal="VOLUNTEER" /> },
+              { header: 'Assigned pages', accessorKey: 'assignedPages', cell: (d: any) => <AssignedPages userId={d.id} portal="VOLUNTEER" /> },
               { header: 'Joined', accessorKey: 'createdAt', cell: (d: any) => formatDate(d.createdAt) },
               { header: 'Actions', accessorKey: 'actions', cell: (d: any) => (
                 <div className="flex items-center gap-2">

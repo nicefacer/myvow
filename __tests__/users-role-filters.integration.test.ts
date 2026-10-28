@@ -150,6 +150,25 @@ describe('GET /api/users role filters', () => {
     }
   })
 
+  it('does not list a soft-deleted account, nor count it in the total', async () => {
+    const gone = await createUser('deleted-volunteer', 'VOLUNTEER')
+    await prisma.user.update({ where: { id: gone.id }, data: { deletedAt: new Date() } })
+
+    // Pinned by exact email, so this cannot pass merely because the row fell
+    // off a page. Every caller of this endpoint already tried to drop deleted
+    // accounts client-side and silently failed, because `deletedAt` was not in
+    // the select -- the exclusion belongs in the `where`, where `count` sees it.
+    const searched = await list(`isAmbassador=true&search=${encodeURIComponent(gone.email)}`)
+    expect(searched.status).toBe(200)
+    expect(searched.ids).toEqual([])
+    expect(searched.body.total).toBe(0)
+
+    // And a live ambassador is still returned, so the exclusion is not simply
+    // refusing everything.
+    const live = await list(`isAmbassador=true&search=${encodeURIComponent(volunteer.email)}`)
+    expect(live.ids).toEqual([volunteer.id])
+  })
+
   it('does not return names', async () => {
     const found = await list(`isAmbassador=true&search=${encodeURIComponent(volunteer.email)}`)
     expect(Object.keys(found.body.users[0]).sort()).toEqual(

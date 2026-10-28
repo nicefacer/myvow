@@ -50,6 +50,18 @@ export async function GET(request: NextRequest) {
     where.id = matchedId ?? '__no_such_user__'
   }
 
+  // Soft-deleted accounts are not listed. All four callers -- staff,
+  // volunteers, coaches and users -- already tried to drop them client-side
+  // with `users.filter(u => !u.deletedAt)`, but `deletedAt` was never in the
+  // select below, so every one of those filters was a no-op and deleted
+  // accounts listed as if active.
+  //
+  // Fixed here rather than by adding the column to the select, because `skip`,
+  // `take` and `count` all run against this `where`: filtering after the query
+  // would return short pages and a total that counts rows the caller cannot
+  // see. The client-side filters are now redundant but harmless.
+  where.deletedAt = null
+
   const [users, total] = await Promise.all([
     prisma.user.findMany({
       where,
