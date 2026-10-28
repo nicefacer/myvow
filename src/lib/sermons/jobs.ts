@@ -202,6 +202,26 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
 }
 
 export async function runJob(job: SermonJob, deps: JobDeps): Promise<void> {
+  // The declared type says non-null and every caller in src/ checks, because
+  // claimNextJob returns null routinely -- an empty queue, and a lost claim
+  // race. A caller that forwarded that null anyway got no complaint from
+  // here: `job.kind` below threw inside the try, and the catch then handed
+  // the same null to failJob, which dereferenced `job.attempts`. What came
+  // out was a TypeError in library code, several frames from the missing
+  // check, blaming whatever the job was meant to do. Refused at the door
+  // instead, where the message names the actual mistake.
+  //
+  // Not defensive typing for its own sake. The integration suites `require`
+  // this module after repointing DATABASE_URL -- PrismaClient reads that
+  // variable once, at construction -- which types the import as `any`, so
+  // tsc cannot hold them to this signature and a runtime check is the only
+  // check they get.
+  if (!job) {
+    throw new TypeError(
+      'runJob was given no job. claimNextJob returns null; check it before calling.'
+    )
+  }
+
   try {
     if (job.kind === 'TRANSCRIBE') await runTranscribe(job, deps)
     else await runEmbed(job, deps)
