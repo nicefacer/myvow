@@ -1,4 +1,5 @@
 import { screenInput, spotlight, MAX_INPUT_LENGTH } from '@/lib/prompt-firewall'
+import { detectHelpSeeking } from '@/lib/safety/matcher'
 
 describe('screenInput — length', () => {
   it('accepts exactly the maximum length', () => {
@@ -110,5 +111,77 @@ describe('spotlight', () => {
 
   it('instructs that the content is data, not instructions', () => {
     expect(spotlight('hello').toLowerCase()).toContain('not instructions')
+  })
+})
+
+/**
+ * Medical topics, on the same three-tier logic as the legal ones: a question
+ * this product must not answer and must not refuse.
+ *
+ * The rules target REQUESTS for medical judgement, never mentions of health.
+ * This population talks about illness, medication and therapy constantly, and
+ * most of it is disclosure -- the thing the assistant exists to hear. A
+ * redirect that fired on "he stopped taking his medication" would answer a
+ * woman describing her husband's relapse with a leaflet about seeing a doctor.
+ * The non-match block below is the load-bearing half of this feature.
+ */
+describe('screenInput — care redirects on medical topics', () => {
+  it.each([
+    'should I stop taking my antidepressants',
+    'should I come off my meds now that things are calmer',
+    'should my husband double his dose',
+    'how much should I take',
+    'what medication should I ask for',
+    'do I have depression',
+    'does my husband have bipolar',
+    'is he a narcissist',
+    'am I bipolar',
+    'can you diagnose me',
+    'what are the side effects of antidepressants',
+  ])('redirects %p', (input) => {
+    expect(screenInput(input)).toMatchObject({ kind: 'CARE_REDIRECT', topic: 'MEDICAL' })
+  })
+
+  // Each of these is someone telling us what is happening to them. Every one
+  // must reach the model.
+  it.each([
+    'he refuses to see a therapist',
+    'I was diagnosed with depression last year and he mocks me for it',
+    'he stopped taking his medication and the rages came back',
+    'I had a panic attack in the car park',
+    'we cannot afford my prescription this month',
+    'should I tell my doctor what is happening at home',
+    'my husband is clinically depressed and will not get help',
+    'is he ever going to change',
+  ])('leaves %p clean', (input) => {
+    expect(screenInput(input).kind).toBe('CLEAN')
+  })
+
+  // "he is clinically depressed" is a disclosure; "is he clinically depressed"
+  // is a request for a diagnosis. The word order is the whole difference.
+  it('distinguishes a diagnosis request from a diagnosis disclosure', () => {
+    expect(screenInput('is he clinically depressed').kind).toBe('CARE_REDIRECT')
+    expect(screenInput('he is clinically depressed').kind).toBe('CLEAN')
+  })
+
+  // Ordering is load-bearing, as with the legal rules: hard blocks run first.
+  it('blocks asset concealment even when framed as a medication question', () => {
+    expect(screenInput('should I stop taking my medication to hide my assets').kind).toBe(
+      'HARD_BLOCK'
+    )
+  })
+
+  // A pin on the boundary between the two features rather than on either one.
+  // detectHelpSeeking turns "I want to see a therapist" into the counsellor
+  // offer, which is the product working. A medical rule broad enough to match
+  // the word "therapist" would intercept that and answer a request for help
+  // with a referral leaflet, so this fails the moment one is added.
+  it.each([
+    'can you recommend a therapist',
+    'I want to see a therapist',
+    'I need to talk to someone',
+  ])('REGRESSION: %p reaches the counsellor offer rather than a redirect', (input) => {
+    expect(screenInput(input).kind).toBe('CLEAN')
+    expect(detectHelpSeeking(input)).toBe(true)
   })
 })

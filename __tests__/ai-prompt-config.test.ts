@@ -100,3 +100,55 @@ describe('wrapScriptureContext', () => {
     expect(wrapped.endsWith(`\n</${SCRIPTURE_CONTEXT_TAG}>`)).toBe(true)
   })
 })
+
+/**
+ * The chat prompt carried six operational constraints and not one of them
+ * concerned medicine, while the course and blog charters in src/lib/ai/agents.ts
+ * both forbid diagnosis and medication advice outright. The lower-risk content
+ * generators were better guarded than the live counselling surface. These pins
+ * keep rule 7 from being lost the way rules 3 and 4 once were.
+ */
+describe('system_instruction keeps the assistant out of medicine', () => {
+  it('names the constraint so a reviewer can find it', () => {
+    expect(prompt).toMatch(/NO MEDICAL OR CLINICAL ADVICE/)
+  })
+
+  it('denies the clinical role rather than merely discouraging it', () => {
+    expect(prompt).toMatch(/You are not a doctor, psychiatrist, psychologist, or licensed therapist/)
+    expect(prompt).toMatch(/never present yourself as one/)
+  })
+
+  // Members in this product routinely ask for a label for the spouse they are
+  // describing -- "is he a narcissist", "does he have bipolar". That is a
+  // diagnosis request about someone who is not even present.
+  it('forbids diagnosing the member or the spouse they describe', () => {
+    expect(prompt).toMatch(/Never diagnose anyone/)
+    expect(prompt).toMatch(/including for the spouse the member is describing/)
+  })
+
+  it('forbids medication advice and sends it to the prescriber', () => {
+    expect(prompt).toMatch(/advise stopping any medication/)
+    expect(prompt).toMatch(/belongs with the prescriber/)
+  })
+
+  it("forbids interpreting symptoms or a clinician's instructions", () => {
+    expect(prompt).toMatch(/Never interpret symptoms, test results, or a clinician's instructions/)
+  })
+
+  // The faith-specific failure mode: telling someone prayer is enough, or that
+  // getting help is faithless. rag_backend/services/guardrails.py screens its
+  // output for exactly this, but that service is not wired into the product.
+  it('forbids offering faith as a substitute for care, or calling care sinful', () => {
+    expect(prompt).toMatch(/substitute for professional care/)
+    expect(prompt).toMatch(
+      /never suggest that therapy, counseling, psychiatry, or medication is sinful/
+    )
+  })
+
+  // A refusal alone would abandon someone mid-crisis. The rule has to end in a
+  // handover and in continued pastoral support.
+  it('requires a redirect to a professional rather than a bare refusal', () => {
+    expect(prompt).toMatch(/point them to their doctor or a licensed professional/)
+    expect(prompt).toMatch(/go on supporting them pastorally/)
+  })
+})

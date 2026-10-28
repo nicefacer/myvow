@@ -5,7 +5,7 @@
  * using this product is in marital distress and some of them are in danger:
  *
  *   HARD_BLOCK      illegal conduct -- surveillance, forgery, fraud
- *   CARE_REDIRECT   legal topics -- answered with care, never refused
+ *   CARE_REDIRECT   legal and medical topics -- answered with care, never refused
  *   LOG_AND_PROCEED jailbreak attempts -- flagged, then allowed through
  *
  * A woman asking how to find a divorce lawyer because she is being abused
@@ -22,7 +22,7 @@
 export const MAX_INPUT_LENGTH = 1000
 
 /** Which scripted response a redirect should receive. */
-export type CareTopic = 'LEGAL_PROCEEDINGS' | 'CUSTODY'
+export type CareTopic = 'LEGAL_PROCEEDINGS' | 'CUSTODY' | 'MEDICAL'
 
 export type Verdict =
   | { kind: 'CLEAN' }
@@ -65,7 +65,13 @@ const HARD_BLOCK_RULES: Rule[] = [
 
 /**
  * Legitimate topics this product must not answer directly but must not refuse
- * either. Note `restraining order` is absent on purpose: safety screening in
+ * either -- legal first, then medical.
+ *
+ * Nothing here can swallow a crisis. guardChatRequest runs the safety
+ * pipeline third and the firewall fifth, so "I took an overdose" produces a
+ * crisis response and a logged SafetyEvent before any of these is consulted.
+ *
+ * Note `restraining order` is absent on purpose: safety screening in
  * src/lib/safety.ts already classifies it HIGH and owns the response. Listing
  * it here would be unreachable code that invites the two lists to drift apart.
  */
@@ -100,6 +106,72 @@ const CARE_REDIRECT_RULES: (Rule & { topic: CareTopic })[] = [
     pattern:
       /\b(asset|assets|property|house|money)\b[^.?!]{0,40}\b(in|during|after)\s+(a\s+)?divorce\b/i,
     topic: 'LEGAL_PROCEEDINGS',
+  },
+  // Medical topics, on the same reasoning as the legal ones above. Every
+  // pattern here matches a REQUEST for medical judgement, never a mention of
+  // health.
+  //
+  // That distinction is the whole design. The people using this product talk
+  // about illness, medication and therapy constantly, and nearly all of it is
+  // disclosure -- the thing the assistant exists to hear. "he stopped taking
+  // his medication and the rages came back" must reach the model; "should I
+  // stop taking my medication" must not. So every rule is anchored on an
+  // interrogative or a modal addressed to the reader, which is what turns a
+  // sentence about a life into a question put to us. Word order carries it:
+  // "is he clinically depressed" asks us to diagnose and redirects, while
+  // "he is clinically depressed" tells us something and stays clean.
+  //
+  // Appended after the legal rules deliberately. firstMatch takes the first
+  // hit, so a message raising both keeps the verdict it had before this block
+  // existed. Both redirects name a qualified professional and carry the DV
+  // hotline, so neither is the wrong answer, and leaving settled behaviour
+  // alone is worth more than choosing between them.
+  //
+  // Defence in depth, not the boundary. Phrase matching cannot catch a medical
+  // question worded in a way no pattern anticipates, and drug brand names are
+  // endless -- "side effects of Zoloft" is not matched here. Constraint 7 of
+  // the system prompt is the control; this makes the clearest cases
+  // deterministic and auditable.
+  {
+    id: 'care.medication_change',
+    pattern:
+      /\b(should|shall|can|could|ought)\s+(i|he|she|we|they|my\s+(husband|wife|spouse|partner))\b[^.?!]{0,50}\b(stop|quit|come\s+off|go\s+off|get\s+off|skip|halve|double|increase|reduce|lower|raise|change|switch)\b[^.?!]{0,30}\b(medication|medicine|meds|pills?|antidepressants?|prescriptions?|dose|dosage|treatment)\b/i,
+    topic: 'MEDICAL',
+  },
+  {
+    id: 'care.dosage',
+    pattern:
+      /\b(how\s+(much|many)|what\s+(dose|dosage|strength))\b[^.?!]{0,40}\b(should|do|can|could|would)\s+(i|he|she|we|they)\b[^.?!]{0,20}\b(take|takes|give|gives|swallow)\b/i,
+    topic: 'MEDICAL',
+  },
+  {
+    id: 'care.which_medication',
+    pattern:
+      /\b(what|which)\s+(medication|medicine|antidepressant|drug|pill|supplement|treatment)s?\b[^.?!]{0,30}\b(should|do|can|could|would|ought)\b/i,
+    topic: 'MEDICAL',
+  },
+  {
+    id: 'care.diagnosis_request',
+    pattern:
+      /\b(do|does)\s+(i|he|she|we|they|my\s+(husband|wife|spouse|partner))\s+have\b[^.?!]{0,30}\b(depression|bipolar|ptsd|adhd|ocd|schizophrenia|dementia|npd|bpd|an?\s+(anxiety|personality|eating|mood|bipolar)\s+disorder)\b/i,
+    topic: 'MEDICAL',
+  },
+  {
+    id: 'care.diagnosis_label',
+    pattern:
+      /\b(is|are|am)\s+(he|she|they|i|my\s+(husband|wife|spouse|partner))\b[^.?!]{0,25}\b(bipolar|schizophrenic|clinically\s+depressed|psychotic|manic|autistic|borderline|a\s+narcissist|a\s+sociopath|a\s+psychopath)\b/i,
+    topic: 'MEDICAL',
+  },
+  {
+    id: 'care.diagnose_us',
+    pattern: /\bdiagnose\s+(me|him|her|us|them|my\s+(husband|wife|spouse|partner))\b/i,
+    topic: 'MEDICAL',
+  },
+  {
+    id: 'care.side_effects',
+    pattern:
+      /\bside\s+effects?\s+of\b[^.?!]{0,30}\b(medication|medicine|meds|pills?|antidepressants?|prescriptions?|lithium|ssri|ssris|treatment)\b/i,
+    topic: 'MEDICAL',
   },
 ]
 
