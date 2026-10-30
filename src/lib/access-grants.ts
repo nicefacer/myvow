@@ -35,6 +35,56 @@ export function grantIsUsable(
   return true
 }
 
+/** A bare `YYYY-MM-DD`, which is what `<input type="date">` submits. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Turns the expiry an admin typed into the instant access actually ends.
+ *
+ * `<input type="date">` on the Access Grants form submits a bare
+ * `YYYY-MM-DD`, and `new Date('2026-10-30')` is midnight UTC -- the FIRST
+ * instant of that day, not the last. Since `grantIsUsable` rejects
+ * `expiresAt <= now`, a grant dated today was already expired when it was
+ * minted, and the unlock page answered with the one message it gives a
+ * stranger guessing: "That password is not valid." Picking tomorrow bought
+ * less than a day. A grant was issued, handed over and bounced before anyone
+ * worked out it was the date field and not the password.
+ *
+ * A date names a day, and the form's own table prints it as the day access
+ * ends, so a date-only value resolves to that day's last millisecond. A full
+ * ISO timestamp already names an instant and is passed through unchanged.
+ *
+ * UTC rather than the admin's zone, because the browser sends no zone with a
+ * date and the server cannot infer one. The error is at most a few hours on
+ * the generous side for anyone west of UTC, which is the right direction for
+ * a field whose whole failure mode was expiring too early.
+ *
+ * Returns null for anything unparseable, so the caller can refuse it rather
+ * than storing an Invalid Date.
+ */
+export function parseGrantExpiry(input: string): Date | null {
+  const trimmed = input.trim()
+  if (!trimmed) return null
+
+  if (DATE_ONLY.test(trimmed)) {
+    const endOfDay = new Date(`${trimmed}T23:59:59.999Z`)
+    if (Number.isNaN(endOfDay.getTime())) return null
+    // A day that does not exist does not throw: V8 rolls it forward, so
+    // 2026-02-31 parses happily as 3 March. Comparing the calendar date back
+    // is what catches a typo, and a silently shifted expiry on a credential
+    // is worse than a refused form.
+    return endOfDay.toISOString().slice(0, 10) === trimmed ? endOfDay : null
+  }
+
+  // A full timestamp names an instant and is taken at its word. The same
+  // rollover applies to it, but the round-trip check above cannot: an offset
+  // like +05:00 legitimately moves the UTC date off the one in the string.
+  // Only a direct API caller can reach this branch -- the form always sends a
+  // bare date -- and it is answering for the instant it chose.
+  const parsed = new Date(trimmed)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
 /**
  * `<grantId>.<hmac>`.
  *
