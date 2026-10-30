@@ -9,7 +9,7 @@ import {
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
   BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck, Megaphone,
-  CalendarCheck
+  CalendarCheck, Landmark
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,10 @@ interface AdminNavItem {
 const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/admin/mission-critical', icon: BarChart3, label: 'Mission-Critical Metrics' },
+  // The commercial half of the same question: unit economics, margins, burn
+  // and runway. Admin-only, like every other money surface -- it is absent
+  // from the admin-page registry on purpose.
+  { href: '/admin/finance-report', icon: Landmark, label: 'FinanceReport' },
   { href: '/admin/chatrestore-quality', icon: ShieldCheck, label: 'ChatRestore: Quality' },
   { href: '/admin/chatrestore-pathways', icon: FileText, label: 'ChatRestore: Pathways' },
   { href: '/admin/chatrestore-cases', icon: HeartHandshake, label: 'ChatRestore: Case Reviews' },

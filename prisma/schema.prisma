@@ -7253,3 +7253,110 @@ model RefundRequest {
   @@index([sellerUserId, createdAt])
   @@map("refund_requests")
 }
+
+// ===========================================================================
+// FINANCE INPUTS -- the numbers the platform cannot observe about itself
+//
+// The FinanceReport page computes revenue, both margins, CAC, LTV, burn rate
+// and the cash conversion cycle. Most of its inputs are measured: payments,
+// escrow fees, payroll runs, payout timings, inventory, churn. A handful are
+// not, because MyVow has no general ledger and no accounts-payable table --
+// the cloud bill, the inference bill, ad spend, tooling, legal, and the bank
+// balance. Those were constants in src/lib/analytics/finance-metrics.ts, which
+// made burn rate a figure only a developer could change.
+//
+// These two tables are where they are entered instead. They are kept apart on
+// purpose, because they answer different questions:
+//
+//   finance_input_sets      what we expect to spend each month (versioned)
+//   cash_position_snapshots what the bank actually said on a date (observed)
+//
+// Burn rate is then reported twice -- derived from the inputs, and measured
+// from the movement between snapshots. The variance between the two is the
+// useful signal: it says an assumption has drifted from reality, which is
+// exactly what a single hardcoded constant could never tell anyone.
+// ===========================================================================
+
+/// One version of the monthly cost inputs behind burn rate and both margins.
+///
+/// Versioned and retired rather than edited, like PlatformFeeSetting: "what
+/// did we think our infrastructure cost in March, and who changed it" has to
+/// have an answer, because every margin and runway figure reported that month
+/// was computed from it. A report printed for a board meeting must stay
+/// reproducible after someone revises the inputs.
+model FinanceInputSet {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Integer minor units -- cents -- throughout, as every money column added
+  /// since the escrow work is. Dollars as floats do not survive being summed.
+  cashOnHandCents                  Int
+  monthlyInfrastructureCents       Int
+  monthlyToolingCents              Int
+  monthlyMarketingSpendCents       Int
+  monthlyProfessionalServicesCents Int
+
+  /// Model inference per AI conversation, in MICRO-dollars (millionths), not
+  /// cents. The real figure is a fraction of a cent -- $0.085 is 85,000 micros
+  /// -- and rounding it to 9 cents would misstate the inference line, the one
+  /// cost that decides whether an AI product has a viable gross margin at all.
+  aiCostPerConversationMicros Int
+
+  /// Basis points, so a share is an integer: 3000 bps is 30%.
+  payrollSalesMarketingShareBps Int
+  physicalGoodsCogsRatioBps     Int
+
+  /// Days MyVow takes to pay a supplier invoice. The supplier leg of DPO; the
+  /// payroll and seller-payout legs are measured from their own timestamps.
+  supplierPaymentTermDays Int
+
+  effectiveFrom DateTime  @db.Timestamptz(6)
+  retiredAt     DateTime? @db.Timestamptz(6)
+
+  /// A real user id with no relation, as PlatformFeeSetting.changedByUserId
+  /// and DisputeClaim.resolvedByUserId are: accountability for a money
+  /// decision has to name a person, and must survive that person's deletion.
+  changedByUserId String?
+  note            String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  /// What the engine asks for: the one live version.
+  @@index([retiredAt, effectiveFrom])
+  @@map("finance_input_sets")
+}
+
+/// What the bank actually held on one date.
+///
+/// This is the honest burn rate. Summing expected costs tells you what burn
+/// should be; the drop between two of these tells you what it was. Entered by
+/// an administrator reading the account -- nothing in MyVow can see a bank
+/// balance -- and the latest one supersedes FinanceInputSet.cashOnHandCents
+/// for runway, because an observation beats an estimate.
+///
+/// Correctable, deliberately, unlike the append-only event logs elsewhere in
+/// this schema: a mistyped balance is a typo, not a decision, and freezing it
+/// would leave a wrong runway on the page permanently. Every create, change
+/// and deletion writes an AuditLog row instead, so the trail lives there.
+model CashPositionSnapshot {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// The date the balance was read, not the date it was typed. Burn is
+  /// measured between these, so a reading entered a week late must still
+  /// count against the day it describes.
+  observedOn DateTime @db.Date
+
+  cashOnHandCents Int
+
+  /// Real user id, no relation, for the same reason as above.
+  recordedByUserId String?
+  note             String? @db.VarChar(300)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  /// One reading per day. Two balances for the same date would make the burn
+  /// between any two dates ambiguous, and there is no right answer to pick.
+  @@unique([observedOn])
+  @@index([observedOn])
+  @@map("cash_position_snapshots")
+}
