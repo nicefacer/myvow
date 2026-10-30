@@ -2,7 +2,12 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { generatePassword, hashPassword, serialiseGrant } from '@/lib/access-grants'
+import {
+  generatePassword,
+  hashPassword,
+  parseGrantExpiry,
+  serialiseGrant,
+} from '@/lib/access-grants'
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN']
 
@@ -41,9 +46,23 @@ export async function POST(req: Request) {
   if (!label || label.length > 120)
     return NextResponse.json({ error: 'A label of 1-120 characters is required.' }, { status: 400 })
 
-  const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null
-  if (expiresAt && Number.isNaN(expiresAt.getTime()))
+  // A bare YYYY-MM-DD resolves to the END of the chosen day. parseGrantExpiry
+  // records why: read as the first instant instead, a grant dated today was
+  // expired before the admin finished copying its password.
+  const rawExpiry = typeof body.expiresAt === 'string' ? body.expiresAt : ''
+  const expiresAt = rawExpiry ? parseGrantExpiry(rawExpiry) : null
+  if (rawExpiry && !expiresAt)
     return NextResponse.json({ error: 'expiresAt is not a valid date.' }, { status: 400 })
+
+  // Same reasoning as the empty-scopes check below: a grant that is dead on
+  // arrival hands someone a password that never works, and the unlock page
+  // deliberately cannot tell them why -- it says only that the password is
+  // not valid, which sent us looking at bcrypt instead of at this field.
+  if (expiresAt && expiresAt <= new Date())
+    return NextResponse.json(
+      { error: 'That expiry date has already passed. Choose a later date, or leave it blank.' },
+      { status: 400 }
+    )
 
   // A grant that opens nothing is almost certainly a mistake in the form, and
   // it would hand someone a password that silently never works.

@@ -5,6 +5,7 @@ import {
   generatePassword,
   hashPassword,
   grantIsUsable,
+  parseGrantExpiry,
   signGrantCookie,
   verifyGrantCookie,
   serialiseGrant,
@@ -212,5 +213,52 @@ describe('scope cookies', () => {
   // on one host and silently fail on the other.
   it('gives milestones a path that works on both hosts', () => {
     expect(SCOPE_COOKIES.MILESTONES.path).toBe('/')
+  })
+})
+
+describe('parseGrantExpiry', () => {
+  // The regression this function exists for. The Access Grants form submits
+  // a bare YYYY-MM-DD from <input type="date">, new Date() read it as
+  // midnight UTC, and grantIsUsable rejects expiresAt <= now -- so a grant
+  // dated today was expired about twenty hours before it was created. The
+  // viewer got "That password is not valid", the same message a stranger
+  // guessing gets, and the field that caused it was never suspected.
+  it('gives a grant dated today the rest of that day', () => {
+    const noon = new Date('2026-10-30T12:00:00Z')
+    const expiresAt = parseGrantExpiry('2026-10-30')
+    expect(expiresAt).not.toBeNull()
+    expect(grantIsUsable({ revokedAt: null, expiresAt }, noon)).toBe(true)
+  })
+
+  it('resolves a date to the last millisecond of that day, not the first', () => {
+    expect(parseGrantExpiry('2026-10-30')?.toISOString()).toBe('2026-10-30T23:59:59.999Z')
+  })
+
+  // The day named in the form is the last day of access, so access ends when
+  // that day does and not a moment earlier.
+  it('ends access when the named day ends', () => {
+    const expiresAt = parseGrantExpiry('2026-10-30')
+    expect(grantIsUsable({ revokedAt: null, expiresAt }, new Date('2026-10-30T23:59:59.000Z'))).toBe(true)
+    expect(grantIsUsable({ revokedAt: null, expiresAt }, new Date('2026-10-31T00:00:00Z'))).toBe(false)
+  })
+
+  // A full timestamp already names an instant; widening it to a whole day
+  // would hand out access nobody asked to give.
+  it('passes a full ISO timestamp through untouched', () => {
+    expect(parseGrantExpiry('2026-10-30T08:30:00.000Z')?.toISOString()).toBe(
+      '2026-10-30T08:30:00.000Z'
+    )
+  })
+
+  it('returns null rather than an Invalid Date', () => {
+    expect(parseGrantExpiry('not a date')).toBeNull()
+    expect(parseGrantExpiry('')).toBeNull()
+    expect(parseGrantExpiry('   ')).toBeNull()
+  })
+
+  // Shaped like a date but not one. Storing 3 March for a typed 31 February
+  // would be a silently wrong expiry rather than a refused form.
+  it('rejects a date that does not exist', () => {
+    expect(parseGrantExpiry('2026-02-31')).toBeNull()
   })
 })
