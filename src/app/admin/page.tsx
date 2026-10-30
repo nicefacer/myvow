@@ -10,6 +10,7 @@ import {
   Plus,
   Sparkles,
   ShieldCheck,
+  Landmark,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
@@ -200,6 +201,7 @@ export default async function AdminDashboard() {
           <CardContent className="grid gap-3">
             {[
               { label: 'Mission-Critical Metrics', href: '/admin/mission-critical', icon: TrendingUp },
+              { label: 'FinanceReport', href: '/admin/finance-report', icon: Landmark },
               { label: 'ChatRestore Revenue', href: '/admin/chatrestore-revenue', icon: Sparkles },
               { label: 'Add New Product', href: '/admin/products', icon: Plus },
               { label: 'Process Payroll', href: '/admin/payroll', icon: DollarSign },

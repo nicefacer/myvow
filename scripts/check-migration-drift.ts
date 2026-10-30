@@ -38,6 +38,15 @@ const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
       'Gin, Gist, BTree, Hash, SpGist and Brin, so the index can live in the ' +
       'migration but not in schema.prisma.',
   },
+  {
+    statement: 'DROP INDEX "finance_input_sets_one_live";',
+    reason:
+      'A partial unique index: at most one finance_input_sets row may have ' +
+      'retiredAt IS NULL. Prisma has no syntax for a WHERE clause on an ' +
+      'index, so it lives in the migration only. Removing it would let two ' +
+      'live versions of the finance inputs coexist, and which one produced a ' +
+      'given burn rate would depend on query order.',
+  },
 ]
 
 /**
