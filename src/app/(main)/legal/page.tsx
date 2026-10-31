@@ -23,7 +23,7 @@ import { LEGAL } from '@/lib/legal'
 export const metadata: Metadata = {
   title: 'Legal · MyVow',
   description:
-    'Every MyVow policy in one place: the Site Terms, the Terms & Conditions, the License, the Responsible AI Policy, the Privacy Policy, the cookie inventory, the Notice of Privacy Practices and the Refund Policy.',
+    'Every MyVow policy in one place: the Site Terms, the Terms & Conditions, the consumer and commercial agreements, the US K-12 terms and data processing agreement, the License, the Usage Policy, the Responsible AI Policy, the Privacy Policy, the cookie inventory, the Notice of Privacy Practices, the Refund Policy and the Responsible Disclosure Policy.',
 }
 
 interface PolicyEntry {
@@ -51,6 +51,18 @@ const SECTIONS: { heading: string; intro: string; entries: PolicyEntry[] }[] = [
           'The contract with an account holder: eligibility, your account, what ChatRestore is not, acceptable use and conduct, subscriptions and billing, liability, and how disputes are handled.',
       },
       {
+        href: '/consumer-terms',
+        label: 'Terms of Service: Consumer',
+        blurb:
+          'The agreement if you are an individual paying for yourself: renewal and cancellation, cooling-off and refunds, what happens to your conversations, and the statutory consumer rights nothing in our documents can take away. No arbitration clause, no class-action waiver.',
+      },
+      {
+        href: '/commercial-terms',
+        label: 'Terms of Service: Commercial',
+        blurb:
+          'The agreement if an organisation is paying \u2014 a church, ministry, practice, employer or charity: seats and administrators, customer content and training, confidentiality, fees and invoicing, term and termination, indemnities and the liability cap. It also says what paying for a seat does not buy, which is access to your people\u2019s conversations.',
+      },
+      {
         href: '/license',
         label: 'License',
         blurb:
@@ -61,6 +73,25 @@ const SECTIONS: { heading: string; intro: string; entries: PolicyEntry[] }[] = [
         label: 'Refund Policy',
         blurb:
           'When money comes back, how a dispute between a buyer and a seller is decided, and the evidence it is decided on.',
+      },
+    ],
+  },
+  {
+    heading: 'Schools and districts',
+    intro:
+      'A model built for K-12 students is in development. What a district can license today is the adult service, for staff \u2014 and these two documents say which is which, and what has to be in place before a student uses anything.',
+    entries: [
+      {
+        href: '/k12-terms',
+        label: 'Terms of Service: US K-12',
+        blurb:
+          'For a US school, district, charter school or state educational agency: what staff can license today, the student-facing service in development and the five conditions that must be met before a student uses it, FERPA and state student-privacy handling, purchase orders and non-appropriation, termination for convenience, public records, and where our accessibility audit actually stands.',
+      },
+      {
+        href: '/k12-dpa',
+        label: 'Data Processing Agreement: US K-12',
+        blurb:
+          'The processor side of a school licence: our instructions and the things we will never do with the data, what gets amended before any student is processed, sub-processors with 30 days\u2019 notice, individual requests, breach notification within 72 hours, deletion within 30 days, and a security schedule that lists the controls that exist and says where SOC 2 and ISO 27001 stand.',
       },
     ],
   },
@@ -97,6 +128,24 @@ const SECTIONS: { heading: string; intro: string; entries: PolicyEntry[] }[] = [
         label: 'Responsible AI Policy',
         blurb:
           'How ChatRestore is built and what is not built yet, what the safety layer does, what the model is never allowed to decide, what we do and do not train on, how we report evaluations, and how to report a harmful response.',
+      },
+      {
+        href: '/usage-policy',
+        label: 'Usage Policy',
+        blurb:
+          'One conduct list for everyone \u2014 members, coaches, churches, practices and schools. What you may never do with the product, including using it to monitor or pressure a partner; the conditions on high-risk uses, where a qualified person must decide and be accountable; the extra duties organisations take on; and how we enforce it.',
+      },
+    ],
+  },
+  {
+    heading: 'Security',
+    intro: 'What to do if you find a hole, and what we promise in return.',
+    entries: [
+      {
+        href: '/responsible-disclosure',
+        label: 'Responsible Disclosure Policy',
+        blurb:
+          'For security researchers: the systems and vulnerability classes in scope, what is out, the rules that keep research inside our safe harbour \u2014 including stopping at the first sight of another person\u2019s data \u2014 what we commit to in return, and the plain statement that we pay no bounty.',
       },
     ],
   },
@@ -175,7 +224,11 @@ export default function LegalIndexPage() {
             </td>
           </tr>
           <tr>
-            <td>A security vulnerability, before you disclose it anywhere else</td>
+            <td>
+              A security vulnerability, before you disclose it anywhere else &mdash; the{' '}
+              <Link href="/responsible-disclosure">Responsible Disclosure Policy</Link> is what
+              happens next
+            </td>
             <td>
               <strong>{COMPANY.supportEmail}</strong>
             </td>
