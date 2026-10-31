@@ -47,7 +47,7 @@
     "@auth/prisma-adapter": "^2.11.1",
     "@aws-sdk/client-s3": "^3.1124.0",
     "@aws-sdk/s3-request-presigner": "^3.1124.0",
-    "@azure/identity": "^4.13.2",
+    "@azure/identity": "^4.14.1",
     "@azure/keyvault-keys": "^4.10.2",
     "@azure/storage-blob": "^12.33.0",
     "@cap.js/widget": "^0.1.57",
@@ -75,10 +75,10 @@
     "livekit-client": "^2.22.3",
     "livekit-server-sdk": "^2.19.1",
     "lucide-react": "^0.300.0",
-    "next": "^15.0.0",
+    "next": "^15.5.28",
     "next-auth": "^4.24.0",
     "next-themes": "^0.4.0",
-    "nodemailer": "^10.0.10",
+    "nodemailer": "^10.3.1",
     "openai": "^4.104.0",
     "react": "^19.0.0",
     "react-confetti": "^6.4.0",
@@ -90,7 +90,7 @@
     "tailwindcss-animate": "^1.0.0",
     "uuid": "^11.1.1",
     "web-push": "^3.6.7",
-    "zod": "^3.0.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/forms": "^0.5.0",
@@ -117,7 +117,20 @@
     "typescript": "^5.0.0"
   },
   "overrides": {
+    "@azure/msal-node": "^7.1.2",
+    "deepmerge": "4.1.2",
+    "fast-uri": "^3.1.9",
+    "minimatch": "^11.0.3",
     "postcss": "^8.5.23",
+    "postcss-selector-parser": "^6.1.5",
+    "qs": "^6.17.1",
+    "sharp": "^0.35.5",
+    "source-map-js": "^1.2.2",
+    "test-exclude": {
+      ".": "^8.0.0",
+      "glob": "^14.0.3"
+    },
+    "undici": "^7.30.1",
     "uuid": "^11.1.1"
   },
   "prisma": {

@@ -192,7 +192,11 @@ export type ParsedActivityContent =
 export function parseActivityContent(type: ActivityType, raw: unknown): ParsedActivityContent {
   const schema = ACTIVITY_CONTENT_SCHEMA[type] as z.ZodTypeAny
   const result = schema.safeParse(raw ?? {})
-  if (result.success) return { ok: true, content: result.data }
+  // The schema is chosen by `type`, so what it parses to IS ActivityContent for
+  // that type -- but the ZodTypeAny above erases it, and zod 4 parses that to
+  // `unknown` where zod 3 parsed it to `any`. Restating the type is what the
+  // `any` used to do silently; the lookup table is what makes it true.
+  if (result.success) return { ok: true, content: result.data as ActivityContent[ActivityType] }
   const issue = result.error.issues[0]
   const where = issue?.path?.length ? ` (${issue.path.join('.')})` : ''
   return { ok: false, error: `${issue?.message ?? 'Invalid content'}${where}` }
