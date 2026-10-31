@@ -3,24 +3,24 @@
  */
 
 /**
- * The three things that can silently break a published policy.
+ * The things that can silently break a published policy.
  *
- * 1. A link in the footer to a page that does not exist. Ten policies are
- *    listed on every host; a typo in one href is a 404 a reader meets while
- *    looking for the document that tells them their rights.
+ * 1. A link in the footer to a page that does not exist.
  *
- * 2. A policy that exists on the main host and 404s on the other two. The
+ * 2. A policy that works on the main host and 404s on the other two. The
  *    product subdomains rewrite unknown paths into their own tree, so
  *    chatrestore.<host>/license without a SHARED_PATHS entry is served as
- *    /ai/license, which is nothing. This is the failure the comments in
- *    src/lib/footer-links.ts and src/middleware.ts point at each other about,
- *    and it is invisible in development on localhost:3000.
+ *    /ai/license, which is nothing. Invisible in development on
+ *    localhost:3000, which is exactly why it is asserted here.
  *
- * 3. A policy published into the footer but missing from the /legal hub, which
- *    is the page a regulator or a procurement reviewer is sent to.
+ * 3. A retired address that 404s instead of redirecting. Three were published
+ *    and then folded into other documents -- /site-terms, /legal and /npp --
+ *    and all three must still resolve, on every host. /npp carries a legal
+ *    obligation: 45 CFR 164.520(c)(3) requires the Notice of Privacy Practices
+ *    to be posted, and that is the address it was posted at.
  *
  * None of the three is a type error, and all three are one forgotten line away
- * at any time, which is why they are asserted rather than reviewed.
+ * at any time.
  */
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 
@@ -29,15 +29,28 @@ import { join } from 'path'
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { middleware } from '@/middleware'
-import { FOOTER_LINKS, LEGAL_LINKS } from '@/lib/footer-links'
+import { FOOTER_LINKS, LEGAL_LINKS, RETIRED_LEGAL_PATHS } from '@/lib/footer-links'
 
 const asToken = getToken as unknown as jest.Mock
 
 const ROOT = join(__dirname, '..')
 const source = (relative: string) => readFileSync(join(ROOT, relative), 'utf8')
 
-/** Every policy path, which is all of them: LEGAL_LINKS holds no absolute URL. */
+/** The paths in the footer. LEGAL_LINKS holds no absolute URL. */
 const PATHS = LEGAL_LINKS.map((link) => link.href)
+
+/** Everything that must resolve: what is linked, plus what used to be. */
+const ALL_PATHS = [...PATHS, ...RETIRED_LEGAL_PATHS]
+
+/** The six documents the owner settled on, in the order they were given. */
+const THE_SIX = [
+  'Terms & Conditions',
+  'License',
+  'Privacy Policy',
+  'Cookie Preferences',
+  'Refund Policy',
+  'Responsible AI Policy',
+]
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -51,34 +64,30 @@ describe('the footer policy list', () => {
     expect(FOOTER_LINKS.legal).toBe(LEGAL_LINKS)
     expect(source('src/components/layout/footer.tsx')).toContain('LINKS.legal.map')
     expect(source('src/app/coach/(main)/layout.tsx')).toContain('FOOTER_LINKS.legal')
-    expect(source('src/app/ai/(site)/layout.tsx')).toContain("links: LEGAL_LINKS")
+    expect(source('src/app/ai/(site)/layout.tsx')).toContain('links: LEGAL_LINKS')
   })
 
-  it('names the six documents this work was asked for, alongside the ones already published', () => {
+  it('is the six documents, in order, plus the contact form', () => {
     const labels = LEGAL_LINKS.map((link) => link.label)
-    expect(labels).toEqual(
-      expect.arrayContaining([
-        'Site Terms',
-        'License',
-        'Responsible AI Policy',
-        'Legal',
-        'Privacy Policy',
-        'Cookie Preferences',
-      ])
-    )
+    expect(labels).toEqual([...THE_SIX, 'Contact Us'])
+  })
+
+  it('no longer offers the three that were folded in', () => {
+    for (const retired of RETIRED_LEGAL_PATHS) {
+      expect(PATHS).not.toContain(retired)
+    }
   })
 
   it('points every entry at a page that exists', () => {
-    for (const path of PATHS) {
+    for (const path of ALL_PATHS) {
       expect(path.startsWith('/')).toBe(true)
       // Tolerates a page moving between route groups; what matters is that the
       // URL has a page, not which group renders it.
-      const candidates = [
+      const found = [
         `src/app/(main)${path}/page.tsx`,
         `src/app/(legal)${path}/page.tsx`,
         `src/app${path}/page.tsx`,
-      ]
-      const found = candidates.some((candidate) => {
+      ].some((candidate) => {
         try {
           source(candidate)
           return true
@@ -112,7 +121,7 @@ describe('a policy reached from a product subdomain', () => {
     'is served as itself on %s, exactly as /privacy already is',
     async (host) => {
       const control = await serve(host, '/privacy')
-      for (const path of PATHS) {
+      for (const path of ALL_PATHS) {
         const served = await serve(host, path)
         expect({ path, ...served }).toEqual({ path, ...control })
       }
@@ -121,7 +130,7 @@ describe('a policy reached from a product subdomain', () => {
 
   it('is not rewritten into the subdomain tree', async () => {
     for (const host of ['chatrestore.localhost', 'coach.localhost']) {
-      for (const path of PATHS) {
+      for (const path of ALL_PATHS) {
         const { rewrittenTo } = await serve(host, path)
         // The failure this guards: /license becoming /ai/license or
         // /coach/license, which is a 404 wearing a working link.
@@ -131,45 +140,79 @@ describe('a policy reached from a product subdomain', () => {
     }
   })
 
-  it('carries every policy path in the middleware shared list', () => {
+  it('carries every policy path, retired ones included, in the shared list', () => {
     // Read rather than imported: SHARED_PATHS is module-private, and making it
     // public only so a test could read it would widen the middleware's surface
     // for the test's convenience.
     const middlewareSource = source('src/middleware.ts')
-    const block = middlewareSource.slice(
-      middlewareSource.indexOf('const SHARED_PATHS = ['),
-      middlewareSource.indexOf(']', middlewareSource.indexOf('const SHARED_PATHS = ['))
-    )
-    expect(block).not.toBe('')
-    for (const path of PATHS) {
+    const open = middlewareSource.indexOf('const SHARED_PATHS = [')
+    const block = middlewareSource.slice(open, middlewareSource.indexOf(']', open))
+    expect(open).toBeGreaterThan(-1)
+    for (const path of ALL_PATHS) {
       expect(block).toContain(`'${path}'`)
     }
   })
 })
 
-describe('the /legal hub', () => {
-  const hub = source('src/app/(main)/legal/page.tsx')
+describe('the three retired addresses', () => {
+  const REDIRECTS: Record<string, string> = {
+    '/site-terms': '/terms#website',
+    '/legal': '/terms#directory',
+    '/npp': '/privacy#clinical-npp',
+  }
 
-  /**
-   * The hub itself, and the contact form, are not entries in its own sections:
-   * a page does not index itself, and /contact is reached from the mailbox
-   * table lower down instead of being described as a policy.
-   */
-  const INDEXED = PATHS.filter((path) => path !== '/legal' && path !== '/contact')
+  it.each(Object.entries(REDIRECTS))('%s redirects to %s', (from, to) => {
+    expect(source(`src/app/(main)${from}/page.tsx`)).toContain(`redirect('${to}')`)
+  })
 
-  it('describes every policy in the footer list as an entry of its own', () => {
-    for (const path of INDEXED) {
-      expect(hub).toContain(`href: '${path}'`)
+  it('redirects into an anchor that exists on the page it points at', () => {
+    const terms = source('src/app/(main)/terms/page.tsx')
+    expect(terms).toContain('id="website"')
+    expect(terms).toContain('id="directory"')
+    expect(source('src/app/(main)/privacy/page.tsx')).toContain('id="clinical-npp"')
+  })
+
+  it('covers every retired path with a redirect, so none can be forgotten', () => {
+    expect(Object.keys(REDIRECTS).sort()).toEqual([...RETIRED_LEGAL_PATHS].sort())
+  })
+})
+
+describe('the documents that absorbed the others', () => {
+  const terms = source('src/app/(main)/terms/page.tsx')
+
+  it('keeps sections 1 to 17 numbered as they were, so citations still resolve', () => {
+    // The Refund Policy, the License, the Responsible AI Policy and the
+    // Privacy Policy all cite terms sections by number, and the lettering
+    // (5a, 8.3a, 16a, 16b, 16c) is the trace of earlier amendments.
+    for (const id of [
+      'agreement',
+      'not-professional-advice',
+      'acceptable-use',
+      'conduct',
+      'our-content',
+      'subscriptions',
+      'liability',
+      'termination',
+      'law',
+      'your-data',
+      'infringement',
+      'force-majeure',
+      'general',
+    ]) {
+      expect(terms).toContain(`id="${id}"`)
     }
+    expect(terms).toContain('5a. How you treat other people')
+    expect(terms).toContain('16b. Copyright and takedown')
   })
 
-  it('still reaches the contact form, through the mailbox table', () => {
-    expect(hub).toContain('href="/contact"')
+  it('carries the website terms and the directory as new sections, not renumbered ones', () => {
+    expect(terms).toContain('18. Using this website')
+    expect(terms).toContain('19. The other policies')
+    expect(terms).toContain('20. Which mailbox to write to')
+    expect(terms).toContain('21. Contact')
   })
 
-  it('says what each document decides, so a reader can choose before clicking', () => {
-    // `blurb: string` in the interface declaration is not an entry.
-    const blurbs = (hub.match(/^\s+blurb:$/gm) ?? []).length
-    expect(blurbs).toBe(INDEXED.length)
+  it('gives a document this long a contents list', () => {
+    expect(terms).toContain('aria-label="Contents"')
   })
 })
