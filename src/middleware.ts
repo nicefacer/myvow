@@ -150,12 +150,18 @@ const SHARED_PATHS = [
   '/legal',
   '/site-terms',
   '/terms',
+  '/consumer-terms',
+  '/commercial-terms',
+  '/k12-terms',
+  '/k12-dpa',
   '/license',
+  '/usage-policy',
   '/responsible-ai',
   '/privacy',
   '/cookie-preferences',
   '/npp',
   '/refund',
+  '/responsible-disclosure',
 ]
 
 function isSharedPath(pathname: string): boolean {

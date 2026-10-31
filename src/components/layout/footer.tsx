@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { LogoMark } from '@/components/brand/Logo'
 import { COMPANY } from '@/lib/company'
-import { FOOTER_LINKS } from '@/lib/footer-links'
+import { FOOTER_LINKS, type FooterLink } from '@/lib/footer-links'
 import { Facebook, Twitter, Instagram, Youtube, Mail, MapPin, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -15,6 +15,38 @@ const SOCIALS = [
   { href: 'https://instagram.com', icon: Instagram, label: 'Instagram' },
   { href: 'https://youtube.com', icon: Youtube, label: 'YouTube' },
 ]
+
+/**
+ * One footer link. An off-site destination (`external`) is rendered as a
+ * plain anchor that opens in a new tab with `rel="noopener noreferrer"`,
+ * because a client-side Link to someone else's domain is both wrong and a
+ * silent exit from the product; everything else stays a Link.
+ */
+function FooterNavLink({
+  link,
+  className,
+  children,
+}: {
+  link: FooterLink
+  className: string
+  /** Decoration rendered before the label, e.g. the hover bullet. */
+  children?: React.ReactNode
+}) {
+  if (link.external) {
+    return (
+      <a href={link.href} target="_blank" rel="noopener noreferrer" className={className}>
+        {children}
+        {link.label}
+      </a>
+    )
+  }
+  return (
+    <Link href={link.href} className={className}>
+      {children}
+      {link.label}
+    </Link>
+  )
+}
 
 export function Footer() {
   const [mounted, setMounted] = useState(false)
@@ -75,11 +107,13 @@ export function Footer() {
             <h4 className="font-semibold text-white mb-6 text-lg">Ministry</h4>
             <ul className="space-y-3">
               {LINKS.ministry.map((l) => (
-                <li key={l.href}>
-                  <Link href={l.href} className="text-sm hover:text-rose-400 transition-colors inline-flex items-center gap-2 group">
+                <li key={l.href} className="group">
+                  <FooterNavLink
+                    link={l}
+                    className="text-sm hover:text-rose-400 transition-colors inline-flex items-center gap-2"
+                  >
                     <span className="w-1.5 h-1.5 bg-rose-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
-                    {l.label}
-                  </Link>
+                  </FooterNavLink>
                 </li>
               ))}
             </ul>
@@ -90,11 +124,13 @@ export function Footer() {
             <h4 className="font-semibold text-white mb-6 text-lg">Resources</h4>
             <ul className="space-y-3">
               {LINKS.resources.map((l) => (
-                <li key={l.href}>
-                  <Link href={l.href} className="text-sm hover:text-rose-400 transition-colors inline-flex items-center gap-2 group">
+                <li key={l.href} className="group">
+                  <FooterNavLink
+                    link={l}
+                    className="text-sm hover:text-rose-400 transition-colors inline-flex items-center gap-2"
+                  >
                     <span className="w-1.5 h-1.5 bg-rose-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
-                    {l.label}
-                  </Link>
+                  </FooterNavLink>
                 </li>
               ))}
             </ul>
@@ -126,17 +162,21 @@ export function Footer() {
         </div>
       </div>
 
-      {/* Legal. A full-width row rather than a column: there are ten policies, and
-          they are what a reader scans the bottom of a page for. */}
+      {/* Legal. A full-width row rather than a column: there are sixteen
+          entries now -- the policies, the two audience-specific agreements,
+          the school pair and the contact form -- and they are what a reader
+          scans the bottom of a page for. /legal is the page that says what
+          each one decides. */}
       <div className="border-t border-gray-800">
         <nav aria-label="Legal" className="container px-4 py-5">
           <h4 className="sr-only">Legal</h4>
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
             {LINKS.legal.map((l) => (
               <li key={l.href}>
-                <Link href={l.href} className="text-xs text-gray-400 hover:text-rose-400 transition-colors">
-                  {l.label}
-                </Link>
+                <FooterNavLink
+                  link={l}
+                  className="text-xs text-gray-400 hover:text-rose-400 transition-colors"
+                />
               </li>
             ))}
           </ul>

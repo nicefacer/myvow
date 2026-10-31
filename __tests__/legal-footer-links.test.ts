@@ -5,7 +5,7 @@
 /**
  * The three things that can silently break a published policy.
  *
- * 1. A link in the footer to a page that does not exist. Ten policies are
+ * 1. A link in the footer to a page that does not exist. Sixteen entries are
  *    listed on every host; a typo in one href is a 404 a reader meets while
  *    looking for the document that tells them their rights.
  *
@@ -54,7 +54,35 @@ describe('the footer policy list', () => {
     expect(source('src/app/ai/(site)/layout.tsx')).toContain("links: LEGAL_LINKS")
   })
 
-  it('names the six documents this work was asked for, alongside the ones already published', () => {
+  it('names the six agreements and policies published on 31 October 2026', () => {
+    // The consumer/commercial split, the school pair, the one conduct list and
+    // the disclosure policy. Asserted by label as well as path because the
+    // label is what a reader scans for, and "Terms of Service: Consumer"
+    // silently becoming "Consumer Terms" is a change to a published document's
+    // name rather than a rename of a nav item.
+    expect(LEGAL_LINKS).toEqual(
+      expect.arrayContaining([
+        { href: '/consumer-terms', label: 'Terms of Service: Consumer' },
+        { href: '/commercial-terms', label: 'Terms of Service: Commercial' },
+        { href: '/k12-terms', label: 'Terms of Service: US K-12' },
+        { href: '/k12-dpa', label: 'Data Processing Agreement: US K-12' },
+        { href: '/usage-policy', label: 'Usage Policy' },
+        { href: '/responsible-disclosure', label: 'Responsible Disclosure Policy' },
+      ])
+    )
+  })
+
+  it('carries no off-site destination in the policy list', () => {
+    // FOOTER_LINKS.resources holds one deliberately external entry (Google's
+    // preferred-sources setting). A policy is never external: an agreement
+    // served from someone else's domain is not ours to publish.
+    for (const link of LEGAL_LINKS) {
+      expect(link.external).toBeUndefined()
+      expect(link.href.startsWith('/')).toBe(true)
+    }
+  })
+
+  it('names the six documents the previous round of this work was asked for', () => {
     const labels = LEGAL_LINKS.map((link) => link.label)
     expect(labels).toEqual(
       expect.arrayContaining([

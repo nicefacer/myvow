@@ -57,7 +57,15 @@ export default function CoachLayout({
                     <ul className="space-y-2 text-sm">
                       {group.links.map((l) => (
                         <li key={l.label}>
-                          <a href={l.href} className="hover:text-mv-rose transition-colors">{l.label}</a>
+                          <a
+                            href={l.href}
+                            {...(l.external
+                              ? { target: '_blank', rel: 'noopener noreferrer' }
+                              : {})}
+                            className="hover:text-mv-rose transition-colors"
+                          >
+                            {l.label}
+                          </a>
                         </li>
                       ))}
                     </ul>

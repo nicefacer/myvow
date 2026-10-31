@@ -22,6 +22,7 @@ const FOOTER_GROUPS: { heading: string; links: readonly FooterLink[] }[] = [
     heading: 'Product',
     links: [
       { href: '/about', label: 'About ChatRestore' },
+      { href: '/use-cases', label: 'Use cases' },
       { href: '/model', label: 'Model & benchmarks' },
       { href: '/pricing', label: 'Pricing' },
       { href: '/app', label: 'Open the workspace' },
