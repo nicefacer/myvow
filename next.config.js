@@ -22,6 +22,23 @@ const nextConfig = {
   // 'export'". Harmless for the app itself: Next already transpiles
   // everything it bundles for the server build.
   transpilePackages: ['@auth/prisma-adapter'],
+
+  // Webpack gives a chunk 120s to arrive, counted from the moment the browser
+  // inserts the <script> tag -- not from when the server starts answering. In
+  // dev that clock routinely starts while the route is still being compiled on
+  // demand: a cold start here is ~30s to boot the server plus ~40s to build the
+  // first page (most of it postcss over globals.css), and a tab left open
+  // across a restart waits for both. The chunk is fine; it just arrives late,
+  // and the browser reports it as a ChunkLoadError naming whichever component
+  // happened to be rendering, which sends you looking at innocent code.
+  //
+  // Production never hits this -- every chunk is on disk before the first
+  // request -- so the longer deadline is dev-only rather than a blanket raise
+  // that would also mask a genuinely unreachable chunk in a deployed build.
+  webpack: (config, { dev }) => {
+    if (dev) config.output.chunkLoadTimeout = 5 * 60 * 1000
+    return config
+  },
   images: {
     remotePatterns: [
       {
