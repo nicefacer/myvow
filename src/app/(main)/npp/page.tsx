@@ -64,6 +64,7 @@ export default async function NoticeOfPrivacyPracticesPage() {
     console.error('[npp] notice unavailable', err)
     return (
       <LegalPage
+        selfHref="/npp"
         title="Notice of Privacy Practices"
         subtitle={SUBTITLE}
         dateLine="Effective date unavailable"
@@ -80,6 +81,7 @@ export default async function NoticeOfPrivacyPracticesPage() {
 
   return (
     <LegalPage
+      selfHref="/npp"
       title="Notice of Privacy Practices"
       subtitle={SUBTITLE}
       dateLine={`Effective ${formatEffective(doc.effectiveFrom)} - Version ${doc.version}`}

@@ -130,6 +130,13 @@ function registryPageFor(pathname: string, routePath: string, isAdminApi: boolea
  * Paths that mean the same thing on every host, so a subdomain must serve them
  * as-is instead of rewriting them into its own prefix. Without this, signing in
  * from chatrestore.<host> would rewrite /auth/c/login to /ai/auth/c/login and 404.
+ *
+ * Every published policy belongs here, and for the same reason: all three
+ * footers link the policies relatively, and one agreement cannot have a
+ * different text per host. The list is kept in step with LEGAL_LINKS in
+ * src/lib/footer-links.ts -- a policy in one and not the other is a footer
+ * link that 404s on the product subdomains, which is the failure
+ * `__tests__/legal-footer-links.test.ts` fails the build on.
  */
 const SHARED_PATHS = [
   '/api',
@@ -140,8 +147,14 @@ const SHARED_PATHS = [
   '/forgot-password',
   '/unauthorized',
   '/contact',
-  '/privacy',
+  '/legal',
+  '/site-terms',
   '/terms',
+  '/license',
+  '/responsible-ai',
+  '/privacy',
+  '/cookie-preferences',
+  '/npp',
   '/refund',
 ]
 

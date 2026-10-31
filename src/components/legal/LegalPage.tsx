@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { AlertTriangle, FileText } from 'lucide-react'
+import { LEGAL_LINKS } from '@/lib/footer-links'
 import { LEGAL } from '@/lib/legal'
 
 interface LegalPageProps {
@@ -19,14 +20,22 @@ interface LegalPageProps {
    * document that prints none of them that sentence is untrue.
    */
   usesEntityDetails?: boolean
+  /**
+   * This page's own path, dropped from the related-policies list. A policy
+   * that lists itself under "Related policies" sends a reader in a circle.
+   */
+  selfHref?: string
 }
 
-const OTHER_POLICIES = [
-  { href: '/npp', label: 'Notice of Privacy Practices' },
-  { href: '/privacy', label: 'Privacy Policy' },
-  { href: '/terms', label: 'Terms & Conditions' },
-  { href: '/refund', label: 'Refund Policy' },
-]
+/**
+ * The cross-links at the foot of every policy. Read from the footer's own list
+ * so a policy published into the footer cannot be missing from the related
+ * links on its siblings; the hub is dropped because the hub's whole job is to
+ * list these, and /contact because it is not a policy.
+ */
+const OTHER_POLICIES = LEGAL_LINKS.filter(
+  (link) => link.href !== '/legal' && link.href !== '/contact'
+)
 
 /**
  * Shared chrome for the policy documents: title block, completeness
@@ -38,7 +47,9 @@ export function LegalPage({
   children,
   dateLine,
   usesEntityDetails = true,
+  selfHref,
 }: LegalPageProps) {
+  const related = OTHER_POLICIES.filter((policy) => policy.href !== selfHref)
   return (
     <div className="bg-mv-mist-soft min-h-screen">
       {/* Header */}
@@ -92,7 +103,7 @@ export function LegalPage({
         <nav className="mt-14 pt-8 border-t border-mv-plum/10">
           <p className="text-sm font-semibold text-mv-plum mb-3">Related policies</p>
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
-            {OTHER_POLICIES.map((policy) => (
+            {related.map((policy) => (
               <li key={policy.href}>
                 <Link
                   href={policy.href}

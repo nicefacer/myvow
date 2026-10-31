@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <LegalPage
+      selfHref="/terms"
       title="Terms & Conditions"
       subtitle="The agreement between you and MyVow. Please read section 4 carefully — it explains what ChatRestore is not, and when you must seek help elsewhere."
     >

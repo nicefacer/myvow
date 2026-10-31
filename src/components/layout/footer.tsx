@@ -122,13 +122,25 @@ export function Footer() {
                 <div className="w-full h-12 bg-gray-800 rounded-xl"></div>
               </div>
             )}
-            <ul className="mt-6 space-y-2">
-              {LINKS.legal.map((l) => (
-                <li key={l.href}><Link href={l.href} className="text-xs hover:text-rose-400 transition-colors">{l.label}</Link></li>
-              ))}
-            </ul>
           </div>
         </div>
+      </div>
+
+      {/* Legal. A full-width row rather than a column: there are ten policies, and
+          they are what a reader scans the bottom of a page for. */}
+      <div className="border-t border-gray-800">
+        <nav aria-label="Legal" className="container px-4 py-5">
+          <h4 className="sr-only">Legal</h4>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+            {LINKS.legal.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className="text-xs text-gray-400 hover:text-rose-400 transition-colors">
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
 
       <div className="border-t border-gray-800">

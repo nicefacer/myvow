@@ -39,8 +39,14 @@ export const LEGAL = {
   /** Product name used throughout the policies. */
   product: 'MyVow',
 
-  /** Last substantive revision of the policy text in this repository. */
-  lastUpdated: '25 August 2026',
+  /**
+   * Last substantive revision of the policy text in this repository.
+   *
+   * Bumped on 30 October 2026, when the Site Terms, the License, the
+   * Responsible AI Policy and the Cookie Preferences notice were published and
+   * the Privacy Policy's cookie inventory was corrected.
+   */
+  lastUpdated: '30 October 2026',
 
   /** True while any entity detail is still unset. */
   get incomplete() {
