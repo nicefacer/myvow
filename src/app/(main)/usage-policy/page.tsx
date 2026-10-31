@@ -192,8 +192,16 @@ export default function UsagePolicyPage() {
       <p>
         MyVow accounts are for adults aged 18 or over. Do not give a minor access to an account, and
         do not use the product to counsel a child. Where a school or district holds a licence, the{' '}
-        <Link href="/k12-terms">US K-12 Terms</Link> apply and the position is the same: staff
-        accounts only, no student accounts.
+        <Link href="/k12-terms">US K-12 Terms</Link> apply and the position today is the same: staff
+        accounts, and no student accounts.
+      </p>
+      <p>
+        <strong>A service built for K-12 students is in development.</strong> It is not covered by
+        this paragraph when it arrives: it will have its own safety thresholds, its own escalation
+        route and its own terms, and section A.2 of the{' '}
+        <Link href="/k12-terms">US K-12 Terms</Link> lists what has to be in place before a student
+        uses it. Until then, giving a minor access to the adult product is a breach of this policy
+        and not an early start on that.
       </p>
 
       <h3>3.4 Clinical care is a separate lane</h3>

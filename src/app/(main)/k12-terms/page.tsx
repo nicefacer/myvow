@@ -3,35 +3,44 @@ import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
+import {
+  K12_STUDENT_SERVICE_AVAILABLE,
+  K12_STUDENT_SERVICE_STATUS,
+} from '@/lib/k12-student-service'
 
 /**
- * The agreement for a US school or district, and the one place where the
- * honest answer is mostly "no".
+ * The agreement for a US school or district, written for a product that is
+ * mid-way to serving them.
  *
- * MyVow is an adult marriage-restoration product. Accounts are 18+, the
- * assistant talks about infidelity, separation, finances and safety, and
- * nothing in it was built for a child. A school district is nevertheless a
- * plausible buyer -- for the counsellors, chaplains, family-engagement staff
- * and employee-support programmes who work with the families, and for the
- * staff themselves -- and that purchase needs paperwork a district can
- * actually sign.
+ * Two true things have to sit on one page. A model built for K-12 students is
+ * planned, and is the reason this paperwork exists at all. And the service a
+ * district can license *today* is the adult one: accounts are 18+, the
+ * assistant talks about infidelity, separation, finances and safety, and its
+ * safety thresholds were tuned for a spouse in crisis rather than a
+ * fourteen-year-old.
  *
- * So this page licenses staff use and prohibits student use in the contract
- * rather than in a FAQ: no student accounts, no counselling a child through
- * the product, and no student data expected. The FERPA designation in section
- * C is written for the case where an education record nonetheless reaches us
- * through something a staff member typed -- which is the realistic failure
- * mode, and the one a district's counsel will ask about.
+ * Writing only the first would license a product that does not exist. Writing
+ * only the second would be a flat "no students, ever" in a contract the
+ * company intends to outgrow. So the page does both: section A.1 licenses the
+ * staff-facing use available now, A.2 describes the student-facing service and
+ * the five things that must be true before a student uses it, and the grant
+ * itself is gated on K12_STUDENT_SERVICE_AVAILABLE -- the same device as
+ * API_AVAILABLE on /commercial-terms. One flag, four documents, and no prose
+ * to hunt down on the day it ships.
  *
- * Section M is deliberately unflattering. We have not completed a third-party
- * accessibility audit and do not publish a VPAT; saying so costs a sale and
- * is still better than a procurement questionnaire answered with a document
- * that does not exist.
+ * The FERPA designation in section C stands either way. It is written for the
+ * realistic case rather than the roadmap one: an education record reaching us
+ * through a sentence a staff member typed, which is what a district's counsel
+ * asks about first.
+ *
+ * Section M says where we actually are on accessibility rather than implying
+ * an audit we have not had. Early-stage and on the roadmap is a fair answer to
+ * a procurement questionnaire; a VPAT that does not exist is not.
  */
 export const metadata: Metadata = {
   title: 'Terms of Service: US K-12 · MyVow',
   description:
-    'The agreement for a US school, district or state educational agency licensing MyVow for staff use: no student accounts, FERPA and student-privacy handling, public-sector terms, fees, termination and liability.',
+    'The agreement for a US school, district or state educational agency licensing MyVow: what staff can use today, the student-facing service in development and what must be in place before a student uses it, FERPA and student-privacy handling, public-sector terms, fees, termination and liability.',
 }
 
 export default function K12TermsPage() {
@@ -39,7 +48,11 @@ export default function K12TermsPage() {
     <LegalPage
       selfHref="/k12-terms"
       title="Terms of Service: US K-12"
-      subtitle="For a US school, district, charter school or state educational agency. MyVow is an adult service: a school licence covers staff, never students, and this agreement says so as a term rather than as guidance."
+      subtitle={
+        K12_STUDENT_SERVICE_AVAILABLE
+          ? 'For a US school, district, charter school or state educational agency, covering both staff use and the student-facing service.'
+          : 'For a US school, district, charter school or state educational agency. What you can license today is the adult service, for staff. A model built for K-12 students is in development, and section A.2 sets out what has to be in place before a student uses it.'
+      }
     >
       <h2 id="scope">A. Who this is for, and what it covers</h2>
       <p>
@@ -60,9 +73,11 @@ export default function K12TermsPage() {
         rest.</strong> A separate signed agreement with Customer governs over all of it.
       </p>
 
-      <h3>A.1 Staff use only. No student accounts.</h3>
+      <h3>A.1 What is licensed today: staff use</h3>
       <p>
-        This is the central term of the agreement and it is not negotiable:
+        The service Customer can license under these terms is the adult service, for adults. That
+        is a statement about what exists right now, not a judgement about whether students should
+        ever be served &mdash; see A.2. While it holds, it is a term of the agreement:
       </p>
       <ul>
         <li>
@@ -71,7 +86,8 @@ export default function K12TermsPage() {
         </li>
         <li>
           <strong>Customer will not create, request or permit an account for a student</strong>, and
-          will not give a student access to an account it holds.
+          will not give a student access to an account it holds, until the student-facing service is
+          available and the conditions in A.2 are met.
         </li>
         <li>
           <strong>The service will not be used to counsel, assess, discipline or evaluate a
@@ -87,8 +103,68 @@ export default function K12TermsPage() {
       </ul>
       <p>
         We may end access to any account we reasonably believe belongs to a minor, and we will tell
-        Customer when we do.
+        Customer when we do. This is not a policy against serving young people; it is what we owe
+        them while the only thing we have to offer is a model built for their parents.
       </p>
+
+      <h3>A.2 The student-facing service</h3>
+      <p>
+        <strong>
+          A model built for K-12 students is {K12_STUDENT_SERVICE_AVAILABLE ? 'available' : K12_STUDENT_SERVICE_STATUS}.
+        </strong>{' '}
+        It is the reason these terms exist rather than a note at the end of the{' '}
+        <Link href="/commercial-terms">Commercial Terms</Link>, and a district reading this page
+        before a budget cycle should know it is coming. What it is not is something this agreement
+        licenses today.
+      </p>
+      <p>
+        Before any student uses a MyVow service, all of the following will be in place. We are
+        writing them down now, while they are still commitments we can be held to rather than
+        decisions taken under launch pressure:
+      </p>
+      <ol>
+        <li>
+          <strong>A model evaluated for that audience.</strong> Not the adult model with a lower
+          reading age: one whose behaviour has been assessed for students, and whose evaluation we
+          report the way the{' '}
+          <Link href="/responsible-ai">Responsible AI Policy</Link> requires.
+        </li>
+        <li>
+          <strong>A safety layer with age-appropriate thresholds</strong>, and an escalation route
+          that reaches the school&apos;s own safeguarding lead &mdash; not a marriage counsellor, and
+          not a queue designed for couples.
+        </li>
+        <li>
+          <strong>A signed student-data rider</strong> with Customer, carrying the state-law terms
+          in section C.3 and amending Schedule 1 of the{' '}
+          <Link href="/k12-dpa">Data Processing Agreement</Link> to describe the processing
+          accurately before it begins.
+        </li>
+        <li>
+          <strong>Consent handled properly.</strong> Verifiable parental consent where COPPA or
+          state law requires it, and a notice written for a parent rather than for a lawyer.
+        </li>
+        <li>
+          <strong>Separate accounts.</strong> A student account will be its own thing, with its own
+          defaults, not an adult account with a different date of birth on it.
+        </li>
+      </ol>
+      {K12_STUDENT_SERVICE_AVAILABLE ? (
+        <p>
+          The student-facing service is covered by these terms as amended by Customer&apos;s
+          student-data rider. Where the rider and these terms differ on student data, the rider
+          governs.
+        </p>
+      ) : (
+        <p>
+          <strong>Until then, nothing in this agreement licenses student use</strong>, and no
+          statement on our website, in a proposal or in a conversation with us grants it either.
+          When it is available we will publish the terms that cover it, and a Customer already on
+          these terms will be offered the rider rather than having it applied silently. If
+          Customer is planning a programme around it, write to{' '}
+          <strong>{COMPANY.supportEmail}</strong> and we will tell you honestly where it is.
+        </p>
+      )}
 
       <h2 id="content">B. Customer content and training</h2>
       <p>
@@ -113,9 +189,12 @@ export default function K12TermsPage() {
         Customer&apos;s documented instructions.
       </p>
       <p>
-        <strong>No student data is expected.</strong> Because there are no student accounts, we do
-        not knowingly collect any information from or about a student, and we do not collect
-        anything directly from students at all.
+        <strong>Under the service as licensed today, no student data is expected.</strong> There are
+        no student accounts (section A.1), so we do not collect anything directly from students and
+        do not knowingly collect information from or about a student. When the student-facing
+        service in A.2 is available, the processing it involves is described in an amended Schedule
+        1 of the <Link href="/k12-dpa">Data Processing Agreement</Link> and governed by
+        Customer&apos;s student-data rider, signed before any student uses it.
       </p>
       <p>
         <strong>Where student data reaches us anyway</strong> — because a staff member described a
@@ -147,9 +226,9 @@ export default function K12TermsPage() {
         collect personal information from a child under 13. If we learn that we have, we delete it
         and notify Customer.
       </p>
+      <h3>C.3 State student-privacy law</h3>
       <p>
-        <strong>State student-privacy law.</strong> Several states require specific contractual
-        provisions — California&apos;s SOPIPA and AB 1584, New York Education Law § 2-d and its
+        Several states require specific contractual provisions — California&apos;s SOPIPA and AB 1584, New York Education Law § 2-d and its
         parents&apos; bill of rights, Illinois SOPPA, and others. Tell us before signing which
         apply to Customer and we will address them in a rider; we would rather negotiate a rider
         than claim a compliance posture we have not checked against Customer&apos;s state.
@@ -302,11 +381,16 @@ export default function K12TermsPage() {
 
       <h2 id="accessibility">M. Accessibility</h2>
       <p>
-        We build to WCAG 2.1 Level AA as our working standard. We will say plainly what procurement
-        questionnaires usually assume: <strong>we have not completed an independent accessibility
-        audit and we do not publish a VPAT.</strong> We will share our current accessibility status
-        honestly on request, and we will treat a specific accessibility defect Customer reports as a
-        defect to fix rather than a feature request.
+        We build to WCAG 2.1 Level AA as our working standard. On the question procurement
+        questionnaires usually assume an answer to: <strong>an independent accessibility audit and a
+        published VPAT are on our roadmap and are not done yet.</strong> We are early, and we would
+        rather a district heard that from us than discovered it after signing.
+      </p>
+      <p>
+        In the meantime: we will share our current accessibility status honestly on request, tell
+        Customer where a specific requirement stands before it signs, and treat an accessibility
+        defect Customer reports as a defect to fix rather than a feature request. If Customer&apos;s
+        procurement rules require a completed VPAT today, tell us before signing.
       </p>
 
       <h2 id="public-records">N. Public records</h2>

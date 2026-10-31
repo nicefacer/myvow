@@ -3,6 +3,10 @@ import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
+import {
+  K12_STUDENT_SERVICE_AVAILABLE,
+  K12_STUDENT_SERVICE_STATUS,
+} from '@/lib/k12-student-service'
 
 /**
  * The processor-side half of a school licence.
@@ -11,18 +15,21 @@ import { LEGAL } from '@/lib/legal'
  * the DPA before the terms, and "available on request" is how a procurement
  * cycle stalls for a month.
  *
- * Its shape is unusual for a K-12 DPA, and deliberately so: there are no
- * student accounts (section A.1 of /k12-terms), so the honest schedule of
- * processing is staff personal data plus whatever a staff member typed about
- * a family. Schedule 1 says that, rather than describing a student data
- * pipeline we do not operate. Section C still makes the FERPA and
- * student-privacy commitments in full, because the realistic failure mode is
- * not a roster import -- it is one sentence in one conversation, and the
- * commitments have to cover it.
+ * Its shape is unusual for a K-12 DPA, and deliberately so. A student-facing
+ * model is planned, but there are no student accounts yet (section A.1 of
+ * /k12-terms), so the honest schedule of processing today is staff personal
+ * data plus whatever a staff member typed about a family. Schedule 1 says
+ * that, and says what gets added by amendment when the student service ships,
+ * rather than describing a student data pipeline we do not operate yet.
+ * Section 4 still makes the FERPA and student-privacy commitments in full,
+ * because the realistic failure mode is not a roster import -- it is one
+ * sentence in one conversation, and the commitments have to cover it today.
  *
- * Schedule 2 lists the controls that exist in this repository and stops.
- * There is no SOC 2 report and no independent penetration test; saying so is
- * the whole point of publishing the schedule.
+ * Schedule 2 lists the controls that exist in this repository, then says where
+ * the certifications are: SOC 2 and ISO 27001 are roadmap items for an early
+ * company, not things we hold. A procurement reviewer gets a straight answer
+ * and a direction of travel, which is what we can honestly offer; what we
+ * cannot offer is a report number.
  */
 export const metadata: Metadata = {
   title: 'Data Processing Agreement: US K-12 · MyVow',
@@ -35,7 +42,7 @@ export default function K12DpaPage() {
     <LegalPage
       selfHref="/k12-dpa"
       title="Data Processing Agreement: US K-12"
-      subtitle="How we handle personal data for a school or district customer. Customer is the controller, we are the processor, and because a school licence has no student accounts, most of this document is about keeping it that way."
+      subtitle="How we handle personal data for a school or district customer. Customer is the controller and we are the processor. While the student-facing service is still in development, this document covers the staff data we actually hold \u2014 and says what is added to it before a student ever uses the service."
     >
       <h2 id="scope">1. Scope</h2>
       <p>
@@ -59,8 +66,9 @@ export default function K12DpaPage() {
         </li>
         <li>
           <strong>Student Data</strong> — personal data relating to a student, including anything
-          that is an education record under FERPA. A school licence is not expected to generate
-          any; section 4 governs what happens if it does.
+          that is an education record under FERPA. The service as licensed today is not expected to
+          generate any, because there are no student accounts; section 4 governs what happens if it
+          does anyway, and what changes when the student-facing service arrives.
         </li>
         <li>
           <strong>User</strong> — an adult employee, contractor or authorised volunteer of
@@ -124,10 +132,20 @@ export default function K12DpaPage() {
 
       <h2 id="student-data">4. Student data, FERPA and state law</h2>
       <p>
-        <strong>We do not collect anything directly from students</strong>, and the agreement
-        prohibits student accounts. Customer undertakes not to direct Student Data to the service.
+        <strong>We do not collect anything directly from students today</strong>, and the agreement
+        does not yet permit student accounts. Customer undertakes not to direct Student Data to the
+        service while that is so.
       </p>
-      <p>Where Student Data nevertheless reaches us:</p>
+      <p>
+        <strong>
+          The student-facing K-12 service is{' '}
+          {K12_STUDENT_SERVICE_AVAILABLE ? 'available' : K12_STUDENT_SERVICE_STATUS}.
+        </strong>{' '}
+        {K12_STUDENT_SERVICE_AVAILABLE
+          ? 'Its processing is described in Schedule 1 as amended by Customer\u2019s signed student-data rider, which governs over this page on student data.'
+          : 'When it arrives, Student Data becomes processing this DPA has to describe rather than merely contain: Schedule 1 is amended to set out the categories, purposes and retention, a student-data rider carries the state-law terms, and both are signed before a single student uses the service. Section A.2 of the US K-12 Terms lists the five conditions in full. Nothing in this DPA authorises student processing until that is done.'}
+      </p>
+      <p>Where Student Data nevertheless reaches us before then:</p>
       <ul>
         <li>
           <strong>FERPA.</strong> We act as a School Official with a legitimate educational
@@ -154,7 +172,8 @@ export default function K12DpaPage() {
         <li>
           <strong>State law.</strong> Where SOPIPA, AB 1584, New York Education Law § 2-d, Illinois
           SOPPA or an equivalent applies to Customer, the required terms — including any parents&apos;
-          bill of rights — are added by rider before the service is used.
+          bill of rights — are added by rider before the service is used, and in every case before
+          any student uses it.
         </li>
       </ul>
 
@@ -223,9 +242,9 @@ export default function K12DpaPage() {
       <h2 id="audits">9. Audits</h2>
       <p>
         We will make available the information reasonably necessary to demonstrate compliance with
-        this DPA, and will respond to a reasonable security questionnaire once per year. We do not
-        currently hold a SOC 2 report or an independent penetration test report — see Schedule 2 —
-        and we will say so rather than offer a substitute. Where an audit beyond documentation is
+        this DPA, and will respond to a reasonable security questionnaire once per year. A SOC 2
+        report and an independent penetration test are on our roadmap and are not yet in hand — see
+        Schedule 2 — and we will say where they stand rather than offer a substitute. Where an audit beyond documentation is
         required by law, it will be at Customer&apos;s cost, on 30 days&apos; notice, no more than
         once a year, during business hours, and without access to other customers&apos; data.
       </p>
@@ -329,8 +348,10 @@ export default function K12DpaPage() {
               <strong>Student Data</strong>
             </td>
             <td>
-              None expected. No student accounts, and nothing collected from students. Section 4
-              governs anything that arrives anyway.
+              None under the service as licensed today: no student accounts, and nothing collected
+              from students. Section 4 governs anything that arrives anyway, and this row is
+              amended — before any student uses the service — when the student-facing service
+              described in section A.2 of the US K-12 Terms is available.
             </td>
           </tr>
         </tbody>
@@ -362,12 +383,19 @@ export default function K12DpaPage() {
         <li>Encrypted backups, with restoration tested as part of release procedure.</li>
       </ul>
       <p>
-        <strong>What is not in place, stated plainly:</strong> we hold no SOC 2 Type I or Type II
-        report, no ISO 27001 certification, and no independent penetration test report. We run a
-        published <Link href="/responsible-disclosure">Responsible Disclosure Policy</Link> instead,
-        and we will answer a security questionnaire honestly rather than claim an audit we have not
-        had. If Customer&apos;s procurement rules require one of those reports, tell us before
-        signing; we would rather lose the order than misrepresent the position.
+        <strong>What is on the roadmap and not yet in hand:</strong> a SOC 2 Type I or Type II
+        report, ISO 27001 certification, and an independent penetration test. We are an early-stage
+        company and we intend to hold all three; today we hold none of them, and we would rather a
+        reviewer heard that from this page than inferred it later. In the meantime the controls
+        above are real, and the{' '}
+        <Link href="/responsible-disclosure">Responsible Disclosure Policy</Link> is a published
+        route for anyone who finds a hole in them.
+      </p>
+      <p>
+        If Customer&apos;s procurement rules require one of those reports now, tell us before
+        signing and we will tell you where it stands and when we expect it. We will answer a
+        security questionnaire honestly rather than claim an audit we have not had &mdash; a claim
+        that would not survive the first time somebody asked for the report.
       </p>
 
       <h2 id="contact">Contact</h2>

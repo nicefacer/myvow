@@ -79,19 +79,19 @@ const SECTIONS: { heading: string; intro: string; entries: PolicyEntry[] }[] = [
   {
     heading: 'Schools and districts',
     intro:
-      'MyVow is an adult service. A school licence covers staff, and these two documents are written to keep it that way.',
+      'A model built for K-12 students is in development. What a district can license today is the adult service, for staff \u2014 and these two documents say which is which, and what has to be in place before a student uses anything.',
     entries: [
       {
         href: '/k12-terms',
         label: 'Terms of Service: US K-12',
         blurb:
-          'For a US school, district, charter school or state educational agency: staff accounts only and no student accounts as a contractual term, FERPA and state student-privacy handling, purchase orders and non-appropriation, termination for convenience, public records, and an accessibility section that says plainly what we have not audited.',
+          'For a US school, district, charter school or state educational agency: what staff can license today, the student-facing service in development and the five conditions that must be met before a student uses it, FERPA and state student-privacy handling, purchase orders and non-appropriation, termination for convenience, public records, and where our accessibility audit actually stands.',
       },
       {
         href: '/k12-dpa',
         label: 'Data Processing Agreement: US K-12',
         blurb:
-          'The processor side of a school licence: our instructions and the things we will never do with the data, sub-processors with 30 days\u2019 notice, individual requests, breach notification within 72 hours, deletion within 30 days, and a security schedule that lists the controls that exist and names the audits we do not hold.',
+          'The processor side of a school licence: our instructions and the things we will never do with the data, what gets amended before any student is processed, sub-processors with 30 days\u2019 notice, individual requests, breach notification within 72 hours, deletion within 30 days, and a security schedule that lists the controls that exist and says where SOC 2 and ISO 27001 stand.',
       },
     ],
   },
