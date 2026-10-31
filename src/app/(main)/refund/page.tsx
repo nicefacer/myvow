@@ -37,6 +37,7 @@ export default function RefundPolicyPage() {
 
   return (
     <LegalPage
+      selfHref="/refund"
       title="Refund Policy"
       subtitle="MyVow is a paid service, and most of what you pay for is somebody's work. This page sets out exactly when money comes back, how much, when it is sent, and how a disagreement about it is settled."
       // Its own date line rather than LEGAL.lastUpdated: this policy was

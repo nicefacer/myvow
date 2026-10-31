@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import '../../globals.css'
 import { AiSiteNav } from '@/components/ai/AiSiteNav'
+import { LEGAL_LINKS, type FooterLink } from '@/lib/footer-links'
 import { mainSiteUrl } from '@/lib/site-urls'
 
 export const metadata: Metadata = {
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 /** The main site, reachable from the AI subdomain's footer. */
 const MAIN_SITE = mainSiteUrl()
 
-const FOOTER_GROUPS = [
+const FOOTER_GROUPS: { heading: string; links: readonly FooterLink[] }[] = [
   {
     heading: 'Product',
     links: [
@@ -34,6 +35,12 @@ const FOOTER_GROUPS = [
       { href: '/funding', label: 'Funding' },
     ],
   },
+  // Relative, and correct on this host: every path in LEGAL_LINKS is in
+  // SHARED_PATHS, so chatrestore.<host>/license serves the policy itself
+  // rather than being rewritten into /ai/license and 404ing. The Product and
+  // Company paths above are this subdomain's own pages, which is why they are
+  // relative for a different reason.
+  { heading: 'Legal', links: LEGAL_LINKS },
 ]
 
 export default function AiSiteLayout({ children }: { children: React.ReactNode }) {
@@ -44,8 +51,8 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
       <main className="flex-1">{children}</main>
 
       <footer className="border-t border-white/10 bg-mv-ink">
-        <div className="container mx-auto grid gap-10 px-4 py-14 md:grid-cols-4">
-          <div className="md:col-span-2">
+        <div className="container mx-auto grid gap-10 px-4 py-14 md:grid-cols-3 lg:grid-cols-5">
+          <div className="md:col-span-3 lg:col-span-2">
             <p className="font-serif text-xl font-bold text-white">
               Chat<span className="text-mv-rose">Restore</span>
             </p>
