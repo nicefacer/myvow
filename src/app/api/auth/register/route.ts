@@ -11,7 +11,58 @@ import { linkReferredFriend } from '@/lib/friends/referral-onboarding'
 import { regionForCountry } from '@/lib/residency/regions'
 import { sealIdentity } from '@/lib/identity'
 
+/**
+ * Prisma failures that mean "the database was not reachable", as opposed to a
+ * bug in this handler.
+ *
+ * Kept to the genuinely transient ones. P1000 (bad credentials) and P1010
+ * (access denied) are configuration problems that will not fix themselves, so
+ * telling the caller to try again in a moment would be a lie.
+ */
+const UNREACHABLE_PRISMA_CODES = new Set(['P1001', 'P1002', 'P1017'])
+
+function databaseUnreachable(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const { name, code } = err as { name?: unknown; code?: unknown }
+  // Thrown when the client cannot establish a connection at all; it carries no
+  // code, which is why the name is checked as well.
+  if (name === 'PrismaClientInitializationError') return true
+  return typeof code === 'string' && UNREACHABLE_PRISMA_CODES.has(code)
+}
+
+/**
+ * The handler had no error handling, so an unreachable database escaped as
+ * Next's default 500 with an EMPTY body -- and the register page, which reads
+ * `data.error`, could only fall back to "Registration failed." The caller was
+ * told nothing it could act on about a condition that clears by itself.
+ *
+ * Two answers, because they ask different things of the caller: an outage is
+ * 503 and worth retrying in a moment, a bug is 500 and is not. Both are
+ * generic by construction -- the real error is logged and never returned,
+ * since a Prisma message can carry the database host or the DSN and this body
+ * goes to an unauthenticated caller.
+ */
 export async function POST(request: NextRequest) {
+  try {
+    return await register(request)
+  } catch (err) {
+    console.error('[register] could not create the account', err)
+
+    if (databaseUnreachable(err)) {
+      return NextResponse.json(
+        { error: 'We could not create your account just now. Please try again in a moment.' },
+        { status: 503 }
+      )
+    }
+
+    return NextResponse.json(
+      { error: 'Something went wrong creating your account. Please contact support if this continues.' },
+      { status: 500 }
+    )
+  }
+}
+
+async function register(request: NextRequest) {
   const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
   const { success } = rateLimit({ key: `register:${ip}`, limit: 5, windowMs: 60_000 })
   if (!success) {

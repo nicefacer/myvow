@@ -12,6 +12,7 @@ import { Loader2, Building2 } from 'lucide-react'
 import { resolveDestination } from '@/lib/portal-home'
 import { encodeNext } from '@/lib/callback-url'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
+import { SERVICE_UNAVAILABLE } from '@/lib/auth-errors'
 
 /** What to tell a member the code page returned here, keyed by its `reason` marker. */
 // A Map, not an object literal: the marker is attacker-controlled text, and a
@@ -143,9 +144,22 @@ export function LoginForm({
       const res = await signIn('credentials', { redirect: false, email, password })
 
       if (res?.error) {
+        // Not every failure is a wrong password. authorize() throws
+        // SERVICE_UNAVAILABLE when something on our side broke -- an
+        // unreachable database, a sealed identity that would not open -- and
+        // telling that member their details were not recognised is simply
+        // untrue. It also sent at least one outage to be debugged as an auth
+        // bug, because the only thing the app said pointed at the credentials.
+        //
+        // Anything else keeps the unchanged wording, which deliberately does
+        // not say WHICH part was wrong: an unknown address, a deactivated
+        // account and a bad password must stay indistinguishable here.
+        const serviceUnavailable = res.error === SERVICE_UNAVAILABLE
         toast({
-          title: 'Login failed',
-          description: 'That email and password combination was not recognised.',
+          title: serviceUnavailable ? 'We could not sign you in' : 'Login failed',
+          description: serviceUnavailable
+            ? 'Something went wrong on our side, so this is not about your details. Please try again in a moment.'
+            : 'That email and password combination was not recognised.',
           variant: 'destructive',
         })
         resetCap()

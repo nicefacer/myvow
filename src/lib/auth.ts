@@ -7,6 +7,7 @@ import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { getIdentity, userHasContactAddress } from '@/lib/identity'
+import { SERVICE_UNAVAILABLE } from '@/lib/auth-errors'
 
 const providers: NextAuthOptions['providers'] = [
   CredentialsProvider({
@@ -45,8 +46,21 @@ const providers: NextAuthOptions['providers'] = [
           image: user.avatar,
         }
       } catch (err) {
+        // A failure HERE is not a refusal, and must not be reported as one.
+        //
+        // Returning null would send NextAuth's CredentialsSignin, which the
+        // login form renders as "That email and password combination was not
+        // recognised" -- so an unreachable database told members their
+        // password was wrong, and an outage was debugged as an auth bug.
+        //
+        // Every genuine authentication failure above returns null and still
+        // does; this path is only reached when something broke. Throwing puts
+        // SERVICE_UNAVAILABLE on the wire instead (see @/lib/auth-errors), and
+        // the token is thrown rather than `err` because the real message can
+        // name the database host and this one reaches the browser. Sign-in
+        // still fails closed either way.
         console.error('[auth] credentials authorize failed', err)
-        return null
+        throw new Error(SERVICE_UNAVAILABLE)
       }
     },
   }),
