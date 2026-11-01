@@ -4,6 +4,7 @@ import { getToken } from 'next-auth/jwt'
 import { COMPANY } from '@/lib/company'
 import { objectStoreOrigin } from '@/lib/storage/object-store-origin'
 import { imgSrcHostList } from '@/lib/security/image-sources'
+import { frameSrcHostList } from '@/lib/security/frame-sources'
 import { encodeNext } from '@/lib/callback-url'
 import { adminPageForDataPath, adminPageForPath } from '@/lib/admin-pages/registry'
 
@@ -246,6 +247,14 @@ function contentSecurityPolicy(nonce: string): string {
     // and must not be extended to any other directive.
     `img-src 'self' data: blob: ${imgSrcHostList().join(' ')}`,
     `media-src 'self' blob:${storageSrc}`,
+    // The blog video library plays on MyVow pages, which needs a frame-src:
+    // `default-src 'self'` above would otherwise block the player. The list
+    // is the privacy-variant player origin (plus the standard one it
+    // sometimes redirects to) and nothing else, and those origins are allowed
+    // for frames only -- see src/lib/security/frame-sources.ts. The frame is
+    // inserted on press-play, so reading a page makes no request to the video
+    // host.
+    `frame-src 'self' ${frameSrcHostList().join(' ')}`,
     "font-src 'self'",
     `connect-src 'self'${storageSrc}`,
     "object-src 'none'",

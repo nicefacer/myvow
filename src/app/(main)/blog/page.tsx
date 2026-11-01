@@ -5,11 +5,12 @@ import Link from 'next/link'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { BookOpen, Calendar, User, MessageSquare, Eye, Clock } from 'lucide-react'
+import { BookOpen, Calendar, User, MessageSquare, Eye, Clock, Play } from 'lucide-react'
 import {
   samplePostsByDate,
   BLOG_CATEGORIES,
   estimateReadMinutes,
+  isVideoPost,
   type DisplayPost,
 } from '@/lib/blog-directory'
 
@@ -20,6 +21,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   Testimony: 'bg-leaf-100 text-leaf-700',
   Boundaries: 'bg-plum-100 text-plum-700',
   Prayer: 'bg-mv-mist text-mv-plum',
+  Video: 'bg-mv-plum text-white',
 }
 
 const PAGE_SIZE = 6
@@ -87,7 +89,8 @@ export default function BlogPage() {
           <BookOpen className="h-10 w-10 mx-auto mb-4 text-mv-rose" />
           <h1 className="text-4xl font-bold font-serif mb-4">MyVow Blog</h1>
           <p className="text-white/75 max-w-2xl mx-auto">
-            Devotionals, practical tools, and honest stories from couples in the middle of it.
+            Devotionals, practical tools, video teaching and honest stories from couples in the
+            middle of it. Every video plays here on MyVow.
           </p>
         </div>
       </section>
@@ -140,7 +143,9 @@ export default function BlogPage() {
           </div>
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {posts.map((post) => (
+            {posts.map((post) => {
+              const video = isVideoPost(post)
+              return (
               <Card
                 key={post.id}
                 className="overflow-hidden border-mv-plum/10 hover:border-mv-rose/40 hover:shadow-lg transition-all flex flex-col"
@@ -156,8 +161,22 @@ export default function BlogPage() {
                       />
                     ) : (
                       <div className="flex items-center justify-center h-full">
-                        <BookOpen className="h-12 w-12 text-mv-plum/25" />
+                        {video ? (
+                          <Play className="h-12 w-12 text-mv-plum/25" />
+                        ) : (
+                          <BookOpen className="h-12 w-12 text-mv-plum/25" />
+                        )}
                       </div>
+                    )}
+                    {/* A video card says so before it is clicked: the play mark
+                        sets the expectation that the next page is a watch page,
+                        and the video itself still plays on MyVow. */}
+                    {video && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-mv-plum/35 transition-colors hover:bg-mv-plum/20">
+                        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-mv-rose/95 shadow-lg">
+                          <Play className="ml-0.5 h-6 w-6 text-mv-plum" fill="currentColor" />
+                        </span>
+                      </span>
                     )}
                     {post.categories && (
                       <Badge
@@ -208,16 +227,24 @@ export default function BlogPage() {
                         year: 'numeric',
                       })}
                     </span>
-                    {post.readMinutes > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        {post.readMinutes} min read
+                    {video ? (
+                      <span className="flex items-center gap-1 font-medium text-mv-rose">
+                        <Play className="h-3 w-3" fill="currentColor" />
+                        Watch here
                       </span>
+                    ) : (
+                      post.readMinutes > 0 && (
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {post.readMinutes} min read
+                        </span>
+                      )
                     )}
                   </p>
                 </CardContent>
               </Card>
-            ))}
+              )
+            })}
           </div>
         )}
 
