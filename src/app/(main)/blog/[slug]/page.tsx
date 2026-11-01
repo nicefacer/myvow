@@ -64,9 +64,7 @@ function sampleArticle(slug: string): { post: DisplayPost; body: ArticleBody } |
   const post = findSamplePost(slug)
   if (!post) return null
 
-  const body = isVideoPost(post)
-    ? videoArticleBody(post.title, post.relatedSlugs ?? [])
-    : ARTICLE_BODIES[post.slug]
+  const body = isVideoPost(post) ? videoArticleBody(post) : ARTICLE_BODIES[post.slug]
 
   return body ? { post, body } : null
 }

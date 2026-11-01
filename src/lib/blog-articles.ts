@@ -576,16 +576,26 @@ ${SAFETY_NOTE}
 /**
  * The written body for a video post.
  *
- * Deliberately short and deliberately generic about content: these describe
- * how to watch on MyVow, not what the speaker says. The real per-video
- * summaries (and the real YouTube titles) are editorial content to be dropped
- * in by whoever published the videos -- see the note on VIDEO_POSTS in
- * src/lib/blog-directory.ts. Writing invented summaries of a video nobody on
- * this side has watched would put false claims in structured data, which is
- * worse for search than a short honest page.
+ * The page carries the video's own title and the one-line summary written
+ * beside it in src/lib/blog-directory.ts, and nothing beyond that about what
+ * is said in it: the videos are not readable from this environment, and an
+ * invented summary would put a claim we cannot check into the page's
+ * structured data. What the body adds is what MyVow can say for certain --
+ * that the video plays here, what to do with it, and which articles carry the
+ * same subject in writing.
+ *
+ * The cross-links are the part that earns its place for search: they are what
+ * turns eight watch pages into part of the blog rather than eight dead ends.
  */
-export function videoArticleBody(title: string, relatedSlugs: string[] = []): ArticleBody {
-  const related = relatedSlugs
+export function videoArticleBody(video: {
+  title: string
+  /** The standfirst; also the meta description. Falls back to a generic line. */
+  videoSummary?: string | null
+  relatedSlugs?: string[]
+}): ArticleBody {
+  const { title } = video
+  const summary = video.videoSummary?.trim()
+  const related = (video.relatedSlugs ?? [])
     .map((slug) => {
       const t = RELATED_TITLES[slug]
       return t ? `<li><a href="/blog/${slug}">${t}</a></li>` : ''
@@ -594,9 +604,13 @@ export function videoArticleBody(title: string, relatedSlugs: string[] = []): Ar
     .join('')
 
   return {
-    metaDescription: `Watch "${title}" in full on MyVow. The video plays on this page — no YouTube account, no sign-in, and no recommended feed afterwards.`,
+    metaDescription:
+      summary ??
+      `Watch "${title}" in full on MyVow. The video plays on this page — no YouTube account, no sign-in, and no recommended feed afterwards.`,
     focusKeyword: title.toLowerCase(),
-    answer: `"${title}" plays in full on this page. Press play and the video streams here on MyVow, so you do not need a YouTube account and you are not handed a feed of unrelated recommendations when it ends.`,
+    answer:
+      (summary ? `${summary} ` : '') +
+      `Press play and "${title}" streams here on MyVow, so you do not need a YouTube account and you are not handed a feed of unrelated recommendations when it ends.`,
     html: `
 <h2>Watch it here</h2>
 <p>Press play above. Nothing loads from a video host until you do, and when the video finishes you are still on MyVow rather than somewhere else. No account, no sign-in, no autoplay into something you did not choose.</p>

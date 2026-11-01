@@ -79,6 +79,16 @@ describe('the Video category', () => {
     }
   })
 
+  it('titles every video and gives it a summary a search engine will show whole', () => {
+    for (const post of videoPosts) {
+      expect(post.title.trim().length).toBeGreaterThan(10)
+      // A slug is forever: it must be lower-case, hyphenated, no stray punctuation.
+      expect(post.slug).toMatch(/^video-[a-z0-9-]+$/)
+      expect(post.videoSummary?.length ?? 0).toBeGreaterThan(40)
+      expect(post.videoSummary?.length ?? 999).toBeLessThanOrEqual(160)
+    }
+  })
+
   it('leaves the articles alone: no article is treated as a video', () => {
     expect(articlePosts).toHaveLength(9)
     for (const post of articlePosts) expect(isVideoPost(post)).toBe(false)
@@ -120,7 +130,7 @@ describe('watching on MyVow', () => {
     const { container } = render(
       <VideoPlayer
         youtubeId="ZA21pyBSX6M"
-        title="Rebuilding Trust After Betrayal"
+        title="Stop Begging Your Husband for Reconciliation"
         poster="https://images.unsplash.com/photo-1.jpg"
       />
     )
@@ -192,11 +202,16 @@ describe('the article bodies', () => {
   })
 
   it('gives a video page a short honest body and a working player note', () => {
-    const body = videoArticleBody('Rebuilding Trust After Betrayal', ['prayer-for-3am'])
-    expect(body.answer).toContain('Rebuilding Trust After Betrayal')
-    expect(body.html).toContain('/blog/prayer-for-3am')
+    const video = videoPosts[0]
+    const body = videoArticleBody(video)
+    expect(body.answer).toContain(video.title)
+    // The summary written beside the video is the page's own description.
+    expect(body.metaDescription).toBe(video.videoSummary)
+    expect(body.metaDescription.length).toBeLessThanOrEqual(160)
+    for (const slug of video.relatedSlugs ?? []) {
+      expect(body.html).toContain(`/blog/${slug}`)
+    }
     expect(body.faqs.length).toBeGreaterThanOrEqual(2)
-    expect(body.metaDescription.length).toBeLessThanOrEqual(200)
   })
 })
 
@@ -227,7 +242,7 @@ describe('structured data', () => {
 
   it('describes a video page as a VideoObject that is watchable here', () => {
     const videoPost = videoPosts[0]
-    const graph = blogPostJsonLd(videoPost, videoArticleBody(videoPost.title)) as any
+    const graph = blogPostJsonLd(videoPost, videoArticleBody(videoPost)) as any
     const node = graph['@graph'][0]
 
     expect(node['@type']).toBe('VideoObject')
@@ -247,7 +262,7 @@ describe('structured data', () => {
 
   it('marks a video page card as a player', () => {
     const videoPost = videoPosts[0]
-    const meta = blogPostMetadata(videoPost, videoArticleBody(videoPost.title)) as any
+    const meta = blogPostMetadata(videoPost, videoArticleBody(videoPost)) as any
     expect(meta.twitter.card).toBe('player')
   })
 })

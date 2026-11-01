@@ -21,6 +21,12 @@ export function JsonLd({ data, nonce }: { data: object; nonce?: string }) {
     <script
       type="application/ld+json"
       nonce={nonce}
+      // The browser hides a nonce attribute's value from the DOM once the
+      // document is parsed, so React's hydration check sees the server HTML
+      // and the client tree disagree about this one attribute and logs a
+      // mismatch. The markup is identical and there is nothing to patch up --
+      // the block is static JSON that never re-renders.
+      suppressHydrationWarning
       // Static, server-rendered JSON. No user input reaches it unescaped.
       dangerouslySetInnerHTML={{ __html: json }}
     />

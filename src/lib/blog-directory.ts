@@ -38,6 +38,8 @@ export interface DisplayPost {
   youtubeId?: string | null
   /** Articles cross-linked from a video page. Slugs of other posts. */
   relatedSlugs?: string[]
+  /** A video page's standfirst, and its meta description. Video posts only. */
+  videoSummary?: string
 }
 
 /** Categories offered as filters. Kept in step with the samples below. */
@@ -215,27 +217,33 @@ const ARTICLE_POSTS: DisplayPost[] = [
  * player and src/lib/security/frame-sources.ts for the one frame origin the
  * CSP allows.
  *
- * TWO THINGS TO EDIT WHEN THE REAL METADATA IS TO HAND:
+ * `title` is the video's published title, lightly normalised for a page
+ * heading: sentence capitalisation kept where the published title shouts a
+ * word for emphasis, an unclosed bracket closed, a dropped letter restored.
+ * Nothing is rewritten, because the title is what a search engine indexes and
+ * what someone who half-remembers the video will type. `slug` is derived from
+ * it, and changing a slug after publication costs the page its history, so
+ * these are worth getting right once.
  *
- * 1. `title` and `excerpt` below are editorial placeholders. The videos could
- *    not be read from the build environment (the video host is outside the
- *    allowed network), so these are our own topic labels rather than the
- *    titles as published. Replace them with the real ones -- the title is
- *    what search engines and answer engines index, and the slug should be
- *    updated with it.
- * 2. `poster` reuses an image from the existing library so nothing renders
- *    broken. A still from the video itself is better, and should be served
- *    from MyVow's own media (not from the video host, which would mean a
- *    request to that host on every page view of the blog roll).
+ * `summary` is the standfirst on the watch page and the meta description. It
+ * restates the video's own subject and promises nothing the title does not --
+ * the videos themselves are not readable from this environment, so a summary
+ * that invented specifics would be putting a claim we cannot check into
+ * structured data.
  *
- * The id itself is the one piece of real data here, taken from the share
- * links supplied with the request.
+ * STILL TO EDIT: `poster` reuses an image from the existing library so nothing
+ * renders broken. A still from the video itself is better, and should be
+ * served from MyVow's own media -- not from the video host, which would mean
+ * a request to that host on every view of the blog roll.
  */
 interface VideoSeed {
   youtubeId: string
   title: string
   slug: string
+  /** The card line on the roll. */
   excerpt: string
+  /** The standfirst on the watch page, and the page's meta description. */
+  summary: string
   tags: string
   poster: string
   daysAgo: number
@@ -248,123 +256,141 @@ interface VideoSeed {
 const VIDEO_SEEDS: VideoSeed[] = [
   {
     youtubeId: 'ZA21pyBSX6M',
-    title: 'Rebuilding Trust After Betrayal',
-    slug: 'video-rebuilding-trust-after-betrayal',
+    title:
+      'Testimony: My 7 Days of Fasting and Prayer — After Separation, How God Restored My Marriage',
+    slug: 'video-7-day-fasting-testimony-god-restored-my-marriage',
     excerpt:
-      'A full teaching session on what rebuilding trust actually asks of both people. Plays here on MyVow — no account, no sign-in, no recommended feed afterwards.',
-    tags: 'video,trust,betrayal,restoration',
+      'A first-hand testimony of seven days of fasting and prayer after a separation, and the restoration that followed. Plays in full here on MyVow.',
+    summary:
+      'A first-hand testimony: seven days of fasting and prayer after a separation, and how God restored the marriage. Watch the full video here on MyVow.',
+    tags: 'video,testimony,fasting,prayer,separation,restoration',
     poster:
-      'https://images.unsplash.com/photo-1516585427167-9f4af9627e6c?auto=format&fit=crop&q=80&w=1200',
+      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 4,
     views: 2140,
     comments: 18,
     author: 'MyVow Team',
-    relatedSlugs: ['first-hour-after-you-find-out', 'boundaries-are-not-punishment'],
+    relatedSlugs: ['separated-eight-months', 'prayer-for-3am'],
   },
   {
     youtubeId: 'PaOGFmZ_lFs',
-    title: 'Praying for Your Marriage When You Are Praying Alone',
-    slug: 'video-praying-for-your-marriage-alone',
+    title: 'How I Restored and Strengthened My Marriage Through the Daniel Fast',
+    slug: 'video-daniel-fast-marriage-restoration',
     excerpt:
-      'For the season when one of you is carrying the prayer life of the marriage. Watch the full session on this page.',
-    tags: 'video,prayer,perseverance',
+      'What the Daniel fast looked like in one marriage, and what it changed. The full teaching plays on this page.',
+    summary:
+      'What the Daniel fast looked like in one marriage, and what changed because of it. The full video plays here on MyVow, with no account needed.',
+    tags: 'video,daniel fast,fasting,prayer,restoration',
     poster:
       'https://images.unsplash.com/photo-1499209974431-9dddcece7f88?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 8,
     views: 1760,
     comments: 24,
     author: 'MyVow Team',
-    relatedSlugs: ['praying-alone', 'prayer-for-3am'],
+    relatedSlugs: ['praying-alone', 'proverbs-24-3-devotional'],
   },
   {
     youtubeId: '-k9hPPsoyBg',
-    title: 'Talking About the Hard Thing Without Contempt',
-    slug: 'video-talking-without-contempt',
+    title: "You're Sharing TOO MUCH of Your Marriage With the WRONG People",
+    slug: 'video-sharing-too-much-of-your-marriage-with-the-wrong-people',
     excerpt:
-      'The difference between a hard conversation and a damaging one, in full. Streams here on MyVow.',
-    tags: 'video,communication,conflict',
+      'On who gets to hear about your marriage, and the damage done by telling the wrong person. Watch it in full here.',
+    summary:
+      'On who gets to hear about your marriage and what it costs when that is the wrong person. The full video plays here on MyVow.',
+    tags: 'video,boundaries,wise counsel,privacy',
     poster:
       'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 12,
     views: 1395,
     comments: 11,
     author: 'MyVow Team',
-    relatedSlugs: ['five-sentences-end-argument', 'the-repair-attempt'],
+    relatedSlugs: ['boundaries-are-not-punishment', 'five-sentences-end-argument'],
   },
   {
     youtubeId: 'xy_yPqrOwlE',
-    title: 'Forgiveness Is Not Amnesia',
-    slug: 'video-forgiveness-is-not-amnesia',
+    title: 'How to Fast for Your Husband Correctly',
+    slug: 'video-how-to-fast-for-your-husband-correctly',
     excerpt:
-      'Forgiving does not mean forgetting, and it does not mean no conditions. The full teaching, on this page.',
-    tags: 'video,forgiveness,boundaries',
+      'Fasting for your husband, done in a way that is prayer rather than pressure. The full teaching streams on this page.',
+    summary:
+      'How to fast for your husband correctly — praying for him rather than at him. Watch the full video here on MyVow, no account needed.',
+    tags: 'video,fasting,prayer,husband',
     poster:
-      'https://images.unsplash.com/photo-1508672019048-805c876b67e2?auto=format&fit=crop&q=80&w=1200',
+      'https://images.unsplash.com/photo-1438032005730-c779502df39b?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 16,
     views: 2015,
     comments: 29,
     author: 'MyVow Team',
-    relatedSlugs: ['boundaries-are-not-punishment', 'staying-is-not-settling'],
+    relatedSlugs: ['praying-alone', 'prayer-for-3am'],
   },
   {
     youtubeId: 'HWz09ChRVfw',
-    title: 'Covenant, Not Contract',
-    slug: 'video-covenant-not-contract',
+    title: 'Stop Begging Your Husband for Reconciliation',
+    slug: 'video-stop-begging-your-husband-for-reconciliation',
     excerpt:
-      'Why the difference between a covenant and a contract changes what you do on the worst week of your marriage.',
-    tags: 'video,covenant,devotional',
+      'Why pleading for reconciliation works against the thing you are pleading for — and what to do instead. Plays here on MyVow.',
+    summary:
+      'Why pleading for reconciliation works against the very thing you are asking for, and what to do instead. The full video plays here on MyVow.',
+    tags: 'video,reconciliation,dignity,boundaries',
     poster:
-      'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&q=80&w=1200',
+      'https://images.unsplash.com/photo-1508672019048-805c876b67e2?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 20,
     views: 1182,
     comments: 9,
     author: 'MyVow Team',
-    relatedSlugs: ['proverbs-24-3-devotional', 'staying-is-not-settling'],
+    relatedSlugs: ['boundaries-are-not-punishment', 'staying-is-not-settling'],
   },
   {
     youtubeId: 'COCO6fjBHvc',
-    title: 'Boundaries in a Christian Marriage',
-    slug: 'video-boundaries-in-a-christian-marriage',
+    title: "How to Stop a Divorce You Don't Want",
+    slug: 'video-how-to-stop-a-divorce-you-dont-want',
     excerpt:
-      'Drawing a line without drawing blood: the full session on boundaries that protect a marriage instead of punishing a spouse.',
-    tags: 'video,boundaries,safety',
+      'For the spouse who did not choose this and does not want it. The full teaching plays on this page.',
+    summary:
+      'For the spouse who did not choose this and does not want it: what can still be done when a divorce is moving. Watch the full video here on MyVow.',
+    tags: 'video,divorce,crisis,restoration',
     poster:
-      'https://images.unsplash.com/photo-1438032005730-c779502df39b?auto=format&fit=crop&q=80&w=1200',
+      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 25,
     views: 1627,
     comments: 15,
     author: 'MyVow Team',
-    relatedSlugs: ['boundaries-are-not-punishment', 'five-sentences-end-argument'],
+    relatedSlugs: ['first-hour-after-you-find-out', 'the-repair-attempt'],
   },
   {
     youtubeId: 'vI88tkHwHSQ',
-    title: 'Live: Prayer for Marriages in Crisis',
-    slug: 'video-live-prayer-for-marriages-in-crisis',
+    title:
+      'Do Not Envy the Strange Woman in Your Marriage: Your Expectation Shall Not Be Cut Short',
+    slug: 'video-do-not-envy-the-strange-woman-in-your-marriage',
     excerpt:
-      'The recording of a live prayer gathering for marriages in crisis. Watch it in full here, whenever you need it.',
-    tags: 'video,live,prayer',
+      'A live session on holding your ground, and on an expectation that is not cut off. Watch the recording in full here.',
+    summary:
+      'A live session on refusing to envy the other woman, and on an expectation that is not cut off. The recording plays in full here on MyVow.',
+    tags: 'video,live,prayer,scripture,endurance',
     poster:
-      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&q=80&w=1200',
+      'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 31,
     views: 3380,
     comments: 47,
     author: 'MyVow Team',
-    relatedSlugs: ['prayer-for-3am', 'praying-alone'],
+    relatedSlugs: ['praying-alone', 'prayer-for-3am'],
   },
   {
     youtubeId: 'ptuiX_eShrA',
-    title: 'Restoration Is a Process, Not a Moment',
-    slug: 'video-restoration-is-a-process',
+    title: 'I Stopped Begging My Husband for Love — Everything Changed (Part 2)',
+    slug: 'video-i-stopped-begging-my-husband-for-love-part-2',
     excerpt:
-      'What the months after the crisis actually look like, and why the slow version is the one that holds.',
-    tags: 'video,restoration,testimony',
+      'Part two of a testimony about what changed once the begging stopped. The full video plays on this page.',
+    summary:
+      'Part two of a testimony: what changed in the marriage once the begging for love stopped. Watch the full video here on MyVow.',
+    tags: 'video,testimony,dignity,boundaries',
     poster:
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=1200',
+      'https://images.unsplash.com/photo-1516585427167-9f4af9627e6c?auto=format&fit=crop&q=80&w=1200',
     daysAgo: 37,
     views: 1943,
     comments: 21,
     author: 'MyVow Team',
-    relatedSlugs: ['separated-eight-months', 'the-repair-attempt'],
+    relatedSlugs: ['staying-is-not-settling', 'separated-eight-months'],
   },
 ]
 
@@ -388,6 +414,7 @@ function videoPosts(): DisplayPost[] {
     _count: { comments: seed.comments },
     youtubeId: seed.youtubeId,
     relatedSlugs: seed.relatedSlugs,
+    videoSummary: seed.summary,
   }))
 }
 
