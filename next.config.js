@@ -10,6 +10,18 @@ const nextConfig = {
   // module registry and surfaces as "originalFactory is undefined".
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
 
+  // The To Do NEXT planning documents are read from disk at request time by
+  // /admin/to-do-next and its download route. They are markdown files under
+  // docs/, not imports, so Next's file tracing cannot infer them and a
+  // standalone build would ship a page whose every download 404s. public/
+  // would have shipped them for free and is exactly wrong: these are internal
+  // drafts, and the whole point of the admin route is that a session decides
+  // who gets them.
+  outputFileTracingIncludes: {
+    '/admin/to-do-next': ['./docs/to-do-next/**'],
+    '/api/admin/to-do-next/[slug]': ['./docs/to-do-next/**'],
+  },
+
   // capjs-core lazily imports esbuild (optional, for minifying its
   // instrumentation script). Leaving it external stops webpack trying to
   // bundle esbuild's platform binaries into the server build.

@@ -1,0 +1,168 @@
+import { readFile, stat } from 'fs/promises'
+import path from 'path'
+
+/**
+ * The register of work MyVow has written down but not yet decided or built,
+ * and the one place a new planning document is added.
+ *
+ * It is a list in code, not a table, for the same reason the admin-page
+ * registry is: whether a document is safe to hand out, and what a reader
+ * should understand before opening it, is a judgement that wants a reviewed
+ * diff. Adding a row here is the whole job -- the page renders from it and the
+ * download route serves only what it names.
+ *
+ * Two consequences of that last point are deliberate:
+ *
+ *  - The files live in docs/to-do-next/, NOT in public/. Everything under
+ *    public/ is served to anyone who guesses the URL, and these are internal
+ *    strategy drafts carrying proposed prices, unvalidated claims and an SEO
+ *    plan. They are served instead by an admin-gated route.
+ *  - A download is looked up by slug in this list, so `file` is never taken
+ *    from the request. There is no path for a crafted slug to read a file this
+ *    list does not name.
+ */
+
+export type PlannedWorkStatus = 'RESEARCH' | 'PROPOSAL' | 'DRAFT'
+
+export interface PlannedWorkDoc {
+  /** URL segment, and the key the download route looks up. */
+  slug: string
+  title: string
+  /** The small label above the title: which part of the business this is. */
+  kicker: string
+  status: PlannedWorkStatus
+  /** The date on the document itself, not the date it was added here. */
+  dated: string
+  /** What the document is, in one or two sentences. */
+  summary: string
+  /**
+   * What it would commit us to. The point of saying this on the card is that a
+   * reader can tell whether they are opening a decision or a reference before
+   * they spend twenty minutes in it.
+   */
+  decides: string
+  /** The first thing to do with it, so the page is a queue and not a shelf. */
+  nextStep: string
+  /** What is inside, enough to tell whether the answer is in there. */
+  contents: readonly string[]
+  /** Filename inside docs/to-do-next/. Never read from a request. */
+  file: string
+  /** What the browser saves it as. */
+  downloadName: string
+}
+
+/** Where the documents live. Outside public/ on purpose -- see above. */
+export const TO_DO_NEXT_DIR = path.join(process.cwd(), 'docs', 'to-do-next')
+
+/**
+ * Nearest action first: the playbook is work for this month, the content
+ * research is the quarter, Phase 3 is the year and is not approved. The page
+ * renders in this order, so the row at the top is the one being worked.
+ */
+export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
+  {
+    slug: 'myvow-first-paid-customers-playbook',
+    title: 'First Paid Customers Playbook',
+    kicker: 'Go-to-market · First 30 days',
+    status: 'DRAFT',
+    dated: '31 October 2026',
+    summary:
+      'How to get the first paying customers with no ad budget: sign 15–25 Christian counsellors and pastoral coaches, then 3–5 founding churches (Nigerian-diaspora and Black Protestant first), and let their leaders bring women in. Free sources, outreach scripts, objection answers and a day-by-day first month.',
+    decides:
+      'The order we sell in — counsellors first because joining costs them nothing, churches second because they bring women in groups, women last and only through people they already trust. It also names four things to fix before contacting anyone, because prospects will check the site: the prices that disagree across the code, the homepage testimonial written before there were any users, the ambassador rewards we may not be able to fund, and a deployment that has never been tested end to end.',
+    nextStep:
+      'Make the four fixes in section one, deploy, and run one real end-to-end test (sign-up, ChatRestore, Stripe checkout, counsellor application, payout). Then build the 150-name list before sending a single message.',
+    contents: [
+      'What can actually be sold today, per buyer, with what the code gives them and whether it is ready',
+      'Who to approach in which order, with what each segment says yes to',
+      'Where to find them for free: counsellors, diaspora and Black Protestant churches, and stander ministries',
+      'Outreach scripts — counsellor email, ministry lead, podcast partnership, group admin — and honest answers to the hard objections',
+      'A follow-up cadence and a first-30-days plan with targets: 150 messages, 20 briefings, 15 applications, 3 church pilots',
+      'Two lines not to cross: no cold-messaging women in distress inside support groups, and biblical-counselling networks are not the first call',
+    ],
+    file: 'myvow-first-paid-customers-playbook.md',
+    downloadName: 'MyVow-First-Paid-Customers-Playbook.md',
+  },
+  {
+    slug: 'myvow-pillar-content',
+    title: 'Pillar Content Research',
+    kicker: 'Growth · SEO and content',
+    status: 'RESEARCH',
+    dated: '31 October 2026',
+    summary:
+      'Thirty researched problems — ten each for women seeking help, counsellors and churches — each with the evidence behind it, the MyVow feature that answers it and the article title that would rank for it. They collapse into six pillar hubs with a publishing order.',
+    decides:
+      'What we write and in what order. It proposes publishing the counsellor hub first so the marketplace has coaches before the demand-side traffic arrives, then the women’s hubs, then the church playbook.',
+    nextStep:
+      'Check search volume and difficulty for each bold target phrase in an SEO tool before writing — the phrases come from the research, not from measured volumes — and re-open every cited source before quoting it in a published article.',
+    contents: [
+      'Ten problems and sources for women seeking help for their marriage',
+      'Ten for counsellors and coaches, led by client acquisition and private pay',
+      'Ten for churches and pastors, including the 2015 Lifeway figures and how to label them',
+      'The six-hub pillar map, with which cluster posts hang off each hub',
+      'A fourteen-week publishing order and the rules every article follows, including the safety note on crisis pages',
+    ],
+    file: 'myvow-pillar-content.md',
+    downloadName: 'MyVow-Pillar-Content-Research.md',
+  },
+  {
+    slug: 'myvow-phase-3',
+    title: 'Phase 3: The Global Counsellor Operating System',
+    kicker: 'Product strategy · Phase 3',
+    status: 'PROPOSAL',
+    dated: '1 November 2026',
+    summary:
+      'The full Phase 3 blueprint: turning MyVow from a marketplace a counsellor can sell through into the platform they run their whole practice on. Five suites, detailed requirements for each, a data model, a six-phase delivery plan and the decisions that have to be made before any of it starts.',
+    decides:
+      'Nothing yet. Everything in it beyond the existing product is a proposal -- prices, models, policies and sequencing -- and section 18 lists the decisions that need a named owner’s approval. Statements about what is already built are carried forward from the source plan and have not been audited against this repository.',
+    nextStep:
+      'Walk section 18 (open decisions) and section 19 (the P0 checklist) with product, clinical/safeguarding, legal and commercial owners, and audit section 3 against the live code before anyone quotes it as the baseline.',
+    contents: [
+      'Suites A–E: Practice OS, Growth Engine, Trust & Professional Development, Church & Organisation, Healing & Empowerment',
+      'Requirement detail per suite, from intake and consent through notes, care plans, billing and referrals',
+      'Global readiness: country launch framework, cross-border eligibility, privacy, minors, accessibility, localisation',
+      'Proposed coach plans, revenue streams and unit economics (section 11)',
+      'Data model additions, delivery phases 0–5 and a slice map (sections 13 and 16)',
+      'Risks, open decisions, the P0/P1/P2 checklist and a recommended MVP (sections 17–20)',
+    ],
+    file: 'myvow-phase-3.md',
+    downloadName: 'MyVow-Phase-3-Counsellor-Operating-System.md',
+  },
+]
+
+export function findPlannedWork(slug: string): PlannedWorkDoc | undefined {
+  return PLANNED_WORK.find((doc) => doc.slug === slug)
+}
+
+/**
+ * Read a document for download. The caller has already authorised the request;
+ * this only resolves a slug the list names to the bytes on disk.
+ */
+export async function readPlannedWork(doc: PlannedWorkDoc): Promise<Buffer> {
+  return readFile(path.join(TO_DO_NEXT_DIR, doc.file))
+}
+
+export interface PlannedWorkSize {
+  /** Rounded to whole kilobytes -- a size cue, not a measurement. */
+  kilobytes: number
+  words: number
+}
+
+/**
+ * Size and length for the card, so the reader knows whether this is a ten
+ * minute read or an afternoon. Returns null when the file is missing rather
+ * than throwing: a row whose file has not landed yet should still render, with
+ * its download disabled, instead of taking the whole page down.
+ */
+export async function plannedWorkSize(doc: PlannedWorkDoc): Promise<PlannedWorkSize | null> {
+  const file = path.join(TO_DO_NEXT_DIR, doc.file)
+  try {
+    const [info, text] = await Promise.all([stat(file), readFile(file, 'utf8')])
+    return {
+      kilobytes: Math.max(1, Math.round(info.size / 1024)),
+      words: text.split(/\s+/).filter(Boolean).length,
+    }
+  } catch {
+    return null
+  }
+}

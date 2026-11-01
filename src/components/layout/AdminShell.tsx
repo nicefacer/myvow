@@ -9,7 +9,7 @@ import {
   BarChart3, Image, UserCheck, Wallet, ChevronLeft, ChevronRight, Menu,
   HeartHandshake, GraduationCap, Zap, ShieldCheck, FileText, Settings, Mail,
   BookMarked, MessagesSquare, Milestone, ArrowUpRight, Gauge, ScrollText, DoorOpen, ClipboardCheck, Megaphone,
-  CalendarCheck, Landmark
+  CalendarCheck, Landmark, ListTodo
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,11 @@ interface AdminNavItem {
 const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/admin/mission-critical', icon: BarChart3, label: 'Mission-Critical Metrics' },
+  // The planning documents behind what gets built next, with what each one
+  // would commit us to. Admin-only and absent from the admin-page registry on
+  // purpose: these are internal drafts carrying proposed prices, claims not yet
+  // audited against the code, and the content plan.
+  { href: '/admin/to-do-next', icon: ListTodo, label: 'To Do NEXT' },
   // The commercial half of the same question: unit economics, margins, burn
   // and runway. Admin-only, like every other money surface -- it is absent
   // from the admin-page registry on purpose.
