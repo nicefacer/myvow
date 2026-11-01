@@ -7,12 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { cn } from '@/lib/utils'
 import { PLAN_LABEL, type Plan } from '@/lib/plans'
 import { FeatureLock } from '@/components/plans/FeatureLock'
+import { PLAN_PRICE_MONTHLY } from '@/lib/pricing'
 
-const PLAN_PRICE: Record<Plan, string> = {
-  FREE: '$0',
-  STANDER: '$19/mo',
-  MIRACLE: '$49/mo',
-}
+// The shared display price; see src/lib/pricing.ts.
+const PLAN_PRICE: Record<Plan, string> = PLAN_PRICE_MONTHLY
 
 const PLAN_FEATURES: Record<Plan, string[]> = {
   FREE: [

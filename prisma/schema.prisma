@@ -3617,6 +3617,16 @@ model Church {
   subscriptionTier  String @default("COMMUNITY") @db.VarChar(30)
   maxMemberLicenses Int    @default(50)
 
+  /// Church billing (src/lib/church/subscription.ts). A church subscribes from
+  /// its dashboard through Stripe Checkout; these change ONLY in response to
+  /// signed Stripe webhooks, never from a client request. billingStatus is
+  /// NONE (never subscribed, e.g. a staff-onboarded pilot), ACTIVE, PAST_DUE
+  /// (a failed renewal, still in grace) or CANCELED; a CHECK constraint in the
+  /// migration holds it to those four.
+  stripeCustomerId     String? @db.VarChar(255)
+  stripeSubscriptionId String? @unique @db.VarChar(255)
+  billingStatus        String  @default("NONE") @db.VarChar(20)
+
   memberships        ChurchMembership[]
   memberProxies      ChurchMemberProxy[]
   dashboardMetrics   ChurchDashboardMetric[]

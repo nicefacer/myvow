@@ -6,6 +6,7 @@
  * about the board, the risks, or the market numbers.
  */
 import { ShieldCheck, Sparkles, TrendingUp } from 'lucide-react'
+import { PLAN_PRICE } from '@/lib/pricing'
 
 export const MARKET_STATS = [
   { value: '40%', label: 'of US marriages end in divorce' },
@@ -36,7 +37,7 @@ export const RISKS = [
   {
     icon: TrendingUp,
     title: 'Server cost blowout',
-    body: 'Serverless deployment pays per message. One paid subscriber ($19.99) funds infrastructure for ~100 free-tier users.',
+    body: `Serverless deployment pays per message. One paid subscriber (${PLAN_PRICE.STANDER}) funds infrastructure for ~100 free-tier users.`,
   },
 ]
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { PLAN_PRICE } from '@/lib/pricing'
 
 type QA = { q: string; a: React.ReactNode }
 
@@ -94,7 +95,7 @@ const items: QA[] = [
     a: (
       <>
         Live Together AI pricing: input $0.01 / 1K tokens, output $0.05 / 1K tokens. A heavy 2,000-in / 500-out session costs
-        <strong> $0.049</strong>. Even a distressed user sending 200 messages a month costs us $9.80 in compute against a $19.99
+        <strong> $0.049</strong>. Even a distressed user sending 200 messages a month costs us $9.80 in compute against a {PLAN_PRICE.STANDER}
         subscription. The math holds structurally, not just on paper.
       </>
     ),

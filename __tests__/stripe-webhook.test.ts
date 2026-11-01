@@ -38,6 +38,10 @@ describe('webhook dispatch', () => {
     expect(kindFromMetadataType('')).toBeNull()
   })
 
+  it('resolves the church subscription metadata type', () => {
+    expect(kindFromMetadataType('church_subscription')).toBe('church_subscription')
+  })
+
   it('resolves the AI subscription metadata type', () => {
     expect(kindFromMetadataType('ai_subscription')).toBe('ai_subscription')
   })

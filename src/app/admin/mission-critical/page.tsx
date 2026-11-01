@@ -3,6 +3,7 @@ import { MissionCriticalDashboard } from '@/components/admin/MissionCriticalDash
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Download, FileSpreadsheet, ShieldAlert, Sparkles } from 'lucide-react'
+import { PLAN_PRICE } from '@/lib/pricing'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,7 +54,7 @@ export default async function MissionCriticalMetricsPage() {
           <CardContent className="space-y-4 text-sm text-gray-600">
             <p>
               <strong>ARPU Architecture:</strong> Blends monthly recurring subscriptions across three tiers
-              (Free, Covenant Stander at $19.99/mo, and Miracle Mirror at $49.99/mo) with transaction commissions
+              (Free, Covenant Stander at {PLAN_PRICE.STANDER}/mo, and Miracle Mirror at {PLAN_PRICE.MIRACLE}/mo) with transaction commissions
               (17% platform fee minor units on escrow bookings).
             </p>
             <p>

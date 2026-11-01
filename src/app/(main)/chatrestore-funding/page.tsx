@@ -23,6 +23,7 @@ import { SupporterForm } from '@/components/chatrestore/supporter-form'
 import { MyVowAIFAQ } from '@/components/chatrestore/faq'
 import { CrisisQuickStart } from '@/components/chatrestore/CrisisQuickStart'
 import { MARKET_STATS, BOARD_SEATS, RISKS } from '@/lib/ai-funding'
+import { PLAN_PRICE } from '@/lib/pricing'
 
 export const metadata: Metadata = {
   title: 'ChatRestore Funding — Where Machine Meets The WORD',
@@ -74,7 +75,7 @@ const tiers = [
   },
   {
     name: 'Covenant Stander',
-    price: '$19.99',
+    price: PLAN_PRICE.STANDER,
     cadence: '/month',
     tag: 'Most chosen',
     features: [
@@ -87,7 +88,7 @@ const tiers = [
   },
   {
     name: 'Miracle Mirror',
-    price: '$49.99',
+    price: PLAN_PRICE.MIRACLE,
     cadence: '/month',
     tag: 'Deepest care',
     features: [
@@ -342,7 +343,7 @@ export default function MyVowAIFundingPage() {
               <div>
                 <div className="text-xs uppercase tracking-wider text-mv-mist/60">A distressed premium user, 200 msgs/mo</div>
                 <div className="text-sm text-mv-mist/90 mt-1 leading-relaxed">
-                  Compute overhead vs $19.99 subscription
+                  Compute overhead vs {PLAN_PRICE.STANDER} subscription
                 </div>
                 <div className="font-serif text-3xl text-mv-rose mt-3">$9.80</div>
                 <div className="text-xs text-mv-mist/60">

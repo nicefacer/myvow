@@ -13,6 +13,12 @@ import {
   markAiSubscriptionPastDue,
   downgradeAiSubscriptionToFree,
 } from '@/lib/ai-subscription'
+import {
+  markChurchSubscriptionPastDue,
+  restoreChurchSubscription,
+  endChurchSubscription,
+  syncChurchSubscriptionPlan,
+} from '@/lib/church/subscription'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
@@ -56,6 +62,10 @@ export async function POST(request: NextRequest) {
         typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id
       const line = invoice.lines?.data?.[0]
 
+      // A church renewal that clears after a failure lifts PAST_DUE back to
+      // ACTIVE. No-op for every other subscription and for ordinary renewals.
+      if (subscriptionId) await restoreChurchSubscription(subscriptionId)
+
       if (subscriptionId && line?.period?.start && line?.period?.end) {
         // Idempotent: openRetainerPeriod returns null without writing when a
         // period escrow already exists, so a redelivered invoice cannot hold
@@ -94,7 +104,17 @@ export async function POST(request: NextRequest) {
         // An AI subscription that failed to renew: flag PAST_DUE, keep the tier
         // as a short grace. updateMany no-ops for a non-AI subscription id.
         await markAiSubscriptionPastDue(subscriptionId)
+        // Same for a church plan: PAST_DUE, plan and seats kept as grace.
+        await markChurchSubscriptionPastDue(subscriptionId)
       }
+      break
+    }
+
+    case 'customer.subscription.updated': {
+      const subscription = event.data.object as Stripe.Subscription
+      // A church that switched plan in the Stripe billing portal moves to the
+      // plan its subscription now bills for. No-op for any other subscription.
+      await syncChurchSubscriptionPlan(subscription.id, subscription.items?.data?.[0]?.price?.id)
       break
     }
 
@@ -104,6 +124,8 @@ export async function POST(request: NextRequest) {
       // any subscription that is not an AI one; logged so an unexpected
       // volume of these is still visible.
       await downgradeAiSubscriptionToFree(subscription.id)
+      // A church plan that ended. No-ops for any non-church subscription.
+      await endChurchSubscription(subscription.id)
       console.debug('[webhook] subscription.deleted processed', subscription.id)
       break
     }

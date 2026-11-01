@@ -1,10 +1,11 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Calendar, Heart, BookOpen, Users, ArrowRight, Star, Play, ChevronRight, Sparkles } from 'lucide-react'
+import { Calendar, Heart, BookOpen, Users, ArrowRight, Play, ChevronRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { MembershipPricing } from '@/components/marketing/MembershipPricing'
 import { UpcomingEvents } from '@/components/marketing/UpcomingEvents'
 import { LatestPosts } from '@/components/marketing/LatestPosts'
+import { HomeTestimonials } from '@/components/marketing/HomeTestimonials'
 import { AnchorLink } from '@/components/ui/anchor-link'
 import { LogoMark } from '@/components/brand/Logo'
 
@@ -163,18 +164,13 @@ export default function Home() {
                   <LogoMark tone="light" size={256} className="w-56 h-56 drop-shadow-2xl" />
                 </div>
               </div>
-              {/* Floating testimonial card */}
-              <div className="absolute -bottom-6 -left-6 bg-white rounded-xl p-4 shadow-xl max-w-xs">
-                <div className="flex gap-1 mb-2">
-                  {[1,2,3,4,5].map(i => <Star key={i} className="w-4 h-4 fill-rose-400 text-rose-400" />)}
-                </div>
-                <p className="text-gray-700 text-sm italic">&ldquo;MyVow saved our marriage. We are forever grateful!&rdquo;</p>
-                <p className="text-plum-800 text-xs mt-2 font-semibold">— David & Sarah M.</p>
-              </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Testimonies: one row of approved testimonials, hidden while there are none */}
+      <HomeTestimonials />
 
       {/* Featured Products Preview */}
       <section className="py-24 bg-gradient-to-b from-gray-50 to-white">
