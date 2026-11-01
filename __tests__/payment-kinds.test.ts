@@ -64,6 +64,11 @@ describe('PAYMENT_KINDS', () => {
     expect(specFor('shop_order').metadataType).toBe('shop')
   })
 
+  it('classifies the church subscription as platform revenue', () => {
+    expect(specFor('church_subscription').settlement).toBe('PLATFORM')
+    expect(specFor('church_subscription').metadataType).toBe('church_subscription')
+  })
+
   it('classifies the AI subscription as platform revenue', () => {
     expect(specFor('ai_subscription').settlement).toBe('PLATFORM')
     expect(specFor('ai_subscription').metadataType).toBe('ai_subscription')

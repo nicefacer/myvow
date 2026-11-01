@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { PLAN_PRICE } from '@/lib/pricing'
 import Link from 'next/link'
 import { ArrowLeft, Check, Copy, Printer } from 'lucide-react'
 
@@ -131,7 +132,7 @@ export default function InvestorDeck() {
         <h2 className="deck-title">A simple consumer offer. Trusted communities can lower the path to discovery.</h2>
         <div className="deck-grid">
           <div className="deck-card"><h3>Free entry</h3><p>Build access and learn what users value, with usage limits and safety workflows.</p></div>
-          <div className="deck-card"><h3>Paid subscriptions</h3><p>Published ChatRestore tiers: $19.99 and $49.99 per month. Conversion, retention, and margins are validation goals&mdash;not claimed traction.</p></div>
+          <div className="deck-card"><h3>Paid subscriptions</h3><p>Published ChatRestore tiers: {PLAN_PRICE.STANDER} and {PLAN_PRICE.MIRACLE} per month. Conversion, retention, and margins are validation goals&mdash;not claimed traction.</p></div>
           <div className="deck-card"><h3>Distribution to test</h3><p>Church and counselor referrals, faith-oriented content, and direct discovery. Church billing and partner acquisition are not yet proven.</p></div>
         </div>
         <div className="deck-card mt-5"><h3>Illustrative operating model &mdash; projections, not actuals</h3><p>82%+ gross-margin target, subject to usage validation. Scenarios model 300,000 Year-1 downloads; a five-year path from 5,000 paid subscribers / $1.2M ARR to 150,000 / $36M ARR. Acquisition, conversion, retention, and serving costs remain unproven; no forecast is guaranteed.</p></div>

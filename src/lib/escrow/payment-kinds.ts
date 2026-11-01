@@ -88,6 +88,12 @@ export const PAYMENT_KINDS = {
     statementSuffix: 'AI',
     settlement: 'PLATFORM',
   },
+  church_subscription: {
+    metadataType: 'church_subscription',
+    label: 'MyVow church',
+    statementSuffix: 'CHURCH',
+    settlement: 'PLATFORM',
+  },
   // Slice 2 commerce-content: paid event tickets and promote-to-directory fees.
   event_ticket: {
     metadataType: 'event_ticket',

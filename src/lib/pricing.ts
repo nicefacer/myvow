@@ -1,18 +1,39 @@
 /**
  * The single source of truth for pricing.
  *
- * MyVow sells two distinct product lines, each with its own tiers. They share
- * tier *names* but not prices, so keeping both here — and importing from here
- * everywhere — is what stops a third, invented set appearing again.
+ * Covenant Stander and Miracle Mirror are ONE subscription, whatever page
+ * shows them: plan-gating (src/lib/plans.ts) reads a single tier off
+ * CovenantSubscription, and the only real checkout for it is
+ * POST /api/stripe/checkout against STRIPE_PRICE_STANDER / STRIPE_PRICE_MIRACLE.
+ * The homepage once showed $9.99/$29.99, the dashboard upgrade page $19/$49 and
+ * the ChatRestore pages $19.99/$49.99 for that same subscription. Every display
+ * now reads PLAN_PRICE below, so a member sees one price from first glance to
+ * checkout.
  *
- *   Matrimony+  the coach membership (coach landing page, homepage)
- *   ChatRestore    the AI companion subscription (/chatrestore)
+ * Two feature lists remain because the pages describe the plan from two angles
+ * (the ministry membership on the homepage, the AI companion on /chatrestore);
+ * the price is shared.
  *
  * Stripe price IDs live in the environment, never here. These figures are the
- * display prices; the amount actually charged comes from Stripe.
+ * display prices; the amount actually charged comes from Stripe, so the Stripe
+ * Prices must be set to the same amounts.
  */
 
 export type TierId = 'FREE' | 'STANDER' | 'MIRACLE'
+
+/** The one display price per paid plan. Change it here and nowhere else. */
+export const PLAN_PRICE = {
+  FREE: '$0',
+  STANDER: '$19.99',
+  MIRACLE: '$49.99',
+} as const
+
+/** The same price with its cadence, for compact labels ("$19.99/mo"). */
+export const PLAN_PRICE_MONTHLY: Record<TierId, string> = {
+  FREE: PLAN_PRICE.FREE,
+  STANDER: `${PLAN_PRICE.STANDER}/mo`,
+  MIRACLE: `${PLAN_PRICE.MIRACLE}/mo`,
+}
 
 export interface Tier {
   id: TierId
@@ -24,7 +45,7 @@ export interface Tier {
   highlight: boolean
 }
 
-/** Matrimony+ coach membership. */
+/** The plans as the ministry membership (homepage, coach landing page). */
 export const MATRIMONY_TIERS: Tier[] = [
   {
     id: 'FREE',
@@ -43,7 +64,7 @@ export const MATRIMONY_TIERS: Tier[] = [
   {
     id: 'STANDER',
     name: 'Covenant Stander',
-    price: '$9.99',
+    price: PLAN_PRICE.STANDER,
     cadence: '/month',
     tag: 'Most Chosen',
     features: [
@@ -57,7 +78,7 @@ export const MATRIMONY_TIERS: Tier[] = [
   {
     id: 'MIRACLE',
     name: 'Miracle Mirror',
-    price: '$29.99',
+    price: PLAN_PRICE.MIRACLE,
     cadence: '/month',
     tag: 'Deepest Care',
     features: [
@@ -89,7 +110,7 @@ export const MYVOW_AI_TIERS: Tier[] = [
   {
     id: 'STANDER',
     name: 'Covenant Stander',
-    price: '$19.99',
+    price: PLAN_PRICE.STANDER,
     cadence: '/month',
     tag: 'Most chosen',
     features: [
@@ -103,7 +124,7 @@ export const MYVOW_AI_TIERS: Tier[] = [
   {
     id: 'MIRACLE',
     name: 'Miracle Mirror',
-    price: '$49.99',
+    price: PLAN_PRICE.MIRACLE,
     cadence: '/month',
     tag: 'Deepest care',
     features: [
