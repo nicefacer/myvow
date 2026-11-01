@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Printer, ArrowLeft, Shield, Workflow, BookOpenText, Sparkles, RotateCw, Check } from 'lucide-react'
 import { GrowthChart } from '@/components/chatrestore/growth-chart'
 import { PLAN_PRICE } from '@/lib/pricing'
+import { PLAN_MESSAGE_CAP, ROLLING_WINDOW_HOURS } from '@/lib/chatrestore/caps'
 
 function Slide({
   num,
@@ -250,8 +251,8 @@ export default function DeckPage() {
           </h2>
           <div className="grid gap-3 sm:gap-4 md:grid-cols-3 mt-8">
             {[
-              { name: 'Free', price: '$0', body: '200 messages/mo (in + out) · custom serverless model · thumbs-up retrains the AI' },
-              { name: 'Covenant Stander', price: PLAN_PRICE.STANDER, body: 'Unlimited · Scripture Vault RAG · high-margin driver', highlight: true },
+              { name: 'Free', price: '$0', body: `${PLAN_MESSAGE_CAP.FREE} messages per ${ROLLING_WINDOW_HOURS} hours · custom serverless model · thumbs-up retrains the AI` },
+              { name: 'Covenant Stander', price: PLAN_PRICE.STANDER, body: `${PLAN_MESSAGE_CAP.STANDER} messages per ${ROLLING_WINDOW_HOURS} hours · Scripture Vault RAG · high-margin driver`, highlight: true },
               { name: 'Miracle Mirror', price: PLAN_PRICE.MIRACLE, body: 'Frontier models · custom audio prayers · max ARPU' },
             ].map((t) => (
               <div

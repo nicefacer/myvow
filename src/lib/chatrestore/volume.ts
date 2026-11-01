@@ -18,15 +18,12 @@
  */
 import { prisma } from '@/lib/prisma'
 import type { Plan } from '@/lib/plans'
+import { PLAN_MESSAGE_CAP, ROLLING_WINDOW_MS } from '@/lib/chatrestore/caps'
 
-export const ROLLING_WINDOW_MS = 3 * 60 * 60 * 1000
-
-/** null means "no user-facing cap" (MIRACLE) -- see the fair-use guard below. */
-export const PLAN_MESSAGE_CAP: Record<Plan, number | null> = {
-  FREE: 12,
-  STANDER: 80,
-  MIRACLE: null,
-}
+// The caps live in caps.ts (no database import) so pricing cards can quote
+// them; re-exported here for every existing caller. null means "no
+// user-facing cap" (MIRACLE) -- see the fair-use guard below.
+export { PLAN_MESSAGE_CAP, ROLLING_WINDOW_MS }
 
 /**
  * MIRACLE has no user-facing limit, but a technical guard against scripted

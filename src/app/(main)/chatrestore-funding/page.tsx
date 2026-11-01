@@ -24,6 +24,7 @@ import { MyVowAIFAQ } from '@/components/chatrestore/faq'
 import { CrisisQuickStart } from '@/components/chatrestore/CrisisQuickStart'
 import { MARKET_STATS, BOARD_SEATS, RISKS } from '@/lib/ai-funding'
 import { PLAN_PRICE } from '@/lib/pricing'
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
 
 export const metadata: Metadata = {
   title: 'ChatRestore Funding — Where Machine Meets The WORD',
@@ -66,7 +67,7 @@ const tiers = [
     cadence: '/month',
     tag: 'Community',
     features: [
-      '200 messages / month (in + out)',
+      chatAllowanceLabel('FREE'),
       'Custom serverless model',
       'Scripture-anchored responses',
       'Powers the data flywheel',
@@ -79,7 +80,7 @@ const tiers = [
     cadence: '/month',
     tag: 'Most chosen',
     features: [
-      'Unlimited messaging',
+      chatAllowanceLabel('STANDER'),
       'Deep Scripture Vault (RAG)',
       'Personal memory & context',
       '82%+ gross margin core',

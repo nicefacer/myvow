@@ -1,5 +1,6 @@
 'use client'
 
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
 import React, { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -425,13 +426,13 @@ export function ChatInterface({
                   <ul className="space-y-2 text-slate-600 text-sm">
                     {targetTier === 'MIRACLE' ? (
                       <>
-                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Unlimited ChatRestore messaging</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> {chatAllowanceLabel('MIRACLE')}</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Custom AI prayer & fasting plans</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Prayer Circles and Retreats access</li>
                       </>
                     ) : (
                       <>
-                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> 80 messages every 3 hours</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> {chatAllowanceLabel('STANDER')}</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Learning Path + gamified quizzes</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Faster, priority support</li>
                       </>

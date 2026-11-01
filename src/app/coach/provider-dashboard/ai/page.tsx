@@ -7,6 +7,7 @@ import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { PAID_TIERS } from '@/lib/pricing'
 import { mainSiteHref } from '@/lib/site-urls'
+import { PLAN_MESSAGE_CAP, ROLLING_WINDOW_HOURS } from '@/lib/chatrestore/caps'
 
 export const metadata = { title: 'ChatRestore | MyVow' }
 
@@ -69,7 +70,9 @@ export default async function CoachAIPage() {
 
           <ul className="text-left space-y-3 max-w-sm mx-auto">
             {[
-              'Unlimited messaging',
+              // Either paid plan unlocks this page, and only Miracle Mirror is
+              // unlimited, so the line names both allowances.
+              `${PLAN_MESSAGE_CAP.STANDER} messages every ${ROLLING_WINDOW_HOURS} hours on Covenant Stander, unlimited on Miracle Mirror`,
               'Deep Scripture Vault retrieval',
               // This list is what a counsellor is PAYING for, so an
               // unbuilt feature may not sit in it unmarked.
