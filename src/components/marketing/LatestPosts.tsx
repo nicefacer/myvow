@@ -18,6 +18,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   Testimony: 'bg-leaf-100 text-leaf-700',
   Boundaries: 'bg-plum-100 text-plum-700',
   Prayer: 'bg-mv-mist text-mv-plum',
+  Video: 'bg-mv-plum text-white',
 }
 
 export async function LatestPosts({ limit = 3 }: { limit?: number }) {

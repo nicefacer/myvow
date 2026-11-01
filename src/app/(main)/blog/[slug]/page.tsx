@@ -1,114 +1,119 @@
-'use client'
+import { cache } from 'react'
+import { headers } from 'next/headers'
+import type { Metadata } from 'next'
+import { prisma } from '@/lib/prisma'
+import { findSamplePost, isVideoPost, type DisplayPost } from '@/lib/blog-directory'
+import { ARTICLE_BODIES, videoArticleBody, type ArticleBody } from '@/lib/blog-articles'
+import { blogPostJsonLd, blogPostMetadata, type SeoPost } from '@/lib/blog-seo'
+import { JsonLd } from '@/components/blog/JsonLd'
+import { SampleArticle } from '@/components/blog/SampleArticle'
+import { LivePostReader } from '@/components/blog/live-post-reader'
 
-import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
-import Image from 'next/image'
-import Link from 'next/link'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
-import { useSession } from 'next-auth/react'
-import { Calendar, User, Eye, MessageSquare, ArrowLeft, Share2, Heart } from 'lucide-react'
+/**
+ * One blog article.
+ *
+ * A server component now, where it used to be a client component that fetched
+ * the post after hydration. That change is the whole SEO story on this route:
+ * the title, the body, the FAQ and the structured data are in the HTML of the
+ * first response, so a crawler or an answer engine that does not run
+ * JavaScript sees the article rather than the word "Loading".
+ *
+ * Two kinds of article arrive here and the precedence matters:
+ *
+ * 1. A PUBLISHED DATABASE POST always wins. It is handed to
+ *    <LivePostReader>, the old client component, which keeps the view
+ *    counter, the comment list and the comment box.
+ * 2. Otherwise one of the sample articles in src/lib/blog-directory.ts is
+ *    rendered from src/lib/blog-articles.ts -- the same fallback contract the
+ *    /blog roll and the homepage band already use, so the three never
+ *    disagree about what exists.
+ *
+ * A slug that is neither still falls through to the live reader, which shows
+ * its own "Post Not Found" state. That path is also what runs when the
+ * database is unreachable, so a dropped connection degrades to the sample
+ * library instead of a 500.
+ */
 
-export default function BlogPostPage() {
-  const params = useParams()
-  const { data: session } = useSession()
-  const [post, setPost] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [comment, setComment] = useState('')
+/** The fields metadata and rendering need. `cache` so one request reads once. */
+const livePost = cache(async (slug: string) => {
+  try {
+    return await prisma.blogPost.findFirst({
+      where: { slug, status: 'PUBLISHED', audience: 'PUBLIC', groupOnly: false },
+      select: {
+        title: true,
+        slug: true,
+        excerpt: true,
+        featuredImage: true,
+        categories: true,
+        tags: true,
+        publishedAt: true,
+        createdAt: true,
+        metaTitle: true,
+        metaDescription: true,
+        author: { select: { displayName: true } },
+      },
+    })
+  } catch {
+    // No database in this environment. The sample library still renders.
+    return null
+  }
+})
 
-  useEffect(() => {
-    fetch(`/api/blog/${params.slug}`)
-      .then(r => r.json())
-      .then(data => setPost(data.post))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [params.slug])
+/** A sample post plus its body, or null if this slug is not a sample. */
+function sampleArticle(slug: string): { post: DisplayPost; body: ArticleBody } | null {
+  const post = findSamplePost(slug)
+  if (!post) return null
 
-  if (loading) return <div className="container mx-auto px-4 py-16 text-center">Loading...</div>
-  if (!post) return <div className="container mx-auto px-4 py-16 text-center"><h2 className="text-2xl font-bold">Post Not Found</h2><Link href="/blog"><Button className="mt-4">Back to Blog</Button></Link></div>
+  const body = isVideoPost(post) ? videoArticleBody(post) : ARTICLE_BODIES[post.slug]
+
+  return body ? { post, body } : null
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>
+}): Promise<Metadata> {
+  const { slug } = await params
+
+  const live = await livePost(slug)
+  if (live) {
+    const seo: SeoPost = {
+      title: live.metaTitle ?? live.title,
+      slug: live.slug,
+      excerpt: live.metaDescription ?? live.excerpt,
+      featuredImage: live.featuredImage,
+      categories: live.categories,
+      tags: live.tags,
+      publishedAt: (live.publishedAt ?? live.createdAt).toISOString(),
+      author: { displayName: live.author?.displayName ?? null },
+    }
+    return blogPostMetadata(seo)
+  }
+
+  const sample = sampleArticle(slug)
+  if (sample) return blogPostMetadata(sample.post, sample.body)
+
+  return { title: 'Post not found | MyVow', robots: { index: false, follow: true } }
+}
+
+export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+
+  const live = await livePost(slug)
+  if (live) return <LivePostReader slug={slug} />
+
+  const sample = sampleArticle(slug)
+  if (!sample) return <LivePostReader slug={slug} />
+
+  // The CSP has no 'unsafe-inline' for scripts, so the JSON-LD block is
+  // nonced with the per-request nonce the middleware sets.
+  const nonce = (await headers()).get('x-nonce') ?? undefined
 
   return (
-    <article className="min-h-screen">
-      {/* Header */}
-      {post.featuredImage && (
-        <div className="h-64 md:h-96 relative">
-          <Image src={post.featuredImage} alt={post.title} fill className="object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-        </div>
-      )}
-
-      <div className="container mx-auto px-4 py-8 max-w-3xl">
-        <Link href="/blog" className="inline-flex items-center gap-2 text-gray-600 hover:text-plum-800 mb-6 text-sm">
-          <ArrowLeft className="h-4 w-4" /> Back to Blog
-        </Link>
-
-        {post.category && <Badge className="mb-3">{post.category}</Badge>}
-        <h1 className="text-3xl md:text-4xl font-bold font-serif mb-4">{post.title}</h1>
-
-        <div className="flex items-center gap-4 text-sm text-gray-500 mb-8 pb-8 border-b">
-          <div className="flex items-center gap-2">
-            {post.author.avatar ? (
-              <Image src={post.author.avatar} alt="" width={32} height={32} className="rounded-full" />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-rose-100 flex items-center justify-center"><User className="h-4 w-4 text-plum-800" /></div>
-            )}
-            <span>{post.author?.displayName ?? 'MyVow Team'}</span>
-          </div>
-          <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{new Date(post.publishedAt).toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
-          <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{post.views} views</span>
-        </div>
-
-        {/* Content */}
-        <div className="prose prose-lg max-w-none prose-headings:font-serif prose-a:text-plum-800" dangerouslySetInnerHTML={{ __html: post.content }} />
-
-        {/* Tags */}
-        {post.tags?.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-8 pt-6 border-t">
-            {post.tags.map((tag: string) => <Badge key={tag} variant="outline">{tag}</Badge>)}
-          </div>
-        )}
-
-        {/* Share */}
-        <div className="flex gap-3 mt-6 pt-6 border-t">
-          <Button variant="outline" size="sm" className="gap-2"><Share2 className="h-4 w-4" />Share</Button>
-          <Button variant="outline" size="sm" className="gap-2"><Heart className="h-4 w-4" />Like</Button>
-        </div>
-
-        {/* Comments */}
-        <section className="mt-12">
-          <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
-            <MessageSquare className="h-5 w-5" /> Comments ({post.comments?.length ?? 0})
-          </h3>
-
-          {session && (
-            <div className="mb-8">
-              <Textarea
-                placeholder="Share your thoughts..."
-                value={comment}
-                onChange={e => setComment(e.target.value)}
-                rows={3}
-              />
-              <Button className="mt-2" disabled={!comment.trim()}>Post Comment</Button>
-            </div>
-          )}
-
-          <div className="space-y-4">
-            {post.comments?.map((c: any) => (
-              <div key={c.id} className="border rounded-lg p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
-                    <User className="h-4 w-4 text-gray-400" />
-                  </div>
-                  <span className="font-medium text-sm">{c.authorName ?? 'Member'}</span>
-                  <span className="text-xs text-gray-400">{new Date(c.createdAt).toLocaleDateString()}</span>
-                </div>
-                <p className="text-sm text-gray-600">{c.content}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    </article>
+    <>
+      <JsonLd data={blogPostJsonLd(sample.post, sample.body)} nonce={nonce} />
+      <SampleArticle post={sample.post} body={sample.body} />
+    </>
   )
 }
