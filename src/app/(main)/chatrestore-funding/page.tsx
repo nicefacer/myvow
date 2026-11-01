@@ -4,6 +4,7 @@ import { ArrowRight, BookOpenText, HeartHandshake, LockKeyhole, ShieldCheck } fr
 import { SupporterForm } from '@/components/chatrestore/supporter-form'
 import { MyVowAIFAQ } from '@/components/chatrestore/faq'
 import { PLAN_PRICE } from '@/lib/pricing'
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
 
 export const metadata: Metadata = {
   title: 'MyVow | ChatRestore Pre-Seed',

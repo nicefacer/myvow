@@ -330,8 +330,8 @@ export async function moderateCommunityContent(input: { content: string }): Prom
 const SUPPORT_KNOWLEDGE_BASE = `
 - Plans: FREE, Covenant Stander (paid), Miracle Mirror (paid, top tier). Compare/upgrade at
   the dashboard's Upgrade page.
-- ChatRestore message limits: FREE and Stander have a rolling 3-hour message cap; Miracle Mirror
-  is unlimited (with a fair-use guard against automated abuse). The limit resets gradually, not
+- ChatRestore message limits: FREE allows 12 and Stander 80 messages in any rolling 3 hours;
+  Miracle Mirror is unlimited (with a fair-use guard against automated abuse). The limit resets gradually, not
   all at once -- the oldest message in the window ages out and frees a slot.
 - Support channels: every plan gets tickets, email, and this AI agent. Stander and Miracle Mirror
   get live chat with a human and faster/priority handling.

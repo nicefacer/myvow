@@ -19,6 +19,8 @@
  * Prices must be set to the same amounts.
  */
 
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
+
 export type TierId = 'FREE' | 'STANDER' | 'MIRACLE'
 
 /** The one display price per paid plan. Change it here and nowhere else. */
@@ -57,7 +59,8 @@ export const MATRIMONY_TIERS: Tier[] = [
       'Access to The Village (Forums)',
       'Anonymous Question Box',
       'Daily Check-ins & Mood Tracker',
-      'Limited AI Crisis Triage',
+      chatAllowanceLabel('FREE'),
+      'Crisis support on every plan, never limited',
     ],
     highlight: false,
   },
@@ -70,7 +73,7 @@ export const MATRIMONY_TIERS: Tier[] = [
     features: [
       'Everything in Basic',
       'Full Access to The Learning Path',
-      'Unlimited ChatRestore Chat',
+      chatAllowanceLabel('STANDER'),
       'Gamified Quizzes & Homework',
     ],
     highlight: true,
@@ -83,6 +86,7 @@ export const MATRIMONY_TIERS: Tier[] = [
     tag: 'Deepest Care',
     features: [
       'Everything in Covenant Stander',
+      chatAllowanceLabel('MIRACLE'),
       'Custom AI Prayer & Fasting Plans',
       'Couples-Linked Account Progress',
       'Priority Support & Access to Retreats',
@@ -100,7 +104,7 @@ export const MYVOW_AI_TIERS: Tier[] = [
     cadence: '/month',
     tag: 'Start here',
     features: [
-      '200 messages per month',
+      chatAllowanceLabel('FREE'),
       'Scripture-anchored responses',
       'Full safety pipeline',
       'Crisis escalation included',
@@ -114,7 +118,7 @@ export const MYVOW_AI_TIERS: Tier[] = [
     cadence: '/month',
     tag: 'Most chosen',
     features: [
-      'Unlimited messaging',
+      chatAllowanceLabel('STANDER'),
       'Deep Scripture Vault retrieval',
       'Personal memory & context',
       '7-day restoration plan',
@@ -128,7 +132,7 @@ export const MYVOW_AI_TIERS: Tier[] = [
     cadence: '/month',
     tag: 'Deepest care',
     features: [
-      'Unlimited messaging',
+      chatAllowanceLabel('MIRACLE'),
       'Custom audio prayers',
       'Priority safety review',
       'Direct counsellor routing',

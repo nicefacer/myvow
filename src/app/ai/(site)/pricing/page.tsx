@@ -17,7 +17,7 @@ export const metadata = {
 const FAQ = [
   {
     q: 'Is the free plan really free?',
-    a: 'Yes. 200 messages a month, no card. The full safety pipeline and crisis escalation are on every plan including this one — those are never a paid feature.',
+    a: 'Yes. 12 messages in any 3 hours, no card. The full safety pipeline and crisis escalation are on every plan including this one — those are never a paid feature.',
   },
   {
     q: 'What counts as a seat?',
