@@ -46,7 +46,13 @@ export function RegisterForm({
   // Where to land after sign-up + sign-in (e.g. a coach booking the visitor
   // started while signed out). Path-only and validated; anything else is null
   // and the normal role-based destination applies.
-  const nextPath = safeNextPath(searchParams.get('next'))
+  //
+  // `callbackUrl` is accepted as well as `next` because middleware names it
+  // that when it turns a visitor away from a guarded path. Without it, a
+  // bounce from chatrestore.<host>/app/... arrived here with the destination
+  // in the query string and this form ignored it.
+  const nextPath =
+    safeNextPath(searchParams.get('next')) ?? safeNextPath(searchParams.get('callbackUrl'))
   // The sign-in page honours this as a deep link; the role-based landing still
   // has the final say (see landingDestination).
   const signInHref = nextPath

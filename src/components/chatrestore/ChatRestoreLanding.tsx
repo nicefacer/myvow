@@ -29,6 +29,13 @@ import { mainSiteHref } from '@/lib/site-urls'
  * The hrefs are relative on purpose: both pages are served on this host (the
  * /ai prefix is added by middleware), and signing in here is what puts the
  * session cookie where the workspace can read it.
+ *
+ * Every conversion CTA on this page goes to SIGN_UP -- the hero, the three
+ * plan buttons and the closing "Talk to ChatRestore". Only a signed-out
+ * visitor ever sees this page (middleware serves the workspace to everyone
+ * else), so the person reading "Start wherever you are" has no account to
+ * sign in with, and a sign-in form is a wall rather than a first message.
+ * SIGN_IN is offered beside them, in smaller type, for somebody who does.
  */
 const SIGN_UP = '/signup'
 const SIGN_IN = '/login?callbackUrl=%2Fapp'
@@ -147,7 +154,7 @@ export function ChatRestoreLanding() {
               </ul>
 
               <Link
-                href={SIGN_IN}
+                href={SIGN_UP}
                 className={
                   plan.highlight
                     ? 'flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-mv-mist px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]'
@@ -376,7 +383,7 @@ export function ChatRestoreLanding() {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
-                href={SIGN_IN}
+                href={SIGN_UP}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
@@ -390,6 +397,16 @@ export function ChatRestoreLanding() {
                 Help fund the model
               </Link>
             </div>
+
+            <p className="mt-5 text-sm text-mv-mist/70">
+              Already have an account?{' '}
+              <Link
+                href={SIGN_IN}
+                className="font-semibold text-mv-rose hover:text-mv-rose-soft transition"
+              >
+                Sign in
+              </Link>
+            </p>
           </div>
         </div>
       </section>
