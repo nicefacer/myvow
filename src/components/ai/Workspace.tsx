@@ -6,9 +6,13 @@ import {
   AlertTriangle,
   ArrowUp,
   BookOpenText,
+  CalendarClock,
   Check,
   ChevronDown,
   Compass,
+  FolderOpen,
+  Image as ImageIcon,
+  Library,
   LifeBuoy,
   Loader2,
   LogOut,
@@ -17,15 +21,60 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
+  Plug,
+  Search,
   Shield,
   Sparkles,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react'
-import { API_PRICING } from '@/lib/pricing'
+import { API_PRICING, type ApiPrice } from '@/lib/pricing'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
+
+/**
+ * The sidebar surfaces that are announced but not built.
+ *
+ * They render disabled with a "Soon" pill instead of linking anywhere. A nav
+ * item that 404s costs more trust than one that says it is not ready, and this
+ * product is for people who are already short of trust. When one ships, take
+ * it out of this list and add the real link -- that is the whole job.
+ *
+ * Images, Vibe Koda and Plan are named as coming soon by the product owner;
+ * Collections, Projects and Connectors are here because nothing serves them
+ * yet, not because they are further away.
+ */
+const COMING_SOON_NAV = [
+  { label: 'Images', icon: ImageIcon },
+  { label: 'Collections', icon: Library },
+  { label: 'Projects', icon: FolderOpen },
+  { label: 'Connectors', icon: Plug },
+  { label: 'Vibe Koda', icon: Wand2 },
+  { label: 'Plan', icon: CalendarClock },
+] as const
+
+/**
+ * The weights the picker offers: the ones meant to be chosen, plus whatever
+ * this conversation is already on.
+ *
+ * The triage weight is internal routing, so a member must not be able to pick
+ * it. But a conversation started before a weight was withdrawn still carries
+ * its id, and a <select> whose value matches no <option> renders blank -- so
+ * the current one is appended when it is not otherwise on the list.
+ */
+function modelOptions(current: string): ApiPrice[] {
+  const selectable = API_PRICING.filter((m) => m.userFacing)
+  if (selectable.some((m) => m.model === current)) return selectable
+  return [...selectable, ...API_PRICING.filter((m) => m.model === current)]
+}
+
+/** The chat list, narrowed by the sidebar search box. */
+function matching(conversations: ConversationSummary[], query: string): ConversationSummary[] {
+  const q = query.trim().toLowerCase()
+  return q ? conversations.filter((c) => c.title.toLowerCase().includes(q)) : conversations
+}
 
 /* ===========================================================================
    Types
@@ -128,7 +177,9 @@ export function Workspace({
   const [loadingThread, setLoadingThread] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [model, setModel] = useState(API_PRICING[1].model)
+  const [model, setModel] = useState(modelOptions('')[0].model)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const [mode, setMode] = useState<string>('NORMAL')
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // The safety lock. On this surface the app IS the chat, so locking the
@@ -389,7 +440,7 @@ export function Workspace({
         } shrink-0 overflow-hidden bg-[#171717] transition-[width] duration-200`}
       >
         <div className="flex h-full w-64 flex-col">
-          <div className="flex items-center justify-between p-2.5">
+          <div className="flex items-center gap-1 p-2.5">
             <button
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
@@ -397,6 +448,9 @@ export function Workspace({
             >
               <PanelLeftClose className="h-5 w-5" />
             </button>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-white">
+              Chat<span className="text-mv-rose">Restore</span>
+            </span>
             <button
               onClick={newThread}
               aria-label="New chat"
@@ -416,6 +470,59 @@ export function Workspace({
             New chat
           </button>
 
+          {/* Search is real -- it narrows the chat list below. Everything
+              under it is in COMING_SOON_NAV and admits as much. */}
+          <button
+            onClick={() => {
+              setSearchOpen((open) => !open)
+              setSearch('')
+            }}
+            aria-expanded={searchOpen}
+            className="mx-2.5 mt-0.5 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#ececec] hover:bg-[#2f2f2f]"
+          >
+            <span className="flex h-6 w-6 items-center justify-center">
+              <Search className="h-4 w-4" />
+            </span>
+            Search
+          </button>
+
+          {searchOpen && (
+            <div className="mx-2.5 mt-1">
+              <label className="sr-only" htmlFor="chat-search">
+                Search your chats
+              </label>
+              <input
+                id="chat-search"
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search your chats"
+                className="w-full rounded-lg bg-[#2f2f2f] px-2.5 py-2 text-sm text-white placeholder:text-[#8f8f8f] focus:outline-none focus:ring-1 focus:ring-mv-rose"
+              />
+            </div>
+          )}
+
+          <ul className="mt-0.5 space-y-0.5 px-2.5">
+            {COMING_SOON_NAV.map((item) => (
+              <li key={item.label}>
+                <button
+                  type="button"
+                  disabled
+                  title={`${item.label} is not built yet`}
+                  className="flex w-full cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#8f8f8f]"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center">
+                    <item.icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <span className="shrink-0 rounded-full border border-white/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[#8f8f8f]">
+                    Soon
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+
           <nav className="mt-4 flex-1 overflow-y-auto px-2.5">
             <p className="px-2.5 pb-2 text-xs font-medium text-[#8f8f8f]">Chats</p>
             {paused ? (
@@ -423,12 +530,14 @@ export function Workspace({
                 Your conversations are paused. Enter a verification code to see them.
               </p>
             ) : (
-              conversations.length === 0 && (
-                <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">Nothing here yet.</p>
+              matching(conversations, search).length === 0 && (
+                <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">
+                  {search.trim() ? 'No chats match that.' : 'Nothing here yet.'}
+                </p>
               )
             )}
             <ul className="space-y-0.5">
-              {conversations.map((conversation) => (
+              {matching(conversations, search).map((conversation) => (
                 <li key={conversation.id} className="group relative">
                   <button
                     onClick={() => openThread(conversation.id)}
@@ -521,9 +630,9 @@ export function Workspace({
               onChange={(e) => setModel(e.target.value)}
               className="appearance-none rounded-lg bg-transparent py-1.5 pl-2.5 pr-8 text-sm font-medium text-[#ececec] hover:bg-[#2f2f2f] focus:outline-none"
             >
-              {API_PRICING.map((option) => (
+              {modelOptions(model).map((option) => (
                 <option key={option.model} value={option.model} className="bg-[#2f2f2f]">
-                  {option.model}
+                  {option.label}
                 </option>
               ))}
             </select>

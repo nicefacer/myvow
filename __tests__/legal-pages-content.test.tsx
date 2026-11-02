@@ -99,9 +99,9 @@ describe('the License', () => {
     says(/a curator has approved them/i)
   })
 
-  it('discloses the licences underneath: Llama and the public-domain Scripture', () => {
-    says(/Llama 3.1 Community License/i)
-    says(/built with Llama/i)
+  it('discloses the licences underneath: the base model and the public-domain Scripture', () => {
+    says(/Qwen3\.6-35B-A3B/i)
+    says(/Apache License 2\.0/i)
     says(/World English Bible/i)
   })
 

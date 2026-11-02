@@ -3,7 +3,7 @@
  *
  * Every AI/model call in the app goes through a function exported here --
  * never straight at togetherClient()/restoreModel() from feature code. This
- * is the swap point for the owner's future self-hosted MyVow Llama models:
+ * is the swap point for the owner's future self-hosted MyVow Qwen models:
  * when that lands, only src/lib/ai/together.ts's base URL changes, and every
  * function below keeps its signature. No paid-provider assumptions belong in
  * feature code; they belong here, once.

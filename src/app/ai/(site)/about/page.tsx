@@ -25,7 +25,7 @@ export default function AiAboutPage() {
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
             ChatRestore is a purpose-built restoration model. It is not a general assistant with a
-            Christian prompt attached — it is a fine-tune of Llama 3.1, wrapped in a safety layer
+            Christian prompt attached — it is Qwen3.6-35B-A3B specialised for this one job, wrapped in a safety layer
             that runs first, a Scripture vault that enforces its own citations, and a response
             contract the model is not allowed to break.
           </p>

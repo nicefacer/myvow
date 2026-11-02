@@ -1,7 +1,7 @@
 /**
  * The model registry and the Together AI clients.
  *
- * MyVow runs Meta Llama 3.1 on Together AI and nothing on OpenAI. These pin
+ * MyVow runs Qwen3.6-35B-A3B on Together AI and nothing on OpenAI. These pin
  * the two things a wrong edit here would break silently: which Together model
  * each product id resolves to (a blank override must fall back, never resolve
  * to an empty string Together would 404 on), and that a missing key fails by
@@ -27,10 +27,10 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
 }
 
 describe('model resolution', () => {
-  it('defaults each product id to the base Llama 3.1 Instruct Turbo checkpoint', () => {
+  it('defaults each product id to the base Qwen3.6 checkpoint', () => {
     withEnv({ MYVOW_RESTORE_8B_MODEL: undefined, MYVOW_RESTORE_70B_MODEL: undefined }, () => {
-      expect(togetherModelFor(RESTORE_8B)).toBe('meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo')
-      expect(togetherModelFor(RESTORE_70B)).toBe('meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo')
+      expect(togetherModelFor(RESTORE_8B)).toBe('Qwen/Qwen3.6-35B-A3B-FP8')
+      expect(togetherModelFor(RESTORE_70B)).toBe('Qwen/Qwen3.6-35B-A3B-FP8')
     })
   })
 
@@ -42,7 +42,7 @@ describe('model resolution', () => {
 
   it('falls back on a blank or whitespace override rather than resolving to empty', () => {
     withEnv({ MYVOW_RESTORE_8B_MODEL: '   ' }, () => {
-      expect(togetherModelFor(RESTORE_8B)).toBe('meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo')
+      expect(togetherModelFor(RESTORE_8B)).toBe('Qwen/Qwen3.6-35B-A3B-FP8')
     })
   })
 

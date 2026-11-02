@@ -12,7 +12,7 @@ const items: QA[] = [
   },
   {
     q: 'What has been built, and what is still ahead?',
-    a: <>The codebase includes a working web application, AI chat and safety workflows, learning/community features, privacy controls, and counselor-marketplace foundations. The current AI uses base Meta Llama 3.1 models through Together AI. In development: custom LoRA fine-tuning and DPO alignment using rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings. User-contributed excerpts require opt-in, anonymization, and human curation before training use.</>,
+    a: <>The codebase includes a working web application, AI chat and safety workflows, learning/community features, privacy controls, and counselor-marketplace foundations. The current AI uses the base Qwen3.6-35B-A3B model (Apache 2.0) through Together AI. In development: custom LoRA fine-tuning, a humanization pass and DPO alignment using the open-source Bible first, then rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings. User-contributed excerpts require opt-in, anonymization, and human curation before training use.</>,
   },
   {
     q: 'How does MyVow approach safety and privacy?',

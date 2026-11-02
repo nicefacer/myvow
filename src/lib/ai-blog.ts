@@ -50,14 +50,14 @@ export function estimateReadMinutes(text: string): number {
 export const SAMPLE_AI_POSTS: AiPost[] = [
   {
     id: 'ai-sample-1',
-    title: 'Why we fine-tuned Llama 3.1 instead of prompting a frontier model',
-    slug: 'why-we-fine-tuned-llama-3',
+    title: 'Why we train our own model instead of prompting a frontier one',
+    slug: 'why-we-train-our-own-model',
     excerpt:
       'A system prompt is a suggestion. Weights are a commitment. Here is the reasoning behind building on open weights, and what it costs us.',
     content:
-      'Every pastoral-care product built on a frontier API has the same structural problem: the behaviour you depend on lives in a prompt, and a prompt is advisory. It survives right up until the provider changes a model version, a user finds a phrasing that talks around it, or a conversation runs long enough that the instructions fall out of attention.\n\nFor a general assistant that is an annoyance. For a woman disclosing abuse at two in the morning it is a safety failure.\n\nFine-tuning moves the behaviour from the prompt into the weights. The model does not need to be reminded what it is; it is trained on thousands of counsellor-authored exemplars until the structured response format is simply what it produces. Llama 3.1 gives us open weights to do that with, a licence that permits derivatives, and the ability to run the result inside a customer network when the data cannot leave.\n\nWhat it costs us is real. We own the evaluation burden, the serving infrastructure and every regression. Nobody hands us a capability jump for free. We think that is the correct trade for a product where the failure mode is somebody getting hurt.',
+      'Every pastoral-care product built on a frontier API has the same structural problem: the behaviour you depend on lives in a prompt, and a prompt is advisory. It survives right up until the provider changes a model version, a user finds a phrasing that talks around it, or a conversation runs long enough that the instructions fall out of attention.\n\nFor a general assistant that is an annoyance. For a woman disclosing abuse at two in the morning it is a safety failure.\n\nFine-tuning moves the behaviour from the prompt into the weights. The model does not need to be reminded what it is; it is trained on thousands of counsellor-authored exemplars until the structured response format is simply what it produces. Qwen3.6-35B-A3B gives us open weights to do that with, an Apache 2.0 licence that permits derivatives without naming or acceptable-use conditions, and the ability to run the result inside a customer network when the data cannot leave.\n\nWhat it costs us is real. We own the evaluation burden, the serving infrastructure and every regression. Nobody hands us a capability jump for free. We think that is the correct trade for a product where the failure mode is somebody getting hurt.',
     categories: 'ChatRestore, Research',
-    tags: 'llama, fine-tuning, architecture',
+    tags: 'qwen, fine-tuning, architecture',
     publishedAt: daysAgo(4),
     readMinutes: 4,
     author: { displayName: 'MyVow Research' },

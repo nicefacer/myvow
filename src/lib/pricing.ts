@@ -292,7 +292,17 @@ export const CHURCH_TIERS: ChurchTier[] = [
 export const DEFAULT_CHURCH_TIER: ChurchTier['id'] = 'COMMUNITY'
 
 export interface ApiPrice {
+  /** The persisted, API-facing id. A historical name, not a parameter count. */
   model: string
+  /** The weight's name, and what every surface prints instead of the id. */
+  label: string
+  /**
+   * Whether a member can choose it in the workspace. The triage weight is
+   * internal routing -- a member picking it would get the screening model for
+   * a question that needs the guidance one -- so the picker offers only the
+   * weights meant to be chosen.
+   */
+  userFacing: boolean
   base: string
   context: string
   /** USD per 1M input tokens. */
@@ -305,34 +315,49 @@ export interface ApiPrice {
 /**
  * Indicative API pricing, per 1M tokens.
  *
- * The two models are real and serve ChatRestore today: Meta Llama 3.1 8B and
- * 70B on Together AI (src/lib/ai/together.ts). What does NOT exist yet is a
- * public API a third party can buy tokens against -- that is the post-raise
- * "scale it" step. So these figures are indicative of where the resale price
- * would land, not a rate anyone can purchase at now, and API_AVAILABLE below
- * is what the page reads to say so plainly rather than implying a live product.
+ * Two entries, one base model. Both are Qwen3.6-35B-A3B on Together AI
+ * (src/lib/ai/together.ts); there are no size variants to price separately,
+ * and the specialised models the roadmap adds are this same checkpoint trained
+ * on different corpora -- same parameter count, same serving cost, so the same
+ * rate. `model` is the persisted id, which still carries its historical 8b/70b
+ * name; `label` is the weight's real name, and what any surface prints.
  *
- * They are also not "fine-tune" prices: the MVP runs the base Instruct
- * checkpoints. The earlier claim that both are fine-tunes described training
- * that has not happened.
+ * The first weight is Restore, trained for marriage counselling. Later weights
+ * are the same base over a different stage-02 corpus (see
+ * docs/to-do-next/chatrestore-training-data-research.md) and get their own
+ * names and rows here, never a size suffix.
+ *
+ * What does NOT exist yet is a public API a third party can buy tokens
+ * against -- that is the post-raise "scale it" step. So these figures are
+ * indicative of where the resale price would land, not a rate anyone can
+ * purchase at now, and API_AVAILABLE below is what the page reads to say so
+ * plainly rather than implying a live product.
+ *
+ * They are also not "fine-tune" prices: the MVP runs the base checkpoint. The
+ * rate sits where it does because 3B active parameters cost roughly what an 8B
+ * dense model costs to serve, not because anything has been trained.
  */
 export const API_AVAILABLE = false
 
 export const API_PRICING: ApiPrice[] = [
   {
     model: 'myvow-restore-8b',
-    base: 'Llama 3.1 8B',
-    context: '128K',
+    label: 'Restore Triage',
+    userFacing: false,
+    base: 'Qwen3.6-35B-A3B',
+    context: '262K',
     input: '$0.20',
     output: '$0.60',
     bestFor: 'Triage, classification, high-volume screening',
   },
   {
     model: 'myvow-restore-70b',
-    base: 'Llama 3.1 70B',
-    context: '128K',
-    input: '$0.90',
-    output: '$2.70',
+    label: 'Restore',
+    userFacing: true,
+    base: 'Qwen3.6-35B-A3B',
+    context: '262K',
+    input: '$0.20',
+    output: '$0.60',
     bestFor: 'Full pastoral guidance and structured restoration plans',
   },
 ]

@@ -243,17 +243,25 @@ export default function LicensePage() {
       </p>
       <ul>
         <li>
-          <strong>The base model.</strong> ChatRestore is built on <strong>Meta Llama 3.1</strong>{' '}
-          (8B and 70B), used under the{' '}
+          <strong>The base model.</strong> ChatRestore is built on{' '}
           <a
-            href="https://www.llama.com/llama3_1/license/"
+            href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Llama 3.1 Community License
+            <strong>Qwen3.6-35B-A3B</strong>
+          </a>{' '}
+          — one model, no size variants — released by the Qwen team at Alibaba under the{' '}
+          <a
+            href="https://www.apache.org/licenses/LICENSE-2.0"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Apache License 2.0
           </a>
-          , and served as hosted inference by Together AI. We observe that licence&apos;s naming
-          requirements for derivative work: <strong>built with Llama</strong>.
+          , and served as hosted inference by Together AI. That licence is permissive: it carries
+          no acceptable-use conditions and no naming requirement for derivative work, so what we
+          owe is attribution and the licence text, which is what this paragraph is.
         </li>
         <li>
           <strong>Scripture.</strong> The Scripture Vault is the{' '}
