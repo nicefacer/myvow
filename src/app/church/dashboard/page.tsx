@@ -12,6 +12,7 @@ import { churchBillingView } from '@/lib/church/billing'
 import { seatUsage } from '@/lib/church/seats'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
 import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
+import { ChurchBillingPanel } from '@/components/church/ChurchBillingPanel'
 
 export const metadata = { title: 'Church | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,15 @@ export const dynamic = 'force-dynamic'
  * membership. Every other portal in this codebase is gated by the role
  * hierarchy in middleware, and this one cannot be.
  */
-export default async function ChurchDashboardPage() {
+export default async function ChurchDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ billing?: string }>
+}) {
+  const { billing: billingParam } = await searchParams
+  const billingNotice =
+    billingParam === 'success' ? 'success' : billingParam === 'cancelled' ? 'cancelled' : null
+
   const session = await getServerSession(authOptions)
   if (!session?.user?.email) redirect('/auth/c/login?callbackUrl=/church/dashboard')
 
@@ -38,7 +47,15 @@ export default async function ChurchDashboardPage() {
         select: {
           churchId: true,
           role: true,
-          church: { select: { name: true, subscriptionTier: true, maxMemberLicenses: true } },
+          church: {
+            select: {
+              name: true,
+              subscriptionTier: true,
+              maxMemberLicenses: true,
+              billingStatus: true,
+              stripeCustomerId: true,
+            },
+          },
         },
       })
     : null
@@ -218,24 +235,12 @@ export default async function ChurchDashboardPage() {
           <CardHeader>
             <CardTitle className="text-base text-slate-800">Plan and billing</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="rounded-lg border border-slate-200 bg-white p-4" data-billing="not-connected">
-              <p className="text-sm font-semibold text-slate-900">Billing is not connected yet</p>
-              <p className="mt-1 text-sm text-slate-600">
-                MyVow has no invoice, payment method or billing date on file for your church,
-                so none is shown here.
-              </p>
-            </div>
-            <dl className="text-sm">
-              <div className="flex justify-between py-2 border-b border-slate-100">
-                <dt className="text-slate-600">Plan on record</dt>
-                <dd className="font-medium" data-billing="plan">{billing.planOnRecord}</dd>
-              </div>
-              <div className="flex justify-between py-2">
-                <dt className="text-slate-600">Member licences on record</dt>
-                <dd className="font-medium" data-billing="licences">{billing.memberLicences}</dd>
-              </div>
-            </dl>
+          <CardContent>
+            <ChurchBillingPanel
+              churchId={membership.churchId}
+              billing={billing}
+              notice={billingNotice}
+            />
           </CardContent>
         </Card>
       </div>

@@ -11,13 +11,13 @@ import {
 export const metadata = {
   title: 'Pricing',
   description:
-    'ChatRestore pricing: free and paid individual plans, per-seat enterprise plans for churches and practices, and indicative per-token rates for the Meta Llama 3.1 models it runs on Together AI.',
+    'ChatRestore pricing: free and paid individual plans, per-seat enterprise plans for churches and practices, and indicative per-token rates for the Qwen3.6-35B-A3B model it runs on Together AI.',
 }
 
 const FAQ = [
   {
     q: 'Is the free plan really free?',
-    a: 'Yes. 200 messages a month, no card. The full safety pipeline and crisis escalation are on every plan including this one — those are never a paid feature.',
+    a: 'Yes. 12 messages in any 3 hours, no card. The full safety pipeline and crisis escalation are on every plan including this one — those are never a paid feature.',
   },
   {
     q: 'What counts as a seat?',
@@ -29,11 +29,11 @@ const FAQ = [
   },
   {
     q: 'Can we run the model ourselves?',
-    a: 'That is planned for the Enterprise plan, not available yet. It is Meta Llama 3.1 served on Together AI, so a VPC or on-premise deployment is a normal path to build; talk to us if you need it and we will tell you the timeline.',
+    a: 'That is planned for the Enterprise plan, not available yet. It is Qwen3.6-35B-A3B served on Together AI, and its Apache 2.0 licence puts no restriction on where it runs, so a VPC or on-premise deployment is a normal path to build; talk to us if you need it and we will tell you the timeline.',
   },
   {
     q: 'Do you train on our conversations?',
-    a: 'No, on any plan. When we fine-tune, it will use licensed corpora and counsellor-authored exemplars, never your conversations. Today the MVP runs the base Llama 3.1 checkpoints and no fine-tuning has happened at all.',
+    a: 'No, on any plan. When we fine-tune, it will start with the open-source Bible and other open-licence corpora, then licensed corpora and counsellor-authored exemplars, never your conversations. Today the MVP runs the base Qwen3.6-35B-A3B checkpoint and no fine-tuning has happened at all.',
   },
 ]
 
@@ -186,8 +186,9 @@ export default function AiPricingPage() {
         <div className="container mx-auto px-4 py-20">
           <h2 className="font-serif text-3xl font-bold md:text-4xl">API pricing</h2>
           <p className="mt-3 max-w-2xl text-white/55">
-            Per 1M tokens, indicative. Both variants are Meta Llama 3.1, served on Together AI, and
-            the safety pipeline runs in front of both. Domain fine-tuning is planned, not yet done.
+            Per 1M tokens, indicative. Both are the same base model — Qwen3.6-35B-A3B on Together
+            AI — specialised by training data rather than parameter count, and the safety pipeline
+            runs in front of both. Domain fine-tuning is planned, not yet done.
           </p>
 
           {!API_AVAILABLE && (
@@ -217,7 +218,7 @@ export default function AiPricingPage() {
               <tbody className="divide-y divide-white/[0.07]">
                 {API_PRICING.map((row) => (
                   <tr key={row.model}>
-                    <td className="px-5 py-4 font-mono text-[13px] text-mv-rose">{row.model}</td>
+                    <td className="px-5 py-4 font-mono text-[13px] text-mv-rose">{row.label}</td>
                     <td className="px-5 py-4 text-white/70">{row.base}</td>
                     <td className="px-5 py-4 text-white/70">{row.context}</td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-white">{row.input}</td>

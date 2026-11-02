@@ -58,7 +58,7 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
               Chat<span className="text-mv-rose">Restore</span>
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/55">
-              A scripture-anchored restoration model. Built on Llama 3.1, aligned by licensed
+              A scripture-anchored restoration model. Built on Qwen3.6-35B-A3B, aligned by licensed
               counsellors, and wrapped in a safety layer that runs before the model does.
             </p>
           </div>

@@ -56,7 +56,7 @@ export default function ChurchB2BPage() {
             <Button asChild size="lg" className="text-lg px-8 py-6 rounded-xl btn-gradient whitespace-normal h-auto">
               <AnchorLink targetId={FORM_ID}>Request a Briefing for Your Church</AnchorLink>
             </Button>
-            {/* src/lib/church/billing.ts: no billing record exists for any church. */}
+            {/* Churches are set up by MyVow staff after a briefing; billing then runs through Stripe. */}
             <p className="text-sm text-gray-500 flex items-center gap-2">
               <Info className="w-4 h-4 text-blue-600 shrink-0" />
               MyVow is in development and not yet open to churches. Requesting a briefing costs nothing.
@@ -215,9 +215,9 @@ export default function ChurchB2BPage() {
             <h2 className="text-3xl md:text-4xl font-serif font-bold text-gray-900 mb-4">
               Published Plans for Churches and Ministries.
             </h2>
-            {/* src/lib/church/billing.ts */}
+            {/* src/lib/church/subscription.ts: Stripe checkout from the church dashboard. */}
             <p className="text-gray-600 max-w-2xl mx-auto">
-              List prices, per congregation, per month. Church billing is not connected yet, so no plan can be bought online today; we confirm the plan and price with each church directly.
+              List prices, per congregation, per month. Once your church is set up on MyVow, an administrator subscribes to Community or Impact by card from the church dashboard, through Stripe, and can cancel at any time. Enterprise is agreed with each network directly.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-8">

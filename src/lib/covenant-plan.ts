@@ -5,7 +5,7 @@
 // Design choice: templates keep the plan theologically stable and testable; the LLM only touches
 // human-facing tone/action fields. If TOGETHER_API_KEY is missing, falls back to pure template.
 //
-// The model is Llama 3.1 70B on Together AI (the full-guidance SKU): a
+// The model is Qwen3.6-35B-A3B on Together AI (the full-guidance SKU): a
 // structured restoration plan is the larger model's job, not the triage one's.
 
 import { prisma } from '@/lib/prisma'

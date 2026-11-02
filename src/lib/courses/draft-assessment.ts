@@ -39,7 +39,7 @@ export async function runDraftAssessment(
 
   try {
     const { text } = await generateText({
-      // Llama 3.1 8B on Together AI: summarising two paragraphs for a
+      // Qwen3.6-35B-A3B on Together AI: summarising two paragraphs for a
       // reviewer is screening work, the small model's job.
       model: restoreModel(RESTORE_8B),
       temperature: 0.2,

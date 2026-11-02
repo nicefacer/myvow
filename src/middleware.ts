@@ -25,8 +25,14 @@ const ROLE_HIERARCHY: Record<string, number> = {
 const PORTALS = [
   {
     // The ChatGPT-style ChatRestore workspace, served at chatrestore.<host>/app.
+    //
+    // Its login is ChatRestore's own (/login on this host, which rewrites to
+    // /ai/login), not the member portal's. ChatRestore is bought and priced on
+    // its own, so someone who came for the model is not asked to sign in to
+    // the membership to reach it. The identity behind it is still the one
+    // MyVow account -- see src/app/ai/login/page.tsx.
     prefix: '/ai/app',
-    login: '/auth/c/login',
+    login: '/login',
     roles: ['MEMBER', 'VOLUNTEER', 'COACH', 'STAFF', 'ADMIN', 'SUPER_ADMIN'],
   },
   {

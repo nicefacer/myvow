@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShieldCheck, CreditCard, Globe, ArrowRight, Lock } from 'lucide-react'
+import { PLAN_PRICE } from '@/lib/pricing'
 
 function CheckoutContent() {
   const router = useRouter()
@@ -10,7 +11,7 @@ function CheckoutContent() {
   const plan = searchParams.get('plan') || 'covenant-stander'
   const [loading, setLoading] = useState(false)
 
-  const price = plan === 'miracle-mirror' ? '$29.99' : '$9.99'
+  const price = plan === 'miracle-mirror' ? PLAN_PRICE.MIRACLE : PLAN_PRICE.STANDER
   const planName = plan === 'miracle-mirror' ? 'Miracle Mirror' : 'Covenant Stander'
 
   async function handlePayment(gateway: 'payoneer' | 'flutterwave') {

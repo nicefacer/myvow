@@ -243,6 +243,16 @@
   border-left: 3px solid hsl(var(--mv-rose));
   padding-left: 1rem;
 }
+/* The same quote on a dark hero.
+ *
+ * `.mv-quote` is unlayered, so its `color` beats any `text-*` utility, which
+ * Tailwind emits inside `@layer utilities` -- unlayered styles win the cascade
+ * against layered ones regardless of specificity or source order. On
+ * `.mv-gradient-hero` that rendered the quote plum-on-plum and it disappeared.
+ * This variant is unlayered too, so it wins the same way. */
+.mv-quote--on-dark {
+  color: hsl(var(--mv-mist));
+}
 .mv-gradient-hero {
   background:
     radial-gradient(1200px 620px at 12% 8%, rgba(230, 115, 172, 0.32), transparent 62%),

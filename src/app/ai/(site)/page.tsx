@@ -62,7 +62,7 @@ const AUDIENCES = [
     icon: Code2,
     tag: 'For developers',
     title: 'Build on the model directly',
-    body: 'Two base Llama 3.1 variants today; custom fine-tuning is on the development roadmap.',
+    body: 'One base model, Qwen3.6-35B-A3B under Apache 2.0; specialised models trained on different data are on the development roadmap.',
     href: '/pricing#api',
     cta: 'See API pricing',
   },
@@ -80,7 +80,7 @@ export default function AiLandingPage() {
         <div className="container relative mx-auto px-4 py-20 text-center md:py-28">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-medium text-white/70">
             <Gauge className="h-3.5 w-3.5 text-mv-rose" />
-            Llama 3.1 &middot; 8B and 70B &middot; Fine-tuning planned
+            Meet your Specialised Trained Model
           </span>
 
           <h1 className="mx-auto mt-6 max-w-4xl font-serif text-4xl font-bold leading-[1.1] tracking-tight md:text-6xl">
@@ -150,10 +150,11 @@ export default function AiLandingPage() {
             <div>
               <h2 className="font-serif text-3xl font-bold md:text-4xl">Built in the open</h2>
               <p className="mt-4 leading-relaxed text-white/60">
-                ChatRestore currently runs base Meta Llama 3.1 models through Together AI. Custom
-                LoRA fine-tuning and DPO preference alignment on rights-cleared pastoral material,
-                counselor-authored examples, and expert rankings are planned. The training and
-                evaluation work is a goal of this round, not a completed result.
+                ChatRestore is built on Qwen3.6-35B-A3B, an Apache 2.0 open-weights model, served
+                through Together AI. Custom LoRA fine-tuning, a humanisation pass and DPO
+                preference alignment are planned — trained on the open-source Bible first, then on
+                rights-cleared pastoral material, counselor-authored examples, and expert rankings.
+                The training and evaluation work is a goal of this round, not a completed result.
               </p>
               <Link
                 href="/model"

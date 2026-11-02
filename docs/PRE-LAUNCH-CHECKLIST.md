@@ -280,10 +280,24 @@ passes.
   tier) and set `STRIPE_PRICE_STANDER` / `STRIPE_PRICE_MIRACLE` in the secret
   manager. The AI checkout route fails loudly (`priceIdForTier` throws) if
   either is unset, so a paid AI tier cannot be purchased until these exist.
+  Set their amounts to the display prices in `PLAN_PRICE`
+  (`src/lib/pricing.ts`): **$19.99** and **$49.99** a month. The site shows
+  those figures everywhere; Stripe is what actually charges.
+- [ ] **Create the two church plan recurring Prices** (monthly): Community
+  **$199** and Impact **$399**, matching `CHURCH_TIERS`. Set
+  `STRIPE_PRICE_CHURCH_COMMUNITY` / `STRIPE_PRICE_CHURCH_IMPACT`. Enterprise is
+  not sold online. Church checkout fails loudly if either is unset.
+- [ ] **Turn on the Stripe customer portal** (Settings → Billing → Customer
+  portal): allow card updates, invoice history, cancellation, and switching
+  between the two church Prices. The church dashboard's *Manage billing*
+  button opens it.
+- [ ] Apply the `20261101120000_church_billing` migration (`npx prisma migrate
+  deploy`); it adds the church billing columns and their CHECK constraint.
 - [ ] Create the live webhook endpoint pointing at `POST /api/webhooks/stripe`
   and set `STRIPE_WEBHOOK_SECRET` from it. Subscribe at minimum to:
   `checkout.session.completed`, `invoice.payment_succeeded`,
-  `invoice.payment_failed`, `customer.subscription.deleted`,
+  `invoice.payment_failed`, `customer.subscription.updated` (church plan
+  switches), `customer.subscription.deleted`,
   `charge.dispute.created`, **`charge.dispute.funds_withdrawn`**,
   **`charge.dispute.funds_reinstated`**, **`charge.dispute.closed`**, and
   **`account.updated`** (without this last one, counselor payout onboarding

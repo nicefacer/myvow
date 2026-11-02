@@ -55,11 +55,35 @@ export interface PlannedWorkDoc {
 export const TO_DO_NEXT_DIR = path.join(process.cwd(), 'docs', 'to-do-next')
 
 /**
- * Nearest action first: the playbook is work for this month, the content
- * research is the quarter, Phase 3 is the year and is not approved. The page
- * renders in this order, so the row at the top is the one being worked.
+ * Nearest action first: the training-data research is what the model work
+ * needs now, the playbook is work for this month, the content research is the
+ * quarter, Phase 3 is the year and is not approved. The page renders in this
+ * order, so the row at the top is the one being worked.
  */
 export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
+  {
+    slug: 'chatrestore-training-data-research',
+    title: 'ChatRestore Training Data Research',
+    kicker: 'ChatRestore · Model training',
+    status: 'RESEARCH',
+    dated: '1 November 2026',
+    summary:
+      'Where the data for each of the six training stages comes from, now that the base model is Qwen3.6-35B-A3B. Named datasets with links and the licence each card states, stage by stage, from the open-source Bible through humanisation to safety hardening.',
+    decides:
+      'Nothing is committed, but it decides what we would pull first and what we must not touch. It names the open-source Bible corpora that need no partnership, the counselling sets that are non-commercial or carry real names, and the two gaps nothing public fills: real marriage-counselling transcripts, and domestic-abuse disclosure.',
+    nextStep:
+      'Pick the stage-01 Bible corpus (the World English Bible, to match the Scripture Vault) and pull it, since nothing in that stage waits on a licence conversation. In parallel, email the AnnoMI authors for a written licence and run the de-identification pass design before any counselling corpus is downloaded.',
+    contents: [
+      'Stage 01: public-domain Bible corpora and commentary, with what each card claims about its licence',
+      'Stage 02: the counselling and pastoral sets, and which ones are non-commercial, unlicensed or carry PII',
+      'Stage 03: permissively licensed human-written instruction data, and the CC BY-NC traps',
+      'Stage 04: humanisation -- HC3, RAID and why the 99.5% has to be measured by blind human raters, not a detector',
+      'Stage 05 and 06: preference data, and the crisis and red-team benchmarks including DistressBench',
+      'Where to look beyond Hugging Face, and six rules to carry into every pull',
+    ],
+    file: 'chatrestore-training-data-research.md',
+    downloadName: 'ChatRestore-Training-Data-Research.md',
+  },
   {
     slug: 'myvow-first-paid-customers-playbook',
     title: 'First Paid Customers Playbook',

@@ -20,12 +20,18 @@ import { mainSiteHref } from '@/lib/site-urls'
  * signed in (middleware rewrites the guarded workspace to it). Signed-in
  * members get the workspace at the same address instead.
  *
- * Every way into a conversation goes through the member sign-in, which hands
- * the visitor back to /app. The href is relative on purpose: /auth is served
- * as-is on every host, and signing in on this host is what puts the session
- * cookie where the workspace can read it.
+ * Both front doors are ChatRestore's own, on this host: /signup for a new
+ * visitor and /login for someone who has been here before. Neither is the
+ * membership's -- ChatRestore has its own tiers and fees, and asking someone
+ * who came for the model to sign in to a product they never asked for was the
+ * wrong first thing to put in front of them.
+ *
+ * The hrefs are relative on purpose: both pages are served on this host (the
+ * /ai prefix is added by middleware), and signing in here is what puts the
+ * session cookie where the workspace can read it.
  */
-const SIGN_IN = '/auth/c/login?callbackUrl=%2Fapp'
+const SIGN_UP = '/signup'
+const SIGN_IN = '/login?callbackUrl=%2Fapp'
 
 export function ChatRestoreLanding() {
   return (
@@ -53,13 +59,13 @@ export function ChatRestoreLanding() {
               answer shape it is never allowed to break.
             </p>
 
-            <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+            <div className="flex flex-col flex-wrap sm:flex-row gap-3 justify-center mt-8">
               <Link
-                href={SIGN_IN}
+                href={SIGN_UP}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
-                Start a conversation
+                Create your account
               </Link>
               <Link
                 href="#how-it-works"
@@ -70,9 +76,19 @@ export function ChatRestoreLanding() {
               </Link>
             </div>
 
-            <p className="mv-quote text-mv-mist/80 max-w-xl mx-auto text-sm sm:text-base mt-12 border-mv-rose/60 text-left">
+            <p className="mt-5 text-sm text-mv-mist/70">
+              Already have an account?{' '}
+              <Link
+                href={SIGN_IN}
+                className="font-semibold text-mv-rose hover:text-mv-rose-soft transition"
+              >
+                Sign in
+              </Link>
+            </p>
+
+            <p className="mv-quote mv-quote--on-dark max-w-xl mx-auto text-sm sm:text-base mt-12 border-mv-rose/60 text-left">
               &ldquo;By wisdom a house is built, and through understanding it is established.&rdquo;
-              <span className="block mt-2 not-italic text-mv-mist/50 text-xs">Proverbs 24:3</span>
+              <span className="block mt-2 not-italic text-mv-mist/70 text-xs">Proverbs 24:3</span>
             </p>
           </div>
         </div>

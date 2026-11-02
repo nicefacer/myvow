@@ -1,5 +1,5 @@
 /**
- * The clients that reach Meta Llama on Together AI.
+ * The clients that reach Qwen on Together AI.
  *
  * Two SDKs are in use across the codebase and both are OpenAI-compatible, so
  * both can point at Together's OpenAI-compatible endpoint:

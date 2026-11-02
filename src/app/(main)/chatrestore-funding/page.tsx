@@ -3,6 +3,8 @@ import type { Metadata } from 'next'
 import { ArrowRight, BookOpenText, HeartHandshake, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { SupporterForm } from '@/components/chatrestore/supporter-form'
 import { MyVowAIFAQ } from '@/components/chatrestore/faq'
+import { PLAN_PRICE } from '@/lib/pricing'
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
 
 export const metadata: Metadata = {
   title: 'MyVow | ChatRestore Pre-Seed',
@@ -73,7 +75,7 @@ export default function MyVowFundingPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-mv-rose">What exists today</p>
             <h2 className="mt-3 font-serif text-3xl text-mv-plum sm:text-4xl">A substantial product foundation. Commercial proof is the next job.</h2>
             <p className="mt-4 leading-relaxed text-mv-ink/70">The codebase includes a working web application, AI chat and safety workflows, learning and community features, privacy controls, and counselor-marketplace foundations. The focused MVP is marriage support; expansion areas remain planned.</p>
-            <p className="mt-4 leading-relaxed text-mv-ink/70">ChatRestore currently runs base Meta Llama 3.1 models through Together AI. In development: custom LoRA fine-tuning and DPO preference alignment using rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings. User-contributed excerpts require opt-in, anonymization, and human curation before training use.</p>
+            <p className="mt-4 leading-relaxed text-mv-ink/70">ChatRestore is built on Qwen3.6-35B-A3B (Apache 2.0), served through Together AI. In development: custom LoRA fine-tuning, a humanization pass and DPO preference alignment using the open-source Bible first, then rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings. User-contributed excerpts require opt-in, anonymization, and human curation before training use.</p>
             <p className="mt-4 leading-relaxed text-mv-ink/70">The thumbs-up/down feedback capture path exists; automatic retraining is not live. NVIDIA NeMo guardrail integration and independent evaluation are in development, alongside deterministic safety screening already in the product.</p>
           </div>
           <div className="rounded-3xl bg-mv-mist-soft p-7 sm:p-9">
@@ -97,8 +99,8 @@ export default function MyVowFundingPage() {
         <div className="mx-auto mt-8 grid max-w-3xl gap-4 sm:grid-cols-3">
           {[
             { name: 'Free', price: '$0', detail: 'Limited monthly access' },
-            { name: 'Covenant Stander', price: '$19.99', detail: 'Per month' },
-            { name: 'Miracle Mirror', price: '$49.99', detail: 'Per month' },
+            { name: 'Covenant Stander', price: PLAN_PRICE.STANDER, detail: 'Per month' },
+            { name: 'Miracle Mirror', price: PLAN_PRICE.MIRACLE, detail: 'Per month' },
           ].map((tier) => (
             <div key={tier.name} className="rounded-2xl border border-mv-plum/10 bg-white p-5 text-center">
               <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">{tier.name}</p>

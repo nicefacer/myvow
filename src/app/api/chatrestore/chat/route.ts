@@ -589,7 +589,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // it only cost us the chance to catch a fabricated verse before a woman in
     // crisis read it as Scripture.
     const generated = await generateObject({
-      // Llama 3.1 70B on Together AI: the full-guidance SKU. This is the reply
+      // Qwen3.6-35B-A3B on Together AI: the full-guidance SKU. This is the reply
       // a woman in crisis reads, so it is the larger model, not the triage one.
       model: restoreModel(RESTORE_70B),
       schema: covenantResponseSchemaFor(scriptureAllowlist),
