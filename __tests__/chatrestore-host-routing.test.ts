@@ -26,6 +26,8 @@
  */
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { middleware } from '@/middleware'
@@ -157,6 +159,48 @@ describe('the way through to the admin back office', () => {
   it('leaves a host it does not recognise alone', async () => {
     const res = await get('www.myvow.online', '/admin')
     expect(redirectedTo(res)).not.toBe('https://myvow.online/admin')
+  })
+})
+
+describe('cross-host redirects keep their origin', () => {
+  /**
+   * The regression this guards, which a unit test cannot observe directly.
+   *
+   * NextResponse.redirect(new URL('http://localhost:3000/admin')) emits
+   * `Location: /admin` in the real Next runtime when the request arrived on
+   * chatrestore.localhost:3000 -- the origin is stripped, because it treats
+   * the two *.localhost names as one host. The browser resolves that against
+   * the host it is already on and asks chatrestore.localhost:3000/admin again,
+   * which forwards again: ERR_TOO_MANY_REDIRECTS, confirmed with curl against
+   * a running server (5 hops, same URL, still 307).
+   *
+   * Under Jest, NextResponse.redirect keeps the absolute URL, so the assertion
+   * in the suite above passes either way and cannot tell the two apart. What
+   * this asserts instead is the MECHANISM: that the two host-to-host hops set
+   * the header themselves rather than going through NextResponse.redirect. It
+   * cannot prove the fix works -- only a live request does that -- but it does
+   * fail if somebody puts the broken form back.
+   */
+  const middleware = readFileSync(join(__dirname, '..', 'src', 'middleware.ts'), 'utf8')
+
+  it('sets Location itself for a hop to another host', () => {
+    expect(middleware).toContain('function crossHostRedirect')
+    expect(middleware).toMatch(/headers: \{ Location: target\.toString\(\) \}/)
+  })
+
+  it('routes both host-to-host hops through that helper', () => {
+    // The retired myvowai host, and the main-site forward.
+    expect(middleware).toContain('crossHostRedirect(target, 308)')
+    expect(middleware).toContain('crossHostRedirect(target)')
+    // And neither of them through the one that loses the origin.
+    expect(middleware).not.toContain('NextResponse.redirect(target')
+  })
+
+  // The same-host redirects are correct as relative paths and must stay that
+  // way: a login hop belongs on the host the member is already on.
+  it('leaves same-host redirects relative', () => {
+    expect(middleware).toContain('NextResponse.redirect(loginUrl)')
+    expect(middleware).toContain("NextResponse.redirect(new URL('/unauthorized', request.url))")
   })
 })
 
