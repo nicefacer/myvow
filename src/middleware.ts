@@ -233,6 +233,31 @@ function mainOnlyMatch(pathname: string): boolean {
 }
 
 /**
+ * A redirect to another host, with the origin intact.
+ *
+ * NextResponse.redirect() does not survive this trip. Given
+ * http://localhost:3000/admin while the request arrived on
+ * chatrestore.localhost:3000, the Next runtime emits `Location: /admin` --
+ * origin stripped, because it treats the two *.localhost names as one host.
+ * The browser then resolves that against the host it is already on, asks
+ * chatrestore.localhost:3000/admin again, and this forward fires again:
+ * ERR_TOO_MANY_REDIRECTS on the admin pages for the product an administrator
+ * was looking at.
+ *
+ * A hand-built response sets the header verbatim, so the origin is still there
+ * when the browser reads it.
+ *
+ * Worth knowing when changing this: a unit test cannot catch the regression.
+ * Under Jest, NextResponse.redirect() keeps the absolute URL and the assertion
+ * passes -- the stripping is the real runtime's behaviour, so only a live
+ * request shows it. The test below this one asserts the shape it can; the
+ * evidence that it works is a curl against a running server.
+ */
+function crossHostRedirect(target: URL, status = 307): NextResponse {
+  return new NextResponse(null, { status, headers: { Location: target.toString() } })
+}
+
+/**
  * Where the main site is, as seen from a product subdomain.
  *
  * NEXT_PUBLIC_APP_URL is the configured answer and wins when it is set. The
@@ -403,7 +428,11 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   if (hostname.startsWith('myvowai.')) {
     const target = new URL(request.url)
     target.host = hostname.replace(/^myvowai\./, 'chatrestore.')
-    return NextResponse.redirect(target, 308)
+    // 308 so the method and body survive, and crossHostRedirect so the origin
+    // does: this is the same host-to-host hop as the main-site forward below,
+    // and NextResponse.redirect would strip it to a path the browser resolves
+    // against the OLD host -- forwarding the retired name to itself, forever.
+    return crossHostRedirect(target, 308)
   }
 
   // --- SUBDOMAIN ROUTING (Monolith) ---------------------------------------
@@ -467,7 +496,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     if (mainUrl && !servedHere) {
       try {
         const target = new URL(pathname + url.search, mainUrl)
-        if (target.host !== hostname) return NextResponse.redirect(target)
+        if (target.host !== hostname) return crossHostRedirect(target)
       } catch {
         // A malformed NEXT_PUBLIC_APP_URL should not take the request down.
       }
