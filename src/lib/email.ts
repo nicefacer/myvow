@@ -36,14 +36,50 @@ const transporter = IN_TEST
       },
     })
 
-const FROM = process.env.EMAIL_FROM ?? 'MyVow <noreply@localhost>'
+/**
+ * The default sender.
+ *
+ * A function rather than a module constant, so it is read when a message is
+ * composed and not when this module is first imported. A constant was read
+ * before the environment had finished being arranged -- which is the normal
+ * order in Jest, where next/jest loads .env after jest.setup.ts -- so a test
+ * that set EMAIL_FROM never saw it take effect, and any runtime that
+ * configures the variable late sent as the hardcoded fallback without saying
+ * so. Matches from() in src/lib/chatrestore/email.ts, which is a function for
+ * the same reason.
+ */
+function defaultFrom(): string {
+  return process.env.EMAIL_FROM?.trim() || 'MyVow <noreply@localhost>'
+}
 
-async function sendEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+/**
+ * One transport, many senders.
+ *
+ * `from` is an override, not a second configuration: ChatRestore's account
+ * mail goes out under its own name (src/lib/chatrestore/email.ts) while still
+ * being composed and handed to the transport above, so the test-run guarantee
+ * at the top of this file -- a suite never reaches the network, but the mail is
+ * still COMPOSED -- holds for both brands rather than only for this one.
+ *
+ * Exported for that module alone. Everything addressed to a MyVow member keeps
+ * using the helpers below, which pass no `from` and so send as MyVow.
+ */
+export async function sendEmail({
+  to,
+  subject,
+  html,
+  from,
+}: {
+  to: string
+  subject: string
+  html: string
+  from?: string
+}) {
   if (!process.env.SMTP_HOST) {
     console.log(`[Email] Would send to ${to}: ${subject}`)
     return
   }
-  await transporter.sendMail({ from: FROM, to, subject, html })
+  await transporter.sendMail({ from: from ?? defaultFrom(), to, subject, html })
 }
 
 export async function sendPaymentConfirmation({

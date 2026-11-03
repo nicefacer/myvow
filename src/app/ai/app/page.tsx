@@ -53,6 +53,9 @@ export default async function AiWorkspacePage() {
         lastName: user.lastName,
         email: user.email,
         tier: subscription?.tier ?? 'FREE',
+        // Decides whether the sidebar offers the way back to the admin back
+        // office. From the database record requireUser returned, not the token.
+        role: user.role,
       }}
       initialConversations={conversations.map((c) => ({
         ...c,
