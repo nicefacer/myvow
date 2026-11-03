@@ -43,6 +43,14 @@ const COPY: Record<AuthBrand, BrandCopy> = {
   // workspace is the only thing that host serves -- hostHome() in
   // src/lib/portal-home.ts pins it, so a sign-in completed there lands on /app
   // whatever callbackUrl was asked for.
+  //
+  // `loginPath` is /login here while the /ai/app portal in src/middleware.ts
+  // turns a visitor away to /signup, and the difference is the point. The
+  // portal is reached by someone signed out who probably has no account yet.
+  // These pages are reached by someone who has just proved they do: they
+  // confirmed an address, or set a new password. Sending them to sign-up to
+  // find the sign-in link would be asking them to create the account they
+  // already have.
   CHATRESTORE: {
     name: 'ChatRestore',
     loginPath: '/login',

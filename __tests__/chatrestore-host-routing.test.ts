@@ -182,9 +182,16 @@ describe('the workspace front door', () => {
     }
   })
 
-  it('sends a signed-out visitor on a workspace page to ChatRestores own login', async () => {
+  // /signup, not /login: this host only ever shows a guarded path to somebody
+  // signed out, so most people bounced here have no account to sign in with.
+  // The deep link is carried as callbackUrl, which RegisterForm reads, and
+  // /signup links to /login for returning members -- so neither half of the
+  // audience is stranded. What must never happen is the member portal: someone
+  // who came for the model is not asked to sign in to the membership.
+  it('sends a signed-out visitor on a workspace page to ChatRestores own sign-up', async () => {
     const target = redirectedTo(await get('chatrestore.localhost:3000', '/app/collections'))
-    expect(target).toContain('/login')
+    expect(target).toContain('/signup')
+    expect(target).toContain('callbackUrl=%2Fapp%2Fcollections')
     expect(target).not.toContain('/auth/c/login')
   })
 
