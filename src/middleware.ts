@@ -26,13 +26,20 @@ const PORTALS = [
   {
     // The ChatGPT-style ChatRestore workspace, served at chatrestore.<host>/app.
     //
-    // Its login is ChatRestore's own (/login on this host, which rewrites to
-    // /ai/login), not the member portal's. ChatRestore is bought and priced on
-    // its own, so someone who came for the model is not asked to sign in to
-    // the membership to reach it. The identity behind it is still the one
-    // MyVow account -- see src/app/ai/login/page.tsx.
+    // Its front door is ChatRestore's own, on this host (/signup and /login
+    // rewrite to /ai/signup and /ai/login), never the member portal's.
+    // ChatRestore is bought and priced on its own, so someone who came for the
+    // model is not asked to sign in to the membership to reach it. The
+    // identity behind it is still the one MyVow account -- see
+    // src/app/ai/login/page.tsx.
+    //
+    // Turned-away visitors go to /signup rather than /login because this host
+    // only ever shows a guarded path to somebody signed out, and they have no
+    // account to sign in with. The callbackUrl set below is honoured there
+    // (RegisterForm reads it), and /signup links to /login for returning
+    // members, so neither half of the audience is stranded.
     prefix: '/ai/app',
-    login: '/login',
+    login: '/signup',
     roles: ['MEMBER', 'VOLUNTEER', 'COACH', 'STAFF', 'ADMIN', 'SUPER_ADMIN'],
   },
   {
