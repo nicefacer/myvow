@@ -21,30 +21,38 @@
  */
 
 import { requireUser } from '@/lib/session'
-import { withRls } from '@/lib/rls'
+import { getUserPlan } from '@/lib/plans'
 
 export interface WorkspacePageUser {
   id: string
   role: string
   firstName: string
   lastName: string
+  /** From the sealed identity record, not off User. A self-read, never a reveal. */
+  email: string
+  /**
+   * The RESOLVED plan, not the raw subscription tier.
+   *
+   * getUserPlan runs resolvePlan, which takes the higher of the billed tier
+   * and any comp or referral floor. Reading covenant_subscriptions.tier
+   * directly would show a comped member "Free" in the sidebar while the
+   * settings page -- which does resolve it -- showed them the plan they
+   * actually have. One number, one source.
+   */
   tier: string
 }
 
 export async function workspacePageUser(): Promise<WorkspacePageUser> {
   const user = await requireUser('/signup')
 
-  // covenant_subscriptions is a Phase-1 RLS table, so it is read through the
-  // restricted role scoped to this user, exactly as the chat page reads it.
-  const subscription = await withRls(user.id, user.role, (tx) =>
-    tx.covenantSubscription.findUnique({ where: { userId: user.id }, select: { tier: true } })
-  )
+  const plan = await getUserPlan(user.id)
 
   return {
     id: user.id,
     role: user.role,
     firstName: user.firstName,
     lastName: user.lastName,
-    tier: subscription?.tier ?? 'FREE',
+    email: user.email,
+    tier: plan,
   }
 }

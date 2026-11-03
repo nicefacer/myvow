@@ -3,6 +3,7 @@ import { withRls } from '@/lib/rls'
 import { requireUser } from '@/lib/session'
 import { Workspace } from '@/components/ai/Workspace'
 import { CLOSED_STATUSES, isCounselingClosed } from '@/lib/closed-conversation'
+import { getUserPlan } from '@/lib/plans'
 
 export const metadata = { title: 'ChatRestore' }
 
@@ -30,7 +31,7 @@ export default async function AiWorkspacePage() {
 
   // ai_conversations and covenant_subscriptions are Phase-1 RLS tables
   // (Slice 7); read through the restricted app role, scoped to this user.
-  const [conversations, subscription] = await Promise.all([
+  const [conversations, plan] = await Promise.all([
     locked
       ? Promise.resolve([])
       : withRls(user.id, user.role, (tx) =>
@@ -42,12 +43,12 @@ export default async function AiWorkspacePage() {
             select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
           })
         ),
-    withRls(user.id, user.role, (tx) =>
-      tx.covenantSubscription.findUnique({
-        where: { userId: user.id },
-        select: { tier: true },
-      })
-    ),
+    // The RESOLVED plan, not the raw subscription tier: resolvePlan takes the
+    // higher of the billed tier and any comp or referral floor, so a comped
+    // member sees in this sidebar the same plan the settings page shows them.
+    // Reading covenant_subscriptions.tier here showed them "Free" while
+    // /app/settings showed them Covenant Stander.
+    getUserPlan(user.id),
   ])
 
   return (
@@ -57,7 +58,7 @@ export default async function AiWorkspacePage() {
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
-        tier: subscription?.tier ?? 'FREE',
+        tier: plan,
         // Decides whether the sidebar offers the way back to the admin back
         // office. From the database record requireUser returned, not the token.
         role: user.role,

@@ -15,7 +15,6 @@ import {
   Library,
   LifeBuoy,
   Loader2,
-  LogOut,
   MessageSquarePlus,
   MoreHorizontal,
   PanelLeftClose,
@@ -32,7 +31,7 @@ import {
 import Link from 'next/link'
 import { API_PRICING, type ApiPrice } from '@/lib/pricing'
 import { WORKSPACE_NAV, type WorkspaceIcon } from '@/lib/chatrestore/workspace'
-import { mainSiteHref } from '@/lib/site-urls'
+import { WorkspaceAccountMenu } from '@/components/ai/WorkspaceAccountMenu'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
@@ -59,9 +58,6 @@ const NAV_ICONS: Record<WorkspaceIcon, typeof ImageIcon> = {
   Wand2,
   CalendarClock,
 }
-
-/** Roles that are shown the way back to the admin back office. */
-const REPORTING_ROLES = ['STAFF', 'ADMIN', 'SUPER_ADMIN']
 
 /**
  * The weights the picker offers: the ones meant to be chosen, plus whatever
@@ -434,7 +430,6 @@ export function Workspace({
     }
   }
 
-  const initials = `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'M'
 
   /* ================================================================ Render */
 
@@ -600,47 +595,7 @@ export function Workspace({
             </ul>
           </nav>
 
-          {/* Account */}
-          <div className="border-t border-white/10 p-2.5">
-            <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mv-rose text-xs font-semibold text-plum-950">
-                {initials}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">
-                  {user.firstName} {user.lastName}
-                </span>
-                <span className="block text-xs capitalize text-[#8f8f8f]">
-                  {user.tier.toLowerCase()} plan
-                </span>
-              </span>
-            </div>
-            {/* ChatRestore reports to the admin back office, and the back
-                office is on the main site: /admin is in MAIN_ONLY_PREFIXES, so
-                this host forwards it rather than serving it. An absolute href
-                goes straight there instead of relying on that forward, and the
-                link is shown only to the roles the admin pages admit, so
-                nobody is offered a door that answers 403. */}
-            {REPORTING_ROLES.includes(user.role) && (
-              <a
-                href={mainSiteHref('/admin/chatrestore-cases')}
-                className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"
-              >
-                <Shield className="h-4 w-4" /> Admin back office
-              </a>
-            )}
-
-            {/* NextAuth's sign-out endpoint is an API route, not a page, so it
-                needs a real navigation -- <Link> would client-route and never
-                hit it. */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a
-              href="/api/auth/signout"
-              className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"
-            >
-              <LogOut className="h-4 w-4" /> Sign out
-            </a>
-          </div>
+          <WorkspaceAccountMenu user={user} />
         </div>
       </aside>
 
