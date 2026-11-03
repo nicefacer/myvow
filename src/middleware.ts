@@ -26,13 +26,20 @@ const PORTALS = [
   {
     // The ChatGPT-style ChatRestore workspace, served at chatrestore.<host>/app.
     //
-    // Its login is ChatRestore's own (/login on this host, which rewrites to
-    // /ai/login), not the member portal's. ChatRestore is bought and priced on
-    // its own, so someone who came for the model is not asked to sign in to
-    // the membership to reach it. The identity behind it is still the one
-    // MyVow account -- see src/app/ai/login/page.tsx.
+    // Its front door is ChatRestore's own, on this host (/signup and /login
+    // rewrite to /ai/signup and /ai/login), never the member portal's.
+    // ChatRestore is bought and priced on its own, so someone who came for the
+    // model is not asked to sign in to the membership to reach it. The
+    // identity behind it is still the one MyVow account -- see
+    // src/app/ai/login/page.tsx.
+    //
+    // Turned-away visitors go to /signup rather than /login because this host
+    // only ever shows a guarded path to somebody signed out, and they have no
+    // account to sign in with. The callbackUrl set below is honoured there
+    // (RegisterForm reads it), and /signup links to /login for returning
+    // members, so neither half of the audience is stranded.
     prefix: '/ai/app',
-    login: '/login',
+    login: '/signup',
     roles: ['MEMBER', 'VOLUNTEER', 'COACH', 'STAFF', 'ADMIN', 'SUPER_ADMIN'],
   },
   {
@@ -175,6 +182,35 @@ function isSharedPath(pathname: string): boolean {
   return SHARED_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))
 }
 
+/**
+ * Shared paths that ChatRestore nevertheless serves from its OWN tree.
+ *
+ * These three are the pages ChatRestore's account emails link to. They are in
+ * SHARED_PATHS because the coach subdomain and the main site genuinely do share
+ * one copy of them, and taking them out of that list wholesale would 404 them
+ * on coach.<host>. But on ChatRestore's host the shared copy was the bug: the
+ * main site's (main) layout wraps every child in MyVow's Header, Footer and
+ * MobileNav, so following a ChatRestore confirmation link landed a new user on
+ * a page selling the membership -- a product they had not signed up for and may
+ * never have heard of.
+ *
+ * So ChatRestore gets its own, at src/app/ai/(auth)/*, and this list is the
+ * override that reaches them: on chatrestore.<host> /verify-email rewrites to
+ * /ai/verify-email, while every other host keeps the shared page.
+ *
+ * Only pages are listed, never an API namespace. /api stays shared for both
+ * products on purpose -- one captcha-guarded registration, one token mint, one
+ * token consume -- and the brand of the mail those endpoints send is decided
+ * from the same Host header this function reads (src/lib/auth-brand.ts), so the
+ * page and the email it came from can never disagree about which product a
+ * person is in.
+ */
+const CHATRESTORE_OWN_PATHS = ['/verify-email', '/reset-password', '/forgot-password']
+
+function isChatRestoreOwnPath(pathname: string): boolean {
+  return CHATRESTORE_OWN_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
 /** Static assets (anything with a file extension) are served from the root. */
 function isAssetPath(pathname: string): boolean {
   return /\.[a-z0-9]+$/i.test(pathname)
@@ -194,6 +230,49 @@ const MAIN_ONLY_PREFIXES = [
 
 function mainOnlyMatch(pathname: string): boolean {
   return MAIN_ONLY_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'))
+}
+
+/**
+ * Where the main site is, as seen from a product subdomain.
+ *
+ * NEXT_PUBLIC_APP_URL is the configured answer and wins when it is set. The
+ * fallback derives the origin from the request's own host by dropping the
+ * product label -- chatrestore.localhost:3000 gives localhost:3000, and
+ * coach.myvow.online gives myvow.online.
+ *
+ * That fallback is the fix for a real dead end. ChatRestore reports to the
+ * admin back office: /admin/chatrestore-cases, -revenue, -quality,
+ * -moderation, -pathways and -milestones are all main-site pages, and /admin is
+ * in MAIN_ONLY_PREFIXES precisely so a subdomain forwards them instead of
+ * trying to serve them. But the forward was conditional on an environment
+ * variable, and with neither NEXT_PUBLIC_APP_URL nor NEXT_PUBLIC_SITE_URL set
+ * -- the default on a dev machine -- the request fell through to the rewrite
+ * below, became /ai/admin, matched no route and 404'd. An administrator on
+ * chatrestore.localhost:3000 could not reach the admin pages for the very
+ * product they were looking at, and nothing said why.
+ *
+ * Returns null only when the host header is missing or unusable, in which case
+ * the caller leaves the request alone rather than guessing an origin.
+ */
+function mainSiteOrigin(hostname: string, request: NextRequest): string | null {
+  const configured = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL
+  if (configured) return configured
+
+  if (!hostname) return null
+  // Only ever strips a label this app actually serves a product on. A blanket
+  // "remove the first label" would turn www.myvow.online into myvow.online and
+  // any other subdomain into something it is not.
+  const label = ['chatrestore.', 'myvowai.', 'coach.'].find((p) => hostname.startsWith(p))
+  if (!label) return null
+
+  const bare = hostname.slice(label.length)
+  if (!bare) return null
+  // The dev server is plain http and the browser is strict about it; anything
+  // else is https. x-forwarded-proto wins where a proxy sets it.
+  const forwarded = request.headers.get('x-forwarded-proto')
+  const isLocal = bare.startsWith('localhost') || bare.startsWith('127.')
+  const proto = forwarded || (isLocal ? 'http' : 'https')
+  return `${proto}://${bare}`
 }
 
 /** True for `/ai` and anything beneath it, but not for e.g. `/aid`. */
@@ -337,7 +416,11 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   let routePath = pathname
   let prefix: string | null = null
 
-  if (isAiHost && !isSharedPath(pathname) && !isAssetPath(pathname)) {
+  if (
+    isAiHost &&
+    (!isSharedPath(pathname) || isChatRestoreOwnPath(pathname)) &&
+    !isAssetPath(pathname)
+  ) {
     prefix = '/ai'
   } else if (
     isCoachHost &&
@@ -357,11 +440,29 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
     routePath = pathname === '/' ? prefix : `${prefix}${pathname}`
   }
 
+  /**
+   * The URL a subdomain request is rewritten to, query string included.
+   *
+   * `new URL(routePath, request.url)` drops the query, because routePath is a
+   * pathname and a relative URL replaces the whole path-and-query of its base.
+   * Every subdomain rewrite went through that, so every search parameter was
+   * silently lost on chatrestore.<host> and coach.<host>: a referral code on
+   * /signup?ref=..., a deep link on /login?callbackUrl=..., and -- once
+   * ChatRestore started serving its own /verify-email -- the confirmation
+   * token itself, which would have made confirming an address impossible on
+   * the host the mail points at.
+   *
+   * Carrying `url.search` across is the fix. It is appended rather than taken
+   * from a cloned nextUrl so the path substitution above stays the one place
+   * that decides where a request resolves.
+   */
+  const rewriteUrl = () => new URL(`${routePath}${url.search}`, request.url)
+
   // A dashboard that belongs to the main site is redirected there rather than
   // 404ing inside a subdomain's tree. Needs NEXT_PUBLIC_APP_URL to know where
   // "there" is; without it the request falls through to the usual handling.
   if ((isAiHost || isCoachHost) && mainOnlyMatch(pathname)) {
-    const mainUrl = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL
+    const mainUrl = mainSiteOrigin(hostname, request)
     const servedHere = isCoachHost && pathname.startsWith('/coach/provider-dashboard')
     if (mainUrl && !servedHere) {
       try {
@@ -400,7 +501,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   if (!portal && !isAdminApi) {
     // Public route — but a subdomain request still has to be rewritten.
     return prefix
-      ? NextResponse.rewrite(new URL(routePath, request.url), {
+      ? NextResponse.rewrite(rewriteUrl(), {
           request: { headers: requestHeaders },
         })
       : NextResponse.next({ request: { headers: requestHeaders } })
@@ -480,7 +581,7 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   // itself (checkout, applications, staff onboarding), never here.
 
   return prefix
-    ? NextResponse.rewrite(new URL(routePath, request.url), {
+    ? NextResponse.rewrite(rewriteUrl(), {
         request: { headers: requestHeaders },
       })
     : NextResponse.next({ request: { headers: requestHeaders } })

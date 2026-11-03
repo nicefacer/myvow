@@ -107,6 +107,18 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   AiConversation: 'REGIONAL',
   AiChatMessage: 'REGIONAL',
   AiMilestone: 'REGIONAL',
+  // The ChatRestore workspace. All four belong to one identifiable person and
+  // move with them. The folder and the switch hold no counseling material
+  // themselves, but the rule here is whether a row BELONGS to a data subject,
+  // not whether it is sensitive -- a list of the projects somebody opened
+  // describes what they are working through, and a connector row says what
+  // they let the model reach.
+  ChatRestoreProject: 'REGIONAL',
+  ChatRestoreCollection: 'REGIONAL',
+  // Its sealed body is lifted straight out of a counseling conversation, so
+  // this is REGIONAL for the same reason AiChatMessage is.
+  ChatRestoreCollectionItem: 'REGIONAL',
+  ChatRestoreConnector: 'REGIONAL',
   ChatFeedback: 'REGIONAL',
   JournalEntry: 'REGIONAL',
   WeeklyCheckIn: 'REGIONAL',

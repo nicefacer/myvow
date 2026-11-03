@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getIdentity } from '@/lib/identity'
 import { rateLimit } from '@/lib/rate-limit'
 import { consumeToken, createToken } from '@/lib/tokens'
-import { sendVerificationEmail } from '@/lib/email'
+import { brandForRequest, sendAccountVerificationEmail } from '@/lib/auth-brand'
 import { logAudit } from '@/lib/audit'
 
 /**
@@ -71,7 +71,15 @@ export async function PUT(request: NextRequest) {
     try {
       // Greeting name from the sealed identity record, not off User.
       const identity = await getIdentity(user.id)
-      await sendVerificationEmail({ to: user.email, name: identity?.firstName ?? '', token })
+      // Branded by the host the resend was asked for on, so someone who hit
+      // "resend" on ChatRestore's confirmation screen gets ChatRestore's mail
+      // and a link back to ChatRestore -- not the main site's.
+      await sendAccountVerificationEmail({
+        brand: brandForRequest(request),
+        to: user.email,
+        name: identity?.firstName ?? '',
+        token,
+      })
     } catch (err) {
       console.error('[verify-email] resend failed', err)
     }

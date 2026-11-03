@@ -11,11 +11,16 @@ export const dynamic = 'force-dynamic'
 /**
  * The ChatRestore workspace.
  *
- * Middleware already guards /ai/app behind the member login and the code
- * step-up; requireUser is the second check that also hands us the record.
+ * Middleware already guards /ai/app behind ChatRestore's own sign-up and the
+ * code step-up; requireUser is the second check that also hands us the record.
+ *
+ * It sends anyone it turns away to /signup, not to the member login: this is
+ * ChatRestore's host, and somebody who reaches the workspace without an
+ * account has not asked for the MyVow membership. The sign-up page carries a
+ * sign-in link for anyone who does already have one.
  */
 export default async function AiWorkspacePage() {
-  const user = await requireUser('/auth/c/login')
+  const user = await requireUser('/signup')
 
   // Closed counseling (a panic or a safety lock) lists nothing: thread titles
   // are generated from the member's first message, so the sidebar alone would
@@ -53,6 +58,9 @@ export default async function AiWorkspacePage() {
         lastName: user.lastName,
         email: user.email,
         tier: subscription?.tier ?? 'FREE',
+        // Decides whether the sidebar offers the way back to the admin back
+        // office. From the database record requireUser returned, not the token.
+        role: user.role,
       }}
       initialConversations={conversations.map((c) => ({
         ...c,

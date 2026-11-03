@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { rateLimit } from '@/lib/rate-limit'
-import { sendVerificationEmail, sendWelcomeEmail } from '@/lib/email'
+import { brandForRequest, sendAccountVerificationEmail, sendAccountWelcomeEmail } from '@/lib/auth-brand'
 import { createToken } from '@/lib/tokens'
 import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
@@ -158,14 +158,23 @@ async function register(request: NextRequest) {
   await linkReferredFriend(user.id, referralCode)
 
   // Verification email is the gate; the welcome note is a nicety.
+  //
+  // Both are sent under the brand of the host this POST arrived on. This one
+  // endpoint serves every front door -- /register on the main site and /signup
+  // on chatrestore.<host> -- and it used to answer both as MyVow, so someone
+  // who signed up for the model was sent MyVow's mail and a confirmation link
+  // that landed them in the members area of the main site instead of the
+  // workspace they came for. The account created is the same either way; only
+  // the envelope and the link's host differ. See src/lib/auth-brand.ts.
+  const brand = brandForRequest(request)
   const token = await createToken('verify-email', normalizedEmail)
   try {
-    await sendVerificationEmail({ to: normalizedEmail, name: firstName, token })
+    await sendAccountVerificationEmail({ brand, to: normalizedEmail, name: firstName, token })
   } catch (err) {
     console.error('[register] verification email failed', err)
   }
   try {
-    await sendWelcomeEmail({ to: normalizedEmail, name: firstName })
+    await sendAccountWelcomeEmail({ brand, to: normalizedEmail, name: firstName })
   } catch {
     /* non-fatal */
   }

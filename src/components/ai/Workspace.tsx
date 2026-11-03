@@ -29,31 +29,39 @@ import {
   Wand2,
   X,
 } from 'lucide-react'
+import Link from 'next/link'
 import { API_PRICING, type ApiPrice } from '@/lib/pricing'
+import { WORKSPACE_NAV, type WorkspaceIcon } from '@/lib/chatrestore/workspace'
+import { mainSiteHref } from '@/lib/site-urls'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 
 /**
- * The sidebar surfaces that are announced but not built.
+ * The six sidebar surfaces, now real.
  *
- * They render disabled with a "Soon" pill instead of linking anywhere. A nav
- * item that 404s costs more trust than one that says it is not ready, and this
- * product is for people who are already short of trust. When one ships, take
- * it out of this list and add the real link -- that is the whole job.
+ * They used to render disabled with a "Soon" pill and link nowhere, because
+ * nothing served them and a nav item that 404s costs more trust than one
+ * admitting it is not ready. All six are pages now, so the nav links to them.
  *
- * Images, Vibe Koda and Plan are named as coming soon by the product owner;
- * Collections, Projects and Connectors are here because nothing serves them
- * yet, not because they are further away.
+ * The definition lives in src/lib/chatrestore/workspace.ts, shared with
+ * WorkspaceShell -- the frame those pages wear -- so the chat sidebar and the
+ * pages cannot disagree about what the workspace contains. `status` carries
+ * the remaining honesty: Collections, Projects and Connectors serve real data,
+ * while Images, Vibe Koda and Plan are built and readable but wait on a weight
+ * that is still training, and keep the pill to say so.
  */
-const COMING_SOON_NAV = [
-  { label: 'Images', icon: ImageIcon },
-  { label: 'Collections', icon: Library },
-  { label: 'Projects', icon: FolderOpen },
-  { label: 'Connectors', icon: Plug },
-  { label: 'Vibe Koda', icon: Wand2 },
-  { label: 'Plan', icon: CalendarClock },
-] as const
+const NAV_ICONS: Record<WorkspaceIcon, typeof ImageIcon> = {
+  ImageIcon,
+  Library,
+  FolderOpen,
+  Plug,
+  Wand2,
+  CalendarClock,
+}
+
+/** Roles that are shown the way back to the admin back office. */
+const REPORTING_ROLES = ['STAFF', 'ADMIN', 'SUPER_ADMIN']
 
 /**
  * The weights the picker offers: the ones meant to be chosen, plus whatever
@@ -86,6 +94,14 @@ export interface WorkspaceUser {
   lastName: string
   email: string
   tier: string
+  /**
+   * The account's role, used only to decide whether the way back to the admin
+   * back office is offered. Read from the database by the page, never from a
+   * token: this is a link, so a wrong value here offers a door that answers
+   * 403 rather than opening one, but offering it at all is a claim about who
+   * someone is and should come from the same place every other such claim does.
+   */
+  role: string
 }
 
 interface ConversationSummary {
@@ -503,24 +519,29 @@ export function Workspace({
           )}
 
           <ul className="mt-0.5 space-y-0.5 px-2.5">
-            {COMING_SOON_NAV.map((item) => (
-              <li key={item.label}>
-                <button
-                  type="button"
-                  disabled
-                  title={`${item.label} is not built yet`}
-                  className="flex w-full cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#8f8f8f]"
+            {WORKSPACE_NAV.map((item) => {
+              const Icon = NAV_ICONS[item.icon]
+              return (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#ececec] hover:bg-[#2f2f2f]"
                 >
                   <span className="flex h-6 w-6 items-center justify-center">
-                    <item.icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  <span className="shrink-0 rounded-full border border-white/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[#8f8f8f]">
-                    Soon
-                  </span>
-                </button>
+                  {/* The page is real; the pill now means the model behind it
+                      is not answering yet, which the page itself explains. */}
+                  {item.status === 'preview' && (
+                    <span className="shrink-0 rounded-full border border-white/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[#8f8f8f]">
+                      Soon
+                    </span>
+                  )}
+                </Link>
               </li>
-            ))}
+              )
+            })}
           </ul>
 
           <nav className="mt-4 flex-1 overflow-y-auto px-2.5">
@@ -594,6 +615,21 @@ export function Workspace({
                 </span>
               </span>
             </div>
+            {/* ChatRestore reports to the admin back office, and the back
+                office is on the main site: /admin is in MAIN_ONLY_PREFIXES, so
+                this host forwards it rather than serving it. An absolute href
+                goes straight there instead of relying on that forward, and the
+                link is shown only to the roles the admin pages admit, so
+                nobody is offered a door that answers 403. */}
+            {REPORTING_ROLES.includes(user.role) && (
+              <a
+                href={mainSiteHref('/admin/chatrestore-cases')}
+                className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"
+              >
+                <Shield className="h-4 w-4" /> Admin back office
+              </a>
+            )}
+
             {/* NextAuth's sign-out endpoint is an API route, not a page, so it
                 needs a real navigation -- <Link> would client-route and never
                 hit it. */}

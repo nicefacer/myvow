@@ -13,7 +13,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { getIdentity } from '@/lib/identity'
-import { sendVerificationCodeEmail } from '@/lib/email'
+import { type AuthBrand, sendAccountVerificationCodeEmail } from '@/lib/auth-brand'
 import { CODE_TTL_MS, redactCode } from '@/lib/auth-code'
 
 /**
@@ -78,16 +78,26 @@ function devEchoEnabled(): boolean {
  * and must not read as one. `expiresAt` is part of the caller's contract but
  * not used here; the lifetime shown to the member comes from CODE_TTL_MS, the
  * same constant the store expires by.
+ *
+ * `brand` chooses whose name it arrives under. The code gate is a shared page
+ * served on every host, so a member finishing a sign-in on chatrestore.<host>
+ * was reading "Your MyVow verification code" for a product they may never have
+ * heard of -- and the one sentence that stops a phishing attempt working ("we
+ * will never ask you for this code") named the wrong company to be useful.
+ * It defaults to MyVow so a caller that has no host to go on cannot
+ * accidentally send as ChatRestore. The SMS body is unbranded and unchanged.
  */
 export async function deliverCode({
   userId,
   code,
   purpose,
+  brand = 'MYVOW',
 }: {
   userId: string
   code: string
   purpose: 'LOGIN' | 'STEP_UP'
   expiresAt: Date
+  brand?: AuthBrand
 }): Promise<{ channels: string[] }> {
   const identity = await getIdentity(userId)
   if (!identity?.email) {
@@ -98,7 +108,7 @@ export async function deliverCode({
   const delivered: string[] = []
 
   try {
-    await sendVerificationCodeEmail({ to: identity.email, code, minutes, purpose })
+    await sendAccountVerificationCodeEmail({ brand, to: identity.email, code, minutes, purpose })
     delivered.push('email')
   } catch (err) {
     // Logged without the code and without the address. The provider's own

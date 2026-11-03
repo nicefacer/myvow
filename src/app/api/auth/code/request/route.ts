@@ -17,6 +17,7 @@ import { rateLimit } from '@/lib/rate-limit'
 import { issueCode } from '@/lib/auth-code-store'
 import { redactCode } from '@/lib/auth-code'
 import { deliverCode } from '@/lib/auth-code-delivery'
+import { brandForRequest } from '@/lib/auth-brand'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +71,10 @@ export async function POST(req: Request) {
       code: issued.code,
       purpose,
       expiresAt: issued.expiresAt,
+      // Whose name the code arrives under, taken from the host that asked for
+      // it. The gate is one shared page on every host (SHARED_PATHS), so
+      // without this a ChatRestore sign-in is finished with MyVow's mail.
+      brand: brandForRequest(req),
     })
     // The code itself is deliberately absent from this body.
     return NextResponse.json({
