@@ -8,16 +8,14 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Library,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
-  ShieldCheck,
   Sparkles,
   Wand2,
 } from 'lucide-react'
 import { WORKSPACE_NAV, type WorkspaceIcon } from '@/lib/chatrestore/workspace'
-import { mainSiteHref } from '@/lib/site-urls'
+import { WorkspaceAccountMenu } from '@/components/ai/WorkspaceAccountMenu'
 
 /**
  * The frame every workspace page other than the chat wears.
@@ -45,9 +43,6 @@ const ICONS: Record<WorkspaceIcon, typeof ImageIcon> = {
   CalendarClock,
 }
 
-/** Roles that are shown the way back to the admin back office. */
-const REPORTING_ROLES = ['STAFF', 'ADMIN', 'SUPER_ADMIN']
-
 export interface WorkspaceShellUser {
   firstName: string
   lastName: string
@@ -70,9 +65,6 @@ export function WorkspaceShell({
   children: React.ReactNode
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const initials =
-    `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase() || 'CR'
-  const reports = REPORTING_ROLES.includes(user.role)
 
   return (
     <div className="flex h-full">
@@ -151,48 +143,7 @@ export function WorkspaceShell({
 
           <div className="flex-1" />
 
-          {/* Account */}
-          <div className="border-t border-white/10 p-2.5">
-            <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mv-rose text-xs font-semibold text-plum-950">
-                {initials}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-[#ececec]">
-                  {user.firstName} {user.lastName}
-                </span>
-                <span className="block text-xs capitalize text-[#8f8f8f]">
-                  {user.tier.toLowerCase()} plan
-                </span>
-              </span>
-            </div>
-
-            {/* ChatRestore reports to the admin back office, and the back
-                office is on the main site -- /admin is in MAIN_ONLY_PREFIXES,
-                so the subdomain forwards it rather than serving it. An
-                absolute href goes straight there instead of relying on that
-                forward, and the link is shown only to the roles the admin
-                pages admit, so nobody is offered a door that answers 403. */}
-            {reports && (
-              <a
-                href={mainSiteHref('/admin/chatrestore-cases')}
-                className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"
-              >
-                <ShieldCheck className="h-4 w-4" /> Admin back office
-              </a>
-            )}
-
-            {/* NextAuth's sign-out endpoint is an API route, not a page, so it
-                needs a real navigation -- <Link> would client-route and never
-                hit it. */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a
-              href="/api/auth/signout"
-              className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"
-            >
-              <LogOut className="h-4 w-4" /> Sign out
-            </a>
-          </div>
+          <WorkspaceAccountMenu user={user} active={active} />
         </div>
       </aside>
 

@@ -6,6 +6,8 @@ import { prisma } from '@/lib/prisma'
 import { withRls } from '@/lib/rls'
 import { isPaidAiTier, priceIdForTier } from '@/lib/ai-subscription'
 import { requireContactDetails } from '@/lib/contact-details-guard'
+import { brandForRequest } from '@/lib/auth-brand'
+import { chatrestoreSiteHref, mainSiteUrl } from '@/lib/site-urls'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
   apiVersion: '2023-10-16' as any,
@@ -50,7 +52,26 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  // Where Stripe sends the member back, decided by the host they started on.
+  //
+  // This was `${NEXT_PUBLIC_APP_URL}/chatrestore/chat` for everybody, which is
+  // the main site -- so somebody who bought a ChatRestore tier on
+  // chatrestore.<host> was returned to a different product's marketing page
+  // after paying, and on their own host that path rewrites into the /ai tree
+  // where it does not exist at all. Same shape of bug as the verification
+  // email this branch's predecessor fixed: a link built from one product's
+  // origin and handed to the other's customer.
+  //
+  // The brand comes from the same Host-header seam the account mail uses
+  // (src/lib/auth-brand.ts), so the router, the mail and the payment return
+  // cannot disagree about which product a person is in.
+  const returnTo =
+    brandForRequest(req) === 'CHATRESTORE'
+      ? { ok: chatrestoreSiteHref('/app?upgraded=1'), cancelled: chatrestoreSiteHref('/app/upgrade') }
+      : {
+          ok: `${mainSiteUrl()}/chatrestore/chat?upgraded=1`,
+          cancelled: `${mainSiteUrl()}/chatrestore/chat`,
+        }
 
   try {
     const checkout = await stripe.checkout.sessions.create({
@@ -60,8 +81,8 @@ export async function POST(req: NextRequest) {
       client_reference_id: userId,
       metadata: { type: 'ai_subscription', userId, tier },
       subscription_data: { metadata: { type: 'ai_subscription', userId, tier } },
-      success_url: `${baseUrl}/chatrestore/chat?upgraded=1`,
-      cancel_url: `${baseUrl}/chatrestore/chat`,
+      success_url: returnTo.ok,
+      cancel_url: returnTo.cancelled,
     })
     if (!checkout.url) throw new Error('Stripe returned a session with no URL')
     return NextResponse.json({ url: checkout.url })
