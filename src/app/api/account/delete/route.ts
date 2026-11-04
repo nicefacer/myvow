@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { deleteAccount } from '@/lib/account-deletion'
@@ -12,7 +13,7 @@ import { rateLimit } from '@/lib/rate-limit'
  * wipe an account.
  */
 export async function DELETE(req: NextRequest) {
-  const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(req.headers)
   const { success } = rateLimit({ key: `account-delete:${ip}`, limit: 5, windowMs: 300_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })

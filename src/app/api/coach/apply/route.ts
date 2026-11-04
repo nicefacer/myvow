@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { z } from 'zod'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -50,7 +51,7 @@ const applicationSchema = z.object({
 
 /** Submit a coach application. */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `coach-apply:${ip}`, limit: 3, windowMs: 600_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many applications. Please try again later.' }, { status: 429 })

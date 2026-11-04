@@ -9,6 +9,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { handle, requireActor, limitWrites } from '@/lib/coach-storefront/http'
@@ -18,7 +19,7 @@ import { withDisplayPrices } from '@/lib/shop/display'
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `products:${ip}`, limit: 30, windowMs: 60_000 })
   if (!success) return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import Stripe from 'stripe'
+import { stripe } from '@/lib/stripe'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
@@ -9,9 +9,6 @@ import { requireContactDetails } from '@/lib/contact-details-guard'
 import { brandForRequest } from '@/lib/auth-brand'
 import { chatrestoreSiteHref, mainSiteUrl } from '@/lib/site-urls'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
-  apiVersion: '2023-10-16' as any,
-})
 
 /**
  * Starts a real Stripe subscription checkout for a ChatRestore paid tier. This

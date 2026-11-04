@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { z } from 'zod'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const userId = (session.user as any).id as string
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `messages:${userId}:${ip}`, limit: 60, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Slow down a moment.' }, { status: 429 })

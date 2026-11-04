@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { shouldAutoRelease, type EscrowStatusName } from '@/lib/escrow/state'
 import { releaseEscrow, ProcessorFeeNotRecordedError } from '@/lib/escrow/ledger'
 import { stripeGateway } from '@/lib/escrow/stripe-gateway'
+import { isCronAuthorized } from '@/lib/course-builder/http'
 
 /**
  * Releases escrows whose client window has elapsed, and retries releases
@@ -14,8 +15,10 @@ import { stripeGateway } from '@/lib/escrow/stripe-gateway'
  * so the response reports counts for monitoring.
  */
 export async function POST(req: Request) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+  // Constant-time, via the shared helper. A plain `!==` on a bearer secret
+  // compares byte by byte and returns early, which leaks the secret's prefix
+  // through response timing; the other cron routes already compare this way.
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

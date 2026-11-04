@@ -1,4 +1,5 @@
 import { generateObject } from 'ai';
+import { rateLimitIp } from '@/lib/security/client-ip';
 import { restoreModel, RESTORE_70B } from '@/lib/ai/together';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
@@ -336,7 +337,9 @@ export async function POST(req: Request) {
       subjectId: sessionUser?.subjectId ?? null,
       safetyUserId: userId,
       caseId: profile?.id,
-      clientIp: req.headers.get('x-forwarded-for'),
+      // The trusted read, not the raw header: a safety event is evidence, and
+      // the raw `x-forwarded-for` is whatever the caller chose to send.
+      clientIp: rateLimitIp(req.headers),
     });
     if (!guard.ok) {
       // The server half of the freeze the disclosure promises. Without it the

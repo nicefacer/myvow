@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+import { requireAdminSession } from '@/lib/security/admin-guard'
 
 /** Partial update — the editor sends only what changed. */
 const patchSchema = z.object({
@@ -17,6 +18,11 @@ const patchSchema = z.object({
 })
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // Second layer behind the middleware gate on /api/admin: this route writes,
+  // and should not have one mechanism as its only check.
+  const guard = await requireAdminSession()
+  if (!guard.ok) return guard.response
+
   const { id } = await params
 
   const parsed = patchSchema.safeParse(await request.json().catch(() => null))
@@ -52,6 +58,9 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const guard = await requireAdminSession()
+  if (!guard.ok) return guard.response
+
   const { id } = await params
 
   const existing = await prisma.aiMilestone.findUnique({ where: { id }, select: { id: true } })

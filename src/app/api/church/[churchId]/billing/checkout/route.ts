@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import Stripe from 'stripe'
+import { stripe } from '@/lib/stripe'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
@@ -11,9 +11,6 @@ import {
 } from '@/lib/church/subscription'
 import { specFor } from '@/lib/escrow/payment-kinds'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
-  apiVersion: '2023-10-16' as any,
-})
 
 /**
  * Starts a Stripe subscription checkout for a church plan.

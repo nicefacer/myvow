@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { rateLimit } from '@/lib/rate-limit'
 import { verifyCapToken } from '@/lib/cap'
 
@@ -10,7 +11,7 @@ import { verifyCapToken } from '@/lib/cap'
  * verifies its captcha inline instead (see /api/auth/register).
  */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `captcha:${ip}`, limit: 20, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many attempts. Please wait a moment.' }, { status: 429 })

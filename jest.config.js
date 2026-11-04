@@ -90,8 +90,32 @@ const customJestConfig = {
 }
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-/** ESM-only packages that only the test suite needs transpiled. */
-const TEST_ONLY_ESM = ['ai', '@ai-sdk', '@workflow']
+/**
+ * ESM-only packages the test suite needs transpiled.
+ *
+ * `ai`, `@ai-sdk` and `@workflow` are imported by the tests themselves --
+ * scripture-schema.test.ts pulls in zodSchema to assert the JSON Schema the
+ * model actually receives.
+ *
+ * The `sanitize-html` chain is here for a different reason: it is imported by
+ * src/lib/security/sanitize-html.ts, which is production code, and every one
+ * of its parser dependencies declares `"type": "module"`. Next bundles those
+ * without help; Jest's CJS transform does not, and a suite that reaches the
+ * sanitizer fails to parse with "Cannot use import statement outside a
+ * module" pointing at node_modules/htmlparser2. Listing the whole chain
+ * rather than htmlparser2 alone because each one imports the next.
+ */
+const TEST_ONLY_ESM = [
+  'ai',
+  '@ai-sdk',
+  '@workflow',
+  'htmlparser2',
+  'domhandler',
+  'domutils',
+  'dom-serializer',
+  'domelementtype',
+  'entities',
+]
 
 /**
  * Agent- and editor-made worktrees inside the repository.

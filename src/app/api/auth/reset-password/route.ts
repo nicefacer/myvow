@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
@@ -11,7 +12,7 @@ import { revokeTrustedDevices } from '@/lib/trusted-device'
  * The token is single-use and expires after an hour (see lib/tokens).
  */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `reset-password:${ip}`, limit: 5, windowMs: 300_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many attempts. Please try again shortly.' }, { status: 429 })
