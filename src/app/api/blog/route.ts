@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { slugify } from '@/lib/utils'
+import { sanitizeArticleHtml, sanitizePlainText } from '@/lib/security/sanitize-html'
 import {
   GroupSocialError,
   groupOnlyVisibility,
@@ -84,6 +85,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Title and content are required' }, { status: 400 })
   }
 
+  // The body is rendered as markup by the reader
+  // (src/components/blog/live-post-reader.tsx uses dangerouslySetInnerHTML),
+  // and any signed-in member can post -- a COMMUNITY-audience post publishes
+  // with no approval step at all. So the HTML is reduced to the allow-list
+  // here, on the way in, and the stored column only ever holds markup this
+  // app is willing to render. The CSP is the second layer, not the first.
+  const safeContent = sanitizeArticleHtml(content)
+  if (!safeContent.trim()) {
+    return NextResponse.json({ error: 'Content is required' }, { status: 400 })
+  }
+  const safeTitle = sanitizePlainText(title)
+  if (!safeTitle) {
+    return NextResponse.json({ error: 'Title is required' }, { status: 400 })
+  }
+  const safeExcerpt = sanitizePlainText(excerpt)
+
   // Fail closed: a non-member tag is a 404 and nothing is stored; groupOnly
   // without a group is a 400.
   let groupTag: { groupId: string | null; groupOnly: boolean }
@@ -94,7 +111,7 @@ export async function POST(request: NextRequest) {
     throw err
   }
 
-  const slug = slugify(title)
+  const slug = slugify(safeTitle)
   const existingSlug = await prisma.blogPost.findUnique({ where: { slug } })
   const finalSlug = existingSlug ? `${slug}-${Date.now()}` : slug
 
@@ -122,7 +139,7 @@ export async function POST(request: NextRequest) {
 
   const post = await prisma.blogPost.create({
     data: {
-      title, slug: finalSlug, content, excerpt: excerpt ?? '',
+      title: safeTitle, slug: finalSlug, content: safeContent, excerpt: safeExcerpt,
       categories: toStringColumn(categories), tags: toStringColumn(tags), featuredImage,
       status: finalStatus,
       audience: finalAudience,

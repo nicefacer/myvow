@@ -9,6 +9,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { getServerSession } from 'next-auth'
 import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Blocked 1:1 pair: same 404 as the participant check (no oracle).
   if (await isBlockedDirect(conversationId, userId)) return notFound()
 
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `conv-msg:${userId}:${ip}`, limit: 60, windowMs: 60_000 })
   if (!success) return NextResponse.json({ error: 'Slow down a moment.' }, { status: 429 })
 

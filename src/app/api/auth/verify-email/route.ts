@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import { getIdentity } from '@/lib/identity'
 import { rateLimit } from '@/lib/rate-limit'
@@ -10,7 +11,7 @@ import { logAudit } from '@/lib/audit'
  * POST — confirm an email address using the token from the verification email.
  */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `verify-email:${ip}`, limit: 10, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
  * endpoint cannot be used to probe which addresses have accounts.
  */
 export async function PUT(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `verify-resend:${ip}`, limit: 3, windowMs: 300_000 })
 
   const generic = NextResponse.json({

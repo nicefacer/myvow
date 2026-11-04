@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import { getIdentity } from '@/lib/identity'
 import { rateLimit } from '@/lib/rate-limit'
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
     message: 'If an account exists, a reset link has been sent.',
   })
 
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `forgot:${ip}`, limit: 3, windowMs: 300_000 })
   if (!success) return generic
 
