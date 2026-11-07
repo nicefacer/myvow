@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 
 /**
@@ -21,6 +21,7 @@ import { LEGAL } from '@/lib/legal'
  * be missing from either.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/legal') },
   title: 'Legal · MyVow',
   description:
     'Every MyVow policy in one place: the Site Terms, the Terms & Conditions, the consumer and commercial agreements, the US K-12 terms and data processing agreement, the License, the Usage Policy, the Responsible AI Policy, the Privacy Policy, the cookie inventory, the Notice of Privacy Practices, the Refund Policy and the Responsible Disclosure Policy.',

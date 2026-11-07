@@ -153,10 +153,15 @@ export default function BlogPage() {
                 <Link href={`/blog/${post.slug}`}>
                   <div className="h-48 bg-mv-blush relative overflow-hidden">
                     {post.featuredImage ? (
+                      // alt is the post title, not "". This image is the only
+                      // thing inside its link, so an empty alt left the link
+                      // with no accessible name -- a screen reader announced
+                      // "link" and nothing else -- and gave Google Images no
+                      // reason to surface an article's artwork.
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={post.featuredImage}
-                        alt=""
+                        alt={post.title}
                         className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                       />
                     ) : (

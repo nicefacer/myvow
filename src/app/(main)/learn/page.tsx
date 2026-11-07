@@ -1,8 +1,10 @@
 import { GraduationCap, Search } from 'lucide-react'
 import { listPublicCourses } from '@/lib/course-builder/learning'
 import { CourseCard } from '@/components/learn/CourseCard'
+import { companyUrl } from '@/lib/company'
 
-export const metadata = { title: 'Courses from MyVow coaches' }
+export const metadata = {
+  alternates: { canonical: companyUrl('/learn') }, title: 'Courses from MyVow coaches' }
 export const dynamic = 'force-dynamic'
 
 /** The course marketplace: every listed course with a live, reviewed release. */

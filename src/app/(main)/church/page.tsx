@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { AnchorLink } from '@/components/ui/anchor-link'
 import { BriefingRequestForm } from '@/components/church/BriefingRequestForm'
 import { CHURCH_TIERS } from '@/lib/pricing'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { MIN_COHORT_SIZE } from '@/lib/analytics/suppression'
 import { ENGAGEMENT_WINDOW_DAYS } from '@/lib/church/analytics'
 import { Shield, Clock, Users, LineChart, Lock, Heart, Smartphone, Search, Info } from 'lucide-react'
@@ -27,6 +27,7 @@ import { Shield, Clock, Users, LineChart, Lock, Heart, Smartphone, Search, Info 
  */
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/church') },
   title: 'MyVow for Churches',
   description:
     'A scripture-grounded AI companion, a marketplace of Christian counselors and aggregate-only church insights. In development; request a briefing.',

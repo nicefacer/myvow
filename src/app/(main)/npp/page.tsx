@@ -3,7 +3,7 @@ import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { activeDisclosureFor } from '@/lib/consent'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 
 /**
  * The public posting of the Notice of Privacy Practices.
@@ -28,6 +28,7 @@ import { COMPANY } from '@/lib/company'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/npp') },
   title: 'Notice of Privacy Practices - MyVow',
   description:
     'How health information from your sessions with a licensed clinical therapist on MyVow may be used and disclosed, and how you can get access to it.',

@@ -4,8 +4,10 @@ import { LegalPage } from '@/components/legal/LegalPage'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
 import { TRUSTED_DEVICE_COOKIE } from '@/lib/trusted-device'
+import { companyUrl } from '@/lib/company'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/privacy') },
   title: 'Privacy Policy · MyVow',
   description:
     'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore.',

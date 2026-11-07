@@ -10,6 +10,12 @@ import { stepUpUrl } from '@/lib/step-up-url'
 import { resumeConversation } from '@/lib/conversation-resume'
 import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
 import { ChatSessionContainer } from '@/components/chatrestore/ChatSessionContainer'
+import { noindexMetadata } from '@/lib/seo'
+
+/**
+ * A private conversation surface behind consent and a session.
+ */
+export const metadata = noindexMetadata('ChatRestore')
 
 /**
  * The chat screen, behind three gates.

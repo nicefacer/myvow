@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { API_AVAILABLE } from '@/lib/pricing'
 
@@ -28,6 +28,7 @@ import { API_AVAILABLE } from '@/lib/pricing'
  *   than leaving it to the product to enforce.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/commercial-terms') },
   title: 'Terms of Service: Commercial · MyVow',
   description:
     'The agreement for an organisation buying MyVow: seats and plans, customer content and training, data protection, confidentiality, fees and invoicing, term and termination, indemnities and liability.',

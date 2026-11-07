@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { COMPANY } from '@/lib/company'
 import { blogIndexJsonLd } from '@/lib/blog-seo'
-import { JsonLd } from '@/components/blog/JsonLd'
+import { JsonLd } from '@/components/seo/JsonLd'
 
 /**
  * Metadata and the Blog node for everything under /blog.

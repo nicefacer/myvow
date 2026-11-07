@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { findSamplePost, isVideoPost, type DisplayPost } from '@/lib/blog-directory'
 import { ARTICLE_BODIES, videoArticleBody, type ArticleBody } from '@/lib/blog-articles'
 import { blogPostJsonLd, blogPostMetadata, type SeoPost } from '@/lib/blog-seo'
-import { JsonLd } from '@/components/blog/JsonLd'
+import { JsonLd } from '@/components/seo/JsonLd'
 import { SampleArticle } from '@/components/blog/SampleArticle'
 import { LivePostReader } from '@/components/blog/live-post-reader'
 

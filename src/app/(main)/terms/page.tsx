@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { LEGAL } from '@/lib/legal'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/terms') },
   title: 'Terms & Conditions · MyVow',
   description:
     'The agreement between you and MyVow: what the service is, what it is not, what you may do with it, and how subscriptions work.',

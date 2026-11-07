@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { API_AVAILABLE } from '@/lib/pricing'
 
@@ -23,6 +23,7 @@ import { API_AVAILABLE } from '@/lib/pricing'
  * rights in either would be selling them.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/license') },
   title: 'License · MyVow',
   description:
     'The licence you receive when you subscribe to ChatRestore or Matrimony+, buy a seat, a church plan, a course or a download: what it covers, what it excludes, and who owns the output.',

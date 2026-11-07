@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 
 /**
@@ -24,6 +24,7 @@ import { LEGAL } from '@/lib/legal'
  * human a condition of use rather than a recommendation.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/usage-policy') },
   title: 'Usage Policy · MyVow',
   description:
     'What you may and may not do with MyVow and ChatRestore: the universal standards that apply to everyone, the conditions on high-risk uses, extra rules for organisations, and how we enforce them.',

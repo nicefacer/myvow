@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 
 /**
  * How to tell us about a security hole, and what we promise in return.
@@ -26,6 +26,7 @@ import { COMPANY } from '@/lib/company'
  * another person's data rather than prove impact with it.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/responsible-disclosure') },
   title: 'Responsible Disclosure Policy · MyVow',
   description:
     'How to report a security vulnerability in MyVow: what is in scope, what is not, the rules that keep a researcher inside our safe harbour, and what we commit to in return.',
