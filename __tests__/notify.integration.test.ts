@@ -129,6 +129,9 @@ describe('notify', () => {
       title: base.title,
       message: base.message,
       link: base.link,
+      // Passed through so the mail is labelled, and so announcements can take
+      // Mailtrap's bulk stream (src/lib/email.ts).
+      category: 'community',
     })
   })
 
