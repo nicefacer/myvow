@@ -34,6 +34,7 @@ export const RLS_POLICY_PHASE1 = [
   'chatrestore_collections',
   'chatrestore_connectors',
   'chatrestore_projects',
+  'conversation_agreements',
   'covenant_case_profiles',
   'covenant_subscriptions',
   'journal_entries',

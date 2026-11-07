@@ -255,7 +255,9 @@ export default function PrivacyPolicyPage() {
         <li>
           <strong>Service providers</strong> acting on our instructions — hosting, database,
           email delivery, payment processing, AI model inference and captcha services. Each is bound
-          by a written data processing agreement.
+          by a written data processing agreement. When ChatRestore searches the web it uses a search
+          service we run ourselves, which passes public search engines only a short generic query
+          written for the purpose — never your message, your name or the details of your situation.
         </li>
         <li>
           <strong>Coaches and counsellors</strong> you are matched with, and only the information
