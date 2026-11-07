@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { userFromSession, isAdminRole } from '@/lib/security/session-user'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -49,8 +50,9 @@ export async function POST(request: NextRequest) {
   // No grant branch here, deliberately. The Events page only reads the public
   // listing above, so holding it needs nothing from this handler -- and treating
   // a grant as "admin" here would let its holder publish past the approval step.
-  const userRole = (session.user as any).role
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
+  // Publishing past the approval step is decided by the role in the database,
+  // not the one frozen into the session token at sign-in.
+  const isAdmin = isAdminRole((await userFromSession(session))?.role)
   const finalStatus = isAdmin ? (status ?? 'DRAFT') : (status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL')
 
   const event = await prisma.event.create({

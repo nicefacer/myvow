@@ -20,9 +20,7 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
-
-const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'] as const
+import { isAdminRole, userFromSession } from '@/lib/security/session-user'
 
 export type AdminGuardResult =
   | { ok: true; userId: string; role: string }
@@ -37,16 +35,14 @@ export type AdminGuardResult =
  */
 export async function requireAdminSession(): Promise<AdminGuardResult> {
   const session = await getServerSession(authOptions)
-  const email = session?.user?.email
-  if (!email) {
+  if (!session?.user) {
     return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true, role: true },
-  })
-  if (!user || !ADMIN_ROLES.includes(user.role as (typeof ADMIN_ROLES)[number])) {
+  // Also refuses a suspended, banned, deactivated or deleted account, which a
+  // role check alone would let through while its token is still valid.
+  const user = await userFromSession(session)
+  if (!user || !isAdminRole(user.role)) {
     return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
   }
 

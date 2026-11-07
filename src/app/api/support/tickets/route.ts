@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getUserPlan } from '@/lib/plans'
 import { notifyAdmins } from '@/lib/notifications/emit'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 import { claimParties } from '@/lib/disputes/surfaces'
 
 const bodySchema = z.object({
@@ -86,6 +87,10 @@ export async function POST(req: NextRequest) {
     select: { id: true },
   })
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // Each ticket emails the admins (notifyAdmins below).
+  const limited = emailRateLimit('support-ticket', user.id, EMAIL_LIMITS.memberToStaff)
+  if (limited) return limited
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {

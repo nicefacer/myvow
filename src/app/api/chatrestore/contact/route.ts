@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
 import { z } from 'zod'
+import { rateLimitIp } from '@/lib/security/client-ip'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 
 const schema = z.object({
   name: z.string().min(1).max(120),
@@ -12,6 +14,12 @@ const schema = z.object({
 })
 
 export async function POST(req: NextRequest) {
+  // Public and unauthenticated, and every accepted submission sends an email,
+  // so it is limited per IP before anything else runs and per address once
+  // the form is parsed. It had neither.
+  const byIp = emailRateLimit('chatrestore-contact', rateLimitIp(req.headers), EMAIL_LIMITS.publicForm)
+  if (byIp) return byIp
+
   let body: unknown
   try {
     body = await req.json()
@@ -25,6 +33,13 @@ export async function POST(req: NextRequest) {
   }
 
   const { name, email, organization, role, amount, message } = parsed.data
+
+  const byAddress = emailRateLimit(
+    'chatrestore-contact-address',
+    email.trim().toLowerCase(),
+    EMAIL_LIMITS.publicFormPerAddress
+  )
+  if (byAddress) return byAddress
   // Destination is environment-configured; no address is baked into the source.
   const to = process.env.MYVOW_CONTACT_TO
   if (!to) {
