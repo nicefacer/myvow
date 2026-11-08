@@ -7,6 +7,7 @@ import { imgSrcHostList } from '@/lib/security/image-sources'
 import { frameSrcHostList } from '@/lib/security/frame-sources'
 import { encodeNext } from '@/lib/callback-url'
 import { adminPageForDataPath, adminPageForPath } from '@/lib/admin-pages/registry'
+import { isSameOriginRequest } from '@/lib/security/same-origin'
 
 const ROLE_HIERARCHY: Record<string, number> = {
   GUEST: 0,
@@ -418,6 +419,25 @@ async function routeRequest(request: NextRequest, requestHeaders: Headers) {
   const url = request.nextUrl
   const { pathname } = url
   const hostname = request.headers.get('host') || ''
+
+  // --- Cross-site writes -------------------------------------------------
+  // Refused before anything else looks at the request, because the session
+  // cookie behind it is sent by the browser whether or not the member meant
+  // to send the request at all. This is the one place in the app that can say
+  // so for every route at once -- the per-handler gates each answer "who is
+  // this", and none of them can answer "did another site cause this".
+  //
+  // Placed above the subdomain routing on purpose: a cross-site POST should
+  // not be rewritten, forwarded to another host, or have a portal role
+  // resolved for it. It should stop.
+  //
+  // Safe methods, the machine namespaces (webhooks, cron, SCIM, NextAuth's
+  // own routes) and callers that send no Origin at all are not touched --
+  // src/lib/security/same-origin.ts says why for each.
+  if (!isSameOriginRequest(request)) {
+    console.warn(`Cross-site ${request.method} refused: ${pathname}`)
+    return NextResponse.json({ error: 'Cross-site request refused' }, { status: 403 })
+  }
 
   // The assistant's old subdomain, forwarded rather than left to 404.
   //
