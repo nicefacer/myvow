@@ -1,80 +1,54 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { prisma } from '@/lib/prisma'
 import { companyUrl } from '@/lib/company'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { isOnline } from '@/lib/events-directory'
+import { publicEventBySlug } from '@/lib/events/public-event'
 import { breadcrumbJsonLd, jsonLdGraph, organizationRef, pageMetadata } from '@/lib/seo'
 
 /**
  * Head and structured data for one event page.
  *
- * Same situation as the product layout next door: the page is a client
- * component that fetches the event from /api/events in the browser, so a
- * crawler with JavaScript off reads the word "Loading..." and leaves. The
- * title, description, canonical and the Event node here are server-rendered
- * from the database so the facts survive that.
+ * Reads through `publicEventBySlug`, the same function the page uses, so the
+ * two cannot disagree about which event a slug means or whether it exists.
+ * When this layout had its own prisma query it was also the only thing on the
+ * page looking the event up by slug at all -- the page itself was fetching an
+ * endpoint that ignored the slug and returned whichever event starts next, so
+ * the title described one event and the body showed another.
  *
- * The Event node is worth more than most. An event result in Google carries
- * the date, the location and whether it is online directly in the listing,
- * and those listings are what a search for "marriage retreat" surfaces. Google
- * requires `name`, `startDate` and `location`, so an event missing a start
- * date emits no node at all rather than an invalid one.
+ * An Event node is worth more than most. Google shows the date, the location
+ * and whether it is online directly in the listing, and those listings are
+ * what a search for "marriage retreat" surfaces. `name`, `startDate` and
+ * `location` are required, so an event with no start date emits nothing rather
+ * than an invalid node.
  */
 
 type Params = { params: Promise<{ slug: string }> }
 
-const INDEXABLE_STATUSES = ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING']
-
-async function loadEvent(slug: string) {
-  if (!/^[a-z0-9-]{1,160}$/.test(slug)) return null
-
-  return prisma.event
-    .findUnique({
-      where: { slug },
-      select: {
-        title: true,
-        slug: true,
-        description: true,
-        eventType: true,
-        category: true,
-        startDate: true,
-        endDate: true,
-        timezone: true,
-        location: true,
-        isFree: true,
-        featuredImage: true,
-        status: true,
-      },
-    })
-    .catch(() => null)
-}
-
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
-  const event = await loadEvent(slug)
+  const event = await publicEventBySlug(slug)
 
   if (!event) {
     return { title: 'Event not found · MyVow', robots: { index: false, follow: true } }
   }
 
-  // A cancelled or completed event keeps its page -- people arrive on it from
-  // old links, and a 404 there is unhelpful -- but it has no business ranking.
-  const indexable = INDEXABLE_STATUSES.includes(event.status)
   const when = event.startDate.toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
     timeZone: 'UTC',
   })
+  const summary = (event.description ?? '').replace(/\s+/g, ' ').trim()
 
   return pageMetadata({
     title: event.title,
-    description: `${when} — ${(event.description ?? '').replace(/\s+/g, ' ').trim()}`.slice(0, 300),
+    description: `${when} — ${summary}`.slice(0, 300),
     path: `/events/${event.slug}`,
     keywords: event.category ? [event.category] : undefined,
     image: event.featuredImage ?? undefined,
-    noindex: !indexable,
+    // A sample event is a placeholder, not something to put in the index.
+    noindex: !event.indexable || event.isSample,
   })
 }
 
@@ -87,11 +61,13 @@ export default async function EventLayout({
 }) {
   const { slug } = await params
   const [event, nonce] = await Promise.all([
-    loadEvent(slug),
+    publicEventBySlug(slug),
     headers().then((h) => h.get('x-nonce') ?? undefined),
   ])
 
-  if (!event || !event.startDate) return <>{children}</>
+  // No node for a missing event, and none for a sample: structured data is a
+  // claim that something real is happening on a given date.
+  if (!event || event.isSample) return <>{children}</>
 
   const url = companyUrl(`/events/${event.slug}`)
   const online = isOnline({ eventType: event.eventType, location: event.location })
@@ -108,7 +84,7 @@ export default async function EventLayout({
       event.status === 'CANCELLED'
         ? 'https://schema.org/EventCancelled'
         : 'https://schema.org/EventScheduled',
-    // Google distinguishes the two, and gets the listing wrong if we do.
+    // Google gets the listing wrong if these two are conflated.
     eventAttendanceMode: online
       ? 'https://schema.org/OnlineEventAttendanceMode'
       : 'https://schema.org/OfflineEventAttendanceMode',
@@ -120,6 +96,7 @@ export default async function EventLayout({
           address: event.location ?? undefined,
         },
     organizer: organizationRef(),
+    maximumAttendeeCapacity: event.capacity ?? undefined,
     image: event.featuredImage
       ? [
           event.featuredImage.startsWith('http')
@@ -129,17 +106,19 @@ export default async function EventLayout({
       : undefined,
   }
 
-  // Only a free event gets an offer here. A paid event's price lives in
-  // `ticketTiers`, which is a JSON blob of several tiers -- picking one of
-  // them to advertise as "the" price would be a guess, and a wrong price in a
-  // search result is worse than no price.
+  // Only a free event gets an offer. A paid event's prices live in
+  // `ticketTiers`, a JSON blob of several tiers -- picking one to advertise as
+  // "the" price would be a guess, and a wrong price in a search result is
+  // worse than no price at all.
   if (event.isFree) {
     node.offers = {
       '@type': 'Offer',
       url,
       price: '0',
       priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
+      availability: event.registrationClosed
+        ? 'https://schema.org/SoldOut'
+        : 'https://schema.org/InStock',
     }
   }
 

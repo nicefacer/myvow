@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { COMPANY, companyUrl } from '@/lib/company'
 import { sampleEventsByDate } from '@/lib/events-directory'
 import { listPublicCourses } from '@/lib/course-builder/learning'
+import { LIVE_EVENT_STATUSES } from '@/lib/events/public-event'
+import { INDEXABLE_PRODUCT_STATUSES } from '@/lib/shop/public-product'
 
 /**
  * /sitemap.xml -- the public marketing, programme and legal pages.
@@ -98,7 +100,8 @@ const STATIC_PAGES: { path: string; priority: number; changeFrequency: Entry['ch
 async function eventEntries(now: Date): Promise<Entry[]> {
   const live = await prisma.event
     .findMany({
-      where: { status: { in: ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'] } },
+      // The same statuses the event page treats as indexable, from one list.
+      where: { status: { in: [...LIVE_EVENT_STATUSES] } },
       select: { slug: true, createdAt: true },
       orderBy: { startDate: 'desc' },
       take: 500,
@@ -126,7 +129,8 @@ async function eventEntries(now: Date): Promise<Entry[]> {
 async function productEntries(): Promise<Entry[]> {
   const products = await prisma.product
     .findMany({
-      where: { status: { in: ['PUBLISHED', 'OUT_OF_STOCK'] } },
+      // The same statuses the product page treats as indexable.
+      where: { status: { in: [...INDEXABLE_PRODUCT_STATUSES] } },
       select: { slug: true, updatedAt: true },
       orderBy: { updatedAt: 'desc' },
       take: 500,

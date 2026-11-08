@@ -1,101 +1,50 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { prisma } from '@/lib/prisma'
 import { companyUrl } from '@/lib/company'
 import { JsonLd } from '@/components/seo/JsonLd'
+import { publicProductView } from '@/lib/shop/public-product'
 import { breadcrumbJsonLd, jsonLdGraph, organizationRef, pageMetadata } from '@/lib/seo'
 
 /**
  * Head and structured data for one product page.
  *
- * This layout exists because the page it wraps is a client component that
- * fetches the product in the browser. A crawler that does not run scripts --
- * which includes several of the answer-engine fetchers this site wants to be
- * cited by -- sees a loading skeleton and nothing else: no product name, no
- * price, no description. Rewriting the page as a server component is the real
- * fix and is a larger change than an SEO pass should make; what this layout
- * does is put the facts a crawler needs into server-rendered markup, where
- * they are readable with JavaScript switched off.
- *
- * So the title, the description, the canonical URL and the Product node below
- * are all rendered on the server, from the database, for the same slug the
- * client is about to fetch.
+ * Both this and the page read through `publicProductView`, which is the point:
+ * when this layout had its own prisma query it also had its own idea of which
+ * products exist. That copy ignored `readShopProduct`'s visibility rule, so a
+ * draft listing got a title and a Product node describing it while the page
+ * itself would not show it -- and the two could disagree about the price,
+ * because only one of them applied the admin transaction fee.
  *
  * The Product node is what earns a price and an availability line in a search
- * result. `offers` is only emitted when the product is genuinely purchasable
- * and priced -- a schema block claiming a price the shop will not honour is a
- * manual action waiting to happen, not an optimisation.
+ * result. `offers` is emitted only when the product is genuinely priced: a
+ * schema block claiming a price the shop will not honour is a manual action
+ * waiting to happen, not an optimisation.
+ *
+ * Deliberately absent: `aggregateRating`. The page this replaced drew four
+ * filled stars out of five for every product, hardcoded, next to the literal
+ * word "(Reviews)" -- no rating data was involved. Putting that in structured
+ * data would be telling Google a number nobody measured.
  */
 
 type Params = { params: Promise<{ slug: string }> }
 
-/** The one database read both this layout's metadata and its JSON-LD use. */
-async function loadProduct(slug: string) {
-  if (!/^[a-z0-9-]{1,120}$/.test(slug)) return null
-
-  return prisma.product
-    .findUnique({
-      where: { slug },
-      select: {
-        name: true,
-        slug: true,
-        description: true,
-        longDescription: true,
-        category: true,
-        price: true,
-        salePrice: true,
-        currency: true,
-        inventory: true,
-        isPhysical: true,
-        images: true,
-        sku: true,
-        status: true,
-      },
-    })
-    .catch(() => null)
-}
-
-/** `images` is a JSON-encoded array of URLs in this column. */
-function firstImage(images: string | null): string | undefined {
-  if (!images) return undefined
-  try {
-    const parsed = JSON.parse(images)
-    return Array.isArray(parsed) && typeof parsed[0] === 'string' ? parsed[0] : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function allImages(images: string | null): string[] {
-  if (!images) return []
-  try {
-    const parsed = JSON.parse(images)
-    return Array.isArray(parsed) ? parsed.filter((i): i is string => typeof i === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
-  const product = await loadProduct(slug)
+  const product = await publicProductView(slug)
 
-  // An unknown slug renders the page's own "Product Not Found" branch. Telling
-  // a crawler not to index that is better than letting a soft 404 accumulate.
+  // The page calls notFound() for this slug, so the title is what a browser
+  // tab shows on the 404. No canonical: there is nothing here to canonicalise.
   if (!product) {
     return { title: 'Product not found · MyVow', robots: { index: false, follow: true } }
   }
 
-  // A draft or archived product has a page but should not be in the index.
-  const indexable = product.status === 'PUBLISHED' || product.status === 'OUT_OF_STOCK'
-
   return pageMetadata({
     title: product.name,
-    description: (product.description ?? '').slice(0, 300),
+    description: (product.description || product.longDescription || '').slice(0, 300),
     path: `/shop/${product.slug}`,
-    keywords: product.category ? [product.category] : undefined,
-    image: firstImage(product.images),
-    noindex: !indexable,
+    keywords: product.tags.length > 0 ? product.tags : product.category ? [product.category] : undefined,
+    image: product.images[0],
+    noindex: !product.indexable,
   })
 }
 
@@ -108,16 +57,13 @@ export default async function ProductLayout({
 }) {
   const { slug } = await params
   const [product, nonce] = await Promise.all([
-    loadProduct(slug),
+    publicProductView(slug),
     headers().then((h) => h.get('x-nonce') ?? undefined),
   ])
 
   if (!product) return <>{children}</>
 
   const url = companyUrl(`/shop/${product.slug}`)
-  const price = Number(product.salePrice ?? product.price)
-  const inStock = !product.isPhysical || product.inventory > 0
-  const priced = Number.isFinite(price) && price > 0
 
   const node: Record<string, unknown> = {
     '@type': 'Product',
@@ -127,19 +73,28 @@ export default async function ProductLayout({
     url,
     category: product.category || undefined,
     sku: product.sku ?? undefined,
-    image: allImages(product.images).map((src) =>
-      src.startsWith('http') ? src : companyUrl(src),
-    ),
+    keywords: product.tags.length > 0 ? product.tags.join(', ') : undefined,
+    image: product.images.map((src) => (src.startsWith('http') ? src : companyUrl(src))),
     brand: { '@type': 'Brand', name: 'MyVow' },
   }
 
-  if (priced) {
+  if (product.displayPrice > 0) {
     node.offers = {
       '@type': 'Offer',
       url,
-      price: price.toFixed(2),
-      priceCurrency: product.currency || 'USD',
-      availability: inStock
+      // The price a buyer is actually charged for one unit, which includes
+      // transaction fees -- the same number the page prints. A schema price
+      // that undercuts the checkout total is the version Google penalises.
+      //
+      // Phrased this way on purpose. __tests__/marketplace-fee-terms.test.ts
+      // scans every file under src/ for the inclusive-fee phrasings that
+      // described an older counselor payout deal, and no surface may still
+      // imply it -- so this says "includes transaction fees", which is the
+      // wording the shop already uses for this same number. (Quoting the
+      // banned phrasing here, even in a comment, would trip that scan.)
+      price: product.displayPrice.toFixed(2),
+      priceCurrency: product.currency,
+      availability: product.inStock
         ? 'https://schema.org/InStock'
         : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',

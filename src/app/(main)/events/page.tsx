@@ -6,17 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Calendar, MapPin, Users, Clock, Video, ChevronRight } from 'lucide-react'
-import { sampleEventsByDate, isOnline, type DisplayEvent } from '@/lib/events-directory'
-
-/** Keys match the EventType enum in prisma/schema.prisma. */
-const EVENT_TYPE_COLORS: Record<string, string> = {
-  WORKSHOP: 'bg-rose-200 text-plum-900',
-  SEMINAR: 'bg-plum-100 text-plum-800',
-  CONFERENCE: 'bg-rose-100 text-rose-700',
-  RETREAT: 'bg-leaf-100 text-leaf-700',
-  WEBINAR: 'bg-mv-mist text-mv-plum',
-  COMMUNITY_EVENT: 'bg-plum-100 text-plum-700',
-}
+import {
+  sampleEventsByDate,
+  isOnline,
+  EVENT_TYPE_COLORS,
+  eventTypeLabel as label,
+  type DisplayEvent,
+} from '@/lib/events-directory'
 
 const TYPES = [
   'All',
@@ -27,14 +23,6 @@ const TYPES = [
   'WEBINAR',
   'COMMUNITY_EVENT',
 ] as const
-
-function label(type: string): string {
-  if (type === 'All') return 'All'
-  return type
-    .split('_')
-    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
-    .join(' ')
-}
 
 export default function EventsPage() {
   const [events, setEvents] = useState<DisplayEvent[]>([])
