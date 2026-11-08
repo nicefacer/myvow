@@ -57,8 +57,10 @@ function productRow(over: Record<string, unknown> = {}) {
     isPhysical: true,
     sku: 'SKU-1',
     status: 'PUBLISHED',
+    // The encodings lib/shop/products.ts actually writes: images as a JSON
+    // array, tags comma-joined.
     images: JSON.stringify(['https://cdn.example.test/a.png', '/local/b.png']),
-    tags: JSON.stringify(['marriage', 'devotional']),
+    tags: 'marriage,devotional',
     shippingCents: null,
     ...over,
   }
@@ -79,7 +81,7 @@ describe('publicProductView', () => {
     expect(product?.images[0]).not.toBe('[')
   })
 
-  it('decodes the tags JSON column, so rendering them cannot throw', async () => {
+  it('decodes the comma-joined tags column, so rendering them cannot throw', async () => {
     readShopProduct.mockResolvedValue(productRow())
     const product = await publicProductView('a-marriage-rebuilt')
 

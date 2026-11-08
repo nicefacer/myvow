@@ -15,6 +15,7 @@ import { rateLimit } from '@/lib/rate-limit'
 import { handle, requireActor, limitWrites } from '@/lib/coach-storefront/http'
 import { createShopProduct } from '@/lib/shop/products'
 import { withDisplayPrices } from '@/lib/shop/display'
+import { withParsedListsAll } from '@/lib/shop/serialize'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,7 +52,13 @@ export async function GET(request: NextRequest) {
     prisma.product.count({ where }),
   ])
 
-  return NextResponse.json({ products: await withDisplayPrices(products), total, page, totalPages: Math.ceil(total / limit) })
+  // withParsedListsAll decodes the `images` and `tags` columns, which are
+  // stored as a JSON array and a comma-joined list. Without it every consumer
+  // got a string where its `Product` type promised an array -- a broken
+  // thumbnail on each card, and a crash on any product with tags. See
+  // lib/shop/serialize.ts.
+  const decorated = withParsedListsAll(await withDisplayPrices(products))
+  return NextResponse.json({ products: decorated, total, page, totalPages: Math.ceil(total / limit) })
 }
 
 export async function POST(request: NextRequest) {
