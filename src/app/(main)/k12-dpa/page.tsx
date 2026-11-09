@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import {
   K12_STUDENT_SERVICE_AVAILABLE,
@@ -32,6 +32,7 @@ import {
  * cannot offer is a report number.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/k12-dpa') },
   title: 'Data Processing Agreement: US K-12 · MyVow',
   description:
     'The data processing agreement for a US school or district licensing MyVow: roles, instructions, FERPA and student-privacy commitments, sub-processors, individual requests, security measures, breach notification and deletion.',

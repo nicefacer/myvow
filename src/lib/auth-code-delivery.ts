@@ -61,6 +61,9 @@ export function smsConfigured(): boolean {
 function devEchoEnabled(): boolean {
   if (process.env.NODE_ENV === 'production') return false
   if (process.env.SMTP_HOST) return false
+  // Real mail through Mailtrap means real codes go by mail, never to a console.
+  // Not consulted under Jest, where src/lib/email.ts never uses Mailtrap either.
+  if (!process.env.JEST_WORKER_ID && process.env.MAILTRAP_API_TOKEN?.trim()) return false
   const flag = process.env.AUTH_CODE_DEV_ECHO?.trim().toLowerCase()
   return flag === '1' || flag === 'true'
 }
@@ -68,8 +71,8 @@ function devEchoEnabled(): boolean {
 /**
  * Send the code. Throws when nothing got through.
  *
- * Failing loudly is the point. sendEmail returns early when SMTP_HOST is
- * unset, so a delivery module that swallowed errors would write a code row,
+ * Failing loudly is the point. sendEmail returns early when no mail service
+ * is configured, so a delivery module that swallowed errors would write a code row,
  * report success, and leave the member watching a five-minute countdown for a
  * message that was never sent, typing a code they never received and burning
  * attempts doing it. The error message never carries the code.

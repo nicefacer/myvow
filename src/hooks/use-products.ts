@@ -20,6 +20,14 @@ interface Product {
   inventory: number
   /** Digital products have no stock; only physical goods sell out. */
   isPhysical?: boolean
+  /**
+   * Arrays, and now genuinely arrays. These two are stored as strings -- a
+   * JSON array for images, a comma-joined list for tags -- and nothing used to
+   * decode them, so this declaration was a promise the data did not keep:
+   * `images[0]` returned the character `[` and `tags.map` threw. Both
+   * /api/products routes decode them now (lib/shop/serialize.ts), so anything
+   * reading this type gets what it says.
+   */
   images: string[]
   tags: string[]
   featured: boolean

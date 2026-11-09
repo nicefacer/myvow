@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import {
   K12_STUDENT_SERVICE_AVAILABLE,
@@ -38,6 +38,7 @@ import {
  * a procurement questionnaire; a VPAT that does not exist is not.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/k12-terms') },
   title: 'Terms of Service: US K-12 · MyVow',
   description:
     'The agreement for a US school, district or state educational agency licensing MyVow: what staff can use today, the student-facing service in development and what must be in place before a student uses it, FERPA and student-privacy handling, public-sector terms, fees, termination and liability.',

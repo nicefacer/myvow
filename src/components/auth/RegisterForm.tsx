@@ -66,6 +66,7 @@ export function RegisterForm({
     confirmPassword: '',
   })
   const [captchaToken, setCaptchaToken] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [captchaUnavailable, setCaptchaUnavailable] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -92,6 +93,10 @@ export function RegisterForm({
       setError('Please complete the captcha below.')
       return
     }
+    if (!acceptedTerms) {
+      setError('Please read and accept the Terms & Conditions to continue.')
+      return
+    }
 
     setLoading(true)
     try {
@@ -105,6 +110,7 @@ export function RegisterForm({
           password: form.password,
           captchaToken,
           referralCode,
+          acceptedTerms,
         }),
       })
 
@@ -238,6 +244,32 @@ export function RegisterForm({
           />
         </div>
 
+        <label htmlFor="acceptedTerms" className="flex items-start gap-3 text-xs text-mv-ink/70 leading-relaxed">
+          <input
+            id="acceptedTerms"
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-mv-plum"
+            checked={acceptedTerms}
+            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            required
+          />
+          <span>
+            I have read and agree to the{' '}
+            <Link href="/terms" className="underline hover:text-mv-plum" target="_blank">
+              Terms &amp; Conditions
+            </Link>{' '}
+            and{' '}
+            <Link href="/privacy" className="underline hover:text-mv-plum" target="_blank">
+              Privacy Policy
+            </Link>
+            , including that{' '}
+            <Link href="/terms#ai-makes-mistakes" className="underline hover:text-mv-plum" target="_blank">
+              AI makes mistakes
+            </Link>
+            .
+          </span>
+        </label>
+
         <CapCaptcha
           onChange={handleCaptcha}
           onUnavailable={setCaptchaUnavailable}
@@ -252,18 +284,6 @@ export function RegisterForm({
           {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
           Create account
         </Button>
-
-        <p className="text-xs text-mv-ink/45 text-center leading-relaxed">
-          By creating an account you agree to our{' '}
-          <Link href="/terms" className="underline hover:text-mv-plum">
-            Terms &amp; Conditions
-          </Link>{' '}
-          and{' '}
-          <Link href="/privacy" className="underline hover:text-mv-plum">
-            Privacy Policy
-          </Link>
-          .
-        </p>
       </form>
 
       <p className="text-sm text-mv-ink/60 text-center">

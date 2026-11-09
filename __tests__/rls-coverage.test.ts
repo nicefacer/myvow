@@ -136,8 +136,8 @@ describe('RLS coverage contract', () => {
     expect(unexpected).toEqual([])
   })
 
-  it('covers all 211 application tables', () => {
-    expect(RLS_COVERED_TABLES.length).toBe(211)
+  it('covers all 212 application tables', () => {
+    expect(RLS_COVERED_TABLES.length).toBe(212)
   })
 })
 

@@ -5,6 +5,21 @@ import { Heart, BookOpen, Users, Lightbulb, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { listPublishedPrograms } from '@/lib/listings/directory'
 import { ProgramDirectory } from '@/components/listings/ProgramDirectory'
+import { pageMetadata } from '@/lib/seo'
+
+export const metadata = pageMetadata({
+  title: 'Marriage Restoration Programs — Counseling, Courses and Groups',
+  description:
+    'Christ-centered programs for couples in crisis: marriage counseling, restoration courses, mentoring and small groups, plus programs led by others in the MyVow community.',
+  path: '/programs',
+  keywords: [
+    'marriage restoration program',
+    'christian marriage course',
+    'marriage counseling program',
+    'couples small group',
+    'marriage mentoring',
+  ],
+})
 
 const PROGRAMS = [
   {

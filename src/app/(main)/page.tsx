@@ -9,10 +9,55 @@ import { LatestPosts } from '@/components/marketing/LatestPosts'
 import { HomeTestimonials } from '@/components/marketing/HomeTestimonials'
 import { AnchorLink } from '@/components/ui/anchor-link'
 import { LogoMark } from '@/components/brand/Logo'
+import { headers } from 'next/headers'
+import { JsonLd } from '@/components/seo/JsonLd'
+import { jsonLdGraph, organizationJsonLd, pageMetadata, webSiteJsonLd } from '@/lib/seo'
 
-export default function Home() {
+/**
+ * The homepage had no metadata of its own, so it inherited the (main) layout's
+ * title and description -- the same pair every other page under that layout
+ * inherited. It also had no canonical, which matters here because the site is
+ * reachable on `myvow.online` and `www.myvow.online` and the homepage is the
+ * one URL every external link points at.
+ *
+ * The description below leads with what someone in trouble would actually type
+ * into a search box, rather than with the organisation's name.
+ */
+export const metadata = pageMetadata({
+  title: 'MyVow — Christian Marriage Restoration, Counseling and Community',
+  description:
+    'Rebuild your marriage on God’s Word with scripture-anchored guidance, Christ-centered counseling, courses and a praying community. Start free with MyVow.',
+  path: '/',
+  keywords: [
+    'christian marriage restoration',
+    'marriage counseling',
+    'faith-based marriage help',
+    'save my marriage',
+    'christian marriage counseling online',
+    'marriage restoration ministry',
+    'biblical marriage advice',
+  ],
+})
+
+export default async function Home() {
+  // The CSP carries no 'unsafe-inline' for scripts, so JSON-LD needs the nonce
+  // the middleware put on the request.
+  const nonce = (await headers()).get('x-nonce') ?? undefined
+
   return (
     <>
+      {/*
+        The Organization and WebSite nodes for the whole site, defined here
+        because the homepage is the one page that is about the site itself.
+
+        This also repairs a reference that was already being made: every blog
+        article's JSON-LD names `${siteOrigin}/#organization` as its publisher
+        (see lib/blog-seo.ts), but no page defined that node, so the @id
+        resolved to nothing. A dangling @id tells a consumer no more than an
+        absent one -- the articles claimed a publisher that did not exist.
+      */}
+      <JsonLd data={jsonLdGraph(organizationJsonLd(), webSiteJsonLd())} nonce={nonce} />
+
       {/* Hero Section - Eye-Catching Full Screen */}
       <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
         {/* Animated Background */}

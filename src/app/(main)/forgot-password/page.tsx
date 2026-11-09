@@ -3,6 +3,8 @@ import { brandForHeaders } from '@/lib/auth-brand'
 import { ForgotPasswordPanel } from '@/components/auth/ForgotPasswordPanel'
 
 export const metadata: Metadata = {
+  // Credential flow. No search intent, and nothing to rank.
+  robots: { index: false, follow: true },
   title: 'Reset your password - MyVow',
   description: 'Request a link to choose a new password.',
 }

@@ -1,143 +1,114 @@
-'use client'
-
-import { useState } from 'react'
-import { useParams } from 'next/navigation'
-import Image from 'next/image'
-import { useProduct } from '@/hooks/use-products'
-import { useCart } from '@/hooks/use-cart'
-import { Button } from '@/components/ui/button'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { ArrowLeft, Truck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/utils'
-import { ShoppingCart, Minus, Plus, Heart, Share2, ArrowLeft, Star, Truck } from 'lucide-react'
-import Link from 'next/link'
+import { publicProductView } from '@/lib/shop/public-product'
+import { ProductGallery } from '@/components/shop/ProductGallery'
+import { ProductPurchasePanel } from '@/components/shop/ProductPurchasePanel'
 
-export default function ProductDetailPage() {
-  const params = useParams()
-  const slug = params.slug as string
-  const { product, loading, error } = useProduct(slug)
-  const { addItem } = useCart()
-  const [quantity, setQuantity] = useState(1)
-  const [selectedImage, setSelectedImage] = useState(0)
+/**
+ * One product's public page, server-rendered.
+ *
+ * It used to be a client component that fetched /api/products/[slug] in the
+ * browser. Everything that makes a product page worth indexing -- the name,
+ * the price, the description, the stock line -- arrived after that fetch, so a
+ * crawler that does not run scripts saw a grey loading skeleton and left. The
+ * sibling layout had been given server-rendered metadata and a Product schema
+ * node to compensate, but metadata describing a page whose body is empty is
+ * only half an answer.
+ *
+ * Now the body is HTML. The two things that genuinely need to be interactive
+ * are client islands: the image gallery and the quantity-and-cart panel.
+ *
+ * `force-dynamic` because the price includes the admin transaction fee, which
+ * an admin can change at any time, and because an unpublished product is
+ * visible to its own seller -- both make this per-request, not cacheable.
+ */
+export const dynamic = 'force-dynamic'
 
-  if (loading) {
-    return (
-      <div className="container mx-auto px-4 py-16">
-        <div className="grid md:grid-cols-2 gap-8">
-          <div className="aspect-square bg-gray-200 animate-pulse rounded-lg" />
-          <div className="space-y-4">
-            <div className="h-8 bg-gray-200 animate-pulse rounded w-3/4" />
-            <div className="h-6 bg-gray-200 animate-pulse rounded w-1/4" />
-            <div className="h-24 bg-gray-200 animate-pulse rounded" />
-          </div>
-        </div>
-      </div>
-    )
-  }
+export default async function ProductDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>
+}) {
+  const { slug } = await params
+  const product = await publicProductView(slug)
 
-  if (error || !product) {
-    return (
-      <div className="container mx-auto px-4 py-16 text-center">
-        <h2 className="text-2xl font-bold mb-4">Product Not Found</h2>
-        <Link href="/shop"><Button>Back to Shop</Button></Link>
-      </div>
-    )
-  }
+  // A real 404, not a soft one. The old page rendered "Product Not Found" with
+  // a 200, which teaches a crawler that every bad slug is a valid thin page.
+  if (!product) notFound()
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <Link href="/shop" className="inline-flex items-center gap-2 text-gray-600 hover:text-plum-800 mb-6">
+      <Link
+        href="/shop"
+        className="inline-flex items-center gap-2 text-gray-600 hover:text-plum-800 mb-6"
+      >
         <ArrowLeft className="h-4 w-4" /> Back to Shop
       </Link>
 
       <div className="grid md:grid-cols-2 gap-8">
-        {/* Images */}
-        <div>
-          <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden relative">
-            {product.images?.[selectedImage] ? (
-              <Image src={product.images[selectedImage]} alt={product.name} fill className="object-cover" />
-            ) : (
-              <div className="flex items-center justify-center h-full text-gray-400">
-                <ShoppingCart className="h-20 w-20" />
-              </div>
-            )}
-          </div>
-          {product.images?.length > 1 && (
-            <div className="flex gap-2 mt-4">
-              {product.images.map((img: string, i: number) => (
-                <button
-                  key={i}
-                  onClick={() => setSelectedImage(i)}
-                  className={`w-16 h-16 rounded border-2 overflow-hidden ${i === selectedImage ? 'border-plum-800' : 'border-gray-200'}`}
-                >
-                  <Image src={img} alt="" width={64} height={64} className="object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <ProductGallery images={product.images} name={product.name} />
 
-        {/* Details */}
         <div>
-          <Badge variant="outline" className="mb-2">{product.category}</Badge>
+          {product.category && (
+            <Badge variant="outline" className="mb-2">
+              {product.category}
+            </Badge>
+          )}
           <h1 className="text-3xl font-bold font-serif mb-2">{product.name}</h1>
 
-          <div className="flex items-center gap-4 mb-4">
-            <div className="flex items-center gap-1">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} className={`h-4 w-4 ${i < 4 ? 'text-rose-400 fill-rose-400' : 'text-gray-300'}`} />
-              ))}
-            </div>
-            <span className="text-sm text-gray-500">(Reviews)</span>
-          </div>
-
-          <div className="flex items-baseline gap-3 mb-6">
-            <span className="text-3xl font-bold text-plum-800">{formatCurrency(product.displayPrice ?? product.price)}</span>
-            {product.compareAtPrice && (
-              <span className="text-xl text-gray-400 line-through">{formatCurrency(product.compareAtPrice)}</span>
+          <div className="flex items-baseline gap-3 mb-2">
+            <span className="text-3xl font-bold text-plum-800">
+              {formatCurrency(product.displayPrice)}
+            </span>
+            {product.compareAtPrice !== null && (
+              <span className="text-xl text-gray-400 line-through">
+                {formatCurrency(product.compareAtPrice)}
+              </span>
             )}
           </div>
-          <p className="text-xs text-slate-500">Includes transaction fees{product.shippingPerUnit ? ` -- plus ${formatCurrency(product.shippingPerUnit)} shipping` : ''}. Tax, where it applies, is added at checkout.</p>
+          <p className="text-xs text-slate-500 mb-6">
+            Includes transaction fees
+            {product.shippingPerUnit
+              ? ` -- plus ${formatCurrency(product.shippingPerUnit)} shipping`
+              : ''}
+            . Tax, where it applies, is added at checkout.
+          </p>
 
-          <p className="text-gray-600 mb-6 leading-relaxed">{product.description}</p>
+          {/*
+            whitespace-pre-wrap so an authored description keeps its paragraphs.
+            The old page collapsed them into one block.
+          */}
+          <p className="text-gray-600 mb-6 leading-relaxed whitespace-pre-wrap">
+            {product.longDescription ?? product.description}
+          </p>
 
-          <div className="flex items-center gap-3 mb-4 text-sm text-gray-600">
-            <Truck className="h-4 w-4" />
-            <span>Free shipping on orders over $50</span>
-          </div>
-
-          <div className="flex items-center gap-4 mb-6">
-            <div className="flex items-center border rounded-lg">
-              <button onClick={() => setQuantity(q => Math.max(1, q - 1))} className="p-2 hover:bg-gray-100"><Minus className="h-4 w-4" /></button>
-              <span className="px-4 py-2 font-medium">{quantity}</span>
-              <button onClick={() => setQuantity(q => q + 1)} className="p-2 hover:bg-gray-100"><Plus className="h-4 w-4" /></button>
+          {product.isPhysical && (
+            <div className="flex items-center gap-3 mb-4 text-sm text-gray-600">
+              <Truck className="h-4 w-4" />
+              <span>Free shipping on orders over $50</span>
             </div>
-            <span className="text-sm text-gray-500">
-              {product.isPhysical === false ? 'Digital download' : product.inventory > 0 ? `${product.inventory} in stock` : 'Out of stock'}
-            </span>
-          </div>
+          )}
 
-          <div className="flex gap-3">
-            <Button
-              className="flex-1 gap-2"
-              size="lg"
-              disabled={product.isPhysical !== false && product.inventory < 1}
-              onClick={() => {
-                for (let i = 0; i < quantity; i++) {
-                  addItem({ productId: product.id, name: product.name, slug: product.slug, price: product.displayPrice ?? product.price, image: product.images?.[0] })
-                }
-              }}
-            >
-              <ShoppingCart className="h-5 w-5" />
-              Add to Cart
-            </Button>
-            <Button variant="outline" size="lg"><Heart className="h-5 w-5" /></Button>
-            <Button variant="outline" size="lg"><Share2 className="h-5 w-5" /></Button>
-          </div>
+          <ProductPurchasePanel
+            productId={product.id}
+            name={product.name}
+            slug={product.slug}
+            price={product.displayPrice}
+            image={product.images[0]}
+            inStock={product.inStock}
+            isPhysical={product.isPhysical}
+            inventory={product.inventory}
+          />
 
-          {product.tags?.length > 0 && (
+          {product.tags.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-6">
-              {product.tags.map((tag: string) => (
-                <Badge key={tag} variant="outline">{tag}</Badge>
+              {product.tags.map((tag) => (
+                <Badge key={tag} variant="outline">
+                  {tag}
+                </Badge>
               ))}
             </div>
           )}

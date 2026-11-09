@@ -85,6 +85,7 @@ export async function GET() {
       xpEvents,
       badges,
       humanReviews,
+      agreements,
     ] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
@@ -163,6 +164,16 @@ export async function GET() {
           briefModel: true,
         },
       }),
+      // RLS-enforced, so read as the member. The reference code is not
+      // selected: it is staff's handle on the record, and the owner's rule is
+      // that the member is never shown it. What they agreed to is theirs.
+      withRls(userId, 'MEMBER', (tx) =>
+        tx.conversationAgreement.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'asc' },
+          select: { kind: true, encryptedSummary: true, conversationId: true, createdAt: true },
+        })
+      ),
     ])
 
     const payload = {
@@ -202,6 +213,12 @@ export async function GET() {
       communityComments,
       payments,
       chatFeedback: feedback,
+      conversationAgreements: agreements.map((a) => ({
+        kind: a.kind,
+        summary: decryptFromBytes(Buffer.from(a.encryptedSummary)),
+        conversationId: a.conversationId,
+        createdAt: a.createdAt,
+      })),
       gamification: { streak, xpEvents, badges },
       // Mapped field by field rather than spread, so the shape of this part of
       // the download is stated in one place and a column added to

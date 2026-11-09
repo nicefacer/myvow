@@ -35,6 +35,7 @@ import { activeBoostPrice, isBoostPlacement } from '@/lib/pricing/boost-pricing'
 import { canBoost, isWalletBoostType, type WalletBoostType } from '@/lib/boost/ownership'
 import { notify } from '@/lib/notifications/notify'
 import { dashboardLink } from '@/lib/notifications/links'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 
 // The payable set lives in lib/boost/ownership.ts, next to the rule about who
 // may boost each one, rather than being spelled a second time here.
@@ -70,6 +71,10 @@ export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions)
   const userId = (session?.user as { id?: unknown } | undefined)?.id
   if (typeof userId !== 'string' || !userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // A successful boost sends a billing notice (notify below).
+  const limited = emailRateLimit('boost-payment', userId, EMAIL_LIMITS.memberPurchase)
+  if (limited) return limited
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   const entityId = body?.entityId

@@ -22,7 +22,7 @@
  * Plain ASCII only, like the rest of this repository.
  */
 
-import { sendEmail } from '@/lib/email'
+import { mailDeliveryConfigured, sendEmail } from '@/lib/email'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 
 /**
@@ -223,8 +223,8 @@ const CODE_WORDING = {
  * ChatRestore will never ask for the code is the one line that stops a
  * phishing attempt from working, so it stays in every variant.
  *
- * Throws when SMTP is not configured rather than returning quietly. sendEmail
- * no-ops without SMTP_HOST, which for a newsletter is a harmless dev
+ * Throws when no mail service is configured rather than returning quietly.
+ * sendEmail no-ops without one, which for a newsletter is a harmless dev
  * convenience and for a code is a reported delivery that never happened --
  * leaving someone watching a five-minute countdown for a message nobody sent.
  */
@@ -240,8 +240,8 @@ export async function sendChatRestoreVerificationCodeEmail({
   purpose?: 'LOGIN' | 'STEP_UP'
 }) {
   const wording = CODE_WORDING[purpose]
-  if (!process.env.SMTP_HOST) {
-    throw new Error('SMTP_HOST is not set')
+  if (!mailDeliveryConfigured()) {
+    throw new Error('No mail service is configured (MAILTRAP_API_TOKEN or SMTP_HOST)')
   }
   // Generic subject on purpose: sendEmail logs subjects, and the code must
   // appear in the body and nowhere else.

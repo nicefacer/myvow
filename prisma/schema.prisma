@@ -111,6 +111,7 @@ model User {
   marriageEvents       MarriageEvent[]
   covenantPayments     CovenantPayment[]
   chatFeedback         ChatFeedback[]
+  conversationAgreements ConversationAgreement[]
   streak               Streak?
   userBadges           UserBadge[]
   xpEvents             XPEvent[]
@@ -3043,6 +3044,41 @@ model AiChatMessage {
 
   @@index([conversationId, createdAt])
   @@map("ai_chat_messages")
+}
+
+/// Something a member clearly agreed to in a ChatRestore conversation: a next
+/// step, an assignment, a fact confirmed, consent to be handed to a person, or
+/// a piece of guidance they said helped.
+///
+/// Each row carries a reference code staff can quote later. The member is
+/// never shown it -- the owner's rule -- though the agreement itself is theirs
+/// and appears in their data export. The summary is lifted out of a counseling
+/// conversation, so it is sealed with the same envelope as a chat message.
+model ConversationAgreement {
+  id            String @id @default(cuid())
+  /// Unguessable, and the only identifier staff should quote. See
+  /// src/lib/chatrestore/agreements.ts.
+  referenceCode String @unique
+  userId        String
+  user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The thread it was made in. Not a foreign key, on purpose: a thread can be
+  /// deleted or closed by a panic, and the record of what was agreed must not
+  /// cascade away with it. Account deletion removes these explicitly.
+  conversationId String?
+
+  /// One of AGREEMENT_KINDS in src/lib/covenant-response-schema.ts, enforced by
+  /// a CHECK constraint in the migration.
+  kind String
+
+  encryptedSummary Bytes
+  keyVersion       Int   @default(2)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([conversationId, createdAt])
+  @@map("conversation_agreements")
 }
 
 // ===========================================================================

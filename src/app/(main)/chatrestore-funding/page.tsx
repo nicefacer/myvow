@@ -5,8 +5,10 @@ import { SupporterForm } from '@/components/chatrestore/supporter-form'
 import { MyVowAIFAQ } from '@/components/chatrestore/faq'
 import { PLAN_PRICE } from '@/lib/pricing'
 import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
+import { companyUrl } from '@/lib/company'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/chatrestore-funding') },
   title: 'MyVow | ChatRestore Pre-Seed',
   description: 'A focused pre-seed opportunity to build and validate faith-informed support for people navigating marital strain.',
   openGraph: {

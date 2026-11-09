@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { notifyUser } from '@/lib/notifications/emit'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 import { isPaidListing, publishListing } from '@/lib/listings/listings'
 import { statusAfterApproval } from '@/lib/listings/input'
 
@@ -34,6 +35,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!staff || !['STAFF', 'ADMIN', 'SUPER_ADMIN'].includes(staff.role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
+
+  // Each decision emails the person who submitted the promotion (notifyUser below).
+  const limited = emailRateLimit('admin-promotion-decision', staff.id, EMAIL_LIMITS.staffDecision)
+  if (limited) return limited
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {

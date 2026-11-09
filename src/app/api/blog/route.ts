@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { userFromSession, isAdminRole } from '@/lib/security/session-user'
 import { slugify } from '@/lib/utils'
 import { sanitizeArticleHtml, sanitizePlainText } from '@/lib/security/sanitize-html'
 import {
@@ -115,8 +116,9 @@ export async function POST(request: NextRequest) {
   const existingSlug = await prisma.blogPost.findUnique({ where: { slug } })
   const finalSlug = existingSlug ? `${slug}-${Date.now()}` : slug
 
-  const userRole = (session.user as any).role
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN'
+  // Publishing past the approval step is decided by the role in the database,
+  // not the one frozen into the session token at sign-in.
+  const isAdmin = isAdminRole((await userFromSession(session))?.role)
   const finalAudience = audience === 'COMMUNITY' ? 'COMMUNITY' : 'PUBLIC'
   // A COMMUNITY post never leaves the community, so it skips the public-site
   // approval gate and publishes immediately. A PUBLIC post keeps the existing

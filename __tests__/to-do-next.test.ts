@@ -95,11 +95,11 @@ describe('the planned-work register', () => {
   })
 
   it('puts the nearest action first', () => {
-    // The order is the editorial claim this page makes: the playbook is this
-    // month's work, Phase 3 is a year-long proposal nobody has approved. A
-    // later row inserted at the top would quietly change what the page says is
-    // being worked on.
-    expect(PLANNED_WORK[0].slug).toBe('myvow-first-paid-customers-playbook')
+    // The order is the editorial claim this page makes: the model training is
+    // the work in hand, the playbook is this month's, Phase 3 is a year-long
+    // proposal nobody has approved. A later row inserted at the top would
+    // quietly change what the page says is being worked on.
+    expect(PLANNED_WORK[0].slug).toBe('chatrestore-training-data-research')
     expect(PLANNED_WORK[PLANNED_WORK.length - 1].slug).toBe('myvow-phase-3')
   })
 })

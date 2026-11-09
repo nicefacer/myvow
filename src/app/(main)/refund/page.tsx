@@ -5,8 +5,10 @@ import { LEGAL } from '@/lib/legal'
 import { describeRefundTiming } from '@/lib/money/refund-window'
 import { digitalRefundHours, refundPolicyEffectiveAt } from '@/lib/money/refund-policy'
 import { refundBandCeilingBps, refundBandFloorBps } from '@/lib/money/refund-band'
+import { companyUrl } from '@/lib/company'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/refund') },
   title: 'Refund Policy · MyVow',
   description:
     'When you can get your money back from MyVow: the weekly refund cycle, full refunds, the 7-hour window on digital products, how a refund on work is settled, and how a dispute is resolved.',

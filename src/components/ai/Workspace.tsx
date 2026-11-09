@@ -35,6 +35,8 @@ import { WorkspaceAccountMenu } from '@/components/ai/WorkspaceAccountMenu'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
+import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
+import { WebSources, type WebSource } from '@/components/chatrestore/WebSources'
 
 /**
  * The six sidebar surfaces, now real.
@@ -127,6 +129,7 @@ interface StructuredResponse {
   follow_up_questions?: string[]
   human_escalation?: { required?: boolean; category?: string | null; reason?: string | null }
   upgrade_required?: boolean
+  web_sources?: WebSource[]
 }
 
 interface ChatMessage {
@@ -737,6 +740,7 @@ export function Workspace({
               ChatRestore offers pastoral guidance, not legal, medical or clinical advice. In immediate
               danger, contact your local emergency number.
             </p>
+            <AiDisclosureNote tone="dark" />
           </div>
         </div>
       </div>
@@ -884,6 +888,8 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
           <p className="italic text-[#b4b4b4]">{s.personalised_prayer}</p>
         </Block>
       )}
+
+      <WebSources sources={s.web_sources} tone="dark" />
 
       {!!s.confirmed_facts?.length && (
         <Block title="What I have understood">

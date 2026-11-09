@@ -55,9 +55,10 @@ export interface PlannedWorkDoc {
 export const TO_DO_NEXT_DIR = path.join(process.cwd(), 'docs', 'to-do-next')
 
 /**
- * Nearest action first: the training-data research is what the model work
- * needs now, the playbook is work for this month, the content research is the
- * quarter, Phase 3 is the year and is not approved. The page renders in this
+ * Nearest action first: the training-data research and its runbook are what
+ * the model work needs now, the playbook is work for this month, the content
+ * research is the quarter, the doctors marketplace waits on counsel, and
+ * Phase 3 is the year and is not approved. The page renders in this
  * order, so the row at the top is the one being worked.
  */
 export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
@@ -83,6 +84,30 @@ export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
     ],
     file: 'chatrestore-training-data-research.md',
     downloadName: 'ChatRestore-Training-Data-Research.md',
+  },
+  {
+    slug: 'chatrestore-training-runbook',
+    title: 'ChatRestore Training Runbook',
+    kicker: 'ChatRestore · Model training',
+    status: 'DRAFT',
+    dated: '6 November 2026',
+    summary:
+      'The step-by-step companion to the data research: how to gather the corpora, train stages 01 to 03 on Kaggle for free, and serve the adapter on RunPod behind the existing app, under a $50 cap. It also maps the ten ChatRestore behaviours the owner set to the layer that delivers each one.',
+    decides:
+      'The tooling (Transformers, PEFT, TRL and bitsandbytes on Kaggle; vLLM on RunPod), the LoRA target set (attention plus the shared expert, about 77M parameters, not every expert), and that switching inference to RunPod is a change of environment variables, not code. It names a go/no-go smoke test for whether the 35B model runs on Kaggle at all, with a paid fallback.',
+    nextStep:
+      'Do Phase 0 and Phase 1 (accounts, then the licence manifest and permission emails), and start the counsellor-written stage 03 exemplars in week one, because they are the slowest part and nothing downloadable replaces them.',
+    contents: [
+      'What this run can and cannot deliver, stage by stage, and the budget',
+      'Facts from the model config and this repository that shape every step',
+      'Gathering and de-identifying the data, with code for a Kaggle CPU notebook',
+      'The 35B smoke test, pass criteria and the RunPod fallback',
+      'Training stages 01 to 03 as one adapter, resumable across Kaggle sessions',
+      'Evaluation, serving on RunPod, and the BAA check before real members use it',
+      'The ChatRestore behaviour contract: each must-have behaviour, where it lives and how it is measured',
+    ],
+    file: 'chatrestore-training-runbook.md',
+    downloadName: 'ChatRestore-Training-Runbook.md',
   },
   {
     slug: 'myvow-first-paid-customers-playbook',
@@ -128,6 +153,28 @@ export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
     ],
     file: 'myvow-pillar-content.md',
     downloadName: 'MyVow-Pillar-Content-Research.md',
+  },
+  {
+    slug: 'doctors-marketplace',
+    title: 'Doctors Marketplace',
+    kicker: 'ChatRestore · Handoffs',
+    status: 'PROPOSAL',
+    dated: '6 November 2026',
+    summary:
+      'A third kind of person ChatRestore can hand a member to, after pastors and counsellor-coaches: certified medical doctors, mostly psychiatrists, for members who need medical attention, including those who do not yet realise they do. ChatRestore only opens the door; the doctor diagnoses.',
+    decides:
+      'Nothing yet. It would commit us to verifying medical licences, a BAA with every doctor, and a structure that survives corporate-practice-of-medicine and fee-splitting rules -- the existing marketplace fee model may not be lawful for doctors as it stands. It weighs a telepsychiatry referral partnership as a cheaper first version.',
+    nextStep:
+      'Take corporate practice of medicine, fee-splitting and prescribing to healthcare counsel, and in parallel price one or two telepsychiatry referral partnerships, before any design or code.',
+    contents: [
+      'The handoff ladder: ChatRestore, then a pastor, a counsellor-coach or a doctor, always with consent',
+      'What already exists in the code for it, including the medical_doctor handoff kind the server refuses today',
+      'The line it must not cross: noticing that a doctor should look at something is not diagnosing it',
+      'Seven legal and clinical questions to settle first, from licensure to prescribing',
+      'A cheaper first version: a consented referral to a licensed telepsychiatry provider',
+    ],
+    file: 'doctors-marketplace.md',
+    downloadName: 'MyVow-Doctors-Marketplace.md',
   },
   {
     slug: 'myvow-phase-3',

@@ -48,6 +48,7 @@ const BODY = {
   lastName: 'Reed',
   email: 'dana@example.invalid',
   password: 'hunter2hunter2',
+  acceptedTerms: true,
 }
 
 function post(body: unknown = BODY): Request {
@@ -163,5 +164,32 @@ describe('register: the answers that already worked keep working', () => {
   it('refuses a short password with 400', async () => {
     const res = await POST(post({ ...BODY, password: 'short' }) as never)
     expect(res.status).toBe(400)
+  })
+})
+
+/**
+ * The Terms box (2026-11-06). The form will not submit without it, but the
+ * form is not the only thing that can POST here, so the route refuses too --
+ * before any account work, and only for a literal `true`.
+ */
+describe('register: the Terms box is required', () => {
+  it.each([
+    ['missing', undefined],
+    ['false', false],
+    ['the string "true"', 'true'],
+  ])('refuses when acceptedTerms is %s', async (_label, value) => {
+    const res = await POST(post({ ...BODY, acceptedTerms: value }) as never)
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toMatchObject({ error: expect.stringMatching(/Terms/) })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('records the acceptance when the account is created', async () => {
+    const { logAudit } = jest.requireMock('@/lib/audit') as { logAudit: jest.Mock }
+    const res = await POST(post() as never)
+    expect(res.status).toBe(201)
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'TermsAcceptance', entityId: 'user-1' })
+    )
   })
 })

@@ -10,6 +10,8 @@ import { usePendingMessage } from '@/components/chatrestore/PendingMessageContex
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 import { CounselorOffer } from '@/components/chatrestore/CounselorOffer'
+import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
+import { WebSources } from '@/components/chatrestore/WebSources'
 
 /**
  * Mirrors MAX_INPUT_LENGTH in src/lib/prompt-firewall.ts. The server is
@@ -334,6 +336,8 @@ export function ChatInterface({
                       &ldquo; {msg.structured.personalised_prayer} &rdquo;
                     </div>
                   )}
+
+                  <WebSources sources={msg.structured?.web_sources} />
                 </div>
               )}
 
@@ -385,6 +389,7 @@ export function ChatInterface({
             </Button>
           </div>
         </form>
+        <AiDisclosureNote />
       </div>
       </div>
 

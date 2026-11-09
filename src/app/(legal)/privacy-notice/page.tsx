@@ -5,6 +5,7 @@ import { activeDisclosureFor, hasActiveNppAcknowledgement } from '@/lib/consent'
 import { safeCallbackPath } from '@/lib/callback-url'
 import { COMPANY } from '@/lib/company'
 import { PrivacyNoticeReader } from '@/components/legal/PrivacyNoticeReader'
+import { pageMetadata } from '@/lib/seo'
 
 /**
  * The clinical Notice of Privacy Practices, and where a member lands when the
@@ -22,6 +23,19 @@ import { PrivacyNoticeReader } from '@/components/legal/PrivacyNoticeReader'
  * and a login wall in front of it would be the opposite of that. Acknowledging
  * needs a session, which the reader handles.
  */
+/**
+ * Indexable, and deliberately so: 45 CFR 164.520 wants this notice available,
+ * and a notice nobody can find is only nominally available. It had no metadata
+ * at all, so it inherited the site-wide title and competed with the homepage.
+ */
+export const metadata = pageMetadata({
+  title: 'Notice of Privacy Practices',
+  description:
+    'How MyVow may use and disclose your protected health information, the rights you have over that information, and how to exercise them or raise a complaint.',
+  path: '/privacy-notice',
+  keywords: ['notice of privacy practices', 'HIPAA notice', 'protected health information'],
+})
+
 export const dynamic = 'force-dynamic'
 
 export default async function PrivacyNoticePage({

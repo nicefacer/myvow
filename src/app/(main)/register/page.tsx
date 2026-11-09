@@ -1,6 +1,25 @@
 import { Suspense } from 'react'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { RegisterForm } from '@/components/auth/RegisterForm'
+import { pageMetadata } from '@/lib/seo'
+
+/**
+ * Indexable, unlike the other auth screens. A sign-up page is a landing page
+ * someone can legitimately arrive on from a search, so it gets a real title
+ * and description rather than a noindex.
+ *
+ * The canonical matters more here than on most pages: /register is in
+ * SHARED_PATHS, so the identical form is served on myvow.online,
+ * coach.myvow.online and chatrestore.myvow.online. Without this tag a crawler
+ * saw three copies and chose its own favourite.
+ */
+export const metadata = pageMetadata({
+  title: 'Create Your Free MyVow Account',
+  description:
+    'Join MyVow free: scripture-anchored support any hour, a private journal, a moderated community of couples in restoration, and trained coaches when you need one.',
+  path: '/register',
+  keywords: ['myvow sign up', 'create account', 'free christian marriage help'],
+})
 
 /**
  * Account creation for the MyVow membership.

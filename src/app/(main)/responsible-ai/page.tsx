@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { EVAL_METHOD, HAS_PROVISIONAL_RESULTS, MODEL_CARD } from '@/lib/ai-model'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
@@ -25,6 +25,7 @@ import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
  * evaluations. All three are said here in those words.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/responsible-ai') },
   title: 'Responsible AI Policy · MyVow',
   description:
     'How ChatRestore is built, what its safety layer does, what it will never decide about you, what we do and do not train on, and how to report a safety problem.',

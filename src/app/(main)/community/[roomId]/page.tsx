@@ -1,5 +1,11 @@
 import { CommunityRoomPanel } from '@/components/community/CommunityRoomPanel'
 import { requireUser } from '@/lib/session'
+import { noindexMetadata } from '@/lib/seo'
+
+/**
+ * Members' conversations, behind requireUser. Never for the index.
+ */
+export const metadata = noindexMetadata('Community room')
 
 export const dynamic = 'force-dynamic'
 

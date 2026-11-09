@@ -51,6 +51,9 @@ function base(over: Record<string, unknown> = {}) {
     extracted_facts: defaultExtractedFacts,
     upgrade_required: false,
     recommend_counselors: false,
+    handoff: { member_requested: false, kind: null, budget: null, gender_preference: null, emergency: false },
+    agreements: [],
+    web_sources: [],
     ...over,
   }
 }
@@ -151,5 +154,38 @@ describe('valid under strict JSON-schema decoding', () => {
     // Crisis and firewall replies are authored by us, not generated, and must
     // not be forced to carry these fields.
     expect(covenantResponseSchema.safeParse(base()).success).toBe(true)
+  })
+})
+
+// Web sources get the scripture treatment: the answer can cite only a page
+// this turn's search actually fetched.
+describe('covenantResponseSchemaFor web sources', () => {
+  it('accepts a page the search returned', () => {
+    const schema = covenantResponseSchemaFor([], ['https://example.org/a'])
+    expect(
+      schema.safeParse(base({ web_sources: [{ title: 'A', url: 'https://example.org/a' }] })).success
+    ).toBe(true)
+  })
+
+  it('rejects a page the search did not return', () => {
+    const schema = covenantResponseSchemaFor([], ['https://example.org/a'])
+    expect(
+      schema.safeParse(base({ web_sources: [{ title: 'B', url: 'https://evil.example/b' }] })).success
+    ).toBe(false)
+  })
+
+  it('permits no sources when nothing was searched', () => {
+    const schema = covenantResponseSchemaFor([])
+    expect(schema.safeParse(base({ web_sources: [] })).success).toBe(true)
+    expect(
+      schema.safeParse(base({ web_sources: [{ title: 'A', url: 'https://example.org/a' }] })).success
+    ).toBe(false)
+  })
+
+  // Every generated turn has to say what it knows about a handoff, because
+  // the server gate reads it (src/lib/chatrestore/handoff.ts).
+  it('requires the handoff object on a generated turn', () => {
+    const schema = covenantResponseSchemaFor([])
+    expect(schema.safeParse(base({ handoff: undefined })).success).toBe(false)
   })
 })

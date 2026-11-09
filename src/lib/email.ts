@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer'
+import { mailtrapClient, mailtrapEnabled, senderFor, type MailStream } from '@/lib/mailtrap'
 
 /**
  * True while Jest is running. Set by Jest itself in every worker, so it cannot
@@ -68,18 +69,62 @@ export async function sendEmail({
   to,
   subject,
   html,
+  text,
   from,
+  replyTo,
+  category,
+  stream = 'transactional',
 }: {
   to: string
   subject: string
   html: string
+  /** Plain-text alternative. Optional; Mailtrap and SMTP both send HTML alone. */
+  text?: string
   from?: string
+  replyTo?: string
+  /** Groups the message in Mailtrap's logs and stats, e.g. "Verification code". */
+  category?: string
+  /** 'bulk' for announcements and newsletters -- see src/lib/mailtrap.ts. */
+  stream?: MailStream
 }) {
+  // Tests first, and unconditionally: a suite composes mail through the
+  // in-process transport above and never reaches Mailtrap or SMTP, whatever
+  // the developer's .env holds.
+  if (!IN_TEST) {
+    const client = mailtrapClient(stream)
+    if (client) {
+      await client.send({
+        from: senderFor(stream, from ?? defaultFrom()),
+        to: [{ email: to }],
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(replyTo ? { reply_to: { email: replyTo } } : {}),
+        category: category ?? (stream === 'bulk' ? 'Announcement' : 'Transactional'),
+      })
+      return
+    }
+  }
+
   if (!process.env.SMTP_HOST) {
     console.log(`[Email] Would send to ${to}: ${subject}`)
     return
   }
-  await transporter.sendMail({ from: from ?? defaultFrom(), to, subject, html })
+  await transporter.sendMail({ from: from ?? defaultFrom(), to, subject, html, text, replyTo })
+}
+
+/**
+ * Whether anything can actually deliver mail: Mailtrap, or SMTP.
+ *
+ * The verification-code senders refuse rather than report a delivery that
+ * never happened; they used to ask about SMTP_HOST alone, which would have
+ * refused every sign-in code on a Mailtrap-only deployment. Inside a test run
+ * Mailtrap is never used, so only SMTP_HOST counts there -- which keeps the
+ * suites that exercise the refusal meaningful.
+ */
+export function mailDeliveryConfigured(): boolean {
+  if (IN_TEST) return Boolean(process.env.SMTP_HOST)
+  return mailtrapEnabled() || Boolean(process.env.SMTP_HOST)
 }
 
 export async function sendPaymentConfirmation({
@@ -350,16 +395,25 @@ export async function sendNotificationEmail({
   title,
   message,
   link,
+  category,
 }: {
   to: string
   title: string
   message: string
   link?: string | null
+  /** The notification category, e.g. 'announcements'. Labels the mail in Mailtrap. */
+  category?: string
 }) {
   const href = link ? (/^https?:\/\//i.test(link) ? link : `${siteUrl()}${link.startsWith('/') ? '' : '/'}${link}`) : null
 
   await sendEmail({
     to,
+    // Announcements are platform news sent to many members at once, which is
+    // what Mailtrap means by promotional mail: they go on the bulk stream,
+    // where Mailtrap adds the unsubscribe headers and footer. Everything else
+    // a notification carries is about the member's own account.
+    stream: category === 'announcements' ? 'bulk' : 'transactional',
+    category: category ? `Notification: ${category}` : 'Notification',
     subject: `${title} - MyVow`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -426,11 +480,11 @@ export async function sendVerificationCodeEmail({
   purpose?: 'LOGIN' | 'STEP_UP'
 }) {
   const wording = CODE_EMAIL_WORDING[purpose]
-  // sendEmail returns quietly when SMTP_HOST is unset. For every other mail that
-  // is a harmless dev convenience; for a code it would report a delivery that
-  // never happened, so refuse here instead.
-  if (!process.env.SMTP_HOST) {
-    throw new Error('SMTP_HOST is not set')
+  // sendEmail returns quietly when no mail service is configured. For every
+  // other mail that is a harmless dev convenience; for a code it would report a
+  // delivery that never happened, so refuse here instead.
+  if (!mailDeliveryConfigured()) {
+    throw new Error('No mail service is configured (MAILTRAP_API_TOKEN or SMTP_HOST)')
   }
   // The subject is generic on purpose: sendEmail logs subjects, and the code
   // must appear only in the message body.
@@ -444,6 +498,34 @@ export async function sendVerificationCodeEmail({
         <p style="font-size:34px;letter-spacing:8px;font-weight:700;color:#3b1f3f;margin:0 0 20px">${escapeHtml(code)}</p>
         <p style="font-size:14px;color:#666;margin:0 0 16px">It expires in ${minutes} minutes. ${wording.expired}</p>
         <p style="font-size:13px;color:#888;margin:0">MyVow will never ask you for this code. ${wording.notYou}</p>
+      </div>
+    `,
+  })
+}
+
+/**
+ * The double opt-in mail for the newsletter: one link, which proves the person
+ * reading it owns the address before it joins a marketing list. Transactional,
+ * not bulk -- it is sent because this person asked, and it must arrive even if
+ * the address once unsubscribed from the newsletter itself.
+ */
+export async function sendNewsletterConfirmationEmail({ to, confirmUrl }: { to: string; confirmUrl: string }) {
+  await sendEmail({
+    to,
+    subject: 'Confirm your MyVow updates subscription',
+    category: 'Newsletter confirmation',
+    text: `Someone -- hopefully you -- asked to receive MyVow updates at this address.\n\nConfirm here: ${confirmUrl}\n\nIf it was not you, ignore this email and nothing will happen.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        ${BRAND_HEADER}
+        <div style="padding: 30px; background: #fffafd;">
+          <h2 style="color:#660033;">Please confirm your subscription</h2>
+          <p>Someone -- hopefully you -- asked to receive MyVow updates on our programs, events and stories of restoration at this address.</p>
+          <p style="margin: 28px 0;">
+            <a href="${escapeHtml(confirmUrl)}" style="display:inline-block; background:#660033; color:#ffffff; padding:14px 32px; text-decoration:none; border-radius:8px; font-weight:bold;">Yes, subscribe me</a>
+          </p>
+          <p style="font-size:13px; color:#666;">If it was not you, ignore this email and nothing will happen. You can unsubscribe from any update with one click.</p>
+        </div>
       </div>
     `,
   })

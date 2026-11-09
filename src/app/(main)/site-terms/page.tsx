@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 
 /**
@@ -23,6 +23,7 @@ import { LEGAL } from '@/lib/legal'
  * exposure, not the page.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/site-terms') },
   title: 'Site Terms · MyVow',
   description:
     'The terms for using the MyVow website: what you may do with these pages, what they are and are not, and the disclaimers that apply to our published material.',

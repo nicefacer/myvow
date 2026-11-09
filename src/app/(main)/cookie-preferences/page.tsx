@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
 import { TRUSTED_DEVICE_COOKIE, trustEnabled, trustWindowDays } from '@/lib/trusted-device'
@@ -29,6 +29,7 @@ import { TRUSTED_DEVICE_COOKIE, trustEnabled, trustWindowDays } from '@/lib/trus
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/cookie-preferences') },
   title: 'Cookie Preferences · MyVow',
   description:
     'Every cookie MyVow sets, why it is set, how long it lasts, and the controls you actually have over it. We run no analytics, advertising or cross-site tracking cookies.',

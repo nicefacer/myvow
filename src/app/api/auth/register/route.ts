@@ -71,7 +71,7 @@ async function register(request: NextRequest) {
   }
 
   const body = await request.json()
-  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry } = body
+  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry, acceptedTerms } = body
 
   // Captcha first — no account work happens for a failed challenge.
   const captcha = await verifyCapToken(captchaToken)
@@ -81,6 +81,17 @@ async function register(request: NextRequest) {
 
   if (!firstName || !lastName || !email || !password) {
     return NextResponse.json({ error: 'All fields are required' }, { status: 400 })
+  }
+
+  // The owner's rule (2026-11-06): nobody gets an account without ticking
+  // the Terms box, including section 4a (AI makes mistakes). Checked here and
+  // not only in the form, because the form is not the only thing that can
+  // POST to this route. Strictly `true`: a string "false" is truthy.
+  if (acceptedTerms !== true) {
+    return NextResponse.json(
+      { error: 'Please read and accept the Terms & Conditions to create an account.' },
+      { status: 400 }
+    )
   }
 
   // Optional, and only ever a two-letter code. Left null when not supplied:
@@ -147,6 +158,19 @@ async function register(request: NextRequest) {
     entity: 'User',
     entityId: user.id,
     ipAddress: ip,
+  })
+
+  // The record that this person ticked the box, and when. The Terms carry
+  // their own date line, so the version accepted is recoverable from the date.
+  await logAudit({
+    userId: user.id,
+    userEmail: normalizedEmail,
+    action: 'CREATE',
+    entity: 'TermsAcceptance',
+    entityId: user.id,
+    changes: { acceptedTerms: { new: true } },
+    ipAddress: ip,
+    userAgent: request.headers.get('user-agent') ?? undefined,
   })
 
   // Attribute the referral, if the signup carried one -- both the aggregate

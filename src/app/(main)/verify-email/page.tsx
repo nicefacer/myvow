@@ -3,6 +3,8 @@ import { brandForHeaders } from '@/lib/auth-brand'
 import { VerifyEmailPanel } from '@/components/auth/VerifyEmailPanel'
 
 export const metadata: Metadata = {
+  // Reached with a one-time token. An indexed URL here is a leaked token.
+  robots: { index: false, follow: true },
   title: 'Confirm your email - MyVow',
   description: 'Confirm the email address on your account.',
 }

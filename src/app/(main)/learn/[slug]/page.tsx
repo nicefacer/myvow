@@ -9,13 +9,39 @@ import { formatMinutes } from '@/lib/course-builder/structure'
 import { formatCurrency } from '@/lib/utils'
 import { EnrollButton } from '@/components/learn/EnrollButton'
 import { coachSiteHref } from '@/lib/site-urls'
+import { headers } from 'next/headers'
+import { companyUrl } from '@/lib/company'
+import { JsonLd } from '@/components/seo/JsonLd'
+import { breadcrumbJsonLd, jsonLdGraph, organizationRef, pageMetadata } from '@/lib/seo'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * This used to return a title and nothing else, so every course page shipped
+ * without a meta description (search engines then invent one from the body,
+ * usually badly), without a canonical, and without a share card. A course
+ * landing page is exactly the sort of long-tail page that should rank, so it
+ * now carries the full set, built from the course itself.
+ */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const course = await publicCourseBySlug(slug)
-  return { title: course ? `${course.title} | MyVow course` : 'Course | MyVow' }
+
+  if (!course) {
+    return { title: 'Course not found · MyVow', robots: { index: false, follow: true } }
+  }
+
+  const description = (course.subtitle ?? course.description ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300)
+
+  return pageMetadata({
+    title: `${course.title} — MyVow course`,
+    description,
+    path: `/learn/${course.slug}`,
+    keywords: course.category ? [course.category] : undefined,
+  })
 }
 
 /** A course's public page: what it teaches, its outline, the coach, and enrolment. */
@@ -30,8 +56,63 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
     ? (await prisma.coachCourseEnrollment.count({ where: { courseId: course.id, userId, status: 'ACTIVE' } })) > 0
     : false
 
+  const nonce = (await headers()).get('x-nonce') ?? undefined
+  const url = companyUrl(`/learn/${course.slug}`)
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+      {/*
+        Course structured data. `provider` points at the Organization node the
+        homepage defines, and `instructor` names the coach -- which is what
+        lets a search engine attribute the course to a person rather than to a
+        page. `offers` is emitted for a free course too: schema.org treats a
+        zero price as a fact worth stating, and "free" is the thing a searcher
+        is looking for.
+      */}
+      <JsonLd
+        nonce={nonce}
+        data={jsonLdGraph(
+          {
+            '@type': 'Course',
+            '@id': `${url}#course`,
+            name: course.title,
+            description: course.subtitle ?? course.description,
+            url,
+            courseCode: course.slug,
+            about: course.category || undefined,
+            inLanguage: 'en',
+            provider: organizationRef(),
+            instructor: {
+              '@type': 'Person',
+              name: course.coach.displayName,
+              jobTitle: course.coach.title ?? undefined,
+            },
+            teaches: course.learningOutcomes.length > 0 ? course.learningOutcomes : undefined,
+            timeRequired:
+              course.estimatedMinutes > 0 ? `PT${course.estimatedMinutes}M` : undefined,
+            offers: {
+              '@type': 'Offer',
+              url,
+              price: (course.priceCents / 100).toFixed(2),
+              priceCurrency: course.currency || 'USD',
+              availability: 'https://schema.org/InStock',
+              category: course.priceCents === 0 ? 'Free' : undefined,
+            },
+            hasCourseInstance: {
+              '@type': 'CourseInstance',
+              // Self-paced: the learner starts when they enrol, so there is no
+              // schedule to declare and courseMode says why.
+              courseMode: 'online',
+              courseWorkload:
+                course.estimatedMinutes > 0 ? `PT${course.estimatedMinutes}M` : undefined,
+            },
+          },
+          breadcrumbJsonLd([
+            { name: 'Courses', path: '/learn' },
+            { name: course.title, path: `/learn/${course.slug}` },
+          ]),
+        )}
+      />
       <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
         <div className="space-y-8">
           <div>

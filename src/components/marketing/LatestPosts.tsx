@@ -86,10 +86,13 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
               <Link href={`/blog/${post.slug}`} className="block">
                 <div className="h-44 bg-mv-blush relative overflow-hidden">
                   {post.featuredImage ? (
+                    // alt is the post title, not "": this image is its link's
+                    // only content, so an empty alt left the link unnamed for
+                    // a screen reader and unindexable for image search.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={post.featuredImage}
-                      alt=""
+                      alt={post.title}
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                     />
                   ) : (

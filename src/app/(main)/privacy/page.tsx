@@ -4,8 +4,10 @@ import { LegalPage } from '@/components/legal/LegalPage'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
 import { TRUSTED_DEVICE_COOKIE } from '@/lib/trusted-device'
+import { companyUrl } from '@/lib/company'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/privacy') },
   title: 'Privacy Policy · MyVow',
   description:
     'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore.',
@@ -255,7 +257,9 @@ export default function PrivacyPolicyPage() {
         <li>
           <strong>Service providers</strong> acting on our instructions — hosting, database,
           email delivery, payment processing, AI model inference and captcha services. Each is bound
-          by a written data processing agreement.
+          by a written data processing agreement. When ChatRestore searches the web it uses a search
+          service we run ourselves, which passes public search engines only a short generic query
+          written for the purpose — never your message, your name or the details of your situation.
         </li>
         <li>
           <strong>Coaches and counsellors</strong> you are matched with, and only the information
