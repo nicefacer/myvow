@@ -35,3 +35,8 @@ Thumbs.db
 
 # Claude Code agent worktrees (never commit)
 .claude/worktrees/
+
+# Test and performance reports (CI uploads them as artifacts)
+playwright-report/
+test-results/
+.lighthouseci/

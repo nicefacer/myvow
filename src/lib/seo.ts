@@ -82,7 +82,16 @@ export const WEBSITE_ID = `${COMPANY.siteOrigin}/#website`
  * covered and was not: every page using `pageMetadata` would have overwritten
  * it and shared with a blank card.
  */
-const DEFAULT_SHARE_IMAGE = '/icons/logo-512.png'
+export const DEFAULT_SHARE_IMAGE = '/og/myvow-share.png'
+
+/**
+ * The default card is a 1200 x 630 landscape image (public/og/), so it fills
+ * the large card on every network. It replaced the 512px square site mark,
+ * which X and LinkedIn render as a thumbnail beside the title -- a share that
+ * looks like a broken link preview. Regenerate it with
+ * `python3 scripts/render-share-image.py` if the headline or brand changes.
+ */
+export const DEFAULT_SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const
 
 /** `{ '@id': ... }` -- how another node refers to the organisation. */
 export function organizationRef(): { '@id': string } {
@@ -105,8 +114,9 @@ function brandTitle(title: string): string {
 export function pageMetadata(seo: PageSeo): Metadata {
   const url = companyUrl(seo.path)
   const title = brandTitle(seo.title)
-  const hasOwnImage = Boolean(seo.image)
-  const images = [seo.image ?? DEFAULT_SHARE_IMAGE]
+  const images = seo.image
+    ? [seo.image]
+    : [{ url: DEFAULT_SHARE_IMAGE, ...DEFAULT_SHARE_IMAGE_SIZE, alt: `${COMPANY.shortName} — ${seo.title}` }]
 
   return {
     title,
@@ -123,9 +133,9 @@ export function pageMetadata(seo: PageSeo): Metadata {
       images,
     },
     twitter: {
-      // The site mark is square, so it belongs in a small card; a real
-      // page image is worth the large one.
-      card: hasOwnImage ? 'summary_large_image' : 'summary',
+      // Every page has a landscape image now -- its own or the default card --
+      // so every page gets the large card.
+      card: 'summary_large_image',
       title,
       description: seo.description,
       images,

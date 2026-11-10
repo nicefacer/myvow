@@ -133,6 +133,50 @@ export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
     downloadName: 'MyVow-First-Paid-Customers-Playbook.md',
   },
   {
+    slug: 'myvow-directory-submissions',
+    title: '150 Directories to Submit MyVow To',
+    kicker: 'Growth · Get found',
+    status: 'DRAFT',
+    dated: '9 November 2026',
+    summary:
+      'The 150 directories worth listing MyVow in, grouped by what each does for us: search engines, Christian and faith directories, counselling directories for our coaches, AI tool directories for ChatRestore, launch sites, business citations, podcast platforms, app stores and Q&A sites. Each has how to submit, cost and a priority.',
+    decides:
+      'Which ten go first (the get-found checklist box), and three rules: no map listings at the Dover registered-agent address because Google suspends virtual offices, one identical listing everywhere, and no paid blast services or written reviews.',
+    nextStep:
+      'Build the listing pack in the document, set GOOGLE_SITE_VERIFICATION, BING_SITE_VERIFICATION and INDEXNOW_KEY, then do the first ten in one sitting and record each in the tracker.',
+    contents: [
+      'The first ten, in order',
+      'The listing pack: one name, description, URL and image set to copy into every listing',
+      'Step by step for manual submission, and what can be automated (IndexNow, RSS, data aggregators, browser-assisted forms)',
+      'All 150 with where, how, cost, priority and notes, in nine groups',
+      'The rows on hold and why, so nobody lists the registered-agent address on a map',
+    ],
+    file: 'myvow-directory-submissions.md',
+    downloadName: 'MyVow-Directory-Submissions.md',
+  },
+  {
+    slug: 'myvow-keywords-and-questions',
+    title: '50 Keywords and 50 Questions to Rank For',
+    kicker: 'Growth · SEO and content',
+    status: 'RESEARCH',
+    dated: '9 November 2026',
+    summary:
+      'Fifty keywords and fifty questions our would-be members, counsellors and churches search for, each with live US search volume and difficulty pulled on 9 November 2026, ranked from easiest to hardest to rank for and mapped to the MyVow feature that answers it. Every question is planned as one article and one video.',
+    decides:
+      'The one real keyword for the homepage (christian marriage counseling: 9,900 searches a month, difficulty 5) and the publishing order: seventeen quick wins first, then the build tier, then the long game that needs backlinks. It also lists five tempting keywords we should not chase and why.',
+    nextStep:
+      'Connect Google Search Console to the OpenSEO project, then schedule rows 1 to 17 of both tables as the first four months of one-post-a-week, each with its short video.',
+    contents: [
+      'How the list was built and how to read a difficulty of 0',
+      'The one real keyword and why',
+      'Top 50 keywords, easiest to hardest, with volume, difficulty, tier and the page that sells',
+      'Top 50 questions for articles and videos, with the safety rule for the stay-or-leave questions',
+      'Rules every article follows, including answer-first openings for AI search',
+    ],
+    file: 'myvow-keywords-and-questions.md',
+    downloadName: 'MyVow-Keywords-and-Questions.md',
+  },
+  {
     slug: 'myvow-pillar-content',
     title: 'Pillar Content Research',
     kicker: 'Growth · SEO and content',

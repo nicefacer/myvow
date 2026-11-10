@@ -1,0 +1,442 @@
+name: Pipeline
+
+# One pipeline from push to production. Every stage below is a gate: a red
+# stage stops everything after it.
+#
+#                 PUSH / PR
+#                     |
+#         +-----------+-----------+
+#         |           |           |
+#       LINT        UNIT       SECURITY          (parallel, minutes)
+#         |           |           |
+#         +-----------+-----------+
+#                     |
+#                INTEGRATION                     (real Postgres + pgvector)
+#                     |
+#             +-------+-------+
+#             |               |
+#            E2E          PERFORMANCE            (parallel, real browser)
+#             |               |
+#             +-------+-------+
+#                     |
+#             COMPLIANCE GATE                    (licences, SBOM, policy)
+#                     |
+#               BUILD & SIGN                     (main only from here down)
+#                     |
+#                  STAGING                       (deploy, smoke, DAST)
+#                     |
+#               FINAL APPROVAL  -.
+#                     |            |  promote.yml -- a person runs it from
+#                PRODUCTION        |  Actions -> Promote to production and
+#                     |            |  types the release to confirm.
+#             MONITOR & ROLLBACK  -'
+#
+# Pull requests run everything up to and including the compliance gate, so a
+# PR cannot merge into main without passing the same checks a release does.
+# Pushes to main run everything through staging. Production is a separate,
+# manually started workflow, and that manual start is the final approval: on
+# GitHub Free, private repositories have no environment reviewers, so a
+# required human click is the gate that works on this plan.
+#
+# The deploy stages are skipped (grey, not red) until the repository variable
+# DEPLOY_ENABLED is "true" -- set it once the Contabo host is prepared as
+# docs/ci-cd.md describes. Until then the pipeline still builds and signs
+# every release image, so the first deploy has a verified artifact waiting.
+#
+# This replaces .github/workflows/schema-drift.yml, whose drift check, lint,
+# typecheck and test steps now live in the stages below.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same PR supersedes the old run. Runs on main are never
+# cancelled: a half-finished deploy is worse than a slow queue.
+concurrency:
+  group: pipeline-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 20
+  # Prisma and the integration suites read this. The suites derive
+  # myvow_test from it by swapping the path; the app stages use it as is.
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/myvow_ci
+  # The RLS suite must run as the restricted role it is about -- see the
+  # integration stage. Dev-only password created by the RLS migration.
+  RUNTIME_DB_USER: myvow_app
+  RUNTIME_DB_PASSWORD: change_me_myvow_app_rls_dev_only
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  # ===================================================================== 1 ==
+  lint:
+    name: Lint & types
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: ESLint (zero warnings)
+        run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Workflow and shell lint
+        run: |
+          bash -n deploy/release/remote-deploy.sh
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+
+  # ===================================================================== 2 ==
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      # No database here on purpose: a suite that needs Postgres is an
+      # integration suite and must be named *.integration.test.ts.
+      - name: Unit suites with coverage
+        env:
+          DATABASE_URL: ''
+        run: npm run test:unit -- --coverage --coverageReporters=text-summary --coverageReporters=lcov
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-coverage
+          path: coverage/
+          retention-days: 14
+
+  # ===================================================================== 3 ==
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans history, not just the tip
+
+      - name: Secrets (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+
+      - name: Static analysis (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.140.0 \
+            semgrep scan --config p/typescript --config p/nextjs --config p/react \
+              --config p/owasp-top-ten --config p/secrets \
+              --severity ERROR --error --metrics off \
+              --exclude __tests__ --exclude e2e --exclude perf --exclude node_modules
+
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+
+      - name: Vulnerable dependencies (npm audit, production, critical)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Dependencies, IaC and Dockerfile (Trivy)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+          skip-dirs: node_modules,__tests__,e2e,perf
+
+  # ===================================================================== 4 ==
+  integration:
+    name: Integration tests
+    needs: [lint, unit, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # pgvector/pgvector:pg16, not postgres:16: the migration history runs
+        # CREATE EXTENSION vector, which the stock image cannot.
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: myvow_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+
+      # Replays the full migration history into a shadow database and diffs
+      # it against schema.prisma. Thirty tables once reached the database
+      # through `db push` with no migration; this is the check that catches it.
+      - name: Schema drift
+        run: npm run db:check
+
+      # Creates myvow_test, applies migrations and provisions the RLS role.
+      - name: Create the test database
+        run: npm run test:db:reset
+
+      - name: Database, API and service integration suites
+        run: npm run test:integration
+
+  # ===================================================================== 5 ==
+  e2e:
+    name: End-to-end (browser)
+    needs: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: myvow_ci }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      BASE_URL: http://localhost:3000
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/start-app
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Journeys and click-every-button sweep (desktop + mobile)
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  # ===================================================================== 6 ==
+  performance:
+    name: Performance
+    needs: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: myvow_ci }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      BASE_URL: http://localhost:3000
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/start-app
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Page timing budgets (every public page)
+        run: npm run test:perf
+
+      - name: Core Web Vitals (Lighthouse)
+        run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.json
+
+      - uses: grafana/setup-k6-action@v1
+      - name: Load test (25 users, 1 minute)
+        run: k6 run --summary-export=k6-summary.json perf/load.k6.js
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-report
+          path: |
+            playwright-report/
+            .lighthouseci/
+            k6-summary.json
+          retention-days: 14
+
+  # ===================================================================== 7 ==
+  compliance:
+    name: Compliance gate
+    needs: [e2e, performance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+
+      # Strong copyleft or source-available licences in what ships would put
+      # obligations on MyVow's own code. Dev-only tools are not shipped and
+      # are not checked.
+      - name: Licence policy (production dependencies)
+        run: |
+          npx --yes license-checker-rseidelsohn@4.4.2 --production --summary \
+            --failOn 'GPL-1.0;GPL-2.0;GPL-3.0;GPL-2.0-only;GPL-3.0-only;GPL-2.0-or-later;GPL-3.0-or-later;AGPL-1.0;AGPL-3.0;AGPL-3.0-only;AGPL-3.0-or-later;SSPL-1.0;BUSL-1.1;CC-BY-NC-4.0;CC-BY-NC-SA-4.0'
+
+      - name: Software bill of materials (SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: true
+
+      - name: Repository policy
+        run: bash scripts/compliance-gate.sh
+
+  # ===================================================================== 8 ==
+  build-sign:
+    name: Build & sign image
+    needs: compliance
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write   # push to ghcr.io
+      id-token: write   # keyless cosign signing via GitHub OIDC
+    outputs:
+      image: ${{ steps.refs.outputs.image }}
+      migrator: ${{ steps.refs.outputs.migrator }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push app
+        id: app
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runner
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            GOOGLE_SITE_VERIFICATION=${{ vars.GOOGLE_SITE_VERIFICATION }}
+            BING_SITE_VERIFICATION=${{ vars.BING_SITE_VERIFICATION }}
+            YANDEX_SITE_VERIFICATION=${{ vars.YANDEX_SITE_VERIFICATION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+
+      - name: Build and push migrator
+        id: migrator
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrator
+          push: true
+          tags: ${{ env.IMAGE }}-migrator:${{ github.sha }}
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            GOOGLE_SITE_VERIFICATION=${{ vars.GOOGLE_SITE_VERIFICATION }}
+            BING_SITE_VERIFICATION=${{ vars.BING_SITE_VERIFICATION }}
+            YANDEX_SITE_VERIFICATION=${{ vars.YANDEX_SITE_VERIFICATION }}
+          cache-from: type=gha
+
+      - name: Image references (by digest)
+        id: refs
+        run: |
+          echo "image=${IMAGE}@${{ steps.app.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          echo "migrator=${IMAGE}-migrator@${{ steps.migrator.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+      - name: Scan the image (Trivy, fail on critical)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ steps.refs.outputs.image }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign both images (keyless)
+        run: |
+          cosign sign --yes "${{ steps.refs.outputs.image }}"
+          cosign sign --yes "${{ steps.refs.outputs.migrator }}"
+      - name: Verify the signatures before anything deploys them
+        run: |
+          for ref in "${{ steps.refs.outputs.image }}" "${{ steps.refs.outputs.migrator }}"; do
+            cosign verify "$ref" \
+              --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/pipeline.yml@refs/heads/main" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          done
+
+  # ===================================================================== 9 ==
+  staging:
+    name: Deploy to staging
+    needs: build-sign
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # No `environment:` -- this is a private repository on GitHub Free, where
+    # environments are not available. Secrets are repository secrets and the
+    # URL is the STAGING_URL repository variable. See docs/ci-cd.md.
+    concurrency: { group: deploy-staging, cancel-in-progress: false }
+    permissions:
+      contents: write   # move the staging branch to what is deployed
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ssh-deploy
+        with:
+          environment: staging
+          image: ${{ needs.build-sign.outputs.image }}
+          migrator: ${{ needs.build-sign.outputs.migrator }}
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.DEPLOY_USER }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known-hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke tests against staging
+        env:
+          BASE_URL: ${{ vars.STAGING_URL }}
+        run: npx playwright test --project=e2e e2e/journeys.spec.ts
+
+      - name: Dynamic security scan (OWASP ZAP baseline)
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ vars.STAGING_URL }}
+          rules_file_name: .zap/rules.tsv
+          allow_issue_writing: false
+          cmd_options: -I   # warnings are reported; only FAIL rules block
+
+      - name: Move the staging branch to this release
+        run: git push --force origin "HEAD:refs/heads/staging"

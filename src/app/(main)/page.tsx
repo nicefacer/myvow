@@ -28,14 +28,17 @@ export const metadata = pageMetadata({
   description:
     'Rebuild your marriage on God’s Word with scripture-anchored guidance, Christ-centered counseling, courses and a praying community. Start free with MyVow.',
   path: '/',
+  // Led by the one measured keyword the get-found checklist asks for:
+  // "christian marriage counseling", 9,900 US searches a month at difficulty 5
+  // (DataForSEO, 9 Nov 2026). See docs/to-do-next/myvow-keywords-and-questions.md.
   keywords: [
+    'christian marriage counseling',
     'christian marriage restoration',
-    'marriage counseling',
-    'faith-based marriage help',
-    'save my marriage',
     'christian marriage counseling online',
+    'prayer for marriage restoration',
+    'faith based marriage counseling',
+    'how to save my marriage',
     'marriage restoration ministry',
-    'biblical marriage advice',
   ],
 })
 

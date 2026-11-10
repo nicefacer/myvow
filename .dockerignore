@@ -1,0 +1,21 @@
+# Keep the build context small and secret-free. The image is built in CI and
+# pushed to a registry, so anything copied in here is published with it.
+.git
+.github
+node_modules
+.next
+.next-verify
+coverage
+playwright-report
+test-results
+.lighthouseci
+.env*
+*.log
+__tests__
+e2e
+perf
+infra
+azure_functions
+rag_backend
+.claude
+.kilo
