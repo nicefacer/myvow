@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * The index of everything we publish, and the one page a regulator, a
@@ -195,7 +196,7 @@ export default function LegalIndexPage() {
       ))}
 
       <h2 id="which-mailbox">Which mailbox to write to</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>What you need</th>
@@ -259,7 +260,7 @@ export default function LegalIndexPage() {
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="before-proceedings">Before you start proceedings</h2>
       <p>

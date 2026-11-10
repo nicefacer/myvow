@@ -83,7 +83,7 @@ export function VideoPlayer({
           </>
         )}
       </div>
-      <figcaption className="mt-3 text-xs text-mv-ink/55">
+      <figcaption className="mt-3 text-xs text-mv-ink/65">
         {playing
           ? 'Playing on MyVow. Use the full-screen control at the bottom right for a bigger picture.'
           : 'Plays on this page. Nothing loads from the video host until you press play.'}

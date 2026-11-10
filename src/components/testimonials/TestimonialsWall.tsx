@@ -187,7 +187,7 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                     <Quote className="w-5 h-5 text-plum-300 mb-2" />
                     {t.title && <p className="font-semibold text-slate-900 mb-1">{t.title}</p>}
                     <p className="text-slate-700 whitespace-pre-wrap">{t.body}</p>
-                    <p className="text-xs text-slate-400 mt-3">
+                    <p className="text-xs text-slate-500 mt-3">
                       {t.authorDisplayName}
                       {t.approvedAt ? ` · ${formatDate(t.approvedAt)}` : ''}
                     </p>
@@ -284,7 +284,7 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                         />
                       )}
                       <p className="text-sm text-slate-600 line-clamp-2">{t.body}</p>
-                      <p className="text-xs text-slate-400 mt-1">{formatDate(t.createdAt)}</p>
+                      <p className="text-xs text-slate-500 mt-1">{formatDate(t.createdAt)}</p>
                     </div>
                     <Badge variant={statusVariant(t.status)}>{t.status}</Badge>
                   </CardContent>
@@ -315,7 +315,7 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                       )}
                       {t.title && <p className="font-medium text-slate-900">{t.title}</p>}
                       <p className="text-sm text-slate-700 whitespace-pre-wrap">{t.body}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-500">
                         {t.authorDisplayName} · {formatDate(t.createdAt)}
                       </p>
                       <div className="flex gap-2">

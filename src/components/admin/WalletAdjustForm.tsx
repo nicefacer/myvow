@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * Admin: look up a user's fiat wallet by email, then debit money they owe
@@ -205,7 +206,7 @@ export function WalletAdjustForm() {
             {wallet.history.length === 0 ? (
               <p className="mt-2 text-sm text-slate-500">No wallet activity yet.</p>
             ) : (
-              <table className="mt-3 w-full max-w-3xl text-sm">
+              <TableScroll label="Table"><table className="mt-3 w-full max-w-3xl text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs uppercase text-slate-500">
                     <th className="py-2">Date</th>
@@ -224,7 +225,7 @@ export function WalletAdjustForm() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableScroll>
             )}
           </div>
         </div>

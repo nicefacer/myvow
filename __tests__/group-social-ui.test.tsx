@@ -101,7 +101,7 @@ describe('blog editor group tagging', () => {
     handlers['/api/groups'] = () => ({ groups: MY_GROUPS })
     render(<BlogHub basePath="/client/dashboard" currentPlan="STANDER" />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Write' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Write' }))
     const select = await screen.findByLabelText('Tag a group')
     fireEvent.change(select, { target: { value: 'g2' } })
     fireEvent.click(screen.getByLabelText('Share with this group only'))

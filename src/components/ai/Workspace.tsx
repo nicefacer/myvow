@@ -505,8 +505,10 @@ export function Workspace({
               <label className="sr-only" htmlFor="chat-search">
                 Search your chats
               </label>
+              {/* Revealed by the user's own click on "Search", so focus follows them into it. */}
               <input
                 id="chat-search"
+                // eslint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -661,7 +663,9 @@ export function Workspace({
             ) : messages.length === 0 ? (
               <EmptyState firstName={user.firstName} onPick={send} />
             ) : (
-              <div className="space-y-7 py-6">
+              // A log: new replies are announced, and aria-busy holds the announcement
+              // until a streamed reply has finished instead of reading it token by token.
+              <div className="space-y-7 py-6" role="log" aria-label="Conversation" aria-busy={sending}>
                 {messages.map((message) =>
                   message.role === 'user' ? (
                     <div key={message.id} className="flex justify-end">

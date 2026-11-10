@@ -330,7 +330,7 @@ export default async function ProviderDashboardPage() {
                     <span className={`px-2 py-0.5 rounded-full font-medium ${riskPillClass(escalation.riskLevel)}`}>
                       {escalation.riskLevel?.toUpperCase() ?? 'NOT ASSESSED'}
                     </span>
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       {new Date(escalation.updatedAt).toLocaleDateString()}
                     </span>
                   </div>

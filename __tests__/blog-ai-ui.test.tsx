@@ -20,7 +20,7 @@ function callsTo(fetchMock: jest.Mock, path: string) {
 }
 
 function openWriteTab() {
-  fireEvent.click(screen.getByRole('button', { name: /^Write$/ }))
+  fireEvent.click(screen.getByRole('tab', { name: /^Write$/ }))
 }
 
 describe('Blog AI assist panel (Slice 17 Task 3)', () => {

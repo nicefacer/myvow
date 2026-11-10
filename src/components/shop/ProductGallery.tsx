@@ -26,7 +26,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
         {current ? (
           <Image src={current} alt={name} fill priority className="object-cover" />
         ) : (
-          <div className="flex items-center justify-center h-full text-gray-400">
+          <div className="flex items-center justify-center h-full text-gray-500">
             <ShoppingCart className="h-20 w-20" />
           </div>
         )}

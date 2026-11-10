@@ -24,7 +24,7 @@ export function GamificationWidget({ xp, streak, longestStreak, stage }: Gamific
           <Flame className="w-5 h-5 fill-rose-500 text-rose-500 animate-pulse" />
           <div className="flex flex-col text-left">
             <span className="text-sm leading-none">{streak} Day Streak</span>
-            <span className="text-[10px] text-rose-500/70 font-medium">Best: {longestStreak}</span>
+            <span className="text-[11px] text-rose-500/70 font-medium">Best: {longestStreak}</span>
           </div>
         </div>
 
@@ -35,7 +35,7 @@ export function GamificationWidget({ xp, streak, longestStreak, stage }: Gamific
           <Star className="w-5 h-5 fill-blue-500 text-blue-500 group-hover:rotate-180 transition-transform duration-500" />
           <div className="flex flex-col text-left">
             <span className="text-sm leading-none">{xp} XP</span>
-            <span className="text-[10px] text-blue-500/70 font-medium">{nextMilestone - xp} to Next Level</span>
+            <span className="text-[11px] text-blue-500/70 font-medium">{nextMilestone - xp} to Next Level</span>
           </div>
         </div>
 

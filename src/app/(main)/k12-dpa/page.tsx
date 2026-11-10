@@ -7,6 +7,7 @@ import {
   K12_STUDENT_SERVICE_AVAILABLE,
   K12_STUDENT_SERVICE_STATUS,
 } from '@/lib/k12-student-service'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * The processor-side half of a school licence.
@@ -291,7 +292,7 @@ export default function K12DpaPage() {
       </p>
 
       <h2 id="schedule-1">Schedule 1 — Details of processing</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <tbody>
           <tr>
             <td>
@@ -356,7 +357,7 @@ export default function K12DpaPage() {
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="schedule-2">Schedule 2 — Security measures</h2>
       <p>What is in place today:</p>

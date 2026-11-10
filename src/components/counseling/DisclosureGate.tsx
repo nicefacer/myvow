@@ -100,7 +100,7 @@ export function DisclosureGate({
         ref={scrollRef}
         onScroll={onScroll}
         data-testid="disclosure-scroll"
-        className="prose prose-sm mt-6 max-h-[60vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6"
+        className="prose prose-sm mt-6 max-h-[60dvh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6"
       >
         <ReactMarkdown>{bodyMarkdown}</ReactMarkdown>
       </div>

@@ -74,7 +74,7 @@ export default async function AIQualityManagementPage() {
         </CardHeader>
         <CardContent>
           {negativeFeedback.length === 0 ? (
-            <p className="text-sm text-gray-400 py-10 text-center">
+            <p className="text-sm text-gray-500 py-10 text-center">
               No negative feedback recorded yet.
             </p>
           ) : (
@@ -85,7 +85,7 @@ export default async function AIQualityManagementPage() {
                     <p className="text-sm font-medium text-gray-900">
                       {entry.user ? 'Member' : 'Anonymous member'}
                     </p>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-gray-500">
                       {format(entry.createdAt, 'd MMM yyyy, HH:mm')}
                     </p>
                     {entry.user && (
@@ -107,7 +107,7 @@ export default async function AIQualityManagementPage() {
                     {entry.notes ? (
                       <p className="text-sm text-gray-700">{entry.notes}</p>
                     ) : (
-                      <p className="text-sm text-gray-400 italic">No note left.</p>
+                      <p className="text-sm text-gray-500 italic">No note left.</p>
                     )}
                     {entry.anonymizedOutput && (
                       <p className="text-xs text-gray-500 mt-2 bg-gray-50 border rounded-lg p-3 line-clamp-4">

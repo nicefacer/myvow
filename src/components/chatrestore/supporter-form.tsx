@@ -71,16 +71,16 @@ export function SupporterForm() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div suppressHydrationWarning>
-          <label htmlFor="organization" className="block text-sm font-medium text-mv-plum mb-1.5">Organization <span className="text-mv-plum/50 font-normal">(optional)</span></label>
+          <label htmlFor="organization" className="block text-sm font-medium text-mv-plum mb-1.5">Organization <span className="text-mv-plum/75 font-normal">(optional)</span></label>
           <input id="organization" name="organization" maxLength={160} className={inputCls} placeholder="Grace Church, Anchor Fund…" suppressHydrationWarning />
         </div>
         <div suppressHydrationWarning>
-          <label htmlFor="role" className="block text-sm font-medium text-mv-plum mb-1.5">Role <span className="text-mv-plum/50 font-normal">(optional)</span></label>
+          <label htmlFor="role" className="block text-sm font-medium text-mv-plum mb-1.5">Role <span className="text-mv-plum/75 font-normal">(optional)</span></label>
           <input id="role" name="role" maxLength={160} className={inputCls} placeholder="Pastor, angel supporter, partner…" suppressHydrationWarning />
         </div>
       </div>
       <div>
-        <label htmlFor="amount" className="block text-sm font-medium text-mv-plum mb-1.5">Support level you&apos;re considering <span className="text-mv-plum/50 font-normal">(optional)</span></label>
+        <label htmlFor="amount" className="block text-sm font-medium text-mv-plum mb-1.5">Support level you&apos;re considering <span className="text-mv-plum/75 font-normal">(optional)</span></label>
         <select id="amount" name="amount" className={inputCls} defaultValue="">
           <option value="" disabled>Select a range</option>
           <option>Prayer &amp; partnership only</option>
@@ -116,7 +116,7 @@ export function SupporterForm() {
           <>Request investor follow-up</>
         )}
       </button>
-      <p className="text-xs text-mv-plum/60 text-center">
+      <p className="text-xs text-mv-plum/75 text-center">
         {process.env.NEXT_PUBLIC_CONTACT_EMAIL ? (
           <>
             Or write directly to{' '}

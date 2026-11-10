@@ -76,8 +76,8 @@ export default function CoupleLinkPage() {
                 <Send className="w-5 h-5 text-mv-rose" /> Send Email Invite
               </h3>
               <form onSubmit={handleInvite}>
-                <div className="mb-4">
-                  <label className="block text-sm font-bold text-mv-ink/80 mb-2">Spouse&rsquo;s Email Address</label>
+                <label className="block mb-4">
+                  <span className="block text-sm font-bold text-mv-ink/80 mb-2">Spouse&rsquo;s Email Address</span>
                   <input 
                     type="email" 
                     required
@@ -86,7 +86,7 @@ export default function CoupleLinkPage() {
                     className="w-full rounded-xl border-mv-plum/20 focus:border-mv-rose focus:ring-mv-rose"
                     placeholder="spouse@example.com"
                   />
-                </div>
+                </label>
                 {inviteError && (
                   <p role="alert" className="mb-4 text-sm text-red-600">{inviteError}</p>
                 )}
@@ -109,11 +109,11 @@ export default function CoupleLinkPage() {
               </p>
               
               <div className="relative">
-                <input 
+                <input aria-label="Invitation link" 
                   type="text" 
                   readOnly
                   value={inviteLink}
-                  className="w-full bg-white rounded-xl border-mv-plum/20 pr-12 text-sm text-mv-ink/60"
+                  className="w-full bg-white rounded-xl border-mv-plum/20 pr-12 text-sm text-mv-ink/65"
                 />
                 <button 
                   onClick={handleCopy}

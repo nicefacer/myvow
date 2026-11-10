@@ -73,7 +73,7 @@ export function ProductList({ initial, coachHandle }: { initial: ProductRow[]; c
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="font-medium text-slate-900 truncate">{row.title || 'Untitled product'}</span>
-                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${BADGE[row.visibility]}`}>
+                <span className={`text-[11px] font-bold uppercase px-2 py-0.5 rounded ${BADGE[row.visibility]}`}>
                   {row.visibility}
                 </span>
               </div>
@@ -93,7 +93,7 @@ export function ProductList({ initial, coachHandle }: { initial: ProductRow[]; c
                   href={`/coach/meet-your-coach/${coachHandle}/${row.slug}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="p-2 rounded-lg text-slate-400 hover:text-plum-600 hover:bg-slate-100"
+                  className="p-2 rounded-lg text-slate-500 hover:text-plum-600 hover:bg-slate-100"
                   aria-label="View public page"
                 >
                   <ExternalLink className="w-4 h-4" />
@@ -103,7 +103,7 @@ export function ProductList({ initial, coachHandle }: { initial: ProductRow[]; c
                 type="button"
                 disabled={pending === row.id}
                 onClick={() => toggle(row)}
-                className="p-2 rounded-lg text-slate-400 hover:text-plum-600 hover:bg-slate-100 disabled:opacity-40"
+                className="p-2 rounded-lg text-slate-500 hover:text-plum-600 hover:bg-slate-100 disabled:opacity-40"
                 aria-label={row.visibility === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
                 title={row.visibility === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
               >
@@ -111,7 +111,7 @@ export function ProductList({ initial, coachHandle }: { initial: ProductRow[]; c
               </button>
               <Link
                 href={`/coach/provider-dashboard/pricing/${row.id}/edit`}
-                className="p-2 rounded-lg text-slate-400 hover:text-plum-600 hover:bg-slate-100"
+                className="p-2 rounded-lg text-slate-500 hover:text-plum-600 hover:bg-slate-100"
                 aria-label="Edit"
               >
                 <Pencil className="w-4 h-4" />
@@ -120,7 +120,7 @@ export function ProductList({ initial, coachHandle }: { initial: ProductRow[]; c
                 type="button"
                 disabled={pending === row.id}
                 onClick={() => remove(row.id)}
-                className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 disabled:opacity-40"
+                className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100 disabled:opacity-40"
                 aria-label="Delete"
               >
                 <Trash2 className="w-4 h-4" />

@@ -271,7 +271,7 @@ export function SellerClaimAnswer({
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
           placeholder="What you agreed, what you delivered, and where the evidence is. This is what the client answers, and what MyVow reads if it comes to us."
         />
-        <p className="mt-1 text-xs text-slate-400">{statement.trim().length}/4000, at least 20</p>
+        <p className="mt-1 text-xs text-slate-500">{statement.trim().length}/4000, at least 20</p>
       </div>
 
       {error && (

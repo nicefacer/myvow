@@ -61,7 +61,7 @@ export async function RecommendedForYou({ userId, basePath }: { userId: string; 
                 {image ? (
                   <Image src={image} alt={product.name} fill className="object-cover" />
                 ) : (
-                  <div className="flex items-center justify-center h-full text-gray-400">
+                  <div className="flex items-center justify-center h-full text-gray-500">
                     <ShoppingCart className="h-8 w-8" />
                   </div>
                 )}

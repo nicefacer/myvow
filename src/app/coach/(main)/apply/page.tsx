@@ -191,13 +191,13 @@ export default function CoachApplicationPage() {
               </div>
               <div className="space-y-2">
                 <label htmlFor="phone" className="text-sm font-medium text-mv-ink/80">
-                  Phone number <span className="text-mv-ink/40">(optional)</span>
+                  Phone number <span className="text-mv-ink/65">(optional)</span>
                 </label>
                 <input id="phone" type="tel" value={form.phone} onChange={update('phone')} className={FIELD} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="yearsExperience" className="text-sm font-medium text-mv-ink/80">
-                  Years of experience <span className="text-mv-ink/40">(optional)</span>
+                  Years of experience <span className="text-mv-ink/65">(optional)</span>
                 </label>
                 <input
                   id="yearsExperience"
@@ -227,7 +227,7 @@ export default function CoachApplicationPage() {
 
             <div className="space-y-2">
               <label htmlFor="credentials" className="text-sm font-medium text-mv-ink/80">
-                Credentials &amp; licensing body <span className="text-mv-ink/40">(optional)</span>
+                Credentials &amp; licensing body <span className="text-mv-ink/65">(optional)</span>
               </label>
               <input
                 id="credentials"
@@ -240,7 +240,7 @@ export default function CoachApplicationPage() {
 
             <div className="space-y-2">
               <label htmlFor="specialties" className="text-sm font-medium text-mv-ink/80">
-                Primary specialties <span className="text-mv-ink/40">(comma separated)</span>
+                Primary specialties <span className="text-mv-ink/65">(comma separated)</span>
               </label>
               <input
                 id="specialties"
@@ -254,7 +254,7 @@ export default function CoachApplicationPage() {
 
             <div className="space-y-2">
               <label htmlFor="website" className="text-sm font-medium text-mv-ink/80">
-                Website <span className="text-mv-ink/40">(optional)</span>
+                Website <span className="text-mv-ink/65">(optional)</span>
               </label>
               <input
                 id="website"
@@ -279,7 +279,7 @@ export default function CoachApplicationPage() {
                 onChange={update('motivation')}
                 className={`${FIELD} resize-none`}
               />
-              <p className="text-xs text-mv-ink/45">At least 20 characters.</p>
+              <p className="text-xs text-mv-ink/65">At least 20 characters.</p>
             </div>
 
             {/* ============================================================
@@ -345,7 +345,7 @@ export default function CoachApplicationPage() {
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-mv-ink/80">
                 Certified areas of specialised clinical practice
-                <span className="text-mv-ink/40"> (select all that apply)</span>
+                <span className="text-mv-ink/65"> (select all that apply)</span>
               </legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {CLINICAL_SPECIALTIES.map((option) => (
@@ -382,7 +382,7 @@ export default function CoachApplicationPage() {
                 onChange={update('theologyFramework')}
                 className={`${FIELD} resize-none`}
               />
-              <p className="text-xs text-mv-ink/45">At least 80 characters.</p>
+              <p className="text-xs text-mv-ink/65">At least 80 characters.</p>
             </div>
 
             <div className="space-y-2">
@@ -399,13 +399,13 @@ export default function CoachApplicationPage() {
                 onChange={update('gridlockApproach')}
                 className={`${FIELD} resize-none`}
               />
-              <p className="text-xs text-mv-ink/45">At least 80 characters.</p>
+              <p className="text-xs text-mv-ink/65">At least 80 characters.</p>
             </div>
 
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-mv-ink/80">
                 Active membership in good standing
-                <span className="text-mv-ink/40"> (select all that apply)</span>
+                <span className="text-mv-ink/65"> (select all that apply)</span>
               </legend>
               <div className="grid gap-2">
                 {PROFESSIONAL_NETWORKS.map((option) => (
@@ -479,7 +479,7 @@ export default function CoachApplicationPage() {
           </div>
 
           <div className="bg-mv-mist p-8 border-t border-mv-plum/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <p className="text-sm text-mv-ink/55 max-w-md">
+            <p className="text-sm text-mv-ink/65 max-w-md">
               By submitting you agree to our{' '}
               <Link href="/terms" className="underline hover:text-mv-plum">
                 Terms &amp; Conditions
@@ -523,7 +523,7 @@ function SectionHeading({
         </span>
         <h3 className="text-lg font-semibold text-mv-plum">{title}</h3>
       </div>
-      <p className="mt-2 text-sm text-mv-ink/55">{blurb}</p>
+      <p className="mt-2 text-sm text-mv-ink/65">{blurb}</p>
     </div>
   )
 }

@@ -35,7 +35,7 @@ export function AnonymousPostForm({ groupId }: { groupId: string }) {
         </div>
       ) : (
         <>
-          <textarea 
+          <textarea aria-label="Anonymous post" 
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}
@@ -44,7 +44,7 @@ export function AnonymousPostForm({ groupId }: { groupId: string }) {
             rows={3}
           />
           <div className="flex justify-between items-center mt-4 pt-4 border-t border-mv-plum/5">
-            <span className="text-xs text-mv-ink/50 flex items-center gap-1">
+            <span className="text-xs text-mv-ink/65 flex items-center gap-1">
               <Lock className="w-3 h-3" /> 100% Anonymous
             </span>
             <Button 

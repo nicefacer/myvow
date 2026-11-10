@@ -108,7 +108,7 @@ export function CrisisQuickStart() {
       </div>
 
       <form onSubmit={handleSubmit} className="relative">
-        <Textarea
+        <Textarea aria-label="Describe your situation"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Describe your situation or select an option above..."
@@ -120,7 +120,7 @@ export function CrisisQuickStart() {
             variant="ghost" 
             size="icon"
             onClick={toggleListen}
-            className={isListening ? "text-rose-500 animate-pulse" : "text-slate-400"}
+            className={isListening ? "text-rose-500 animate-pulse" : "text-slate-500"}
           >
             {isListening ? <Mic /> : <MicOff />}
           </Button>
@@ -130,7 +130,7 @@ export function CrisisQuickStart() {
         </div>
       </form>
       
-      <p className="text-xs text-center text-slate-400 mt-4">
+      <p className="text-xs text-center text-slate-500 mt-4">
         By continuing, you understand that ChatRestore provides Christian guidance, not emergency response or licensed therapy.
       </p>
     </div>

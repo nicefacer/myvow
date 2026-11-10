@@ -169,7 +169,7 @@ export default async function ClientDashboardOverview() {
                 <span className="text-sm font-medium text-slate-700 group-hover:text-mv-plum">
                   {item.label}
                 </span>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-mv-rose" />
+                <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-mv-rose" />
               </Link>
             ))}
           </div>

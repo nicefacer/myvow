@@ -37,7 +37,7 @@ const SKIN = {
     field: '',
     label: '',
     button: 'bg-mv-plum hover:bg-mv-plum-soft text-white',
-    link: 'text-mv-ink/50 hover:text-mv-plum',
+    link: 'text-mv-ink/65 hover:text-mv-plum',
     inputIcon: 'text-mv-ink/35',
   },
   dark: {

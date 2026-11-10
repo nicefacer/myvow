@@ -60,7 +60,7 @@ export function PostEngagementBar({
 
   return (
     <div className="mt-3">
-      <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/60">
+      <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/65">
         <button
           type="button"
           onClick={onLike}
@@ -91,7 +91,7 @@ export function PostEngagementBar({
       </div>
       {showRepost && (
         <div className="mt-2 flex gap-2">
-          <input
+          <input aria-label="Repost note"
             value={repostComment}
             onChange={(e) => setRepostComment(e.target.value)}
             placeholder="Add a note (optional)…"

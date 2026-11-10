@@ -202,7 +202,7 @@ export default function AccessGrantsPage() {
                 </td>
                 <td className="py-2">
                   {g.revoked ? (
-                    <span className="text-slate-400">Revoked</span>
+                    <span className="text-slate-500">Revoked</span>
                   ) : (
                     <button
                       onClick={() => revoke(g.id, g.label)}
@@ -216,7 +216,7 @@ export default function AccessGrantsPage() {
             ))}
             {grants.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-6 text-center text-slate-400">
+                <td colSpan={7} className="py-6 text-center text-slate-500">
                   No grants yet.
                 </td>
               </tr>

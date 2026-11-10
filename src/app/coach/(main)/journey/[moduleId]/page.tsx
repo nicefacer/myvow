@@ -85,7 +85,7 @@ export default function ModulePage(props: { params: Promise<{ moduleId: string }
       {/* Header */}
       <div className="h-16 flex items-center px-4 border-b">
         <button onClick={() => router.push('/coach/journey')} className="p-2 hover:bg-slate-100 rounded-full">
-          <X className="w-6 h-6 text-slate-400" />
+          <X className="w-6 h-6 text-slate-500" />
         </button>
         <div className="flex-1 mx-4 h-3 bg-slate-100 rounded-full overflow-hidden">
           <div 
@@ -114,7 +114,7 @@ export default function ModulePage(props: { params: Promise<{ moduleId: string }
           </p>
 
           {currentStep.type === 'exercise' && (
-            <textarea 
+            <textarea aria-label="Your reflection" 
               className="w-full h-32 bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 focus:border-emerald-500 focus:ring-emerald-500 resize-none text-slate-700"
               placeholder="Type your reflection here..."
             />

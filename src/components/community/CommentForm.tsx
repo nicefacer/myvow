@@ -24,7 +24,7 @@ export function CommentForm({ postId }: { postId: string }) {
 
   return (
     <div className="pt-2 border-t border-mv-plum/5 mt-4 flex items-center gap-2">
-      <input
+      <input aria-label="Reply"
         value={content}
         onChange={(e) => setContent(e.target.value)}
         disabled={submitting}
@@ -37,7 +37,7 @@ export function CommentForm({ postId }: { postId: string }) {
           }
         }}
       />
-      <label className="flex items-center gap-1 text-xs text-mv-ink/60 cursor-pointer shrink-0">
+      <label className="flex items-center gap-1 text-xs text-mv-ink/65 cursor-pointer shrink-0">
         <input
           type="checkbox"
           checked={isAnonymous}

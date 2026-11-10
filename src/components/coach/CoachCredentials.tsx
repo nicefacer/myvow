@@ -141,16 +141,16 @@ export function CoachCredentials({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-slate-900">{r.title}</span>
                   {r.verified ? (
-                    <span className="text-[10px] font-bold uppercase text-green-700 bg-green-50 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-bold uppercase text-green-700 bg-green-50 px-2 py-0.5 rounded">
                       Verified
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold uppercase text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-bold uppercase text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
                       Self-reported
                     </span>
                   )}
                   {!r.isPublished && (
-                    <span className="text-[10px] font-bold uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-bold uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
                       Hidden
                     </span>
                   )}
@@ -171,7 +171,7 @@ export function CoachCredentials({
               </div>
               <button
                 onClick={() => remove(r.id)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100"
                 aria-label="Delete"
               >
                 <Trash2 className="w-4 h-4" />
@@ -195,20 +195,20 @@ export function CoachCredentials({
               </button>
             ))}
           </div>
-          <input className={inputCls} placeholder="Title *" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
-          <input className={inputCls} placeholder="Issuer (e.g. Gottman Institute)" value={form.issuer} onChange={(e) => setForm((f) => ({ ...f, issuer: e.target.value }))} />
+          <input aria-label="Credential title" className={inputCls} placeholder="Title *" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
+          <input aria-label="Issuer" className={inputCls} placeholder="Issuer (e.g. Gottman Institute)" value={form.issuer} onChange={(e) => setForm((f) => ({ ...f, issuer: e.target.value }))} />
           <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Issued on</label>
+            <label className="block">
+              <span className="block text-xs text-slate-500 mb-1">Issued on</span>
               <input type="date" className={inputCls} value={form.issuedOn} onChange={(e) => setForm((f) => ({ ...f, issuedOn: e.target.value }))} />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Expires on</label>
+            </label>
+            <label className="block">
+              <span className="block text-xs text-slate-500 mb-1">Expires on</span>
               <input type="date" className={inputCls} value={form.expiresOn} onChange={(e) => setForm((f) => ({ ...f, expiresOn: e.target.value }))} />
-            </div>
+            </label>
           </div>
-          <input className={inputCls} placeholder="Reference / licence number (optional)" value={form.referenceId} onChange={(e) => setForm((f) => ({ ...f, referenceId: e.target.value }))} />
-          <textarea className={`${inputCls} min-h-[60px]`} placeholder="Description (optional)" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+          <input aria-label="Reference or licence number" className={inputCls} placeholder="Reference / licence number (optional)" value={form.referenceId} onChange={(e) => setForm((f) => ({ ...f, referenceId: e.target.value }))} />
+          <textarea aria-label="Description" className={`${inputCls} min-h-[60px]`} placeholder="Description (optional)" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
           <div>
             <label className="inline-flex items-center gap-2 text-sm text-plum-700 cursor-pointer">
               <UploadCloud className="w-4 h-4" />
@@ -216,7 +216,7 @@ export function CoachCredentials({
               <input type="file" className="hidden" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
             {file && (
-              <button onClick={() => setFile(null)} className="ml-2 text-slate-400 hover:text-rose-500" aria-label="Remove file">
+              <button onClick={() => setFile(null)} className="ml-2 text-slate-500 hover:text-rose-500" aria-label="Remove file">
                 <X className="w-3.5 h-3.5 inline" />
               </button>
             )}

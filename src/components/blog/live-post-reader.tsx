@@ -92,7 +92,7 @@ export function LivePostReader({ slug }: { slug: string }) {
 
           {session && (
             <div className="mb-8">
-              <Textarea
+              <Textarea aria-label="Your comment"
                 placeholder="Share your thoughts..."
                 value={comment}
                 onChange={e => setComment(e.target.value)}
@@ -107,10 +107,10 @@ export function LivePostReader({ slug }: { slug: string }) {
               <div key={c.id} className="border rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
-                    <User className="h-4 w-4 text-gray-400" />
+                    <User className="h-4 w-4 text-gray-500" />
                   </div>
                   <span className="font-medium text-sm">{c.authorName ?? 'Member'}</span>
-                  <span className="text-xs text-gray-400">{new Date(c.createdAt).toLocaleDateString()}</span>
+                  <span className="text-xs text-gray-500">{new Date(c.createdAt).toLocaleDateString()}</span>
                 </div>
                 <p className="text-sm text-gray-600">{c.content}</p>
               </div>

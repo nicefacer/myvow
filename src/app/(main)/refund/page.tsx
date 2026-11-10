@@ -6,6 +6,7 @@ import { describeRefundTiming } from '@/lib/money/refund-window'
 import { digitalRefundHours, refundPolicyEffectiveAt } from '@/lib/money/refund-policy'
 import { refundBandCeilingBps, refundBandFloorBps } from '@/lib/money/refund-band'
 import { companyUrl } from '@/lib/company'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 export const metadata: Metadata = {
   alternates: { canonical: companyUrl('/refund') },
@@ -131,7 +132,7 @@ export default function RefundPolicyPage() {
         Counseling, coaching, tasks, gigs and commissioned work are somebody&apos;s labour, and the
         rules below exist so neither side can be cheated by the other.
       </p>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>What happened</th>
@@ -174,7 +175,7 @@ export default function RefundPolicyPage() {
             <td>Everything &mdash; see add-ons below</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
       <p>
         <strong>The band is a hard limit in both directions.</strong> Neither a buyer nor a seller
         may settle at a figure outside {floor} to {ceiling} for attended work, and nor may we. The
@@ -401,7 +402,7 @@ export default function RefundPolicyPage() {
       </p>
 
       <h2 id="timeline">16. At a glance</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Situation</th>
@@ -468,7 +469,7 @@ export default function RefundPolicyPage() {
             <td>{timing.sent}, after the {timing.cutoff} cutoff</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="chargebacks">17. Chargebacks</h2>
       <p>

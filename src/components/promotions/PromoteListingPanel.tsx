@@ -232,7 +232,7 @@ export function PromoteListingPanel({ entityType }: { entityType: 'EVENT' | 'PRO
                   {p.adminNote && (
                     <p className="text-xs text-slate-600">Admin note: {p.adminNote}</p>
                   )}
-                  <p className="text-xs text-slate-400">{formatDate(p.createdAt)}</p>
+                  <p className="text-xs text-slate-500">{formatDate(p.createdAt)}</p>
                   {p.status === 'APPROVED' && (
                     <div className="space-y-1 pt-1">
                       <BoostOptions

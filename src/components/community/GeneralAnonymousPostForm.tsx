@@ -49,14 +49,14 @@ export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
         </div>
       ) : (
         <>
-          <input
+          <input aria-label="Post title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             disabled={isSubmitting}
             placeholder="Title (optional)"
             className="w-full bg-transparent border-none focus:ring-0 p-0 text-mv-ink font-semibold placeholder:text-mv-ink/40 disabled:opacity-50 mb-2"
           />
-          <textarea
+          <textarea aria-label="Post body"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}

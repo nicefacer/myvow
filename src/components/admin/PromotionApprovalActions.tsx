@@ -44,7 +44,7 @@ export function PromotionApprovalActions({ promotionId }: { promotionId: string 
     return (
       <div className="space-y-2">
         {error && <p className="text-xs text-red-600">{error}</p>}
-        <textarea
+        <textarea aria-label="Note to the coach"
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder={noteFor === 'REJECT' ? 'Why is this being rejected?' : 'What needs to change?'}

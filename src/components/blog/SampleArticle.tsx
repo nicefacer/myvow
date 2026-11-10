@@ -49,7 +49,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
       <div className="container mx-auto max-w-3xl px-4 py-10">
         <Link
           href="/blog"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-mv-ink/60 hover:text-mv-plum"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-mv-ink/65 hover:text-mv-plum"
         >
           <ArrowLeft className="h-4 w-4" /> Back to blog
         </Link>
@@ -67,7 +67,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
           {post.title}
         </h1>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-mv-plum/10 pb-6 text-xs text-mv-ink/55">
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-mv-plum/10 pb-6 text-xs text-mv-ink/65">
           <span className="flex items-center gap-1.5">
             <User className="h-3.5 w-3.5" />
             {post.author.displayName ?? 'MyVow Team'}
@@ -131,7 +131,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
         {splitList(post.tags).length > 0 && (
           <div className="mt-10 flex flex-wrap gap-2 border-t border-mv-plum/10 pt-6">
             {splitList(post.tags).map((tag) => (
-              <Badge key={tag} variant="outline" className="text-mv-ink/60">
+              <Badge key={tag} variant="outline" className="text-mv-ink/65">
                 {tag}
               </Badge>
             ))}
@@ -156,7 +156,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
           </div>
         </div>
 
-        <p className="mt-8 text-xs leading-relaxed text-mv-ink/45">
+        <p className="mt-8 text-xs leading-relaxed text-mv-ink/65">
           MyVow publishes faith-informed support for marriages. Nothing here is therapy, legal
           advice, or a substitute for professional care. If you are in immediate danger, call your
           local emergency number.

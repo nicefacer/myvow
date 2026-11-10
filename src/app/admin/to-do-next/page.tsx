@@ -135,7 +135,7 @@ export default async function ToDoNextPage() {
 
       <Card className="border-dashed bg-gray-50/60">
         <CardContent className="flex gap-4 p-6">
-          <PlusCircle className="mt-0.5 h-5 w-5 shrink-0 text-gray-400" />
+          <PlusCircle className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" />
           <div className="space-y-2 text-sm leading-relaxed text-gray-600">
             <p className="font-semibold text-gray-900">Adding the next one</p>
             <p>

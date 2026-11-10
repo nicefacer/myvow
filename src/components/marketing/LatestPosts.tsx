@@ -102,7 +102,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
                   )}
                   {post.categories && (
                     <span
-                      className={`absolute top-3 left-3 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                      className={`absolute top-3 left-3 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
                         CATEGORY_STYLE[post.categories] ?? 'bg-gray-100 text-gray-700'
                       }`}
                     >
@@ -123,7 +123,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
                   {post.excerpt}
                 </p>
 
-                <div className="flex items-center justify-between text-xs text-mv-ink/50 mt-5 pt-4 border-t border-mv-plum/10">
+                <div className="flex items-center justify-between text-xs text-mv-ink/65 mt-5 pt-4 border-t border-mv-plum/10">
                   <span className="flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5" />
                     {post.author?.displayName ?? 'MyVow Team'}
@@ -148,7 +148,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
           </Link>
 
           {usingSamples && (
-            <p className="text-xs text-mv-ink/45 mt-4">
+            <p className="text-xs text-mv-ink/65 mt-4">
               Showing sample posts until the first ones are published.
             </p>
           )}

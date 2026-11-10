@@ -167,7 +167,7 @@ export default async function CoachDashboard() {
                           <PlayCircle className="w-5 h-5" />
                         </div>
                       ) : (
-                        <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center border border-slate-200">
+                        <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center border border-slate-200">
                           <Lock className="w-4 h-4" />
                         </div>
                       )}
@@ -182,7 +182,7 @@ export default async function CoachDashboard() {
                           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">{mod.type}</p>
                           <h3 className={`font-bold ${mod.current ? 'text-blue-900' : 'text-slate-800'}`}>{mod.title}</h3>
                         </div>
-                        <span className="text-xs font-medium text-slate-400 bg-white px-2 py-1 rounded-lg border border-slate-100">{mod.duration}</span>
+                        <span className="text-xs font-medium text-slate-500 bg-white px-2 py-1 rounded-lg border border-slate-100">{mod.duration}</span>
                       </div>
                       
                       {mod.current && (

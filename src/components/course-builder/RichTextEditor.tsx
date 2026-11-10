@@ -251,7 +251,7 @@ function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: s
           <ToolButton label="Upload video" disabled={uploading !== null} onClick={() => videoInput.current?.click()}>
             <Film className="w-4 h-4" />
           </ToolButton>
-          <input
+          <input aria-label="Upload image"
             ref={imageInput}
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif"
@@ -262,7 +262,7 @@ function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: s
               if (f) void upload(f, 'image')
             }}
           />
-          <input
+          <input aria-label="Upload video"
             ref={videoInput}
             type="file"
             accept="video/mp4,video/webm,video/quicktime"

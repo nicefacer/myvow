@@ -38,7 +38,7 @@ function CheckoutContent() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-mv-mist-soft">
+    <div className="min-h-[calc(100dvh-4rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-mv-mist-soft">
       <div className="max-w-2xl w-full">
         <div className="text-center mb-8">
           <ShieldCheck className="mx-auto h-12 w-12 text-mv-rose" />
@@ -57,7 +57,7 @@ function CheckoutContent() {
             <div className="flex justify-between items-center mb-4 pb-4 border-b border-mv-plum/5">
               <div>
                 <div className="font-serif font-bold text-mv-plum text-xl">{planName}</div>
-                <div className="text-sm text-mv-ink/60">Billed Monthly</div>
+                <div className="text-sm text-mv-ink/65">Billed Monthly</div>
               </div>
               <div className="font-serif text-2xl font-bold text-mv-rose">{price}</div>
             </div>
@@ -95,7 +95,7 @@ function CheckoutContent() {
                 <CreditCard className="w-6 h-6 text-mv-plum" />
                 <span className="font-bold text-mv-plum">Payoneer</span>
               </div>
-              <p className="text-xs text-mv-ink/60 mb-3">Best for US, Europe, and Global cards.</p>
+              <p className="text-xs text-mv-ink/65 mb-3">Best for US, Europe, and Global cards.</p>
               <div className="flex items-center text-xs font-bold text-mv-rose opacity-0 group-hover:opacity-100 transition-opacity">
                 Proceed <ArrowRight className="w-3 h-3 ml-1" />
               </div>
@@ -109,7 +109,7 @@ function CheckoutContent() {
                 <Globe className="w-6 h-6 text-mv-plum" />
                 <span className="font-bold text-mv-plum">Flutterwave</span>
               </div>
-              <p className="text-xs text-mv-ink/60 mb-3">Best for Africa (Cards, Mobile Money, M-Pesa).</p>
+              <p className="text-xs text-mv-ink/65 mb-3">Best for Africa (Cards, Mobile Money, M-Pesa).</p>
               <div className="flex items-center text-xs font-bold text-mv-rose opacity-0 group-hover:opacity-100 transition-opacity">
                 Proceed <ArrowRight className="w-3 h-3 ml-1" />
               </div>

@@ -34,7 +34,7 @@ export function ProductDetail({ slug, basePath }: { slug: string; basePath: stri
           {product.images?.[0] ? (
             <Image src={product.images[0]} alt={product.name} fill className="object-cover" />
           ) : (
-            <div className="flex items-center justify-center h-full text-gray-400">
+            <div className="flex items-center justify-center h-full text-gray-500">
               <ShoppingCart className="h-16 w-16" />
             </div>
           )}

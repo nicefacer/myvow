@@ -14,8 +14,8 @@ export default async function NewsletterConfirmPage({
 }) {
   const { token } = await searchParams
   return (
-    <main className="container mx-auto max-w-lg px-4 py-20">
+    <div className="container mx-auto max-w-lg px-4 py-20">
       <NewsletterConfirm token={typeof token === 'string' ? token : ''} />
-    </main>
+    </div>
   )
 }

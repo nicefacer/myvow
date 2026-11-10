@@ -140,25 +140,25 @@ function IdentitySection({
                 {coach.name}
               </h1>
               {coach.isBoosted && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-mv-rose text-plum-950">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-mv-rose text-plum-950">
                   <Zap className="w-3 h-3" />
                   Featured
                 </span>
               )}
             </div>
-            <p className="text-sm text-mv-ink/60">{coach.title}</p>
+            <p className="text-sm text-mv-ink/65">{coach.title}</p>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-mv-plum">
                 <Star className="w-4 h-4 fill-mv-rose text-mv-rose" />
                 {coach.rating.toFixed(1)}
-                <span className="font-normal text-mv-ink/45">({coach.reviews} reviews)</span>
+                <span className="font-normal text-mv-ink/65">({coach.reviews} reviews)</span>
               </span>
-              <span className="flex items-center gap-1.5 text-mv-ink/60">
+              <span className="flex items-center gap-1.5 text-mv-ink/65">
                 <MapPin className="w-4 h-4" />
                 {coach.location}
               </span>
-              <span className="flex items-center gap-1.5 text-mv-ink/60">
+              <span className="flex items-center gap-1.5 text-mv-ink/65">
                 <Languages className="w-4 h-4" />
                 {coach.languages.join(', ')}
               </span>
@@ -167,14 +167,14 @@ function IdentitySection({
 
           <div className="sm:text-right shrink-0">
             <p className="font-serif text-2xl font-semibold text-mv-plum">{coach.price}</p>
-            <p className="text-xs text-mv-ink/45 mb-3">starting rate</p>
+            <p className="text-xs text-mv-ink/65 mb-3">starting rate</p>
             {coach.acceptingClients ? (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-mv-leaf">
                 <Check className="w-3.5 h-3.5" />
                 Accepting clients
               </span>
             ) : (
-              <span className="text-xs font-medium text-mv-ink/40">Waitlist only</span>
+              <span className="text-xs font-medium text-mv-ink/65">Waitlist only</span>
             )}
           </div>
         </div>
@@ -237,7 +237,7 @@ function ServicesSection({
       {shopProducts.length > 0 && (
         <div className={products.length > 0 ? 'mt-8' : undefined}>
           <h2 className="font-serif text-xl font-semibold text-mv-plum">From the MyVow shop</h2>
-          <p className="mt-1 text-sm text-mv-ink/60">Digital resources by this coach, bought through the MyVow shop.</p>
+          <p className="mt-1 text-sm text-mv-ink/65">Digital resources by this coach, bought through the MyVow shop.</p>
           <ul className="mt-4 grid gap-3 sm:grid-cols-2">
             {shopProducts.map((p) => (
               <li key={p.slug}>
@@ -290,7 +290,7 @@ function SessionsSection({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium text-mv-plum text-sm">{service.title}</p>
-                    <p className="flex items-center gap-1.5 text-xs text-mv-ink/50 mt-1">
+                    <p className="flex items-center gap-1.5 text-xs text-mv-ink/65 mt-1">
                       <Icon className="w-3.5 h-3.5" />
                       {service.duration}
                     </p>
@@ -306,7 +306,7 @@ function SessionsSection({
 
         <BookSessionDialog handle={handle} services={coach.services} basePath={basePath} />
 
-        <p className="text-[11px] text-mv-ink/40 mt-3 text-center leading-relaxed">
+        <p className="text-[11px] text-mv-ink/65 mt-3 text-center leading-relaxed">
           Coaches are independent practitioners. MyVow facilitates the introduction and
           handles payment.
         </p>
@@ -424,7 +424,7 @@ function TestimonialsSection({ coach, settings }: { coach: Coach; settings: Sect
               )}
               <Quote className="w-4 h-4 text-mv-rose/60 mb-2" />
               <p className="text-mv-ink/75 leading-relaxed italic">{testimonial.text}</p>
-              <footer className="text-sm text-mv-ink/45 mt-2">&mdash; {testimonial.author}</footer>
+              <footer className="text-sm text-mv-ink/65 mt-2">&mdash; {testimonial.author}</footer>
             </blockquote>
           ))}
         </div>

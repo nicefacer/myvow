@@ -40,7 +40,7 @@ export default function InvestorDeck() {
   }
 
   return (
-    <main className="investor-deck">
+    <div className="investor-deck">
       <style jsx global>{`
         .investor-deck { --plum: #24152f; --rose: #d9a2a0; --cream: #fbf8f2; --ink: #28232b; --muted: #746b76; }
         .deck-toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem max(1rem, calc((100vw - 1100px) / 2)); background: var(--plum); color: white; }
@@ -171,8 +171,8 @@ export default function InvestorDeck() {
           <button onClick={copyLinkedInPost}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'Copied' : 'Copy post'}</button>
         </div>
         <pre className="mt-5">{LINKEDIN_POST}</pre>
-        <p className="mb-0 text-sm text-mv-ink/60">Before posting: replace bracketed contact details and verify that the financing instrument and cap language match your counsel-approved terms.</p>
+        <p className="mb-0 text-sm text-mv-ink/65">Before posting: replace bracketed contact details and verify that the financing instrument and cap language match your counsel-approved terms.</p>
       </section>
-    </main>
+    </div>
   )
 }

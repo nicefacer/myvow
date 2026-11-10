@@ -89,7 +89,7 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
               >
                 <div className="flex items-start gap-4 mb-4">
                   <div className="w-16 h-16 rounded-2xl bg-mv-mist border border-mv-plum/10 flex flex-col items-center justify-center shrink-0">
-                    <span className="text-[10px] font-bold text-mv-plum/60 uppercase tracking-wide">
+                    <span className="text-[11px] font-bold text-mv-plum/75 uppercase tracking-wide">
                       {month}
                     </span>
                     <span className="text-2xl font-bold text-mv-plum leading-none">{day}</span>
@@ -98,14 +98,14 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                       <span
-                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                        className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                           TYPE_STYLE[event.eventType] ?? 'bg-gray-100 text-gray-700'
                         }`}
                       >
                         {event.eventType.replace('_', ' ')}
                       </span>
                       {isOnline(event) && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/70">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/70">
                           <Video className="w-3 h-3" />
                           Online
                         </span>
@@ -119,7 +119,7 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
                   {event.description}
                 </p>
 
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-5 text-xs text-mv-ink/55">
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-5 text-xs text-mv-ink/65">
                   <span className="flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5" />
                     {time}
@@ -158,7 +158,7 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
           </Link>
 
           {usingSamples && (
-            <p className="text-xs text-mv-ink/45 mt-4">
+            <p className="text-xs text-mv-ink/65 mt-4">
               Showing sample events until the first ones are published.
             </p>
           )}

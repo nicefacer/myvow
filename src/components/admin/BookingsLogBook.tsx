@@ -308,7 +308,7 @@ export function BookingsLogBook() {
                           {row.serviceTitle}
                           {row.hasNote && (
                             <span
-                              className="ml-2 text-xs text-slate-400"
+                              className="ml-2 text-xs text-slate-500"
                               title="The client left a note. Its contents are the coach's to read, not an admin's."
                             >
                               (note)
@@ -409,7 +409,7 @@ function Rate({ label, value }: { label: string; value: number | null }) {
     <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-bold text-slate-900">{pct(value)}</p>
-      {value === null && <p className="mt-0.5 text-[11px] text-slate-400">withheld</p>}
+      {value === null && <p className="mt-0.5 text-[11px] text-slate-500">withheld</p>}
     </div>
   )
 }
@@ -450,7 +450,7 @@ function PanelCard({ panel }: { panel: Panel }) {
                 */}
                 <span
                   className={`w-24 shrink-0 text-right text-xs font-medium ${
-                    bucket.suppressed ? 'text-slate-400' : 'text-slate-900'
+                    bucket.suppressed ? 'text-slate-500' : 'text-slate-900'
                   }`}
                 >
                   {bucket.suppressed ? 'withheld' : (bucket.count ?? 0).toLocaleString()}
@@ -460,7 +460,7 @@ function PanelCard({ panel }: { panel: Panel }) {
           </ul>
         )}
         {panel.suppression.withheld > 0 && (
-          <p className="mt-4 text-[11px] text-slate-400">
+          <p className="mt-4 text-[11px] text-slate-500">
             {panel.suppression.withheld} of {panel.suppression.total} withheld: a cohort small
             enough to identify somebody is not reported, and a second is withheld alongside it so
             the first cannot be recovered by subtraction.

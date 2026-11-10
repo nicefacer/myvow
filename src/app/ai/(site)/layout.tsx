@@ -49,7 +49,7 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
     <div className="flex min-h-[100dvh] flex-col bg-mv-ink font-sans text-white antialiased">
       <AiSiteNav />
 
-      <main className="flex-1">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
 
       <footer className="border-t border-white/10 bg-mv-ink">
         <div className="container mx-auto grid gap-10 px-4 py-14 md:grid-cols-3 lg:grid-cols-5">

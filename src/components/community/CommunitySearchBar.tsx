@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Search, X } from 'lucide-react'
 
@@ -28,6 +28,8 @@ export function CommunitySearchBar({
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const listId = useId()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -81,26 +83,52 @@ export function CommunitySearchBar({
     }
   }
 
+  // Reset the highlighted suggestion whenever the list changes.
+  useEffect(() => setActive(-1), [suggestions])
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    const listOpen = open && suggestions.length > 0
+    if (e.key === 'ArrowDown' && suggestions.length > 0) {
+      e.preventDefault()
+      setOpen(true)
+      setActive((i) => (i + 1) % suggestions.length)
+      return
+    }
+    if (e.key === 'ArrowUp' && listOpen) {
+      e.preventDefault()
+      setActive((i) => (i <= 0 ? suggestions.length - 1 : i - 1))
+      return
+    }
+    if (e.key === 'Escape' && open) {
+      e.preventDefault()
+      setOpen(false)
+      setActive(-1)
+      return
+    }
     if (e.key !== 'Enter') return
-    const target = suggestions[0]?.title ?? query.trim()
+    const target = (listOpen && active >= 0 ? suggestions[active]?.title : null) ?? suggestions[0]?.title ?? query.trim()
     if (target) goToTitle(target)
   }
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-2 bg-white rounded-xl border border-mv-plum/10 px-3 py-2">
-        <Search className="w-4 h-4 text-mv-ink/40" />
+      <div className="flex items-center gap-2 bg-white rounded-xl border border-mv-plum/10 px-3 py-2 focus-within:border-mv-plum/40 focus-within:ring-2 focus-within:ring-mv-plum/30">
+        <Search className="w-4 h-4 text-mv-ink/65" aria-hidden="true" />
         <input
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && suggestions.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={() => suggestions.length > 0 && setOpen(true)}
           placeholder={placeholder}
           aria-label="Search the community"
-          className="flex-1 text-sm bg-transparent outline-none placeholder:text-mv-ink/40"
+          className="flex-1 min-w-0 py-1 text-sm bg-transparent outline-none placeholder:text-mv-ink/50"
         />
-        {loading && <Loader2 className="w-4 h-4 animate-spin text-mv-ink/30" />}
+        {loading && <Loader2 className="w-4 h-4 animate-spin text-mv-ink/30" aria-label="Searching" />}
         {query && !loading && (
           <button
             type="button"
@@ -111,30 +139,43 @@ export function CommunitySearchBar({
             }}
             aria-label="Clear search"
           >
-            <X className="w-4 h-4 text-mv-ink/30 hover:text-mv-ink/60" />
+            <X className="w-4 h-4 text-mv-ink/65 hover:text-mv-ink" aria-hidden="true" />
           </button>
         )}
       </div>
       {open && suggestions.length > 0 && (
-        <div className="absolute z-20 mt-1 w-full bg-white rounded-xl border border-mv-plum/10 shadow-md overflow-hidden">
-          {suggestions.map((s) => (
-            <button
+        <div id={listId} role="listbox" aria-label="Suggestions" className="absolute z-20 mt-1 w-full bg-white rounded-xl border border-mv-plum/10 shadow-md overflow-hidden">
+          {suggestions.map((s, i) => (
+            // Options are chosen with the keyboard from the input (aria-activedescendant);
+            // the mouse handler is the pointer path.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+            <div
               key={s.id}
-              type="button"
-              onClick={() => goToTitle(s.title ?? '')}
-              className="block w-full text-left px-4 py-2 text-sm hover:bg-mv-mist-soft border-b border-mv-plum/5 last:border-b-0 text-mv-plum font-medium"
+              id={`${listId}-${i}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === active}
+              // mousedown, not click: fires before the input blurs.
+              onMouseDown={(e) => {
+                e.preventDefault()
+                goToTitle(s.title ?? '')
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={`block w-full cursor-pointer text-left px-4 py-3 text-sm hover:bg-mv-mist-soft border-b border-mv-plum/5 last:border-b-0 text-mv-plum font-medium ${
+                i === active ? 'bg-mv-mist-soft' : ''
+              }`}
             >
               {s.title}
-            </button>
+            </div>
           ))}
         </div>
       )}
       {open && !loading && !error && suggestions.length === 0 && query.trim() && (
-        <div className="absolute z-20 mt-1 w-full bg-white rounded-xl border border-mv-plum/10 shadow-md px-4 py-3 text-sm text-mv-ink/50">
+        <div role="status" className="absolute z-20 mt-1 w-full bg-white rounded-xl border border-mv-plum/10 shadow-md px-4 py-3 text-sm text-mv-ink/65">
           No matches for &quot;{query}&quot;
         </div>
       )}
-      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {error && <p role="alert" className="text-xs text-red-600 mt-1">{error}</p>}
     </div>
   )
 }

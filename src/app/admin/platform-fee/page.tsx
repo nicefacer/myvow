@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { format } from 'date-fns'
 import { PlatformFeeForm } from '@/components/admin/PlatformFeeForm'
 import { DEFAULT_PLATFORM_FEE_BPS } from '@/lib/escrow/money'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 export const metadata = { title: 'Platform Fee | MyVow Admin' }
 export const dynamic = 'force-dynamic'
@@ -57,7 +58,7 @@ export default async function PlatformFeePage() {
       </Card>
 
       <h2 className="mt-8 font-serif text-lg">History</h2>
-      <table className="mt-3 w-full max-w-2xl text-sm">
+      <TableScroll label="Table"><table className="mt-3 w-full max-w-2xl text-sm">
         <thead>
           <tr className="border-b text-left text-xs uppercase text-slate-500">
             <th className="py-2">Rate</th>
@@ -76,7 +77,7 @@ export default async function PlatformFeePage() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
     </div>
   )
 }

@@ -132,7 +132,7 @@ export function AuthShell({
         <div className="lg:hidden px-6 pt-8">
           <Link href="/" className="inline-flex items-center gap-3">
             <Logo />
-            <span className="text-[10px] uppercase tracking-[0.2em] text-mv-ink/40">
+            <span className="text-[11px] uppercase tracking-[0.2em] text-mv-ink/65">
               {portal}
             </span>
           </Link>
@@ -143,7 +143,7 @@ export function AuthShell({
         </div>
 
         <footer className="px-6 pb-8 sm:px-12 lg:px-16 xl:px-24">
-          <p className="text-xs text-mv-ink/40">
+          <p className="text-xs text-mv-ink/65">
             <Link href="/privacy" className="hover:text-mv-plum transition">
               Privacy Policy
             </Link>

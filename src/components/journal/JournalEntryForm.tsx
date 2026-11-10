@@ -50,7 +50,7 @@ export function JournalEntryForm() {
             <h3 className="font-serif font-bold text-mv-plum">New Private Entry</h3>
           </div>
           
-          <textarea 
+          <textarea aria-label="Journal entry" 
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}
@@ -61,7 +61,7 @@ export function JournalEntryForm() {
 
           <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase text-mv-ink/50 mb-2">How are you feeling?</p>
+              <p className="text-xs font-semibold uppercase text-mv-ink/65 mb-2">How are you feeling?</p>
               <div className="flex flex-wrap gap-2">
                 {MOODS.map(m => (
                   <button

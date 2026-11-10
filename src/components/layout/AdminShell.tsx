@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -95,6 +95,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  // The phone drawer always shows labels; collapsing to icons is a desktop preference.
+  const iconOnly = collapsed && !mobileOpen
+
+  // Escape closes the mobile drawer, like any other overlay.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [mobileOpen])
 
   return (
     <AuthProvider>
@@ -103,23 +115,29 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <Button
         variant="ghost"
         size="icon"
-        className="fixed top-20 left-2 z-50 lg:hidden"
+        className="fixed top-2 left-2 z-50 lg:hidden"
+        aria-label={mobileOpen ? 'Close admin menu' : 'Open admin menu'}
+        aria-expanded={mobileOpen}
+        aria-controls="admin-sidebar"
         onClick={() => setMobileOpen(!mobileOpen)}
       >
-        <Menu className="h-5 w-5" />
+        <Menu className="h-5 w-5" aria-hidden="true" />
       </Button>
 
       {/* Sidebar */}
       <aside
+        id="admin-sidebar"
+        aria-label="Admin navigation"
         className={cn(
           'bg-gray-900 text-gray-300 transition-all duration-300 flex flex-col',
-          collapsed ? 'w-16' : 'w-60',
-          'fixed lg:sticky top-0 h-screen z-40',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          iconOnly ? 'w-16' : 'w-60',
+          'fixed lg:sticky top-0 h-dvh z-40 pb-[env(safe-area-inset-bottom)]',
+          // Off-canvas links must not be reachable by Tab while the drawer is shut.
+          mobileOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible lg:translate-x-0'
         )}
       >
-        <div className={cn('flex items-center border-b border-gray-800 h-14', collapsed ? 'justify-center px-2' : 'justify-between px-4')}>
-          {!collapsed && (
+        <div className={cn('flex items-center border-b border-gray-800 h-14', iconOnly ? 'justify-center px-2' : 'justify-between px-4')}>
+          {!iconOnly && (
             <Link href="/admin" className="text-white font-bold text-sm flex items-center gap-2">
               <LayoutDashboard className="h-5 w-5 text-rose-400" />Admin Panel
             </Link>
@@ -128,13 +146,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
             variant="ghost"
             size="icon"
             className="text-gray-400 hover:text-white hidden lg:flex"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
             onClick={() => setCollapsed(!collapsed)}
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </Button>
         </div>
         
-        <div className={cn("p-4 border-b border-gray-800", collapsed && "hidden")}>
+        <div className={cn("p-4 border-b border-gray-800", iconOnly && "hidden")}>
           <RoleSwitcher />
         </div>
 
@@ -146,24 +166,26 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                aria-label={iconOnly ? item.label : undefined}
                 className={cn(
                   'flex items-center gap-3 px-4 py-2.5 text-sm transition-colors',
                   active
                     ? 'bg-plum-800/20 text-rose-400 border-r-2 border-rose-400'
                     : 'hover:bg-gray-800 hover:text-white',
-                  collapsed && 'justify-center px-2'
+                  iconOnly && 'justify-center px-2'
                 )}
-                title={collapsed ? item.label : undefined}
+                title={iconOnly ? item.label : undefined}
               >
-                <item.icon className="h-4 w-4 flex-shrink-0" />
-                {!collapsed && <span>{item.label}</span>}
+                <item.icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                {!iconOnly && <span>{item.label}</span>}
               </Link>
             )
           })}
         </nav>
 
-        <div className={cn('border-t border-gray-800 p-4', collapsed && 'p-2')}>
-          {!collapsed && (
+        <div className={cn('border-t border-gray-800 p-4', iconOnly && 'p-2')}>
+          {!iconOnly && (
             <Link href="/" className="text-xs text-gray-500 hover:text-gray-300 transition-colors">
               ← Back to Site
             </Link>
@@ -173,16 +195,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
       {/* Mobile overlay */}
       {mobileOpen && (
-        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={() => setMobileOpen(false)} />
+        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" aria-hidden="true" onClick={() => setMobileOpen(false)} />
       )}
 
       {/* Main content */}
-      <main className="flex-1 bg-gray-50 min-h-screen">
+      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 bg-gray-50 min-h-screen focus:outline-none">
         {/* Notification bell (Slice 25b); left padding on mobile clears the fixed menu toggle. */}
-        <div className="flex h-14 items-center justify-end border-b border-gray-200 bg-white px-6 lg:px-8">
+        <div className="flex h-14 items-center justify-end border-b border-gray-200 bg-white pl-14 pr-4 sm:pr-6 lg:px-8">
           <NotificationBell centerHref="/admin/notifications" />
         </div>
-        <div className="p-6 lg:p-8">{children}</div>
+        <div className="p-4 sm:p-6 lg:p-8">{children}</div>
       </main>
     </div>
     <Toaster />
