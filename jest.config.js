@@ -118,6 +118,38 @@ const TEST_ONLY_ESM = [
 ]
 
 /**
+ * An absolute path, rewritten as a regex that matches it under either
+ * separator spelling -- the same need that `[/\\]` covers in the patterns
+ * below. Regex metacharacters in the path are escaped (the `.` of a
+ * `.claude`, and whatever lives in a user's directory name) and every run of
+ * separators becomes `[/\\]`.
+ *
+ * The drive letter becomes a two-case class because Windows hands the same
+ * directory back as `D:\` or `d:\` depending on who asked, and an anchored
+ * pattern that misses on case would silently stop ignoring anything -- which
+ * is the duplicate-collection bug below, back again and just as quiet.
+ */
+function pathAsPattern(absolutePath) {
+  return absolutePath
+    .split(/[/\\]+/)
+    .map((segment, index) => {
+      const escaped = segment.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+      return index === 0 && /^[A-Za-z]:$/.test(segment)
+        ? `[${segment[0].toUpperCase()}${segment[0].toLowerCase()}]:`
+        : escaped
+    })
+    .join(String.raw`[/\\]`)
+}
+
+/**
+ * Jest's `rootDir` is the directory holding this config file. Jest has not
+ * filled it in by the time this module builds its patterns -- `rootDir` is
+ * absent from the object `next/jest` resolves -- so take it from `__dirname`,
+ * which is that same directory by definition.
+ */
+const ROOT_DIR_PATTERN = pathAsPattern(__dirname)
+
+/**
  * Agent- and editor-made worktrees inside the repository.
  *
  * REGEXES, not paths, and deliberately written with no `<rootDir>` and no
@@ -134,11 +166,32 @@ const TEST_ONLY_ESM = [
  * `"\.claude"` on the command line instead -- a pattern with no separator in
  * it, which is the only reason that one worked.
  *
- * `[/\\]` accepts either separator, so these hold on both platforms.
+ * `[/\\]` accepts either separator, so these hold on both platforms. The
+ * `${ROOT_DIR_PATTERN}` prefix is hand-built for the same reason: it is the
+ * running rootDir turned into a separator-agnostic regex rather than
+ * interpolated raw, so it cannot reintroduce the mixed spelling above.
+ *
+ * That prefix is the other half of the story. Being matched against the
+ * ABSOLUTE path, an unanchored `[/\\]\.claude[/\\]worktrees[/\\]` matches the
+ * checkout Jest is running IN exactly as readily as the copies it means to
+ * skip. Run from `.claude/worktrees/<name>`, it ignored every one of that
+ * checkout's own ~340 suites and reported "No tests found ... 0 matches" --
+ * and since that is a normal-looking summary, a piped or tailed `npm test`
+ * there read as a clean run against code nothing had tested. Agent sessions
+ * work in those worktrees, so that was all of them.
+ *
+ * Anchoring to the running rootDir keeps both directions. From the main
+ * checkout rootDir is the repo root, so every `.claude/worktrees/` and
+ * `.kilo/` copy under it still matches and is still skipped -- unchanged. From
+ * inside a worktree rootDir is that worktree, so its own path no longer
+ * matches, while a copy nested deeper inside it still does. Sibling worktrees
+ * and the parent repo need no pattern at all: `roots` above is an allowlist of
+ * `<rootDir>` subdirectories, so nothing outside the running checkout is ever
+ * a candidate.
  */
 const EDITOR_WORKTREES = [
-  String.raw`[/\\]\.claude[/\\]worktrees[/\\]`,
-  String.raw`[/\\]\.kilo[/\\]`,
+  String.raw`${ROOT_DIR_PATTERN}[/\\]\.claude[/\\]worktrees[/\\]`,
+  String.raw`${ROOT_DIR_PATTERN}[/\\]\.kilo[/\\]`,
 ]
 
 const asyncConfig = createJestConfig(customJestConfig)
