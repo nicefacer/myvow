@@ -2,6 +2,8 @@
 
 import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
+import { CaptionUploader } from '@/components/media/CaptionUploader'
 
 export type AttachedMedia = { id: string; kind: 'IMAGE' | 'VIDEO' }
 
@@ -116,7 +118,9 @@ export function PostMediaAttach({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/api/media/objects/${m.id}`} alt="" className="w-full h-full object-cover" />
               ) : (
-                <video src={`/api/media/objects/${m.id}`} className="w-full h-full object-cover" />
+                // A muted thumbnail of the attachment being composed; captions are added below.
+                // eslint-disable-next-line jsx-a11y/media-has-caption
+                <video src={`/api/media/objects/${m.id}`} muted aria-hidden="true" tabIndex={-1} className="w-full h-full object-cover" />
               )}
               <button
                 type="button"
@@ -130,6 +134,14 @@ export function PostMediaAttach({
           ))}
         </div>
       )}
+      {media
+        .filter((m) => m.kind !== 'IMAGE')
+        .map((m, i) => (
+          <div key={`cap-${m.id}`} className="rounded-lg border border-mv-plum/10 bg-white p-2">
+            <p className="text-xs font-medium text-mv-ink/70">Video {i + 1}</p>
+            <CaptionUploader mediaId={m.id} />
+          </div>
+        ))}
     </div>
   )
 }
@@ -145,7 +157,7 @@ export function PostMediaGrid({ media }: { media: AttachedMedia[] }) {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={`/api/media/objects/${m.id}`} alt="" className="w-full h-full object-cover" />
           ) : (
-            <video src={`/api/media/objects/${m.id}`} controls className="w-full h-full object-cover" />
+            <CaptionedVideo mediaId={m.id} controls aria-label="Video attachment" className="w-full h-full object-cover" />
           )}
         </div>
       ))}

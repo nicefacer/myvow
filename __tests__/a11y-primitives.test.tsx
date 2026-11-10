@@ -414,3 +414,34 @@ describe('shells', () => {
     await expectNoAxeViolations(container)
   })
 })
+
+describe('CaptionedVideo', () => {
+  const ID = '22222222-2222-4222-8222-222222222222'
+  const realFetch = global.fetch
+  afterEach(() => {
+    global.fetch = realFetch
+  })
+
+  it('adds a default captions track when the video has captions', async () => {
+    const { CaptionedVideo } = await import('@/components/media/CaptionedVideo')
+    global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never
+    const { container, findByText } = render(<CaptionedVideo mediaId={ID} controls aria-label="Lesson video" />)
+    await act(async () => {})
+    const track = container.querySelector('track')
+    expect(track).not.toBeNull()
+    expect(track).toHaveAttribute('kind', 'captions')
+    expect(track).toHaveAttribute('src', `/api/media/objects/${ID}/captions`)
+    expect(track).toHaveAttribute('default')
+    expect(findByText).toBeDefined()
+  })
+
+  it('leaves the track off when there are none', async () => {
+    const { CaptionedVideo, invalidateCaptions } = await import('@/components/media/CaptionedVideo')
+    invalidateCaptions(ID)
+    global.fetch = jest.fn().mockResolvedValue({ ok: false }) as never
+    const { container } = render(<CaptionedVideo mediaId={ID} controls aria-label="Lesson video" />)
+    await act(async () => {})
+    expect(container.querySelector('track')).toBeNull()
+    expect(container.querySelector('video')).toHaveAttribute('src', `/api/media/objects/${ID}`)
+  })
+})

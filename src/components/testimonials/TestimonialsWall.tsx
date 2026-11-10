@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
+import { CaptionUploader } from '@/components/media/CaptionUploader'
 
 type WallTestimonial = {
   id: string
@@ -175,12 +177,12 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                 <Card key={t.id}>
                   <CardContent className="p-6">
                     {t.videoMediaId && (
-                      <video
+                      <CaptionedVideo
                         controls
                         playsInline
                         preload="metadata"
                         aria-label={`Video testimony from ${t.authorDisplayName}`}
-                        src={'/api/media/objects/' + t.videoMediaId}
+                        mediaId={t.videoMediaId}
                         className="w-full rounded-xl bg-black mb-3 max-h-96"
                       />
                     )}
@@ -274,14 +276,17 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                     <div className="min-w-0 flex-1">
                       {t.title && <p className="font-medium text-slate-900">{t.title}</p>}
                       {t.videoMediaId && (
-                        <video
-                          controls
-                          playsInline
-                          preload="metadata"
-                          aria-label="Your video testimony"
-                          src={'/api/media/objects/' + t.videoMediaId}
-                          className="w-full rounded-lg bg-black my-2 max-h-64"
-                        />
+                        <>
+                          <CaptionedVideo
+                            controls
+                            playsInline
+                            preload="metadata"
+                            aria-label="Your video testimony"
+                            mediaId={t.videoMediaId}
+                            className="w-full rounded-lg bg-black my-2 max-h-64"
+                          />
+                          <CaptionUploader mediaId={t.videoMediaId} className="mb-2" />
+                        </>
                       )}
                       <p className="text-sm text-slate-600 line-clamp-2">{t.body}</p>
                       <p className="text-xs text-slate-500 mt-1">{formatDate(t.createdAt)}</p>

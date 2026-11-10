@@ -418,10 +418,17 @@ export async function purgePrayerRecordings(store: ObjectStore = objectStore(), 
  * can reference them again.
  */
 export async function purgeCourseMedia(courseId: string, store: ObjectStore = objectStore()) {
-  const objects = await prisma.mediaObject.findMany({
+  const courseObjects = await prisma.mediaObject.findMany({
     where: { scopeId: courseId.toLowerCase(), purpose: { startsWith: 'course-' } },
-    select: { id: true, key: true },
+    select: { id: true, key: true, captionsMediaId: true },
   })
+  // A course video's caption track is stored under its uploader, not the
+  // course, so it is collected here explicitly or it would outlive the video.
+  const captionIds = courseObjects.map((o) => o.captionsMediaId).filter((id): id is string => Boolean(id))
+  const captions = captionIds.length
+    ? await prisma.mediaObject.findMany({ where: { id: { in: captionIds }, purpose: 'video-captions' }, select: { id: true, key: true } })
+    : []
+  const objects = [...courseObjects, ...captions]
   for (const o of objects) {
     await store.delete(o.key).catch(() => undefined)
   }

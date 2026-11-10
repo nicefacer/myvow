@@ -17,11 +17,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, Loader2, Lock, PartyPopper, Printer, RotateCcw, XCircle } from 'lucide-react'
 import { RichTextView } from './RichTextView'
 import { ACTIVITY_ICON } from './CourseOutline'
-import { mediaUrl } from './builder-api'
 import { parseActivityContent, type ActivityContent, type ActivityType, type Question } from '@/lib/course-builder/schemas'
 import { isAnswerCorrect, scoreQuiz, type Answer } from '@/lib/course-builder/scoring'
 import { formatMinutes } from '@/lib/course-builder/structure'
 import { toast } from '@/components/ui/use-toast'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 type Audience = 'student' | 'author'
 
@@ -465,9 +465,9 @@ function VideoPlayer({ activityId, content, audience, api, completed, onComplete
   return (
     <div className="space-y-4">
       <div className="relative">
-        <video
+        <CaptionedVideo
           ref={video}
-          src={mediaUrl(content.mediaId)}
+          mediaId={content.mediaId}
           controls
           preload="metadata"
           controlsList="nodownload"

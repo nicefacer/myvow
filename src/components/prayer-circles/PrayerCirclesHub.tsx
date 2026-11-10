@@ -9,6 +9,7 @@ import { formatDate } from '@/lib/utils'
 import { FeatureLock } from '@/components/plans/FeatureLock'
 import type { Plan } from '@/lib/plans'
 import { ScheduleSession } from '@/components/prayer-circles/ScheduleSession'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 // The LiveKit client only loads when someone actually joins a live session.
 const LiveRoom = lazy(() => import('@/components/prayer-circles/LiveRoom'))
@@ -378,13 +379,12 @@ function CircleView({
                 <p className="text-xs text-slate-500 flex items-center gap-1">
                   <Video className="w-3.5 h-3.5 text-mv-rose" /> {formatDate(x.scheduledAt)}
                 </p>
-                {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                <video
+                <CaptionedVideo
                   controls
                   playsInline
                   preload="metadata"
                   aria-label={`Prayer session recording from ${formatDate(x.scheduledAt)}`}
-                  src={`/api/media/objects/${x.recordingMediaId}`}
+                  mediaId={x.recordingMediaId ?? ''}
                   className="w-full max-h-96 rounded-lg bg-black"
                 />
               </CardContent>
