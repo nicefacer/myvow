@@ -1,6 +1,7 @@
 import type { MilestoneStatus } from '@prisma/client'
 import { DIVISIONS, type Division } from '@/lib/divisions/registry'
 import { MILESTONES } from '@/lib/roadmap-content'
+import { CONTENT_PILLARS, type ContentPillar } from '@/lib/content-pillars'
 
 /**
  * Derives the ChatRestore milestones page from the roadmap already in code.
@@ -101,4 +102,63 @@ export function roadmapMilestoneRows(
   }
 
   return rows
+}
+
+/** The heading the content pillars group under on the page. */
+export const PILLAR_PERIOD = 'Content — pillar pages'
+
+/**
+ * The content pillars as milestone rows, from src/lib/content-pillars.ts.
+ *
+ * Kept separate from roadmapMilestoneRows rather than appended to it: that
+ * function is the division delivery record and its contract is one row per
+ * division. Pillar pages are marketing work, not a division, and folding them
+ * in would make "every division exactly once" a claim about two things.
+ *
+ * Writing work is counted honestly -- a hub page plus its spokes, stated in
+ * the detail line, so nobody reads one row as one afternoon.
+ */
+export function contentPillarMilestoneRows(
+  pillars: readonly ContentPillar[] = CONTENT_PILLARS
+): MilestoneSeedRow[] {
+  return pillars.map((pillar, index) => ({
+    title: pillar.title,
+    summary: pillar.rationale,
+    detail: [
+      `Audience: ${pillar.audience}.`,
+      `Target query: ${pillar.targetKeyword}.`,
+      `${pillar.spokes.length + 1} pages (hub plus ${pillar.spokes.length} in the cluster).`,
+      `Planned at ${pillar.plannedPath}; not published yet.`,
+    ].join(' '),
+    // The registry says PLANNED or PUBLISHED and the page needs a
+    // MilestoneStatus. Nothing here invents a middle state: only a pillar the
+    // registry marks IN_PROGRESS gets the progress bar, and at 0 until a
+    // human sets it in the back office.
+    status:
+      pillar.status === 'PUBLISHED'
+        ? 'COMPLETED'
+        : pillar.status === 'IN_PROGRESS'
+          ? 'IN_PROGRESS'
+          : 'PLANNED',
+    period: PILLAR_PERIOD,
+    progress: 0,
+    sortOrder: index,
+    isPublished: true,
+  }))
+}
+
+/**
+ * Everything the seed writes, in the order the page will show it.
+ *
+ * sortOrder is renumbered across both sets for the reason the division rows
+ * already carry: the page orders by targetDate then sortOrder, no row here has
+ * a date, so two sequences each starting at 0 would interleave the content
+ * pillars into Version 1.0. Pillars come last because they are the only rows
+ * that are not product delivery.
+ */
+export function milestoneSeedRows(): MilestoneSeedRow[] {
+  return [...roadmapMilestoneRows(), ...contentPillarMilestoneRows()].map((row, index) => ({
+    ...row,
+    sortOrder: index,
+  }))
 }
