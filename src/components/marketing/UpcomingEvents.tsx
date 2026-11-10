@@ -63,7 +63,7 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
     <section id="events" className="py-24 mv-gradient-mist border-t border-mv-plum/10">
       <div className="container px-4">
         <div className="text-center max-w-3xl mx-auto mb-14">
-          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
             What&apos;s coming up
           </span>
           <h2 className="text-3xl md:text-5xl font-serif font-bold text-mv-plum mt-3 mb-4 leading-tight">
@@ -105,7 +105,7 @@ export async function UpcomingEvents({ limit = 3 }: { limit?: number }) {
                         {event.eventType.replace('_', ' ')}
                       </span>
                       {isOnline(event) && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/70">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/80">
                           <Video className="w-3 h-3" />
                           Online
                         </span>

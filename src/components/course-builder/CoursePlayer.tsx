@@ -17,11 +17,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, Loader2, Lock, PartyPopper, Printer, RotateCcw, XCircle } from 'lucide-react'
 import { RichTextView } from './RichTextView'
 import { ACTIVITY_ICON } from './CourseOutline'
-import { mediaUrl } from './builder-api'
 import { parseActivityContent, type ActivityContent, type ActivityType, type Question } from '@/lib/course-builder/schemas'
 import { isAnswerCorrect, scoreQuiz, type Answer } from '@/lib/course-builder/scoring'
 import { formatMinutes } from '@/lib/course-builder/structure'
 import { toast } from '@/components/ui/use-toast'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 type Audience = 'student' | 'author'
 
@@ -242,7 +242,7 @@ function ActivityCard({ activity, audience, api, progress, savedAnswers, onDone 
     <section className="rounded-2xl border border-slate-200 bg-white p-6" aria-labelledby={`act-${activity.id}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={`act-${activity.id}`} className="flex items-center gap-2 text-lg font-bold text-slate-900">
-          <Icon className="w-5 h-5 text-mv-rose" /> {activity.title}
+          <Icon className="w-5 h-5 text-mv-rose-ink" /> {activity.title}
         </h2>
         {completed && (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-mv-forest">
@@ -465,9 +465,9 @@ function VideoPlayer({ activityId, content, audience, api, completed, onComplete
   return (
     <div className="space-y-4">
       <div className="relative">
-        <video
+        <CaptionedVideo
           ref={video}
-          src={mediaUrl(content.mediaId)}
+          mediaId={content.mediaId}
           controls
           preload="metadata"
           controlsList="nodownload"

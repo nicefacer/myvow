@@ -121,7 +121,7 @@ export function SupporterForm() {
           <>
             Or write directly to{' '}
             <a
-              className="underline hover:text-mv-rose"
+              className="underline hover:text-mv-rose-ink"
               href={`mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL}`}
             >
               {process.env.NEXT_PUBLIC_CONTACT_EMAIL}

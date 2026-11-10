@@ -20,7 +20,7 @@ export default function CoachLandingPage() {
           </span>
           <h1 className="text-5xl md:text-7xl font-serif font-semibold mb-6 tracking-tight leading-[1.1]">
             Rebuild. Restore. <br className="hidden sm:block" />
-            <span className="text-mv-rose italic">Reconnect.</span>
+            <span className="text-mv-rose-soft italic">Reconnect.</span>
           </h1>
           <p className="text-xl text-mv-mist/80 mb-10 max-w-2xl mx-auto font-light leading-relaxed">
             A scripture-trained AI companion and guided ecosystem built for <strong className="text-mv-mist">Christian marriages</strong> in crisis or seeking growth.
@@ -41,7 +41,7 @@ export default function CoachLandingPage() {
           <p className="font-serif italic border-l-4 border-mv-rose/60 pl-6 text-mv-mist/90 max-w-xl mx-auto text-lg sm:text-xl mt-16 text-left">
             &ldquo;And though a man might prevail against one who is alone, two will withstand him—a threefold cord is not quickly broken.&rdquo;
             <br />
-            <span className="not-italic text-sm font-sans font-semibold uppercase tracking-[0.2em] text-mv-rose mt-4 inline-block">Ecclesiastes 4:12</span>
+            <span className="not-italic text-sm font-sans font-semibold uppercase tracking-[0.2em] text-mv-rose-soft mt-4 inline-block">Ecclesiastes 4:12</span>
           </p>
         </div>
       </section>
@@ -49,9 +49,9 @@ export default function CoachLandingPage() {
       {/* Trust Banner */}
       <section className="bg-mv-plum-soft border-b border-mv-plum/20 py-8 px-4 text-mv-mist">
         <div className="container mx-auto flex flex-wrap justify-center gap-8 md:gap-16 items-center font-medium text-sm">
-          <div className="flex items-center gap-2"><Shield className="w-5 h-5 text-mv-rose" /> Two-Step Sign-in</div>
-          <div className="flex items-center gap-2"><HeartHandshake className="w-5 h-5 text-mv-rose" /> Scripture Anchored</div>
-          <div className="flex items-center gap-2"><Users className="w-5 h-5 text-mv-rose" /> Private Community</div>
+          <div className="flex items-center gap-2"><Shield className="w-5 h-5 text-mv-rose-soft" /> Two-Step Sign-in</div>
+          <div className="flex items-center gap-2"><HeartHandshake className="w-5 h-5 text-mv-rose-soft" /> Scripture Anchored</div>
+          <div className="flex items-center gap-2"><Users className="w-5 h-5 text-mv-rose-soft" /> Private Community</div>
         </div>
       </section>
 
@@ -59,7 +59,7 @@ export default function CoachLandingPage() {
       <section id="features" className="py-24 px-4 bg-white">
         <div className="container mx-auto max-w-6xl">
           <div className="text-center mb-16 max-w-3xl mx-auto">
-            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">The 4 Pillars</span>
+            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">The 4 Pillars</span>
             <h2 className="text-3xl md:text-5xl font-serif font-bold text-mv-plum mt-3 mb-4 leading-tight">An ecosystem designed for restoration.</h2>
             <p className="text-mv-ink/70 text-lg">Guiding you from crisis to deep, biblical connection.</p>
           </div>
@@ -67,7 +67,7 @@ export default function CoachLandingPage() {
           <div className="grid md:grid-cols-2 gap-8 lg:gap-12">
             {/* Pillar 1 */}
             <div className="bg-mv-mist-soft rounded-3xl p-8 border border-mv-plum/10 shadow-sm">
-              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose rounded-2xl flex items-center justify-center mb-6">
+              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose-ink rounded-2xl flex items-center justify-center mb-6">
                 <MessageCircle className="w-7 h-7" />
               </div>
               <h3 className="text-2xl font-serif font-bold text-mv-plum mb-3">ChatRestore Coach</h3>
@@ -78,7 +78,7 @@ export default function CoachLandingPage() {
 
             {/* Pillar 2 */}
             <div className="bg-mv-mist-soft rounded-3xl p-8 border border-mv-plum/10 shadow-sm">
-              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose rounded-2xl flex items-center justify-center mb-6">
+              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose-ink rounded-2xl flex items-center justify-center mb-6">
                 <Map className="w-7 h-7" />
               </div>
               <h3 className="text-2xl font-serif font-bold text-mv-plum mb-3">The Learning Path</h3>
@@ -89,7 +89,7 @@ export default function CoachLandingPage() {
 
             {/* Pillar 3 */}
             <div className="bg-mv-mist-soft rounded-3xl p-8 border border-mv-plum/10 shadow-sm">
-              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose rounded-2xl flex items-center justify-center mb-6">
+              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose-ink rounded-2xl flex items-center justify-center mb-6">
                 <Users className="w-7 h-7" />
               </div>
               <h3 className="text-2xl font-serif font-bold text-mv-plum mb-3">The Village Community</h3>
@@ -100,7 +100,7 @@ export default function CoachLandingPage() {
 
             {/* Pillar 4 */}
             <div className="bg-mv-mist-soft rounded-3xl p-8 border border-mv-plum/10 shadow-sm">
-              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose rounded-2xl flex items-center justify-center mb-6">
+              <div className="w-14 h-14 bg-mv-rose/15 text-mv-rose-ink rounded-2xl flex items-center justify-center mb-6">
                 <HeartHandshake className="w-7 h-7" />
               </div>
               <h3 className="text-2xl font-serif font-bold text-mv-plum mb-3">The Professional Bridge</h3>

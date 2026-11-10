@@ -868,7 +868,7 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
               {s.scripture_references.map((ref) => (
                 <span
                   key={ref}
-                  className="rounded-full bg-mv-rose/15 px-2.5 py-1 text-xs font-medium text-mv-rose"
+                  className="rounded-full bg-mv-rose/15 px-2.5 py-1 text-xs font-medium text-mv-rose-ink"
                 >
                   {ref}
                 </span>

@@ -41,7 +41,7 @@ function CheckoutContent() {
     <div className="min-h-[calc(100dvh-4rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-mv-mist-soft">
       <div className="max-w-2xl w-full">
         <div className="text-center mb-8">
-          <ShieldCheck className="mx-auto h-12 w-12 text-mv-rose" />
+          <ShieldCheck className="mx-auto h-12 w-12 text-mv-rose-ink" />
           <h2 className="mt-4 text-3xl font-serif font-bold text-mv-plum">
             Secure Checkout
           </h2>
@@ -59,7 +59,7 @@ function CheckoutContent() {
                 <div className="font-serif font-bold text-mv-plum text-xl">{planName}</div>
                 <div className="text-sm text-mv-ink/65">Billed Monthly</div>
               </div>
-              <div className="font-serif text-2xl font-bold text-mv-rose">{price}</div>
+              <div className="font-serif text-2xl font-bold text-mv-rose-ink">{price}</div>
             </div>
             
             <ul className="space-y-3 text-sm text-mv-ink/80 mb-6">
@@ -96,7 +96,7 @@ function CheckoutContent() {
                 <span className="font-bold text-mv-plum">Payoneer</span>
               </div>
               <p className="text-xs text-mv-ink/65 mb-3">Best for US, Europe, and Global cards.</p>
-              <div className="flex items-center text-xs font-bold text-mv-rose opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center text-xs font-bold text-mv-rose-ink opacity-0 group-hover:opacity-100 transition-opacity">
                 Proceed <ArrowRight className="w-3 h-3 ml-1" />
               </div>
             </button>
@@ -110,7 +110,7 @@ function CheckoutContent() {
                 <span className="font-bold text-mv-plum">Flutterwave</span>
               </div>
               <p className="text-xs text-mv-ink/65 mb-3">Best for Africa (Cards, Mobile Money, M-Pesa).</p>
-              <div className="flex items-center text-xs font-bold text-mv-rose opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center text-xs font-bold text-mv-rose-ink opacity-0 group-hover:opacity-100 transition-opacity">
                 Proceed <ArrowRight className="w-3 h-3 ml-1" />
               </div>
             </button>

@@ -171,7 +171,7 @@ export default async function SetYourStorePage() {
               className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5"
             >
               <div className="mb-2 flex items-center gap-2">
-                <panel.icon className="h-4 w-4 text-mv-rose" />
+                <panel.icon className="h-4 w-4 text-mv-rose-ink" />
                 <h3 className="font-semibold text-slate-900">{panel.title}</h3>
               </div>
               <p className="flex-1 text-sm text-slate-500">{panel.body}</p>

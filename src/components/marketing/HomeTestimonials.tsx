@@ -56,7 +56,7 @@ export async function HomeTestimonials() {
               key={t.id}
               className="min-w-[80%] sm:min-w-[60%] md:min-w-0 snap-start rounded-2xl border border-mv-plum/10 bg-mv-mist-soft p-6 flex flex-col"
             >
-              <Quote className="w-6 h-6 text-mv-rose mb-3" aria-hidden />
+              <Quote className="w-6 h-6 text-mv-rose-ink mb-3" aria-hidden />
               {t.title ? <p className="font-semibold text-mv-plum mb-2">{t.title}</p> : null}
               <blockquote className="text-gray-700 text-sm leading-relaxed flex-1">
                 {excerpt(t.body)}

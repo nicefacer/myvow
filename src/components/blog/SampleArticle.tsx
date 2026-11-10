@@ -57,7 +57,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
         <div className="flex flex-wrap items-center gap-2">
           <Badge className="bg-mv-blush text-mv-plum">{post.categories}</Badge>
           {video && (
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-mv-rose">
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-mv-rose-ink">
               Watch on MyVow
             </span>
           )}
@@ -101,7 +101,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
         {/* The direct answer. First thing a reader sees, first thing an answer
             engine lifts, and the same text as the schema `abstract`. */}
         <aside className="mt-8 rounded-2xl border border-mv-rose/30 bg-white p-5 shadow-sm">
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-mv-rose">
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-mv-rose-ink">
             <Sparkles className="h-3.5 w-3.5" /> The short answer
           </p>
           <p className="mt-2 text-base leading-relaxed text-mv-ink/85">{body.answer}</p>
@@ -146,7 +146,7 @@ export function SampleArticle({ post, body }: { post: DisplayPost; body: Article
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Link href="/register">
-              <Button className="bg-mv-rose text-mv-plum hover:bg-mv-rose-soft">Get started</Button>
+              <Button className="bg-mv-rose text-mv-ink hover:bg-mv-rose-soft">Get started</Button>
             </Link>
             <Link href="/blog">
               <Button variant="outline" className="border-white/30 bg-transparent text-white hover:bg-white/10">

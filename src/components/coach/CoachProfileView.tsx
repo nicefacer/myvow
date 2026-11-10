@@ -37,6 +37,7 @@ import type { SectionSettings } from '@/lib/coach-storefront/sections'
 import { recordEvents } from '@/lib/coach-storefront/events'
 import { withDisplayPrices } from '@/lib/shop/display'
 import { StorefrontClickTracker } from '@/components/coach/storefront/StorefrontClickTracker'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 const SERVICE_ICON = {
   video: Video,
@@ -150,7 +151,7 @@ function IdentitySection({
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-mv-plum">
-                <Star className="w-4 h-4 fill-mv-rose text-mv-rose" />
+                <Star className="w-4 h-4 fill-mv-rose text-mv-rose-ink" />
                 {coach.rating.toFixed(1)}
                 <span className="font-normal text-mv-ink/65">({coach.reviews} reviews)</span>
               </span>
@@ -413,12 +414,12 @@ function TestimonialsSection({ coach, settings }: { coach: Coach; settings: Sect
               className="border-l-2 border-mv-rose/60 pl-4 py-1"
             >
               {testimonial.videoMediaId && (
-                <video
+                <CaptionedVideo
                   controls
                   playsInline
                   preload="metadata"
                   aria-label={`Video testimonial from ${testimonial.author}`}
-                  src={'/api/media/objects/' + testimonial.videoMediaId}
+                  mediaId={testimonial.videoMediaId}
                   className="w-full rounded-xl bg-black mb-3 max-h-80"
                 />
               )}

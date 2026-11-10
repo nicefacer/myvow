@@ -488,7 +488,7 @@ export function EmptyState({
   return (
     <div className="rounded-2xl border border-dashed border-white/10 px-6 py-12 text-center">
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5">
-        <Icon className="h-6 w-6 text-mv-rose" />
+        <Icon className="h-6 w-6 text-mv-rose-ink" />
       </div>
       <h3 className="mb-2 text-sm font-medium text-white">{title}</h3>
       <p className="mx-auto max-w-md text-sm leading-relaxed text-[#8f8f8f]">{body}</p>

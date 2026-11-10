@@ -105,7 +105,7 @@ export default function ModulePage(props: { params: Promise<{ moduleId: string }
           
           {currentStep.type === 'video' && (
             <div className="aspect-video bg-slate-900 rounded-2xl flex items-center justify-center mb-6 shadow-lg">
-              <PlayCircle className="w-16 h-16 text-white/50" />
+              <PlayCircle className="w-16 h-16 text-white/70" />
             </div>
           )}
 

@@ -211,7 +211,7 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
               )}
               <p className="text-xs text-slate-500">{post.author} · {formatDate(post.createdAt)}</p>
               <div className="flex items-center gap-4 text-xs text-slate-500 pt-1 border-t border-slate-100">
-                <button onClick={() => toggleLike(post)} className={`flex items-center gap-1.5 pt-3 ${post.likedByMe ? 'text-mv-rose' : ''}`}>
+                <button onClick={() => toggleLike(post)} className={`flex items-center gap-1.5 pt-3 ${post.likedByMe ? 'text-mv-rose-ink' : ''}`}>
                   <Heart className={`w-4 h-4 ${post.likedByMe ? 'fill-mv-rose' : ''}`} /> {post.likeCount}
                 </button>
                 <button onClick={() => repost(post)} className="flex items-center gap-1.5 pt-3">

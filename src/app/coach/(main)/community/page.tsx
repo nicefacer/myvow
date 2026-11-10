@@ -51,8 +51,8 @@ export default async function CommunityPage() {
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <Users className="w-6 h-6 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">The Village</span>
+                <Users className="w-6 h-6 text-mv-rose-soft" />
+                <span className="text-sm uppercase tracking-widest text-mv-rose-soft font-semibold">The Village</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">You are not alone.</h1>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">
@@ -60,7 +60,7 @@ export default async function CommunityPage() {
               </p>
             </div>
             <div className="shrink-0 bg-mv-plum-soft/50 p-4 rounded-2xl border border-mv-mist/10 text-center animate-in fade-in zoom-in duration-700 delay-300">
-              <div className="text-3xl font-serif font-bold text-mv-rose">1,248</div>
+              <div className="text-3xl font-serif font-bold text-mv-rose-soft">1,248</div>
               <div className="text-sm text-mv-mist/70 uppercase tracking-wider">Active Members</div>
             </div>
           </div>
@@ -92,10 +92,10 @@ export default async function CommunityPage() {
                       <p className="text-mv-ink/90 leading-relaxed mb-4 text-lg font-medium pr-8">{post.content}</p>
                       
                       <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/65 mb-2">
-                        <button className="flex items-center gap-1.5 hover:text-mv-rose transition-colors group-hover:scale-105">
+                        <button className="flex items-center gap-1.5 hover:text-mv-rose-ink transition-colors group-hover:scale-105">
                           <ThumbsUp className="w-4 h-4" /> 0
                         </button>
-                        <button className="flex items-center gap-1.5 hover:text-mv-rose transition-colors">
+                        <button className="flex items-center gap-1.5 hover:text-mv-rose-ink transition-colors">
                           <MessageSquare className="w-4 h-4" /> Reply
                         </button>
                         <span className="flex items-center gap-1 ml-auto">
@@ -149,7 +149,7 @@ export default async function CommunityPage() {
             <div className="bg-mv-mist border border-mv-rose/30 rounded-3xl p-6 shadow-sm relative overflow-hidden group hover:border-mv-rose/60 transition-colors">
               <div className="absolute top-0 right-0 w-24 h-24 bg-mv-rose/10 rounded-full blur-xl pointer-events-none -mr-10 -mt-10 group-hover:bg-mv-rose/20 transition-colors"></div>
               <h3 className="text-xl font-serif font-bold text-mv-plum mb-3 flex items-center gap-2">
-                <HeartHandshake className="w-5 h-5 text-mv-rose group-hover:rotate-12 transition-transform" />
+                <HeartHandshake className="w-5 h-5 text-mv-rose-ink group-hover:rotate-12 transition-transform" />
                 Accountability Pods
               </h3>
               <p className="text-sm text-mv-ink/70 leading-relaxed mb-6">
@@ -162,12 +162,12 @@ export default async function CommunityPage() {
                   <span className="text-mv-leaf animate-pulse">Available</span>
                 </div>
                 <div className="flex items-center justify-between text-xs font-semibold p-2 bg-mv-rose/10 rounded-lg border border-mv-rose/20">
-                  <span className="text-mv-plum flex items-center gap-1"><Crown className="w-3 h-3 text-mv-rose" /> Stander Pods</span>
-                  <Lock className="w-3 h-3 text-mv-rose" />
+                  <span className="text-mv-plum flex items-center gap-1"><Crown className="w-3 h-3 text-mv-rose-ink" /> Stander Pods</span>
+                  <Lock className="w-3 h-3 text-mv-rose-ink" />
                 </div>
                 <div className="flex items-center justify-between text-xs font-semibold p-2 bg-mv-rose/10 rounded-lg border border-mv-rose/20">
-                  <span className="text-mv-plum flex items-center gap-1"><Sparkles className="w-3 h-3 text-mv-rose" /> Miracle Pods</span>
-                  <Lock className="w-3 h-3 text-mv-rose" />
+                  <span className="text-mv-plum flex items-center gap-1"><Sparkles className="w-3 h-3 text-mv-rose-ink" /> Miracle Pods</span>
+                  <Lock className="w-3 h-3 text-mv-rose-ink" />
                 </div>
               </div>
 

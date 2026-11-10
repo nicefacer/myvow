@@ -6605,6 +6605,15 @@ model MediaObject {
   originalName String            @db.VarChar(200)
   status       MediaObjectStatus @default(PENDING)
 
+  /// A video's caption track (a 'video-captions' object, always WebVTT). Set on
+  /// the VIDEO, so every surface that shows the video -- course, testimonial,
+  /// community, chat -- gets its captions without a column of its own. Served
+  /// through /api/media/objects/<videoId>/captions under the video's own read
+  /// rule. See src/lib/storage/captions.ts.
+  captionsMediaId String?       @db.Uuid
+  captions        MediaObject?  @relation("VideoCaptions", fields: [captionsMediaId], references: [id], onDelete: SetNull)
+  captionsFor     MediaObject[] @relation("VideoCaptions")
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
@@ -6613,6 +6622,7 @@ model MediaObject {
 
   @@index([ownerUserId, purpose])
   @@index([purpose, scopeId])
+  @@index([captionsMediaId])
   @@map("media_objects")
 }
 

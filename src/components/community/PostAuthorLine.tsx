@@ -30,7 +30,7 @@ export function PostAuthorLine({
       ) : (
         <>
           <span>{firstName}</span>
-          <span className="text-[11px] uppercase tracking-wide font-bold px-1.5 py-0.5 rounded-full bg-mv-plum/10 text-mv-plum/70">
+          <span className="text-[11px] uppercase tracking-wide font-bold px-1.5 py-0.5 rounded-full bg-mv-plum/10 text-mv-plum/80">
             {roleBadgeLabel(role)}
           </span>
         </>

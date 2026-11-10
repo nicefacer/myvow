@@ -126,7 +126,7 @@ export default async function StaffDashboardPage() {
                   <stat.icon className="w-5 h-5 text-plum-800" />
                 </div>
                 {stat.href ? (
-                  <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-mv-rose transition-colors" />
+                  <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-mv-rose-ink transition-colors" />
                 ) : null}
               </div>
               <div className="mt-4">

@@ -248,8 +248,8 @@ export function SelectItem({ value, children, className, ...props }: React.HTMLA
       tabIndex={-1}
       aria-selected={selected}
       className={cn(
-        'relative flex cursor-pointer select-none items-center rounded-sm py-2 px-2 text-sm hover:bg-accent',
-        (selected || isActive) && 'bg-accent',
+        'relative flex cursor-pointer select-none items-center rounded-sm py-2 px-2 text-sm hover:bg-muted',
+        (selected || isActive) && 'bg-muted',
         isActive && 'outline outline-2 -outline-offset-2 outline-ring',
         className,
       )}

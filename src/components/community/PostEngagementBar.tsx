@@ -65,7 +65,7 @@ export function PostEngagementBar({
           type="button"
           onClick={onLike}
           disabled={pending}
-          className={`flex items-center gap-1.5 transition-colors ${liked ? 'text-mv-rose' : 'hover:text-mv-rose'}`}
+          className={`flex items-center gap-1.5 transition-colors ${liked ? 'text-mv-rose-ink' : 'hover:text-mv-rose-ink'}`}
         >
           <Heart className={`w-4 h-4 ${liked ? 'fill-mv-rose' : ''}`} />
           {likeCount}

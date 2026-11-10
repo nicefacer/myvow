@@ -76,7 +76,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
   return (
     <div className="bg-white rounded-3xl p-6 shadow-sm border border-mv-plum/10">
       <h3 className="text-lg font-serif font-bold text-mv-plum mb-4 flex items-center gap-2">
-        <Target className="w-5 h-5 text-mv-rose" /> Weekly Check-In
+        <Target className="w-5 h-5 text-mv-rose-ink" /> Weekly Check-In
       </h3>
 
       {!open && (
@@ -106,7 +106,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
                         <TrendingUp className="w-3.5 h-3.5 text-mv-leaf" aria-label="up from last check-in" />
                       )}
                       {trend && trend[d.key] < 0 && (
-                        <TrendingDown className="w-3.5 h-3.5 text-mv-rose" aria-label="down from last check-in" />
+                        <TrendingDown className="w-3.5 h-3.5 text-mv-rose-ink" aria-label="down from last check-in" />
                       )}
                     </span>
                   </li>
@@ -212,7 +212,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
           </div>
 
           {error && (
-            <p role="alert" className="text-sm font-medium text-mv-rose">
+            <p role="alert" className="text-sm font-medium text-mv-rose-ink">
               {error}
             </p>
           )}

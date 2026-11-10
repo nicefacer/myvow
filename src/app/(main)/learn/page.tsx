@@ -14,7 +14,7 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="text-center">
-        <GraduationCap className="mx-auto h-10 w-10 text-mv-rose" />
+        <GraduationCap className="mx-auto h-10 w-10 text-mv-rose-ink" />
         <h1 className="mt-3 font-serif text-3xl font-bold text-mv-plum sm:text-4xl">Courses from MyVow coaches</h1>
         <p className="mx-auto mt-3 max-w-2xl text-slate-600">
           Self-paced courses written by vetted Christian marriage and family coaches, reviewed by MyVow before they are published.

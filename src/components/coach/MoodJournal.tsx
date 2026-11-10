@@ -44,7 +44,7 @@ export function MoodJournal() {
   if (submitted) {
     return (
       <div className="bg-mv-mist-soft rounded-3xl p-6 border border-mv-plum/10 flex flex-col items-center text-center">
-        <CheckCircle2 className="w-12 h-12 text-mv-rose mb-3" />
+        <CheckCircle2 className="w-12 h-12 text-mv-rose-ink mb-3" />
         <h3 className="font-bold text-mv-plum text-lg">Mood Logged Successfully</h3>
         <p className="text-sm text-mv-ink/70 mt-1">
           Thank you for checking in. ChatRestore is analyzing your mood trends to provide better support.

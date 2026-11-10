@@ -10,7 +10,7 @@
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import {
   Bold,
@@ -44,6 +44,7 @@ import { toast } from '@/components/ui/use-toast'
 import { useCourseAi } from './ai-context'
 import { REWRITE_STYLES, REWRITE_STYLE_LABEL, type RewriteStyle } from '@/lib/course-builder/ai-schemas'
 import { docFromPlainText } from '@/lib/course-builder/rich-text'
+import { CaptionUploader } from '@/components/media/CaptionUploader'
 
 type Props = {
   value: RichTextDoc | undefined
@@ -79,11 +80,18 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class: `course-prose prose prose-slate max-w-none focus:outline-none px-4 py-3 ${minHeightClass}`,
+        role: 'textbox',
+        'aria-multiline': 'true',
         'aria-label': placeholder ?? 'Course content editor',
       },
     },
-    onUpdate: ({ editor: ed }) => onChangeRef.current(ed.getJSON() as RichTextDoc),
+    onUpdate: ({ editor: ed }) => {
+      const json = ed.getJSON() as RichTextDoc
+      setVideoIds(videoIdsIn(json))
+      onChangeRef.current(json)
+    },
   })
+  const [videoIds, setVideoIds] = useState<string[]>(() => videoIdsIn(value))
 
   useEffect(() => {
     editor?.setEditable(!readOnly)
@@ -93,8 +101,31 @@ export function RichTextEditor({
     <div className="rounded-xl border border-slate-200 bg-white">
       {!readOnly && editor && <Toolbar editor={editor} courseId={courseId} allowMedia={allowMedia} />}
       <EditorContent editor={editor} />
+      {!readOnly && allowMedia && videoIds.length > 0 && (
+        <div className="space-y-2 border-t border-slate-100 px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Video captions</p>
+          {videoIds.map((id, i) => (
+            <div key={id}>
+              <p className="text-xs text-slate-600">Video {i + 1}</p>
+              <CaptionUploader mediaId={id} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
+}
+
+/** Media ids of the videos in a document, in order, without duplicates. */
+function videoIdsIn(doc: RichTextDoc | null | undefined): string[] {
+  const ids: string[] = []
+  const walk = (n: { type?: string; attrs?: Record<string, unknown>; content?: unknown[] } | undefined) => {
+    if (!n) return
+    if (n.type === 'video' && typeof n.attrs?.mediaId === 'string' && !ids.includes(n.attrs.mediaId)) ids.push(n.attrs.mediaId)
+    for (const c of (n.content ?? []) as (typeof n)[]) walk(c)
+  }
+  walk(doc as never)
+  return ids
 }
 
 function ToolButton({
@@ -151,6 +182,8 @@ function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: s
   }
   const imageInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
+  // Unique per editor: a lesson page can hold several editors at once.
+  const uid = useId()
   const inTable = editor.isActive('table')
 
   async function upload(file: File, kind: 'image' | 'video') {
@@ -281,11 +314,11 @@ function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: s
         </>
       )}
       <span className="mx-1 h-5 w-px bg-slate-200" />
-      <label className="sr-only" htmlFor="course-block-select">
+      <label className="sr-only" htmlFor={`${uid}-block`}>
         Insert counselling block
       </label>
       <select
-        id="course-block-select"
+        id={`${uid}-block`}
         className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
         value=""
         onChange={(e) => {
@@ -303,11 +336,11 @@ function Toolbar({ editor, courseId, allowMedia }: { editor: Editor; courseId: s
       </select>
       {ai && (
         <>
-          <label className="sr-only" htmlFor="course-rewrite-select">
+          <label className="sr-only" htmlFor={`${uid}-rewrite`}>
             AI rewrite selection
           </label>
           <select
-            id="course-rewrite-select"
+            id={`${uid}-rewrite`}
             className="ml-1 h-8 rounded-md border border-mv-rose/40 bg-mv-rose/5 px-2 text-xs text-mv-plum disabled:opacity-40"
             value=""
             disabled={empty || rewriting}

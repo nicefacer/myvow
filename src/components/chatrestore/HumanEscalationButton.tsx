@@ -116,7 +116,7 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
   if (isSuccess) {
     return (
       <div className="bg-mv-rose-soft/50 text-mv-plum p-4 rounded-xl flex flex-col items-center justify-center text-center border border-mv-rose/30">
-        <CheckCircle2 className="w-8 h-8 mb-2 text-mv-rose" />
+        <CheckCircle2 className="w-8 h-8 mb-2 text-mv-rose-ink" />
         <h4 className="font-bold text-sm">Review Requested</h4>
         <p className="text-xs text-mv-ink/80 mt-1">
           A human reviewer has been notified. They will review your case summary and provide specialized guidance shortly.

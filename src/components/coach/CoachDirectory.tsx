@@ -204,7 +204,7 @@ export function CoachDirectory({
                     {coach.reviews > 0 ? (
                       <>
                         <span className="flex items-center gap-1 text-mv-plum font-semibold">
-                          <Star className="w-3.5 h-3.5 fill-mv-rose text-mv-rose" />
+                          <Star className="w-3.5 h-3.5 fill-mv-rose text-mv-rose-ink" />
                           {coach.rating.toFixed(1)}
                         </span>
                         <span className="text-mv-ink/65">{coach.reviews} reviews</span>
@@ -242,7 +242,7 @@ export function CoachDirectory({
                     ) : (
                       <span className="text-xs font-medium text-mv-ink/65">Waitlist only</span>
                     )}
-                    <ChevronRight className="w-4 h-4 text-mv-ink/30 group-hover:text-mv-rose transition-colors" />
+                    <ChevronRight className="w-4 h-4 text-mv-ink/30 group-hover:text-mv-rose-ink transition-colors" />
                   </div>
                 </div>
               </Link>

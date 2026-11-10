@@ -34,7 +34,7 @@ export default function AiModelPage() {
     <>
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20 md:py-24">
-          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">Model card</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">Model card</p>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-tight md:text-5xl">
             What the model is, and how we know it works
           </h1>
@@ -73,14 +73,14 @@ export default function AiModelPage() {
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20">
           <div className="flex items-center gap-3">
-            <Layers className="h-5 w-5 text-mv-rose" />
+            <Layers className="h-5 w-5 text-mv-rose-ink" />
             <h2 className="font-serif text-3xl font-bold">Specification</h2>
           </div>
 
           <dl className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
             {MODEL_CARD.map((spec) => (
               <div key={spec.label} className="bg-mv-ink p-5">
-                <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
+                <dt className="text-xs uppercase tracking-wider text-white/70">{spec.label}</dt>
                 <dd className="mt-1.5 font-semibold text-white">
                   {spec.value}
                   {spec.status !== 'current' && (
@@ -109,7 +109,7 @@ export default function AiModelPage() {
               <tbody className="divide-y divide-white/[0.07]">
                 {API_PRICING.map((row) => (
                   <tr key={row.model}>
-                    <td className="px-5 py-4 font-mono text-[13px] text-mv-rose">{row.label}</td>
+                    <td className="px-5 py-4 font-mono text-[13px] text-mv-rose-ink">{row.label}</td>
                     <td className="px-5 py-4 text-white/70">{row.base}</td>
                     <td className="px-5 py-4 text-white/70">{row.context}</td>
                     <td className="px-5 py-4 text-white/60">{row.bestFor}</td>
@@ -125,7 +125,7 @@ export default function AiModelPage() {
       <section className="border-b border-white/10 bg-white/[0.02]">
         <div className="container mx-auto px-4 py-20">
           <div className="flex items-center gap-3">
-            <FlaskConical className="h-5 w-5 text-mv-rose" />
+            <FlaskConical className="h-5 w-5 text-mv-rose-ink" />
             <h2 className="font-serif text-3xl font-bold">How it is trained</h2>
           </div>
           <p className="mt-3 max-w-2xl text-white/55">
@@ -146,8 +146,8 @@ export default function AiModelPage() {
                   <h3 className="text-lg font-semibold">{stage.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-white/60">{stage.body}</p>
                 </div>
-                <p className="rounded-xl bg-white/[0.04] p-4 text-xs leading-relaxed text-white/50">
-                  <span className="mb-1 block font-semibold uppercase tracking-wider text-white/40">
+                <p className="rounded-xl bg-white/[0.04] p-4 text-xs leading-relaxed text-white/70">
+                  <span className="mb-1 block font-semibold uppercase tracking-wider text-white/70">
                     Data
                   </span>
                   {stage.data}
@@ -162,7 +162,7 @@ export default function AiModelPage() {
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="h-5 w-5 text-mv-rose" />
+            <ShieldCheck className="h-5 w-5 text-mv-rose-ink" />
             <h2 className="font-serif text-3xl font-bold">Domain evaluations</h2>
           </div>
           <p className="mt-3 max-w-2xl text-white/55">
@@ -225,7 +225,7 @@ export default function AiModelPage() {
                     <td className="max-w-md px-5 py-4 leading-relaxed text-white/60">
                       {row.description}
                     </td>
-                    <td className="px-5 py-4 text-white/50">
+                    <td className="px-5 py-4 text-white/70">
                       <Score value={row.baseline} unit={row.unit} />
                     </td>
                     <td className="px-5 py-4">
@@ -246,7 +246,7 @@ export default function AiModelPage() {
               { label: 'Verification', value: EVAL_METHOD.verification },
             ].map((item) => (
               <div key={item.label} className="rounded-2xl border border-white/10 bg-mv-ink p-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
+                <p className="text-xs font-semibold uppercase tracking-wider text-white/70">
                   {item.label}
                 </p>
                 <p className="mt-2 text-sm leading-relaxed text-white/60">{item.value}</p>

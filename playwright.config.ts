@@ -30,7 +30,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'e2e', testDir: './e2e', use: { ...devices['Desktop Chrome'] } },
-    { name: 'e2e-mobile', testDir: './e2e', testMatch: /journeys\.spec\.ts/, use: { ...devices['Pixel 7'] } },
+    { name: 'e2e-mobile', testDir: './e2e', testMatch: /(journeys|a11y)\.spec\.ts/, use: { ...devices['Pixel 7'] } },
     { name: 'perf', testDir: './perf', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: process.env.BASE_URL

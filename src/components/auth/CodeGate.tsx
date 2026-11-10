@@ -479,7 +479,7 @@ export function CodeGate() {
           </div>
 
           <div className="text-center">
-            <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-semibold text-mv-rose mb-3">
+            <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-semibold text-mv-rose-ink mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
               {policy.copy.badge}
             </span>
@@ -560,7 +560,7 @@ export function CodeGate() {
                   type="button"
                   onClick={requestCode}
                   disabled={!resendAvailable}
-                  className="font-medium text-mv-plum hover:text-mv-rose transition disabled:opacity-40"
+                  className="font-medium text-mv-plum hover:text-mv-rose-ink transition disabled:opacity-40"
                 >
                   Send a new code
                 </button>
@@ -577,7 +577,7 @@ export function CodeGate() {
           </button>
         </div>
 
-        <p className="text-center text-xs text-mv-mist/50 mt-6 px-6 leading-relaxed">
+        <p className="text-center text-xs text-mv-mist/70 mt-6 px-6 leading-relaxed">
           MyVow will never ask you for this code. Nobody who calls, emails or messages you needs it.
         </p>
       </div>

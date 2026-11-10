@@ -15,6 +15,7 @@
 import type { ReactNode } from 'react'
 import { COUNSELLING_BLOCK_LABEL, type CounsellingBlock, type RichTextDoc, type RichTextNode } from '@/lib/course-builder/rich-text'
 import { TableScroll } from '@/components/ui/table-scroll'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 type Audience = 'student' | 'author'
 
@@ -141,11 +142,11 @@ function renderNode(node: RichTextNode, key: number, audience: Audience): ReactN
       return src ? <img key={key} src={src} alt={String(node.attrs?.alt ?? '')} className="course-media" loading="lazy" /> : null
     }
     case 'video': {
-      const src = mediaSrc(node.attrs?.mediaId)
-      if (!src) return null
+      const id = node.attrs?.mediaId
+      if (!mediaSrc(id)) return null
       return (
         <figure key={key}>
-          <video src={src} controls preload="metadata" className="course-media w-full" controlsList="nodownload" />
+          <CaptionedVideo mediaId={id as string} controls preload="metadata" className="course-media w-full" controlsList="nodownload" />
           {node.attrs?.caption ? <figcaption>{String(node.attrs.caption)}</figcaption> : null}
         </figure>
       )

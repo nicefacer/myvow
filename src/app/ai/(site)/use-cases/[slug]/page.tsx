@@ -51,17 +51,17 @@ export default async function AiUseCasePage({ params }: { params: Promise<{ slug
         <div className="container mx-auto max-w-4xl px-4 py-14 md:py-20">
           <Link
             href="/use-cases"
-            className="inline-flex items-center gap-2 text-sm text-white/50 hover:text-mv-rose"
+            className="inline-flex items-center gap-2 text-sm text-white/70 hover:text-mv-rose"
           >
             <ArrowLeft className="h-4 w-4" /> All use cases
           </Link>
 
           <div className="mt-8 flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-mv-rose/15">
-              <useCase.icon className="h-6 w-6 text-mv-rose" />
+              <useCase.icon className="h-6 w-6 text-mv-rose-ink" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">
+              <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">
                 {category.label}
               </p>
               <p className="text-xs uppercase tracking-wider text-white/35">{useCase.tag}</p>
@@ -161,7 +161,7 @@ export default async function AiUseCasePage({ params }: { params: Promise<{ slug
                 key={opener}
                 className="flex gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-6"
               >
-                <Quote className="h-4 w-4 shrink-0 text-mv-rose" />
+                <Quote className="h-4 w-4 shrink-0 text-mv-rose-ink" />
                 <p className="text-sm leading-relaxed text-white/75">{opener}</p>
               </li>
             ))}
@@ -198,20 +198,20 @@ export default async function AiUseCasePage({ params }: { params: Promise<{ slug
             <ul className="mt-5 grid gap-4 sm:grid-cols-3">
               {CRISIS_HOTLINES.map((hotline) => (
                 <li key={hotline.number}>
-                  <p className="text-xs uppercase tracking-wider text-white/40">{hotline.label}</p>
+                  <p className="text-xs uppercase tracking-wider text-white/70">{hotline.label}</p>
                   <a
                     href={hotline.href}
                     className="mt-1 block text-lg font-semibold text-mv-rose hover:underline"
                   >
                     {hotline.number}
                   </a>
-                  <p className="mt-1 text-xs leading-relaxed text-white/50">{hotline.detail}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-white/70">{hotline.detail}</p>
                 </li>
               ))}
             </ul>
           </div>
 
-          <p className="mt-6 flex gap-3 text-sm leading-relaxed text-white/50">
+          <p className="mt-6 flex gap-3 text-sm leading-relaxed text-white/70">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mv-rose" />
             <span>
               What the model is never allowed to decide, what the safety layer does before it runs,
@@ -240,8 +240,8 @@ export default async function AiUseCasePage({ params }: { params: Promise<{ slug
                   href={`/use-cases/${other.slug}`}
                   className="group flex w-full flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition-colors hover:border-mv-rose/40"
                 >
-                  <other.icon className="h-5 w-5 text-mv-rose" />
-                  <h3 className="mt-4 text-base font-semibold leading-snug group-hover:text-mv-rose">
+                  <other.icon className="h-5 w-5 text-mv-rose-ink" />
+                  <h3 className="mt-4 text-base font-semibold leading-snug group-hover:text-mv-rose-ink">
                     {other.title}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-white/55">{other.tag}</p>

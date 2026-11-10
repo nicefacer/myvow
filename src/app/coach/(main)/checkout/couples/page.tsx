@@ -38,7 +38,7 @@ export default function CouplesCheckoutPage() {
     <div className="min-h-[calc(100dvh-4rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-mv-mist-soft">
       <div className="max-w-4xl w-full">
         <div className="text-center mb-8">
-          <Users className="mx-auto h-12 w-12 text-mv-rose" />
+          <Users className="mx-auto h-12 w-12 text-mv-rose-ink" />
           <h2 className="mt-4 text-3xl font-serif font-bold text-mv-plum">
             Couples Mode Subscription
           </h2>
@@ -74,7 +74,7 @@ export default function CouplesCheckoutPage() {
             <label className="flex items-start gap-3 cursor-pointer p-4 border border-mv-plum/20 rounded-xl hover:bg-mv-mist-soft transition-colors">
               <input 
                 type="checkbox" 
-                className="mt-1 w-5 h-5 rounded border-mv-plum/30 text-mv-rose focus:ring-mv-rose"
+                className="mt-1 w-5 h-5 rounded border-mv-plum/30 text-mv-rose-ink focus:ring-mv-rose"
                 checked={acceptedTerms}
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
               />
@@ -92,7 +92,7 @@ export default function CouplesCheckoutPage() {
                   <div className="font-serif font-bold text-mv-plum text-xl">{planName}</div>
                   <div className="text-sm text-mv-ink/65">Billed Monthly for 2 Accounts</div>
                 </div>
-                <div className="font-serif text-2xl font-bold text-mv-rose">{price}</div>
+                <div className="font-serif text-2xl font-bold text-mv-rose-ink">{price}</div>
               </div>
             </div>
 
@@ -122,7 +122,7 @@ export default function CouplesCheckoutPage() {
                 <span className="font-bold text-mv-plum">Payoneer</span>
               </div>
               <p className="text-xs text-mv-ink/65 mb-3">Best for US, Europe, and Global cards.</p>
-              <div className="flex items-center text-xs font-bold text-mv-rose opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center text-xs font-bold text-mv-rose-ink opacity-0 group-hover:opacity-100 transition-opacity">
                 Proceed <ArrowRight className="w-3 h-3 ml-1" />
               </div>
             </button>
@@ -137,7 +137,7 @@ export default function CouplesCheckoutPage() {
                 <span className="font-bold text-mv-plum">Flutterwave</span>
               </div>
               <p className="text-xs text-mv-ink/65 mb-3">Best for Africa (Cards, Mobile Money, M-Pesa).</p>
-              <div className="flex items-center text-xs font-bold text-mv-rose opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center text-xs font-bold text-mv-rose-ink opacity-0 group-hover:opacity-100 transition-opacity">
                 Proceed <ArrowRight className="w-3 h-3 ml-1" />
               </div>
             </button>

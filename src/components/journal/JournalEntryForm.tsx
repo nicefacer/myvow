@@ -40,7 +40,7 @@ export function JournalEntryForm() {
     <div className="bg-white rounded-3xl p-6 border border-mv-plum/10 shadow-sm">
       {isSuccess ? (
         <div className="flex flex-col items-center justify-center py-6 animate-in fade-in zoom-in duration-300 text-mv-plum">
-          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose" />
+          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose-ink" />
           <p className="font-bold">Entry safely locked away.</p>
         </div>
       ) : (

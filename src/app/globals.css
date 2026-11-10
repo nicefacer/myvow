@@ -16,9 +16,9 @@
     --primary-foreground: 0 0% 100%;
     /* Secondary = MyVow rose #E673AC */
     --secondary: 330 70% 68%;
-    --secondary-foreground: 330 38% 27%;
+    --secondary-foreground: 330 16% 17%; /* ink, 5.2:1 on the rose secondary (plum was 3.9:1) */
     /* Accent = softened leaf */
-    --accent: 95 48% 36%;
+    --accent: 95 52% 30%;          /* leaf; white on it is 6:1 (36% lightness was 4.3:1) */
     --accent-foreground: 0 0% 100%;
 
     --muted: 335 35% 96%;
@@ -45,7 +45,8 @@
     --mv-plum: 330 38% 27%;        /* dusty aubergine — deep text + surfaces */
     --mv-plum-soft: 330 32% 38%;   /* muted plum */
     --mv-mauve: 330 33% 52%;       /* plum x rose midpoint */
-    --mv-rose: 330 70% 68%;        /* brand rose */
+    --mv-rose: 330 70% 68%;        /* brand rose -- fills, borders, text on dark */
+    --mv-rose-ink: 330 60% 46%;    /* brand rose for TEXT on light surfaces: 5.5:1 on white (--mv-rose is 2.8:1) */
     --mv-rose-soft: 332 78% 88%;   /* soft blush pink */
     --mv-mist: 335 45% 97.5%;      /* warm near-white — dominant surface */
     --mv-mist-soft: 340 50% 99.2%;

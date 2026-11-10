@@ -29,7 +29,7 @@ function Stars({ value }: { value: number }) {
       {[1, 2, 3, 4, 5].map((n) => (
         <Star
           key={n}
-          className={`w-3.5 h-3.5 ${n <= value ? 'fill-mv-rose text-mv-rose' : 'text-mv-ink/20'}`}
+          className={`w-3.5 h-3.5 ${n <= value ? 'fill-mv-rose text-mv-rose-ink' : 'text-mv-ink/20'}`}
         />
       ))}
     </span>
@@ -41,7 +41,7 @@ function StarInput({ value, onChange }: { value: number; onChange: (v: number) =
     <span className="inline-flex gap-0.5">
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} type="button" onClick={() => onChange(n)} aria-label={`${n} star`}>
-          <Star className={`w-5 h-5 ${n <= value ? 'fill-mv-rose text-mv-rose' : 'text-mv-ink/25 hover:text-mv-rose/50'}`} />
+          <Star className={`w-5 h-5 ${n <= value ? 'fill-mv-rose text-mv-rose-ink' : 'text-mv-ink/25 hover:text-mv-rose/50'}`} />
         </button>
       ))}
     </span>

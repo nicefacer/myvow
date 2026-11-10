@@ -71,7 +71,7 @@ export function CourseMap({ course, onSelect }: { course: BuilderCourse; onSelec
                             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 hover:border-mv-plum hover:text-mv-plum"
                           >
                             <Icon className="w-3.5 h-3.5" /> {a.title}
-                            {a.aiDraft && <Sparkles className="w-3 h-3 text-mv-rose" aria-label="Unreviewed AI draft" />}
+                            {a.aiDraft && <Sparkles className="w-3 h-3 text-mv-rose-ink" aria-label="Unreviewed AI draft" />}
                           </button>
                         )
                       })}

@@ -30,7 +30,7 @@ export function CredentialsShowcase({
       <ul className="space-y-4">
         {credentials.map((c) => (
           <li key={c.id} className="flex items-start gap-3">
-            <div className="mt-0.5 text-mv-rose">
+            <div className="mt-0.5 text-mv-rose-ink">
               {c.kind === 'AWARD' ? <Award className="w-5 h-5" /> : <BadgeCheck className="w-5 h-5" />}
             </div>
             <div className="min-w-0">

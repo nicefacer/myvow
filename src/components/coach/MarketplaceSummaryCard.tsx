@@ -44,7 +44,7 @@ export function MarketplaceSummaryCard() {
             {benefit.status === 'planned' ? (
               <Clock className="mt-[3px] h-3.5 w-3.5 shrink-0 text-mv-ink/65" aria-hidden />
             ) : (
-              <Check className="mt-[3px] h-3.5 w-3.5 shrink-0 text-mv-rose" aria-hidden />
+              <Check className="mt-[3px] h-3.5 w-3.5 shrink-0 text-mv-rose-ink" aria-hidden />
             )}
             <span className="text-[13px] leading-snug text-mv-ink/75">
               {benefit.title}
@@ -59,7 +59,7 @@ export function MarketplaceSummaryCard() {
       <div className="mt-4 border-t border-mv-plum/10 pt-4">
         <Link
           href="/coach#for-clinicians"
-          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-mv-plum underline-offset-2 hover:text-mv-rose hover:underline"
+          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-mv-plum underline-offset-2 hover:text-mv-rose-ink hover:underline"
         >
           What a listing requires <ArrowRight className="h-3.5 w-3.5" />
         </Link>

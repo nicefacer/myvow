@@ -10,11 +10,13 @@
 import { useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, Circle, Film, Loader2, Plus, Square, CheckSquare, Trash2 } from 'lucide-react'
 import { RichTextEditor } from './RichTextEditor'
-import { uploadMedia, mediaUrl } from './builder-api'
+import { uploadMedia } from './builder-api'
 import { itemId } from '@/lib/course-builder/ids'
 import type { ActivityContent, ActivityType, Question, QuestionKind } from '@/lib/course-builder/schemas'
 import { questionGaps } from '@/lib/course-builder/readiness'
 import { toast } from '@/components/ui/use-toast'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
+import { CaptionUploader } from '@/components/media/CaptionUploader'
 
 type EditorProps<T extends ActivityType> = {
   content: ActivityContent[T]
@@ -476,6 +478,8 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
   const set = (patch: Partial<ActivityContent['VIDEO']>) => onChange({ ...content, ...patch })
   const uid = useId()
   const [progress, setProgress] = useState<number | null>(null)
+  // Bumped when captions change so the preview re-reads its caption track.
+  const [captionsVersion, setCaptionsVersion] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
   async function upload(file: File) {
@@ -495,7 +499,7 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
       <div>
         <p className={labelClass}>Video file</p>
         {content.mediaId ? (
-          <video src={mediaUrl(content.mediaId)} controls preload="metadata" className="w-full rounded-xl bg-black max-h-[420px]" />
+          <CaptionedVideo mediaId={content.mediaId} captionsVersion={captionsVersion} controls preload="metadata" className="w-full rounded-xl bg-black max-h-[420px]" />
         ) : (
           <div className="rounded-xl border-2 border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
             <Film className="w-8 h-8 mx-auto mb-2 text-slate-300" />
@@ -526,6 +530,16 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
           </div>
         )}
       </div>
+      {content.mediaId && (
+        <div>
+          <p className={labelClass}>Captions</p>
+          {readOnly ? (
+            <p className="text-sm text-slate-500">Captions can be changed while the course is a draft.</p>
+          ) : (
+            <CaptionUploader key={content.mediaId} mediaId={content.mediaId} onChange={() => setCaptionsVersion((v) => v + 1)} />
+          )}
+        </div>
+      )}
       <div>
         <label className={labelClass} htmlFor={`${uid}-transcript`}>Transcript (recommended for accessibility)</label>
         <textarea id={`${uid}-transcript`} className={inputClass} rows={5} maxLength={50_000} value={content.transcript} disabled={readOnly} onChange={(e) => set({ transcript: e.target.value })} />

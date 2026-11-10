@@ -85,7 +85,7 @@ export default function AiLandingPage() {
 
           <h1 className="mx-auto mt-6 max-w-4xl font-serif text-4xl font-bold leading-[1.1] tracking-tight md:text-6xl">
             A restoration model.
-            <span className="block text-mv-rose">Not a chatbot.</span>
+            <span className="block text-mv-rose-ink">Not a chatbot.</span>
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
@@ -109,7 +109,7 @@ export default function AiLandingPage() {
             </Link>
           </div>
 
-          <p className="mt-5 text-xs text-white/40">
+          <p className="mt-5 text-xs text-white/70">
             Free tier, no card required · Crisis escalation on every plan
           </p>
         </div>
@@ -133,7 +133,7 @@ export default function AiLandingPage() {
                 className="rounded-2xl border border-white/10 bg-white/[0.03] p-7 transition-colors hover:border-mv-rose/40"
               >
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mv-rose/15">
-                  <pillar.icon className="h-5 w-5 text-mv-rose" />
+                  <pillar.icon className="h-5 w-5 text-mv-rose-ink" />
                 </div>
                 <h3 className="mt-5 text-lg font-semibold">{pillar.title}</h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-white/60">{pillar.body}</p>
@@ -158,7 +158,7 @@ export default function AiLandingPage() {
               </p>
               <Link
                 href="/model"
-                className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-mv-rose hover:text-mv-rose-soft"
+                className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-mv-rose-ink hover:text-mv-rose-soft"
               >
                 Full model card and benchmarks <ArrowRight className="h-4 w-4" />
               </Link>
@@ -170,7 +170,7 @@ export default function AiLandingPage() {
                   with their marker. */}
               {MODEL_CARD.slice(0, 6).map((spec) => (
                 <div key={spec.label} className="bg-mv-ink p-5">
-                  <dt className="text-xs uppercase tracking-wider text-white/40">{spec.label}</dt>
+                  <dt className="text-xs uppercase tracking-wider text-white/70">{spec.label}</dt>
                   <dd className="mt-1.5 font-semibold text-white">
                     {spec.value}
                     {spec.status !== 'current' && (
@@ -197,8 +197,8 @@ export default function AiLandingPage() {
                 key={item.tag}
                 className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-7"
               >
-                <item.icon className="h-6 w-6 text-mv-rose" />
-                <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-mv-rose">
+                <item.icon className="h-6 w-6 text-mv-rose-ink" />
+                <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">
                   {item.tag}
                 </p>
                 <h3 className="mt-2 text-lg font-semibold leading-snug">{item.title}</h3>
@@ -227,7 +227,7 @@ export default function AiLandingPage() {
             </div>
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-mv-rose hover:text-mv-rose-soft"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-mv-rose-ink hover:text-mv-rose-soft"
             >
               All plans <ArrowRight className="h-4 w-4" />
             </Link>
@@ -271,7 +271,7 @@ export default function AiLandingPage() {
 
       {/* ----------------------------------------------------------------- CTA */}
       <section className="container mx-auto px-4 py-24 text-center">
-        <Lock className="mx-auto h-8 w-8 text-mv-rose" />
+        <Lock className="mx-auto h-8 w-8 text-mv-rose-ink" />
         <h2 className="mx-auto mt-6 max-w-2xl font-serif text-3xl font-bold md:text-4xl">
           Your conversations are not our training data
         </h2>

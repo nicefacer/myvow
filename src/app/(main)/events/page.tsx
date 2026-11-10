@@ -74,7 +74,7 @@ export default function EventsPage() {
     <div className="min-h-screen bg-mv-mist-soft">
       <section className="mv-gradient-hero text-white py-16">
         <div className="container mx-auto px-4 text-center">
-          <Calendar className="h-10 w-10 mx-auto mb-4 text-mv-rose" />
+          <Calendar className="h-10 w-10 mx-auto mb-4 text-mv-rose-soft" />
           <h1 className="text-4xl font-bold font-serif mb-4">Upcoming Events</h1>
           <p className="text-white/75 max-w-2xl mx-auto">
             Workshops, retreats and quiet evenings of prayer. All are welcome.
@@ -138,7 +138,7 @@ export default function EventsPage() {
                 <Card key={event.id} className="hover:shadow-md transition-shadow">
                   <CardContent className="flex flex-col sm:flex-row gap-6 p-6">
                     <div className="w-20 h-20 bg-mv-mist rounded-lg flex flex-col items-center justify-center flex-shrink-0 border border-mv-plum/10">
-                      <span className="text-xs font-semibold text-mv-plum/70 uppercase">
+                      <span className="text-xs font-semibold text-mv-plum/80 uppercase">
                         {month}
                       </span>
                       <span className="text-2xl font-bold text-mv-plum">{day}</span>

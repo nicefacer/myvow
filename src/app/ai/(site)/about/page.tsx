@@ -17,7 +17,7 @@ export default function AiAboutPage() {
     <>
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20 md:py-24">
-          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">
+          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">
             About ChatRestore
           </p>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-tight md:text-5xl">
@@ -50,7 +50,7 @@ export default function AiAboutPage() {
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mv-rose/15">
-                    <stage.icon className="h-5 w-5 text-mv-rose" />
+                    <stage.icon className="h-5 w-5 text-mv-rose-ink" />
                   </div>
                   <span className="font-mono text-sm text-white/35">{stage.step}</span>
                 </div>
@@ -118,7 +118,7 @@ export default function AiAboutPage() {
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {COMMITMENTS.map((c) => (
               <div key={c.title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-7">
-                <c.icon className="h-6 w-6 text-mv-rose" />
+                <c.icon className="h-6 w-6 text-mv-rose-ink" />
                 <h3 className="mt-5 text-lg font-semibold">{c.title}</h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-white/60">{c.body}</p>
               </div>
