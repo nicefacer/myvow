@@ -2,6 +2,7 @@ import { Inter, Playfair_Display } from 'next/font/google'
 import './globals.css'
 import { headers } from 'next/headers'
 import { COMPANY } from '@/lib/company'
+import { DEFAULT_SHARE_IMAGE, DEFAULT_SHARE_IMAGE_SIZE } from '@/lib/seo'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 const playfair = Playfair_Display({
@@ -37,8 +38,26 @@ export const metadata = {
     shortcut: ['/favicon.ico'],
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
-  openGraph: { images: ['/icons/logo-512.png'] },
-  twitter: { card: 'summary', images: ['/icons/logo-512.png'] },
+  openGraph: { images: [{ url: DEFAULT_SHARE_IMAGE, ...DEFAULT_SHARE_IMAGE_SIZE }] },
+  twitter: { card: 'summary_large_image', images: [DEFAULT_SHARE_IMAGE] },
+  // Ownership proof for Google Search Console, Bing Webmaster Tools and Yandex.
+  // Each tool hands out a code; set it in the environment and the meta tag
+  // appears on every page. Unset means no tag -- an empty content="" would be
+  // a failed verification, not a skipped one. These are read at build time,
+  // so set them before `next build`. DNS verification works too and needs no
+  // deploy; this is the route that needs no access to the DNS provider.
+  verification: siteVerification(),
+}
+
+function siteVerification() {
+  const google = process.env.GOOGLE_SITE_VERIFICATION?.trim()
+  const yandex = process.env.YANDEX_SITE_VERIFICATION?.trim()
+  const bing = process.env.BING_SITE_VERIFICATION?.trim()
+  return {
+    ...(google ? { google } : {}),
+    ...(yandex ? { yandex } : {}),
+    ...(bing ? { other: { 'msvalidate.01': bing } } : {}),
+  }
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

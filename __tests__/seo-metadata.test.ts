@@ -12,6 +12,8 @@
  * rather than a hardcoded domain -- the point is that every URL agrees with
  * that one value, whatever it is set to.
  */
+import { readFileSync } from 'fs'
+import path from 'path'
 import { COMPANY } from '@/lib/company'
 import {
   ORGANIZATION_ID,
@@ -76,9 +78,10 @@ describe('pageMetadata', () => {
     expect(hidden.alternates?.canonical).toBe(`${COMPANY.siteOrigin}/shop/draft`)
   })
 
-  it('uses a large share card only when the page has an image of its own', () => {
+  it('uses the large share card, with or without an image of its own', () => {
+    // The default card is 1200 x 630 landscape, so it fills the large card.
     expect(pageMetadata({ title: 'A', description: 'b', path: '/a' }).twitter).toMatchObject({
-      card: 'summary',
+      card: 'summary_large_image',
     })
     expect(
       pageMetadata({ title: 'A', description: 'b', path: '/a', image: '/x.png' }).twitter,
@@ -91,10 +94,14 @@ describe('pageMetadata', () => {
    * a share image itself or share as a blank card -- which is exactly what
    * would have happened here, invisibly, because the root layout does set one.
    */
-  it('always carries a share image, falling back to the site mark', () => {
+  it('always carries a share image, falling back to the 1200x630 default card', () => {
     const plain = pageMetadata({ title: 'A', description: 'b', path: '/a' })
-    expect(plain.openGraph).toMatchObject({ images: ['/icons/logo-512.png'] })
-    expect(plain.twitter).toMatchObject({ images: ['/icons/logo-512.png'] })
+    expect(plain.openGraph).toMatchObject({
+      images: [{ url: '/og/myvow-share.png', width: 1200, height: 630 }],
+    })
+    expect(plain.twitter).toMatchObject({
+      images: [{ url: '/og/myvow-share.png', width: 1200, height: 630 }],
+    })
 
     const withImage = pageMetadata({
       title: 'A',
@@ -188,5 +195,17 @@ describe('the structured-data graph', () => {
     }
     expect(graph['@context']).toBe('https://schema.org')
     expect(graph['@graph']).toHaveLength(2)
+  })
+})
+
+describe('default share image', () => {
+  it('exists on disk at the size the metadata declares', () => {
+    // A metadata tag pointing at a file that is not in public/ is a share
+    // card that renders blank on every network.
+    const file = path.join(process.cwd(), 'public', 'og', 'myvow-share.png')
+    const png = readFileSync(file)
+    // PNG IHDR: width and height are big-endian uint32 at bytes 16 and 20.
+    expect(png.readUInt32BE(16)).toBe(1200)
+    expect(png.readUInt32BE(20)).toBe(630)
   })
 })
