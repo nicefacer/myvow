@@ -1,0 +1,60 @@
+name: Build and start MyVow
+description: >
+  Installs, migrates the CI database, builds the production bundle and starts
+  it on :3000, then waits for /api/health. Used by the e2e and performance
+  stages, which each need a running app against a real Postgres. Expects a
+  postgres service on localhost:5432 (pgvector image) in the calling job.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: npm
+
+    - name: Install
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - name: Throwaway app secrets
+      shell: bash
+      run: |
+        npx ts-node --project scripts/tsconfig.json scripts/ci-app-env.ts > "$RUNNER_TEMP/app.env"
+        while IFS='=' read -r key value; do
+          [ -n "$value" ] && echo "::add-mask::$value"
+        done < "$RUNNER_TEMP/app.env"
+        cat "$RUNNER_TEMP/app.env" >> "$GITHUB_ENV"
+
+    - name: Migrate the CI database
+      shell: bash
+      run: npx prisma migrate deploy
+
+    # The Next build cache makes the second and later builds on a branch
+    # several minutes faster.
+    - uses: actions/cache@v4
+      with:
+        path: .next/cache
+        key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**') }}
+        restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+    - name: Build
+      shell: bash
+      run: npm run build
+
+    - name: Start
+      shell: bash
+      run: |
+        # next.config.js sets output: 'standalone' for production builds,
+        # which `next start` does not serve. Run the standalone server the
+        # way the Docker image does, so CI tests what ships.
+        cp -r public .next/standalone/
+        cp -r .next/static .next/standalone/.next/
+        PORT=3000 HOSTNAME=0.0.0.0 nohup node .next/standalone/server.js > "$RUNNER_TEMP/app.log" 2>&1 &
+        for i in $(seq 1 60); do
+          if curl -fsS http://localhost:3000/api/health >/dev/null; then echo "app is up"; exit 0; fi
+          sleep 2
+        done
+        echo "::error::the app did not answer /api/health within 2 minutes"
+        tail -100 "$RUNNER_TEMP/app.log"
+        exit 1

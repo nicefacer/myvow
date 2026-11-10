@@ -42,6 +42,9 @@
     "coaches:backfill-profiles": "npx ts-node --project scripts/tsconfig.json -r ./scripts/load-env.ts scripts/backfill-coach-profiles.ts",
     "test:db:reset": "npx ts-node --project scripts/tsconfig.json scripts/reset-test-db.ts",
     "test:integration": "npx jest --testPathPattern=integration",
+    "test:unit": "jest --testPathIgnorePatterns \"\\.integration\\.test\\.\" \"/node_modules/\" \"[/\\\\]\\.claude[/\\\\]worktrees[/\\\\]\" \"[/\\\\]\\.kilo[/\\\\]\"",
+    "test:e2e": "playwright test --project=e2e --project=e2e-mobile",
+    "test:perf": "playwright test --project=perf",
     "seo:indexnow": "npx ts-node --project scripts/tsconfig.json scripts/indexnow-submit.ts",
     "db:new-migration": "npx ts-node --project scripts/tsconfig.json scripts/new-migration.ts"
   },
@@ -99,6 +102,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.0",
     "@tailwindcss/forms": "^0.5.0",
     "@tailwindcss/typography": "^0.5.0",
     "@testing-library/dom": "^10.4.1",
