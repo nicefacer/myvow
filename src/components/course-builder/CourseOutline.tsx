@@ -324,7 +324,7 @@ export function CourseOutline({
                                 <button type="button" className={titleButton} aria-current={isSelected(selection, 'activity', activity.id) ? 'true' : undefined}>
                                   {activity.title}
                                 </button>
-                                {activity.aiDraft && <Sparkles className="w-3.5 h-3.5 text-mv-rose shrink-0" aria-label="Unreviewed AI draft" />}
+                                {activity.aiDraft && <Sparkles className="w-3.5 h-3.5 text-mv-rose-ink shrink-0" aria-label="Unreviewed AI draft" />}
                                 <RowMenu
                                   id={activity.id}
                                   level="activity"

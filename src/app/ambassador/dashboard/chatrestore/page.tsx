@@ -28,7 +28,7 @@ export default async function DashboardMyVowAIPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-mv-plum flex items-center gap-2">
-            <Sparkles className="w-6 h-6 text-mv-rose" />
+            <Sparkles className="w-6 h-6 text-mv-rose-ink" />
             ChatRestore
           </h1>
           <p className="text-slate-500 mt-1">

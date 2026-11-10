@@ -132,6 +132,9 @@ export function StatementOfFaithSlides() {
         ref={scrollerRef}
         className="flex h-full w-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory scroll-smooth"
         style={{ scrollbarWidth: 'none' }}
+        role="region"
+        // Focusable so keyboard users can scroll it with the arrow keys.
+        tabIndex={0}
         aria-roledescription="carousel"
         aria-label="Statement of Faith slides"
       >
@@ -148,7 +151,7 @@ export function StatementOfFaithSlides() {
 
             {/* Card */}
             <div className="relative w-full max-w-3xl mx-auto max-h-full overflow-y-auto py-16 sm:py-20">
-              <div className="text-xs sm:text-sm uppercase tracking-[0.25em] text-mv-rose font-semibold mb-4">
+              <div className="text-xs sm:text-sm uppercase tracking-[0.25em] text-mv-rose-soft font-semibold mb-4">
                 {slide.eyebrow}
               </div>
               <h2 className={
@@ -174,7 +177,7 @@ export function StatementOfFaithSlides() {
       </div>
 
       {/* Slide counter (top-right) */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 px-3 py-1.5 text-xs font-semibold text-mv-rose tracking-wider">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 px-3 py-1.5 text-xs font-semibold text-mv-mist tracking-wider">
         {index + 1} / {slides.length}
       </div>
 
@@ -183,7 +186,7 @@ export function StatementOfFaithSlides() {
         onClick={() => goTo(index - 1)}
         disabled={index === 0}
         aria-label="Previous slide"
-        className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 text-mv-rose flex items-center justify-center hover:bg-mv-rose hover:text-mv-plum transition disabled:opacity-30 disabled:hover:bg-mv-plum-soft/70 disabled:hover:text-mv-rose"
+        className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 text-mv-rose-soft flex items-center justify-center hover:bg-mv-rose hover:text-mv-plum transition disabled:opacity-30 disabled:hover:bg-mv-plum-soft/70 disabled:hover:text-mv-rose"
       >
         <ChevronLeft className="w-5 h-5" />
       </button>
@@ -191,32 +194,37 @@ export function StatementOfFaithSlides() {
         onClick={() => goTo(index + 1)}
         disabled={index === slides.length - 1}
         aria-label="Next slide"
-        className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 text-mv-rose flex items-center justify-center hover:bg-mv-rose hover:text-mv-plum transition disabled:opacity-30 disabled:hover:bg-mv-plum-soft/70 disabled:hover:text-mv-rose"
+        className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 text-mv-rose-soft flex items-center justify-center hover:bg-mv-rose hover:text-mv-plum transition disabled:opacity-30 disabled:hover:bg-mv-plum-soft/70 disabled:hover:text-mv-rose"
       >
         <ChevronRight className="w-5 h-5" />
       </button>
 
       {/* Dot indicators */}
-      <div className="absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 px-3 py-2">
+      <div className="absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 rounded-full bg-mv-plum-soft/70 backdrop-blur border border-mv-mist/10 px-1.5 py-0.5">
         {slides.map((_, i) => (
           <button
             key={i}
+            type="button"
             onClick={() => goTo(i)}
             aria-label={`Go to slide ${i + 1}`}
             aria-current={index === i ? 'true' : undefined}
-            className={
-              'transition-all rounded-full ' +
-              (index === i
-                ? 'bg-mv-rose w-6 h-2'
-                : 'bg-mv-mist/40 hover:bg-mv-mist/70 w-2 h-2')
-            }
-          />
+            // The dot is small; the button around it is a 24px+ target (WCAG 2.5.8).
+            className="group inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-full"
+          >
+            <span
+              aria-hidden="true"
+              className={
+                'block transition-all rounded-full ' +
+                (index === i ? 'bg-mv-rose w-6 h-2' : 'bg-mv-mist/40 group-hover:bg-mv-mist/70 w-2 h-2')
+              }
+            />
+          </button>
         ))}
       </div>
 
       {/* Swipe hint (mobile, hides after first move) */}
       {index === 0 && (
-        <div className="absolute bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-10 text-xs text-mv-mist/50 sm:hidden pointer-events-none animate-pulse">
+        <div className="absolute bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-10 text-xs text-mv-mist/80 sm:hidden pointer-events-none motion-safe:animate-pulse">
           Swipe →
         </div>
       )}

@@ -138,7 +138,7 @@ export default async function ProgramsPage() {
             <Button asChild size="lg" className="bg-plum-800 hover:bg-plum-900">
               <Link href="/events">Register for a Workshop</Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="border-gray-600 text-gray-300 hover:bg-gray-800">
+            <Button asChild size="lg" variant="outline" className="bg-transparent border-white/50 text-white hover:bg-white/10 hover:text-white">
               <Link href="/contact">Contact Us</Link>
             </Button>
           </div>

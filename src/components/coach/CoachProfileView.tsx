@@ -151,7 +151,7 @@ function IdentitySection({
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-mv-plum">
-                <Star className="w-4 h-4 fill-mv-rose text-mv-rose" />
+                <Star className="w-4 h-4 fill-mv-rose text-mv-rose-ink" />
                 {coach.rating.toFixed(1)}
                 <span className="font-normal text-mv-ink/65">({coach.reviews} reviews)</span>
               </span>

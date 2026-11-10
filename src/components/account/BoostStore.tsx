@@ -123,7 +123,7 @@ export function BoostStore() {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
       <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-mv-plum">
-        <Megaphone className="h-5 w-5 text-mv-rose" />
+        <Megaphone className="h-5 w-5 text-mv-rose-ink" />
         Boosting
       </h2>
       <p className="mb-5 text-sm text-slate-500">

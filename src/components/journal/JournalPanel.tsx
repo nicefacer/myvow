@@ -66,8 +66,8 @@ export async function JournalPanel({
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <Lock className="w-5 h-5 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">Private & Secure</span>
+                <Lock className="w-5 h-5 text-mv-rose-soft" />
+                <span className="text-sm uppercase tracking-widest text-mv-rose-soft font-semibold">Private & Secure</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">Your Private Journal.</h1>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">

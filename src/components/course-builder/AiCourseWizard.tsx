@@ -78,7 +78,7 @@ export function AiCourseWizard({ onClose }: { onClose: () => void }) {
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="ai-wizard-title" className="relative w-full max-w-3xl rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 id="ai-wizard-title" className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <Sparkles className="w-5 h-5 text-mv-rose" /> Generate a course with AI
+            <Sparkles className="w-5 h-5 text-mv-rose-ink" /> Generate a course with AI
           </h2>
           <button type="button" onClick={onClose} aria-label="Close" className="p-2 -m-1 rounded-lg text-slate-500 hover:text-slate-700">
             <X className="w-5 h-5" />

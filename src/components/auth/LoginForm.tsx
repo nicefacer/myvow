@@ -252,7 +252,7 @@ export function LoginForm({
 
           <Link
             href="/forgot-password"
-            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose-ink transition"
           >
             Forgot your password?
           </Link>
@@ -303,7 +303,7 @@ export function LoginForm({
           {registerPrompt ?? 'Don\u2019t have an account?'}{' '}
           <Link
             href={registerHref}
-            className="font-semibold text-mv-plum hover:text-mv-rose transition"
+            className="font-semibold text-mv-plum hover:text-mv-rose-ink transition"
           >
             {registerCta ?? 'Create one'}
           </Link>

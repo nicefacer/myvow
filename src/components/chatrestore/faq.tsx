@@ -55,7 +55,7 @@ export function MyVowAIFAQ() {
               aria-expanded={isOpen}
             >
               <span className="font-serif text-base leading-snug text-mv-plum sm:text-lg">{item.q}</span>
-              <ChevronDown className={'mt-1 h-5 w-5 flex-shrink-0 text-mv-rose transition-transform ' + (isOpen ? 'rotate-180' : '')} />
+              <ChevronDown className={'mt-1 h-5 w-5 flex-shrink-0 text-mv-rose-ink transition-transform ' + (isOpen ? 'rotate-180' : '')} />
             </button>
             {isOpen && <div className="px-5 pb-5 text-sm leading-relaxed text-mv-ink/80 sm:px-6 sm:pb-6 sm:text-base">{item.a}</div>}
           </div>

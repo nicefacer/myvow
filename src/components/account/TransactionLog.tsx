@@ -37,11 +37,11 @@ export function TransactionLog({
     <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7" aria-labelledby="transaction-log-heading">
       <div className="flex items-center justify-between mb-5">
         <h2 id="transaction-log-heading" className="font-semibold text-lg text-mv-plum flex items-center gap-2">
-          <Receipt className="w-5 h-5 text-mv-rose" />
+          <Receipt className="w-5 h-5 text-mv-rose-ink" />
           {title}
         </h2>
         {fullLogHref && transactions.length > 0 && (
-          <Link href={fullLogHref} className="text-sm font-medium text-mv-plum hover:text-mv-rose transition">
+          <Link href={fullLogHref} className="text-sm font-medium text-mv-plum hover:text-mv-rose-ink transition">
             View all
           </Link>
         )}

@@ -156,7 +156,7 @@ export function RegisterForm({
           I have a confirmation link
         </Button>
         <p className="text-sm text-mv-ink/65 mt-5">
-          <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose transition">
+          <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose-ink transition">
             Back to sign in
           </Link>
         </p>
@@ -288,7 +288,7 @@ export function RegisterForm({
 
       <p className="text-sm text-mv-ink/65 text-center">
         Already have an account?{' '}
-        <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose transition">
+        <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose-ink transition">
           Sign in
         </Link>
       </p>

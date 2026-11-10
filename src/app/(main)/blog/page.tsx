@@ -86,7 +86,7 @@ export default function BlogPage() {
     <div className="min-h-screen bg-mv-mist-soft">
       <section className="mv-gradient-hero text-white py-16">
         <div className="container mx-auto px-4 text-center">
-          <BookOpen className="h-10 w-10 mx-auto mb-4 text-mv-rose" />
+          <BookOpen className="h-10 w-10 mx-auto mb-4 text-mv-rose-soft" />
           <h1 className="text-4xl font-bold font-serif mb-4">MyVow Blog</h1>
           <p className="text-white/75 max-w-2xl mx-auto">
             Devotionals, practical tools, video teaching and honest stories from couples in the
@@ -197,7 +197,7 @@ export default function BlogPage() {
 
                 <CardContent className="pt-4 space-y-2 flex flex-col flex-1">
                   <Link href={`/blog/${post.slug}`}>
-                    <h2 className="text-lg font-bold text-mv-plum hover:text-mv-rose transition-colors line-clamp-2">
+                    <h2 className="text-lg font-bold text-mv-plum hover:text-mv-rose-ink transition-colors line-clamp-2">
                       {post.title}
                     </h2>
                   </Link>
@@ -233,7 +233,7 @@ export default function BlogPage() {
                       })}
                     </span>
                     {video ? (
-                      <span className="flex items-center gap-1 font-medium text-mv-rose">
+                      <span className="flex items-center gap-1 font-medium text-mv-rose-ink">
                         <Play className="h-3 w-3" fill="currentColor" />
                         Watch here
                       </span>

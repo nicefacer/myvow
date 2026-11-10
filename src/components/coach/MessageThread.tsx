@@ -103,7 +103,7 @@ export function MessageThread({
                     </p>
                   )}
                   <p className="text-sm whitespace-pre-wrap leading-relaxed">{message.body}</p>
-                  <p className={`text-[10px] mt-1 ${mine ? 'text-white/50' : 'text-mv-ink/40'}`}>
+                  <p className={`text-[10px] mt-1 ${mine ? 'text-white/70' : 'text-mv-ink/40'}`}>
                     {new Date(message.createdAt).toLocaleString('en', {
                       day: 'numeric',
                       month: 'short',

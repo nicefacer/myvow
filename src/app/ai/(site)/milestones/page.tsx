@@ -34,7 +34,7 @@ const STATUS_META: Record<
   IN_PROGRESS: {
     label: 'In progress',
     icon: CircleDot,
-    chip: 'bg-mv-rose/15 text-mv-rose border-mv-rose/30',
+    chip: 'bg-mv-rose/15 text-mv-rose-ink border-mv-rose/30',
     dot: 'bg-mv-rose',
   },
   PLANNED: {
@@ -78,7 +78,7 @@ export default async function AiMilestonesPage() {
     <>
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20 md:py-24">
-          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">Milestones</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">Milestones</p>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-tight md:text-5xl">
             The delivery record
           </h1>
@@ -99,7 +99,7 @@ export default async function AiMilestonesPage() {
                   className="rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4"
                 >
                   <p className="text-2xl font-bold tabular-nums">{stat.value}</p>
-                  <p className="mt-0.5 text-xs uppercase tracking-wider text-white/40">
+                  <p className="mt-0.5 text-xs uppercase tracking-wider text-white/70">
                     {stat.label}
                   </p>
                 </div>

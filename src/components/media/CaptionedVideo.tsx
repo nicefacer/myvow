@@ -5,7 +5,7 @@ import * as React from 'react'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function videoSrc(mediaId: string): string {
-  return `/api/media/objects/${mediaId}`
+  return `/api/media/objects/${encodeURIComponent(mediaId)}`
 }
 
 export function captionsSrc(mediaId: string): string {
@@ -54,6 +54,7 @@ export const CaptionedVideo = React.forwardRef<HTMLVideoElement, Props>(function
   ref,
 ) {
   const [captioned, setCaptioned] = React.useState(false)
+  // Only real media ids can have captions; anything else is never probed.
   const valid = UUID_RE.test(mediaId)
 
   React.useEffect(() => {
@@ -68,7 +69,7 @@ export const CaptionedVideo = React.forwardRef<HTMLVideoElement, Props>(function
     }
   }, [mediaId, valid, captionsVersion])
 
-  if (!valid) return null
+  if (!mediaId) return null
   return (
     // The track is added once the probe confirms the video has captions.
     // eslint-disable-next-line jsx-a11y/media-has-caption

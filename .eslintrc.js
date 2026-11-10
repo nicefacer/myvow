@@ -28,6 +28,9 @@ module.exports = {
   rules: {
     'jsx-a11y/aria-role': ['error', { ignoreNonDOM: true }],
     'jsx-a11y/no-autofocus': ['error', { ignoreNonDOM: true }],
+    // A labelled scroll region must be focusable so keyboard users can scroll it
+    // (axe: scrollable-region-focusable).
+    'jsx-a11y/no-noninteractive-tabindex': ['error', { tags: [], roles: ['tabpanel', 'region'], allowExpressionValues: true }],
     // Labels must name their control: by wrapping it, or with htmlFor/id.
     // The design-system field components count as controls.
     'jsx-a11y/label-has-associated-control': [

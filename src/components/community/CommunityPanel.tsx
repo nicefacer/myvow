@@ -70,8 +70,8 @@ export async function CommunityPanel({
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <ShieldAlert className="w-6 h-6 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">Myvow Covenant Safe Community</span>
+                <ShieldAlert className="w-6 h-6 text-mv-rose-soft" />
+                <span className="text-sm uppercase tracking-widest text-mv-rose-soft font-semibold">Myvow Covenant Safe Community</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">A Safe Place to Heal.</h1>
               <p className="text-mv-mist/90 font-medium mb-2">Welcome to Myvow Covenant Safe Community.</p>
@@ -83,7 +83,7 @@ export async function CommunityPanel({
               </div>
             </div>
             <div className="shrink-0 bg-mv-plum-soft/50 p-4 rounded-2xl border border-mv-mist/10 text-center animate-in fade-in zoom-in duration-700 delay-300">
-              <div className="text-3xl font-serif font-bold text-mv-rose">{rooms.length}</div>
+              <div className="text-3xl font-serif font-bold text-mv-rose-soft">{rooms.length}</div>
               <div className="text-sm text-mv-mist/70 uppercase tracking-wider">Safe Rooms</div>
             </div>
           </div>
@@ -115,7 +115,7 @@ export async function CommunityPanel({
                       />
                       <p className="text-mv-ink/90 leading-relaxed mb-4 font-medium">{post.content}</p>
 
-                      <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 text-xs font-medium text-mv-ink/65 hover:text-mv-rose transition-colors">
+                      <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 text-xs font-medium text-mv-ink/65 hover:text-mv-rose-ink transition-colors">
                         <MessageSquare className="w-4 h-4" /> {post.comments.length} Replies
                       </Link>
                     </div>
@@ -155,7 +155,7 @@ export async function CommunityPanel({
             <div className="bg-mv-mist border border-mv-rose/30 rounded-3xl p-6 shadow-sm relative overflow-hidden group hover:border-mv-rose/60 transition-colors">
               <div className="absolute top-0 right-0 w-24 h-24 bg-mv-rose/10 rounded-full blur-xl pointer-events-none -mr-10 -mt-10 group-hover:bg-mv-rose/20 transition-colors"></div>
               <h3 className="text-xl font-serif font-bold text-mv-plum mb-3 flex items-center gap-2">
-                <HeartHandshake className="w-5 h-5 text-mv-rose group-hover:rotate-12 transition-transform" />
+                <HeartHandshake className="w-5 h-5 text-mv-rose-ink group-hover:rotate-12 transition-transform" />
                 Prayer Circles
               </h3>
               <p className="text-sm text-mv-ink/70 leading-relaxed mb-6">

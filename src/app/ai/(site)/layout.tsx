@@ -65,7 +65,7 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
 
           {FOOTER_GROUPS.map((group) => (
             <div key={group.heading}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/70">
                 {group.heading}
               </p>
               <ul className="mt-4 space-y-2.5">

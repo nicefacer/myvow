@@ -218,7 +218,7 @@ export default function AiPricingPage() {
               <tbody className="divide-y divide-white/[0.07]">
                 {API_PRICING.map((row) => (
                   <tr key={row.model}>
-                    <td className="px-5 py-4 font-mono text-[13px] text-mv-rose">{row.label}</td>
+                    <td className="px-5 py-4 font-mono text-[13px] text-mv-rose-ink">{row.label}</td>
                     <td className="px-5 py-4 text-white/70">{row.base}</td>
                     <td className="px-5 py-4 text-white/70">{row.context}</td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-white">{row.input}</td>
@@ -235,7 +235,7 @@ export default function AiPricingPage() {
             {API_VOLUME_DISCOUNTS.map((row) => (
               <div key={row.threshold} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                 <p className="text-sm text-white/60">{row.threshold}</p>
-                <p className="mt-2 text-lg font-semibold text-mv-rose">{row.discount}</p>
+                <p className="mt-2 text-lg font-semibold text-mv-rose-ink">{row.discount}</p>
               </div>
             ))}
           </div>

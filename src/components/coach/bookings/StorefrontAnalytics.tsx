@@ -281,7 +281,7 @@ export async function StorefrontAnalytics({
                 <ol className="space-y-2">
                   {advice.suggestions.map((s, i) => (
                     <li key={i} className="rounded-xl border border-slate-100 p-3">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-mv-plum/70">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-mv-plum/80">
                         {AREA_LABEL[s.area] ?? s.area}
                       </p>
                       <p className="font-medium text-slate-900">{s.title}</p>

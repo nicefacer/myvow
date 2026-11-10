@@ -94,7 +94,7 @@ export function PostMediaAttach({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-3">
-        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-mv-plum cursor-pointer hover:text-mv-rose transition-colors">
+        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-mv-plum cursor-pointer hover:text-mv-rose-ink transition-colors">
           <ImagePlus className="w-4 h-4" />
           Attach photo/video
           <input

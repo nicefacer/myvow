@@ -79,7 +79,7 @@ export function ForgotPasswordPanel({ brand, tone = 'light' }: ForgotPasswordPan
         <p className={`mb-2 ${s.wordmark}`}>
           {brand === 'CHATRESTORE' ? (
             <>
-              Chat<span className="text-mv-rose">Restore</span>
+              Chat<span className={tone === 'dark' ? 'text-mv-rose' : 'text-mv-rose-ink'}>Restore</span>
             </>
           ) : (
             copy.name

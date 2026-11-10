@@ -45,7 +45,7 @@ export default function CoupleLinkPage() {
     <div className="max-w-3xl mx-auto py-8 px-4">
       <div className="bg-white rounded-3xl p-8 shadow-sm border border-mv-plum/10">
         <div className="text-center mb-8">
-          <HeartHandshake className="mx-auto h-16 w-16 text-mv-rose mb-4" />
+          <HeartHandshake className="mx-auto h-16 w-16 text-mv-rose-ink mb-4" />
           <h1 className="text-3xl font-serif font-bold text-mv-plum mb-2">Link Your Spouse</h1>
           <p className="text-mv-ink/70">
             Invite your spouse to join your Couples Mode subscription. 
@@ -73,7 +73,7 @@ export default function CoupleLinkPage() {
             {/* Email Invite */}
             <div className="bg-mv-mist-soft rounded-2xl p-6 border border-mv-plum/5">
               <h3 className="font-bold text-mv-plum mb-4 flex items-center gap-2">
-                <Send className="w-5 h-5 text-mv-rose" /> Send Email Invite
+                <Send className="w-5 h-5 text-mv-rose-ink" /> Send Email Invite
               </h3>
               <form onSubmit={handleInvite}>
                 <label className="block mb-4">
@@ -102,7 +102,7 @@ export default function CoupleLinkPage() {
             {/* Direct Link */}
             <div className="bg-mv-mist-soft rounded-2xl p-6 border border-mv-plum/5">
               <h3 className="font-bold text-mv-plum mb-4 flex items-center gap-2">
-                <LinkIcon className="w-5 h-5 text-mv-rose" /> Share Direct Link
+                <LinkIcon className="w-5 h-5 text-mv-rose-ink" /> Share Direct Link
               </h3>
               <p className="text-sm text-mv-ink/70 mb-4">
                 Alternatively, you can copy this unique invitation link and send it directly via WhatsApp or iMessage.
@@ -120,7 +120,7 @@ export default function CoupleLinkPage() {
                   className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-mv-mist rounded-lg transition-colors"
                   title="Copy Link"
                 >
-                  {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5 text-mv-rose" />}
+                  {copied ? <CheckCircle2 className="w-5 h-5 text-green-500" /> : <Copy className="w-5 h-5 text-mv-rose-ink" />}
                 </button>
               </div>
             </div>

@@ -30,7 +30,7 @@ export default function AiUseCasesPage() {
       {/* ---------------------------------------------------------------- Hero */}
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20 md:py-24">
-          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">Use cases</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">Use cases</p>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-tight md:text-5xl">
             What people actually bring to it
           </h1>
@@ -79,7 +79,7 @@ export default function AiUseCasesPage() {
                     className="group flex w-full flex-col rounded-2xl border border-white/10 bg-mv-ink p-7 transition-colors hover:border-mv-rose/40"
                   >
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mv-rose/15">
-                      <useCase.icon className="h-5 w-5 text-mv-rose" />
+                      <useCase.icon className="h-5 w-5 text-mv-rose-ink" />
                     </div>
                     <p className="mt-5 text-xs font-medium uppercase tracking-wider text-white/35">
                       {useCase.tag}
@@ -105,7 +105,7 @@ export default function AiUseCasesPage() {
       <section>
         <div className="container mx-auto px-4 py-16">
           <div className="flex max-w-3xl gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-7">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-mv-rose" />
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-mv-rose-ink" />
             <div className="text-sm leading-relaxed text-white/60">
               <p className="font-semibold text-white">None of these is a substitute for a person.</p>
               <p className="mt-2">

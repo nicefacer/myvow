@@ -105,7 +105,7 @@ export function ChatRestoreUpgrade({
                   {tier.name}
                 </h2>
                 {isCurrent ? (
-                  <span className="shrink-0 rounded-full bg-mv-rose/20 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-mv-rose">
+                  <span className="shrink-0 rounded-full bg-mv-rose/20 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-mv-rose-ink">
                     Current
                   </span>
                 ) : tier.tag ? (

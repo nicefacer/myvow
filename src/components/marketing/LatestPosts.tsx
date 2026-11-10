@@ -65,7 +65,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
     <section id="blog" className="py-24 bg-white border-t border-mv-plum/10">
       <div className="container px-4">
         <div className="text-center max-w-3xl mx-auto mb-14">
-          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
             From the blog
           </span>
           <h2 className="text-3xl md:text-5xl font-serif font-bold text-mv-plum mt-3 mb-4 leading-tight">
@@ -114,7 +114,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
 
               <div className="p-6 flex flex-col flex-1">
                 <Link href={`/blog/${post.slug}`}>
-                  <h3 className="font-semibold text-lg text-mv-plum leading-snug hover:text-mv-rose transition-colors line-clamp-2">
+                  <h3 className="font-semibold text-lg text-mv-plum leading-snug hover:text-mv-rose-ink transition-colors line-clamp-2">
                     {post.title}
                   </h3>
                 </Link>

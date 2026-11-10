@@ -242,7 +242,7 @@ function ActivityCard({ activity, audience, api, progress, savedAnswers, onDone 
     <section className="rounded-2xl border border-slate-200 bg-white p-6" aria-labelledby={`act-${activity.id}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={`act-${activity.id}`} className="flex items-center gap-2 text-lg font-bold text-slate-900">
-          <Icon className="w-5 h-5 text-mv-rose" /> {activity.title}
+          <Icon className="w-5 h-5 text-mv-rose-ink" /> {activity.title}
         </h2>
         {completed && (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-mv-forest">

@@ -116,7 +116,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
         <div className="space-y-8">
           <div>
-            {course.category && <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">{course.category}</p>}
+            {course.category && <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">{course.category}</p>}
             <h1 className="mt-2 font-serif text-3xl font-bold text-mv-plum sm:text-4xl">{course.title}</h1>
             {course.subtitle && <p className="mt-3 text-lg text-slate-600">{course.subtitle}</p>}
             <p className="mt-4 text-sm text-slate-500">

@@ -430,6 +430,11 @@ jobs:
           BASE_URL: ${{ vars.STAGING_URL }}
         run: npx playwright test --project=e2e e2e/journeys.spec.ts
 
+      - name: Accessibility against staging (axe incl. contrast, reflow; desktop + phone)
+        env:
+          BASE_URL: ${{ vars.STAGING_URL }}
+        run: npx playwright test --project=e2e --project=e2e-mobile e2e/a11y.spec.ts
+
       - name: Dynamic security scan (OWASP ZAP baseline)
         uses: zaproxy/action-baseline@v0.14.0
         with:

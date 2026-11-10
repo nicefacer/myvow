@@ -30,7 +30,7 @@ export function MembershipPricing({
     <section id={id} className={className}>
       <div className="container mx-auto max-w-6xl">
         <div className="text-center mb-16 max-w-3xl mx-auto">
-          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
             {eyebrow}
           </span>
           <h2 className="text-3xl md:text-5xl font-serif font-bold text-mv-plum mt-3 mb-4 leading-tight">
@@ -53,7 +53,7 @@ export function MembershipPricing({
               <div
                 className={
                   'text-xs uppercase tracking-wider font-semibold ' +
-                  (tier.highlight ? 'text-mv-rose' : 'text-mv-leaf')
+                  (tier.highlight ? 'text-mv-rose-soft' : 'text-mv-leaf')
                 }
               >
                 {tier.tag}
@@ -72,7 +72,7 @@ export function MembershipPricing({
                 <span
                   className={
                     'font-serif text-5xl font-bold ' +
-                    (tier.highlight ? 'text-mv-rose' : 'text-mv-plum')
+                    (tier.highlight ? 'text-mv-rose-soft' : 'text-mv-plum')
                   }
                 >
                   {tier.price}
@@ -80,7 +80,7 @@ export function MembershipPricing({
                 <span
                   className={
                     'text-sm font-medium ' +
-                    (tier.highlight ? 'text-mv-mist/70' : 'text-mv-ink/60')
+                    (tier.highlight ? 'text-mv-mist/80' : 'text-mv-ink/65')
                   }
                 >
                   {tier.cadence}
@@ -93,7 +93,7 @@ export function MembershipPricing({
                     <Check
                       className={
                         'w-5 h-5 flex-shrink-0 mt-0.5 ' +
-                        (tier.highlight ? 'text-mv-rose' : 'text-mv-leaf')
+                        (tier.highlight ? 'text-mv-rose-soft' : 'text-mv-leaf')
                       }
                     />
                     <span className={tier.highlight ? 'text-mv-mist/90' : 'text-mv-ink/85'}>

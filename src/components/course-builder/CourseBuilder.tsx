@@ -524,7 +524,7 @@ export function CourseBuilder({ initialCourse, initialLockedReason }: { initialC
                             onClick={() => void generate(found.lesson.id, t)}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-mv-plum hover:text-mv-plum disabled:opacity-40"
                           >
-                            {generating === key ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-mv-rose" />}
+                            {generating === key ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-mv-rose-ink" />}
                             {t === 'LESSON' ? 'Lesson content' : t === 'ASSIGNMENT' ? 'Homework' : ACTIVITY_LABEL[t]}
                           </button>
                         )

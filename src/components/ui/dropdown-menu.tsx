@@ -200,7 +200,7 @@ export function DropdownMenuContent({
 }
 
 const itemClass =
-  'relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none'
+  'relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none'
 
 /**
  * A menu item. With `asChild`, the single child (usually a <Link>) becomes the
@@ -250,5 +250,5 @@ export function DropdownMenuItem({
 }
 
 export function DropdownMenuSeparator({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div role="separator" className={cn('-mx-1 my-1 h-px bg-muted', className)} {...props} />
+  return <div role="separator" className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />
 }

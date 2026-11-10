@@ -28,14 +28,14 @@ export function CoachNav() {
           <Link
             key={link.href}
             href={link.href}
-            className="text-sm font-medium text-mv-plum transition-colors hover:text-mv-rose"
+            className="text-sm font-medium text-mv-plum transition-colors hover:text-mv-rose-ink"
           >
             {link.label}
           </Link>
         ))}
         <Link
           href="/auth/o/login"
-          className="text-sm font-medium text-mv-plum transition-colors hover:text-mv-rose"
+          className="text-sm font-medium text-mv-plum transition-colors hover:text-mv-rose-ink"
         >
           Sign In
         </Link>
@@ -85,7 +85,7 @@ export function CoachNav() {
           <Link
             href="/coach/apply"
             onClick={() => setOpen(false)}
-            className="flex min-h-[48px] items-center rounded-lg px-3 text-sm font-medium text-mv-rose hover:bg-mv-plum/[0.06]"
+            className="flex min-h-[48px] items-center rounded-lg px-3 text-sm font-medium text-mv-rose-ink hover:bg-mv-plum/[0.06]"
           >
             Apply as a coach
           </Link>

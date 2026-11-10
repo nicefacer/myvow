@@ -49,7 +49,7 @@ export function Header() {
           <LogoMark priority className="w-10 h-10 md:w-12 md:h-12 transition-transform group-hover:scale-105" />
           <div className="hidden sm:block leading-none">
             <span className="font-serif text-xl md:text-2xl font-bold text-mv-plum">
-              My<span className="text-mv-rose">Vow</span>
+              My<span className="text-mv-rose-ink">Vow</span>
             </span>
             <span className="block text-[11px] text-mv-ink/65 mt-0.5">
               Restoring homes, one vow at a time

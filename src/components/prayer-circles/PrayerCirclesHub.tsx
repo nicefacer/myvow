@@ -63,7 +63,7 @@ export function PrayerCirclesHub({ currentPlan, upgradeHref }: { currentPlan: Pl
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-mv-plum flex items-center gap-2">
-          <HeartHandshake className="w-6 h-6 text-mv-rose" />
+          <HeartHandshake className="w-6 h-6 text-mv-rose-ink" />
           Prayer Circles
         </h1>
         <p className="text-slate-500 mt-1">
@@ -316,7 +316,7 @@ function CircleView({
           <Card>
             <CardContent className="p-5 space-y-2">
               <p className="text-sm font-medium text-slate-800 flex items-center gap-2">
-                <Video className="w-4 h-4 text-mv-rose" /> A live prayer session is happening now.
+                <Video className="w-4 h-4 text-mv-rose-ink" /> A live prayer session is happening now.
               </p>
               {live.phase === 'unconfigured' ? (
                 <Button size="sm" disabled>
@@ -377,7 +377,7 @@ function CircleView({
             <Card key={`rec-${x.id}`}>
               <CardContent className="p-4 space-y-2">
                 <p className="text-xs text-slate-500 flex items-center gap-1">
-                  <Video className="w-3.5 h-3.5 text-mv-rose" /> {formatDate(x.scheduledAt)}
+                  <Video className="w-3.5 h-3.5 text-mv-rose-ink" /> {formatDate(x.scheduledAt)}
                 </p>
                 <CaptionedVideo
                   controls
@@ -428,7 +428,7 @@ function CircleView({
               <Card key={`s-${item.id}`}>
                 <CardContent className="p-4">
                   <p className="text-sm text-slate-700 flex items-center gap-2">
-                    <Video className="w-4 h-4 text-mv-rose" />
+                    <Video className="w-4 h-4 text-mv-rose-ink" />
                     {sessionLabel(item.session.status)} - {formatDate(item.session.scheduledAt)}
                   </p>
                 </CardContent>

@@ -186,7 +186,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
         <div className={cn('border-t border-gray-800 p-4', iconOnly && 'p-2')}>
           {!iconOnly && (
-            <Link href="/" className="text-xs text-gray-500 hover:text-gray-300 transition-colors">
+            <Link href="/" className="text-xs text-gray-400 hover:text-gray-300 transition-colors">
               ← Back to Site
             </Link>
           )}

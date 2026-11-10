@@ -71,7 +71,7 @@ export function ProductStoreSection({
                 <p className="text-[11px] font-medium uppercase tracking-wide text-mv-plum/75">
                   {PRODUCT_TYPE_LABEL[product.productType as ProductType] ?? 'Service'}
                 </p>
-                <h3 className="font-medium text-mv-plum group-hover:text-mv-rose transition-colors mt-0.5">
+                <h3 className="font-medium text-mv-plum group-hover:text-mv-rose-ink transition-colors mt-0.5">
                   {product.title}
                 </h3>
                 {product.tagline && <p className="text-sm text-mv-ink/65 mt-1 line-clamp-2">{product.tagline}</p>}
@@ -81,7 +81,7 @@ export function ProductStoreSection({
                   </span>
                   {product.ratingCount > 0 && (
                     <span className="inline-flex items-center gap-1 text-xs text-mv-ink/65">
-                      <Star className="w-3.5 h-3.5 fill-mv-rose text-mv-rose" />
+                      <Star className="w-3.5 h-3.5 fill-mv-rose text-mv-rose-ink" />
                       {product.ratingAverage.toFixed(1)} ({product.ratingCount})
                     </span>
                   )}

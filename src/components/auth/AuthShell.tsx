@@ -119,7 +119,7 @@ export function AuthShell({
               <p className="font-serif text-lg italic leading-relaxed text-mv-mist/85">
                 &ldquo;{quote.text}&rdquo;
               </p>
-              <footer className="text-mv-mist/50 text-sm mt-2">— {quote.source}</footer>
+              <footer className="text-mv-mist/70 text-sm mt-2">— {quote.source}</footer>
             </blockquote>
           ) : (
             <span />

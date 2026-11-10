@@ -44,7 +44,7 @@ const SKIN = {
     icon: 'bg-mv-mist text-mv-plum',
     good: 'bg-leaf-50 text-mv-leaf',
     button: 'bg-mv-plum hover:bg-mv-plum-soft text-white',
-    link: 'text-mv-plum hover:text-mv-rose',
+    link: 'text-mv-plum hover:text-mv-rose-ink',
     note: 'text-mv-leaf bg-leaf-50 border border-leaf-200',
     spinner: 'text-mv-plum',
   },

@@ -30,7 +30,7 @@ const owner = { userId: 'cowner0000000000000000001', role: 'COACH' as const }
 const editor = { userId: 'ceditor000000000000000001', role: 'ADMIN' as const }
 const stranger = { userId: 'cstranger0000000000000001', role: 'MEMBER' as const }
 
-function fakeStore(): ObjectStore & { [k: string]: jest.Mock } {
+function fakeStore(): jest.Mocked<ObjectStore> {
   return {
     presignPut: jest.fn(),
     presignGet: jest.fn(),
