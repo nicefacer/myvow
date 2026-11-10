@@ -345,7 +345,7 @@ export function SessionCardList({ initial }: { initial: SessionRow[] }) {
                         setEditForm(fromRow(row))
                         setRowError(null)
                       }}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-plum-600"
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-plum-600"
                       aria-label={`Edit ${row.title}`}
                       title="Edit"
                     >
@@ -355,7 +355,7 @@ export function SessionCardList({ initial }: { initial: SessionRow[] }) {
                       type="button"
                       disabled={pending}
                       onClick={() => remove(row)}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-rose-600 disabled:opacity-40"
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-rose-600 disabled:opacity-40"
                       aria-label={`Delete ${row.title}`}
                       title="Delete"
                     >

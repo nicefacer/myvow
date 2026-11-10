@@ -54,8 +54,8 @@ export function TimelineTracker({ events }: { events: any[] }) {
       {isAdding && (
         <div className="bg-mv-mist-soft rounded-xl p-4 mb-6 border border-mv-rose/30 animate-in slide-in-from-top-2">
           <div className="space-y-4">
-            <div>
-              <label className="text-xs font-semibold uppercase text-mv-ink/60 mb-1 block">Event Type</label>
+            <label className="block">
+              <span className="text-xs font-semibold uppercase text-mv-ink/65 mb-1 block">Event Type</span>
               <select 
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value)}
@@ -65,9 +65,9 @@ export function TimelineTracker({ events }: { events: any[] }) {
                   <option key={type} value={type}>{type}</option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold uppercase text-mv-ink/60 mb-1 block">Notes (Optional)</label>
+            </label>
+            <label className="block">
+              <span className="text-xs font-semibold uppercase text-mv-ink/65 mb-1 block">Notes (Optional)</span>
               <input 
                 type="text"
                 value={description}
@@ -75,7 +75,7 @@ export function TimelineTracker({ events }: { events: any[] }) {
                 placeholder="Brief details..."
                 className="w-full bg-white border border-mv-plum/10 rounded-lg p-2 text-sm text-mv-ink focus:ring-1 focus:ring-mv-rose"
               />
-            </div>
+            </label>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" size="sm" onClick={() => setIsAdding(false)}>Cancel</Button>
               <Button size="sm" className="bg-mv-plum text-mv-mist" onClick={handleSubmit} disabled={isSubmitting}>
@@ -88,7 +88,7 @@ export function TimelineTracker({ events }: { events: any[] }) {
 
       <div className="relative border-l-2 border-mv-rose/30 ml-3 pl-6 space-y-6">
         {events.length === 0 ? (
-          <p className="text-sm text-mv-ink/50 italic">No events recorded yet. Documenting events helps reveal patterns over time.</p>
+          <p className="text-sm text-mv-ink/65 italic">No events recorded yet. Documenting events helps reveal patterns over time.</p>
         ) : (
           events.map((event, idx) => (
             <div key={event.id} className="relative">
@@ -97,7 +97,7 @@ export function TimelineTracker({ events }: { events: any[] }) {
               
               <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3 mb-1">
                 <span className="font-semibold text-mv-plum">{event.eventType}</span>
-                <span className="text-xs text-mv-ink/40 font-medium">
+                <span className="text-xs text-mv-ink/65 font-medium">
                   {new Date(event.eventDate).toLocaleDateString()}
                 </span>
               </div>

@@ -112,8 +112,8 @@ export function ForumFeed({
     <div className="space-y-6">
       {/* Search */}
       <div className="relative">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
+        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+        <input aria-label="Search discussions"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && runSearch(query)}
@@ -176,13 +176,13 @@ export function ForumFeed({
 
       {/* Composer */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-        <input
+        <input aria-label="Discussion title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Start a discussion..."
           className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-plum-500 focus:ring-2 focus:ring-plum-200 outline-none"
         />
-        <textarea
+        <textarea aria-label="Discussion body"
           value={content}
           onChange={(e) => setContent(e.target.value)}
           placeholder="Share your thoughts..."
@@ -190,7 +190,7 @@ export function ForumFeed({
         />
         <div className="flex items-center justify-between gap-3">
           {categories.length > 0 ? (
-            <select
+            <select aria-label="Topic"
               value={composerCategory}
               onChange={(e) => setComposerCategory(e.target.value)}
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -282,12 +282,12 @@ function PostCard({
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             {post.isPinned && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-plum-800 bg-plum-50 px-2 py-0.5 rounded">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-plum-800 bg-plum-50 px-2 py-0.5 rounded">
                 <Pin className="w-3 h-3" /> Pinned
               </span>
             )}
             {post.moderationStatus === 'PENDING' && (
-              <span className="text-[10px] font-bold uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+              <span className="text-[11px] font-bold uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
                 Awaiting approval
               </span>
             )}
@@ -308,7 +308,7 @@ function PostCard({
                   await api.moderatePost(post.id, { approve: true })
                   onChanged()
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-green-600 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-green-600 hover:bg-slate-100"
                 title="Approve"
               >
                 <Check className="w-4 h-4" />
@@ -319,7 +319,7 @@ function PostCard({
                 await api.moderatePost(post.id, { isPinned: !post.isPinned })
                 onChanged()
               }}
-              className={`p-1.5 rounded-lg hover:bg-slate-100 ${post.isPinned ? 'text-plum-600' : 'text-slate-400 hover:text-plum-600'}`}
+              className={`p-1.5 rounded-lg hover:bg-slate-100 ${post.isPinned ? 'text-plum-600' : 'text-slate-500 hover:text-plum-600'}`}
               title={post.isPinned ? 'Unpin' : 'Pin'}
             >
               <Pin className="w-4 h-4" />
@@ -331,7 +331,7 @@ function PostCard({
                   onChanged()
                 }
               }}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100"
               title="Delete"
             >
               <Trash2 className="w-4 h-4" />
@@ -342,7 +342,7 @@ function PostCard({
 
       <p className="text-sm text-slate-700 mt-3 whitespace-pre-line leading-relaxed">{post.content}</p>
 
-      <div className="flex items-center gap-5 mt-4 text-slate-400">
+      <div className="flex items-center gap-5 mt-4 text-slate-500">
         <button onClick={like} className={`flex items-center gap-1.5 text-sm ${liked ? 'text-rose-500' : 'hover:text-rose-500'}`}>
           <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500' : ''}`} /> {likeCount}
         </button>
@@ -369,7 +369,7 @@ function PostCard({
             </div>
           ))}
           <div className="flex gap-2">
-            <input
+            <input aria-label="Comment"
               ref={commentRef}
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}

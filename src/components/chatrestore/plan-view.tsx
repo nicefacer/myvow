@@ -272,15 +272,15 @@ export function PlanView() {
         <div className="mt-6 grid grid-cols-3 gap-3">
           <div className="rounded-2xl bg-white border border-mv-plum/10 p-4 text-center">
             <div className="font-serif text-3xl text-mv-plum">{stats.done}</div>
-            <div className="text-xs uppercase tracking-wider text-mv-ink/60 mt-1">Completed</div>
+            <div className="text-xs uppercase tracking-wider text-mv-ink/65 mt-1">Completed</div>
           </div>
           <div className="rounded-2xl bg-white border border-mv-plum/10 p-4 text-center">
             <div className="font-serif text-3xl text-mv-leaf">{stats.skipped}</div>
-            <div className="text-xs uppercase tracking-wider text-mv-ink/60 mt-1">Skipped</div>
+            <div className="text-xs uppercase tracking-wider text-mv-ink/65 mt-1">Skipped</div>
           </div>
           <div className="rounded-2xl bg-white border border-mv-plum/10 p-4 text-center">
             <div className="font-serif text-3xl text-mv-rose">{stats.remaining}</div>
-            <div className="text-xs uppercase tracking-wider text-mv-ink/60 mt-1">To go</div>
+            <div className="text-xs uppercase tracking-wider text-mv-ink/65 mt-1">To go</div>
           </div>
         </div>
       </div>
@@ -375,7 +375,7 @@ function DayCard({
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs uppercase tracking-wider text-mv-ink/50 font-semibold">Day {day.dayNumber}</span>
+            <span className="text-xs uppercase tracking-wider text-mv-ink/65 font-semibold">Day {day.dayNumber}</span>
             {statusPill}
           </div>
           <div className="font-serif text-base sm:text-lg text-mv-plum leading-snug mt-0.5 truncate">
@@ -393,7 +393,7 @@ function DayCard({
           <div className="rounded-xl bg-mv-mist-soft border-l-4 border-mv-rose px-4 py-3">
             <div className="text-xs uppercase tracking-wider text-mv-rose font-semibold">Scripture</div>
             <p className="italic text-mv-plum mt-1 leading-relaxed">&ldquo;{day.scripture}&rdquo;</p>
-            <div className="text-xs text-mv-ink/60 mt-1">{day.scriptureReference}</div>
+            <div className="text-xs text-mv-ink/65 mt-1">{day.scriptureReference}</div>
           </div>
 
           <Field label="Today's action" body={day.actionItem} />

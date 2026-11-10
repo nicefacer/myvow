@@ -14,6 +14,7 @@ import { Archive, ArchiveRestore, EyeOff, Globe, Loader2, MessageSquareWarning, 
 import type { BuilderClient } from './builder-api'
 import type { BuilderCourse } from './types'
 import { toast } from '@/components/ui/use-toast'
+import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 type Action = 'submit' | 'withdraw' | 'startEditing' | 'unpublish' | 'archive' | 'restore'
 
@@ -46,6 +47,7 @@ export function PublishingBar({
 }) {
   const [busy, setBusy] = useState<Action | null>(null)
   const [confirming, setConfirming] = useState<Action | null>(null)
+  const confirmRef = useModalA11y<HTMLDivElement>(confirming !== null, { onClose: () => setConfirming(null) })
 
   const actions: Action[] =
     course.status === 'DRAFT' || course.status === 'CHANGES_REQUESTED'
@@ -132,13 +134,13 @@ export function PublishingBar({
       )}
 
       {confirming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="publishing-confirm">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setConfirming(null)} />
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={() => setConfirming(null)} />
+          <div ref={confirmRef} role="alertdialog" aria-modal="true" aria-labelledby="publishing-confirm" aria-describedby="publishing-confirm-body" className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h2 id="publishing-confirm" className="text-lg font-bold text-slate-900">
               {LABEL[confirming]}?
             </h2>
-            <p className="mt-2 text-sm text-slate-600">{CONFIRM[confirming]}</p>
+            <p id="publishing-confirm-body" className="mt-2 text-sm text-slate-600">{CONFIRM[confirming]}</p>
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" onClick={() => setConfirming(null)} className="rounded-lg px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
                 Cancel

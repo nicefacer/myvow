@@ -14,7 +14,7 @@ const STATUS_STYLE: Record<string, string> = {
   PAID: 'text-amber-700',
   TRANSFERRED: 'text-emerald-700',
   REFUNDED: 'text-slate-500 line-through',
-  EXPIRED: 'text-slate-400',
+  EXPIRED: 'text-slate-500',
 }
 
 /** Recent coach course sales, their payout state, and refunds. */

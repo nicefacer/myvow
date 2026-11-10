@@ -84,11 +84,11 @@ export function ServiceDirectory({ services }: { services: ServiceCard[] }) {
 
       {services.length === 0 ? (
         <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
-          <p className="text-sm text-mv-ink/60">No coach has published a service yet.</p>
+          <p className="text-sm text-mv-ink/65">No coach has published a service yet.</p>
         </div>
       ) : results.length === 0 ? (
         <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
-          <p className="text-sm text-mv-ink/60">No services match that search. Try a different word, or clear the filters.</p>
+          <p className="text-sm text-mv-ink/65">No services match that search. Try a different word, or clear the filters.</p>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -105,12 +105,12 @@ export function ServiceDirectory({ services }: { services: ServiceCard[] }) {
                 ) : null}
               </div>
               <div className="p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs text-mv-ink/60">
+                <div className="flex items-center gap-2 text-xs text-mv-ink/65">
                   {s.coachAvatar ? (
                     // eslint-disable-next-line @next/next/no-img-element -- 20px coach-supplied avatar on any host
                     <img src={s.coachAvatar} alt="" className="h-5 w-5 rounded-full object-cover" />
                   ) : (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-mv-mist text-[10px] font-semibold text-mv-plum">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-mv-mist text-[11px] font-semibold text-mv-plum">
                       {s.coachName.charAt(0).toUpperCase()}
                     </span>
                   )}
@@ -119,9 +119,9 @@ export function ServiceDirectory({ services }: { services: ServiceCard[] }) {
                   <span className="truncate">{s.typeLabel}</span>
                 </div>
                 <p className="font-semibold text-mv-plum line-clamp-2">{s.title}</p>
-                {s.tagline && <p className="text-sm text-mv-ink/60 line-clamp-2">{s.tagline}</p>}
+                {s.tagline && <p className="text-sm text-mv-ink/65 line-clamp-2">{s.tagline}</p>}
                 <div className="flex items-center justify-between pt-1 text-sm">
-                  <span className="flex items-center gap-1 text-mv-ink/60">
+                  <span className="flex items-center gap-1 text-mv-ink/65">
                     {s.ratingCount > 0 ? (
                       <>
                         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />

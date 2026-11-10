@@ -154,7 +154,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
               {course.outline.map((s, i) => (
                 <li key={i} className="rounded-2xl border border-slate-200 bg-white p-4">
                   <p className="font-semibold text-slate-900">
-                    <span className="text-slate-400">{i + 1}.</span> {s.title}
+                    <span className="text-slate-500">{i + 1}.</span> {s.title}
                   </p>
                   <ul className="mt-2 space-y-1 pl-5 text-sm text-slate-600 list-disc">
                     {s.lessons.map((l, j) => (
@@ -188,10 +188,10 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
               )}
               <ul className="space-y-2 text-sm text-slate-600">
                 <li className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-slate-400" /> {course.lessonCount} lessons, {course.activityCount} activities
+                  <Layers className="h-4 w-4 text-slate-500" /> {course.lessonCount} lessons, {course.activityCount} activities
                 </li>
                 <li className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-slate-400" /> {formatMinutes(course.estimatedMinutes)} at your own pace
+                  <Clock className="h-4 w-4 text-slate-500" /> {formatMinutes(course.estimatedMinutes)} at your own pace
                 </li>
               </ul>
               {course.priceCents > 0 && (

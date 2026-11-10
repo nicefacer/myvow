@@ -132,7 +132,7 @@ export default async function MyBookingsPage({
                 {inLane.length === 0 ? (
                   <div className="p-6 text-center">
                     <CalendarClock className="mx-auto h-8 w-8 text-slate-300" aria-hidden="true" />
-                    <p className="mt-2 text-sm text-slate-400">Nothing here yet.</p>
+                    <p className="mt-2 text-sm text-slate-500">Nothing here yet.</p>
                   </div>
                 ) : (
                   <ul className="divide-y divide-slate-100">

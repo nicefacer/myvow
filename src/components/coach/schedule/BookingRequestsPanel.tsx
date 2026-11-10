@@ -156,7 +156,7 @@ export function BookingRequestsPanel({ requests }: { requests: BookingRequestIte
                     <label htmlFor={`link-${r.id}`} className="sr-only">
                       Payment link
                     </label>
-                    <input
+                    <input aria-label="Meeting link"
                       id={`link-${r.id}`}
                       type="url"
                       inputMode="url"

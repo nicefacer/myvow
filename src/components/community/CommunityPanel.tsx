@@ -102,7 +102,7 @@ export async function CommunityPanel({
               
               <div className="space-y-4">
                 {recentPosts.length === 0 ? (
-                  <p className="text-mv-ink/50 text-sm italic">No recent posts found in {defaultRoom?.name}. Be the first to share.</p>
+                  <p className="text-mv-ink/65 text-sm italic">No recent posts found in {defaultRoom?.name}. Be the first to share.</p>
                 ) : (
                   recentPosts.map(post => (
                     <div key={post.id} className="border border-mv-plum/5 rounded-3xl p-5 hover:border-mv-plum/20 transition-all bg-white relative overflow-hidden group">
@@ -115,7 +115,7 @@ export async function CommunityPanel({
                       />
                       <p className="text-mv-ink/90 leading-relaxed mb-4 font-medium">{post.content}</p>
 
-                      <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 text-xs font-medium text-mv-ink/60 hover:text-mv-rose transition-colors">
+                      <Link href={`${communityBasePath}/${post.roomId}`} className="flex items-center gap-1.5 text-xs font-medium text-mv-ink/65 hover:text-mv-rose transition-colors">
                         <MessageSquare className="w-4 h-4" /> {post.comments.length} Replies
                       </Link>
                     </div>
@@ -143,7 +143,7 @@ export async function CommunityPanel({
                       </div>
                       {room.privacyLevel === 'PRIVATE' && <Lock className="w-3 h-3 text-mv-ink/30" />}
                     </div>
-                    <div className="text-xs text-mv-ink/60 line-clamp-2 mt-1">
+                    <div className="text-xs text-mv-ink/65 line-clamp-2 mt-1">
                       {room.description}
                     </div>
                   </Link>

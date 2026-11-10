@@ -201,13 +201,13 @@ export function ChatRestoreSettings(props: ChatRestoreSettingsProps) {
               <span className="block break-all text-sm text-[#ececec]">{email}</span>
             </span>
             {emailVerified ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-emerald-300">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] uppercase tracking-wide text-emerald-300">
                 <CheckCircle2 className="h-2.5 w-2.5" /> Verified
               </span>
             ) : (
               <Link
                 href="/verify-email"
-                className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-amber-300 hover:bg-amber-500/20"
+                className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] uppercase tracking-wide text-amber-300 hover:bg-amber-500/20"
               >
                 Confirm
               </Link>

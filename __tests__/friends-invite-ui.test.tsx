@@ -51,7 +51,7 @@ describe('FriendsHub Invite tab', () => {
   it('shows "Invited by <name>" and still renders the invite link/text', async () => {
     render(<FriendsHub basePath="/client/dashboard/friends" currentUserId="u1" />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Invite/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Invite/i }))
 
     await waitFor(() => expect(screen.getByText(REFERRAL_URL)).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText('Invited by Grace Hope')).toBeInTheDocument())
@@ -88,7 +88,7 @@ describe('FriendsHub Invite tab', () => {
     }) as any
 
     render(<FriendsHub basePath="/client/dashboard/friends" currentUserId="u1" />)
-    fireEvent.click(screen.getByRole('button', { name: /Invite/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Invite/i }))
 
     await waitFor(() => expect(screen.getByText(REFERRAL_URL)).toBeInTheDocument())
     expect(screen.queryByText(/Invited by/)).not.toBeInTheDocument()

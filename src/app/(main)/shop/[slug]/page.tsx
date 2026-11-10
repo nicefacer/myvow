@@ -64,7 +64,7 @@ export default async function ProductDetailPage({
               {formatCurrency(product.displayPrice)}
             </span>
             {product.compareAtPrice !== null && (
-              <span className="text-xl text-gray-400 line-through">
+              <span className="text-xl text-gray-500 line-through">
                 {formatCurrency(product.compareAtPrice)}
               </span>
             )}

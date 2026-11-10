@@ -100,7 +100,7 @@ export default function EventsPage() {
         </div>
 
         {usingSamples && !loading && events.length > 0 && (
-          <p className="text-xs text-mv-ink/60 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
+          <p className="text-xs text-mv-ink/65 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
             Showing sample events — none have been published yet. Real events replace these as soon
             as they are created in the admin panel.
           </p>
@@ -121,7 +121,7 @@ export default function EventsPage() {
             ))}
           </div>
         ) : events.length === 0 ? (
-          <div className="text-center py-20 text-mv-ink/50">
+          <div className="text-center py-20 text-mv-ink/65">
             <Calendar className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p className="text-lg">No upcoming events</p>
             <p className="text-sm">Try a different category, or check back soon.</p>
@@ -170,7 +170,7 @@ export default function EventsPage() {
                       <h3 className="text-lg font-bold text-mv-plum">{event.title}</h3>
                       <p className="text-sm text-mv-ink/70 line-clamp-2 mt-1">{event.description}</p>
 
-                      <div className="flex flex-wrap gap-4 mt-2 text-xs text-mv-ink/55">
+                      <div className="flex flex-wrap gap-4 mt-2 text-xs text-mv-ink/65">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
                           {time}

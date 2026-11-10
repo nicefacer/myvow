@@ -22,7 +22,7 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
         <form className="mx-auto mt-6 flex max-w-md items-center gap-2" action="/learn">
           <label className="relative flex-1">
             <span className="sr-only">Search courses</span>
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input name="q" defaultValue={q ?? ''} maxLength={100} placeholder="Search courses" className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm" />
           </label>
           <button type="submit" className="rounded-xl bg-mv-plum px-4 py-2.5 text-sm font-semibold text-white">

@@ -42,7 +42,7 @@ export default async function CoachAIPage() {
         <p className="text-slate-500 mt-1">
           Draft materials, analyse notes, and prepare exercises for the couples you serve.
         </p>
-        <p className="text-sm text-slate-400 mt-1">
+        <p className="text-sm text-slate-500 mt-1">
           Included with your coach membership &mdash; unlimited messaging, no separate subscription.
         </p>
       </div>

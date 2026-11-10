@@ -116,7 +116,7 @@ export default function BlogPage() {
         </div>
 
         {usingSamples && !loading && posts.length > 0 && (
-          <p className="text-xs text-mv-ink/60 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
+          <p className="text-xs text-mv-ink/65 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
             Showing sample posts — nothing has been published yet. Real posts replace these as soon
             as they are written in the admin panel.
           </p>
@@ -136,7 +136,7 @@ export default function BlogPage() {
             ))}
           </div>
         ) : posts.length === 0 ? (
-          <div className="text-center py-20 text-mv-ink/50">
+          <div className="text-center py-20 text-mv-ink/65">
             <BookOpen className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p className="text-lg">No posts in this category yet</p>
             <p className="text-sm">Try another category, or check back soon.</p>
@@ -206,7 +206,7 @@ export default function BlogPage() {
                     <p className="text-sm text-mv-ink/70 line-clamp-3 flex-1">{post.excerpt}</p>
                   )}
 
-                  <div className="flex items-center justify-between text-xs text-mv-ink/55 pt-2">
+                  <div className="flex items-center justify-between text-xs text-mv-ink/65 pt-2">
                     <span className="flex items-center gap-1.5">
                       <User className="h-3 w-3" />
                       {post.author?.displayName ?? 'MyVow Team'}
@@ -223,7 +223,7 @@ export default function BlogPage() {
                     </div>
                   </div>
 
-                  <p className="text-xs text-mv-ink/45 flex items-center gap-3">
+                  <p className="text-xs text-mv-ink/65 flex items-center gap-3">
                     <span className="flex items-center gap-1">
                       <Calendar className="h-3 w-3" />
                       {new Date(post.publishedAt).toLocaleDateString('en', {
@@ -258,7 +258,7 @@ export default function BlogPage() {
             <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
               Previous
             </Button>
-            <span className="flex items-center px-4 text-sm text-mv-ink/60">
+            <span className="flex items-center px-4 text-sm text-mv-ink/65">
               Page {page} of {totalPages}
             </span>
             <Button

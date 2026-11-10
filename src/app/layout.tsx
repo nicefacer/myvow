@@ -72,6 +72,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         className={`${inter.variable} ${playfair.variable} font-sans antialiased`}
         suppressHydrationWarning
       >
+        {/* First tab stop on every page. Each shell's scroll region is #main-content. */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-mv-plum focus:shadow-lg focus:outline focus:outline-2 focus:outline-mv-rose"
+        >
+          Skip to main content
+        </a>
         {children}
       </body>
     </html>

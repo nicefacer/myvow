@@ -39,7 +39,7 @@ export async function PostReader({ slug, basePath }: { slug: string; basePath: s
       </Link>
       <div>
         <h1 className="text-3xl font-bold text-mv-plum">{post.title}</h1>
-        <p className="text-sm text-slate-400 mt-2">
+        <p className="text-sm text-slate-500 mt-2">
           {post.author?.displayName ?? 'MyVow'} {post.publishedAt ? `· ${formatDate(post.publishedAt)}` : ''}
         </p>
       </div>

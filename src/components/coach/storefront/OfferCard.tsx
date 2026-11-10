@@ -124,7 +124,7 @@ export function OfferCard({
     <div className="w-full max-w-md rounded-2xl border border-mv-plum/15 bg-white p-4 text-left text-mv-ink shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-mv-plum/60">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-mv-plum/75">
             {KIND_LABEL[offer.kind] ?? 'Offer'}
           </p>
           <p className="font-semibold text-mv-plum break-words">{offer.title}</p>
@@ -135,7 +135,7 @@ export function OfferCard({
       </div>
 
       {(offer.durationLabel || offer.deliveryDays) && (
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-mv-ink/60">
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-mv-ink/65">
           <Clock className="h-3.5 w-3.5" aria-hidden="true" />
           {[offer.durationLabel, offer.deliveryDays ? `delivered within ${offer.deliveryDays} days` : null]
             .filter(Boolean)
@@ -147,17 +147,17 @@ export function OfferCard({
 
       <dl className="mt-3 space-y-2 text-sm">
         <div>
-          <dt className="text-xs font-semibold text-mv-ink/60">Included</dt>
+          <dt className="text-xs font-semibold text-mv-ink/65">Included</dt>
           <dd className="whitespace-pre-wrap">{offer.includedDeliverables}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold text-mv-ink/60">Not included</dt>
+          <dt className="text-xs font-semibold text-mv-ink/65">Not included</dt>
           <dd className="whitespace-pre-wrap">{offer.exclusions}</dd>
         </div>
       </dl>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-mv-plum/10 pt-3">
-        <p className="flex items-center gap-1.5 text-xs text-mv-ink/60">
+        <p className="flex items-center gap-1.5 text-xs text-mv-ink/65">
           <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
           {STATUS_LABEL[status] ?? status}
           {open && expires ? ` until ${expires}` : ''}

@@ -26,7 +26,7 @@ export default function LiveRoom({ url, token, onLeave }: { url: string; token: 
           {error}
         </p>
       )}
-      <div data-lk-theme="default" style={{ height: '70vh' }} className="rounded-lg overflow-hidden">
+      <div data-lk-theme="default" style={{ height: '70dvh', minHeight: 320 }} className="rounded-lg overflow-hidden">
         <LiveKitRoom
           serverUrl={url}
           token={token}

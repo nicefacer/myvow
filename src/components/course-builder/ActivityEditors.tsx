@@ -53,13 +53,13 @@ function RowActions({
   if (readOnly) return null
   return (
     <div className="flex items-center gap-1 shrink-0">
-      <button type="button" className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}>
+      <button type="button" className="p-1 text-slate-500 hover:text-slate-700 disabled:opacity-30" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}>
         <ArrowUp className="w-4 h-4" />
       </button>
-      <button type="button" className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
+      <button type="button" className="p-1 text-slate-500 hover:text-slate-700 disabled:opacity-30" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
         <ArrowDown className="w-4 h-4" />
       </button>
-      <button type="button" className="p-1 text-slate-400 hover:text-red-600" onClick={onRemove} aria-label={`Remove ${label}`}>
+      <button type="button" className="p-1 text-slate-500 hover:text-red-600" onClick={onRemove} aria-label={`Remove ${label}`}>
         <Trash2 className="w-4 h-4" />
       </button>
     </div>
@@ -155,7 +155,7 @@ export function QuestionEditor({ question, onChange, readOnly }: { question: Que
                 {!readOnly && q.options.length > 2 && (
                   <button
                     type="button"
-                    className="p-1 text-slate-400 hover:text-red-600"
+                    className="p-1 text-slate-500 hover:text-red-600"
                     aria-label="Remove answer"
                     onClick={() =>
                       set({
@@ -197,7 +197,7 @@ export function QuestionEditor({ question, onChange, readOnly }: { question: Que
             <div key={i} className="flex items-center gap-2">
               <input className={inputClass} value={a} maxLength={200} disabled={readOnly} aria-label={`Accepted answer ${i + 1}`} onChange={(e) => set({ acceptedAnswers: q.acceptedAnswers.map((x, j) => (j === i ? e.target.value : x)) })} />
               {!readOnly && q.acceptedAnswers.length > 1 && (
-                <button type="button" className="p-1 text-slate-400 hover:text-red-600" aria-label="Remove accepted answer" onClick={() => set({ acceptedAnswers: q.acceptedAnswers.filter((_, j) => j !== i) })}>
+                <button type="button" className="p-1 text-slate-500 hover:text-red-600" aria-label="Remove accepted answer" onClick={() => set({ acceptedAnswers: q.acceptedAnswers.filter((_, j) => j !== i) })}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
@@ -248,7 +248,7 @@ export function QuizEditor({ content, onChange, readOnly }: EditorProps<'QUIZ'>)
       <div className="grid gap-3 sm:grid-cols-[1fr_140px_auto] items-end">
         <div>
           <label className={labelClass} htmlFor={`${uid}-instructions`}>Instructions</label>
-          <input id={`${uid}-instructions`} className={inputClass} value={content.instructions} maxLength={2000} disabled={readOnly} onChange={(e) => set({ instructions: e.target.value })} placeholder="e.g. Answer these questions to check your understanding." />
+          <input aria-label="Instructions" id={`${uid}-instructions`} className={inputClass} value={content.instructions} maxLength={2000} disabled={readOnly} onChange={(e) => set({ instructions: e.target.value })} placeholder="e.g. Answer these questions to check your understanding." />
         </div>
         <div>
           <label className={labelClass} htmlFor={`${uid}-pass`}>Pass mark %</label>
@@ -304,7 +304,7 @@ function PromptListEditor({
     <div className="space-y-2">
       {prompts.map((p, i) => (
         <div key={p.id} className="flex items-start gap-2">
-          <span className="mt-2 w-6 text-right text-sm font-semibold text-slate-400">{i + 1}.</span>
+          <span className="mt-2 w-6 text-right text-sm font-semibold text-slate-500">{i + 1}.</span>
           <textarea className={inputClass} rows={2} maxLength={1000} value={p.text} disabled={readOnly} aria-label={`${noun} ${i + 1}`} onChange={(e) => onChange(prompts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} placeholder={`Write a ${noun}...`} />
           <RowActions index={i} count={prompts.length} label={noun} readOnly={readOnly} onMove={(d) => onChange(move(prompts, i, d))} onRemove={() => onChange(prompts.filter((_, j) => j !== i))} />
         </div>
@@ -395,9 +395,9 @@ export function WorksheetEditor({ content, onChange, courseId, readOnly }: Edito
                 {f.options.map((o, oi) => (
                   <div key={oi} className="flex items-center gap-2">
                     <Square className="w-4 h-4 text-slate-300" />
-                    <input className={inputClass} value={o} maxLength={200} disabled={readOnly} onChange={(e) => setField(i, { options: f.options.map((x, j) => (j === oi ? e.target.value : x)) })} />
+                    <input aria-label={`Checklist item ${oi + 1}`} className={inputClass} value={o} maxLength={200} disabled={readOnly} onChange={(e) => setField(i, { options: f.options.map((x, j) => (j === oi ? e.target.value : x)) })} />
                     {!readOnly && (
-                      <button type="button" className="p-1 text-slate-400 hover:text-red-600" aria-label="Remove item" onClick={() => setField(i, { options: f.options.filter((_, j) => j !== oi) })}>
+                      <button type="button" className="p-1 text-slate-500 hover:text-red-600" aria-label="Remove item" onClick={() => setField(i, { options: f.options.filter((_, j) => j !== oi) })}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -512,7 +512,7 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
                 <Loader2 className="w-4 h-4 animate-spin" /> Uploading {Math.round(progress * 100)}%
               </span>
             )}
-            <input
+            <input aria-label="Upload video file"
               ref={input}
               type="file"
               accept="video/mp4,video/webm,video/quicktime"

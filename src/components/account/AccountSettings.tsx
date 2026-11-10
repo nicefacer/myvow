@@ -128,13 +128,13 @@ export async function AccountSettings({
         <dl className="divide-y divide-slate-100">
           {rows.map((row) => (
             <div key={row.label} className="flex items-center gap-4 py-3.5">
-              <row.icon className="w-4 h-4 text-slate-400 shrink-0" />
+              <row.icon className="w-4 h-4 text-slate-500 shrink-0" />
               <dt className="text-sm text-slate-500 w-28 shrink-0">{row.label}</dt>
               <dd className="text-sm font-medium text-slate-900 break-all">{row.value}</dd>
             </div>
           ))}
           <div className="flex items-center gap-4 py-3.5">
-            <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+            <Mail className="w-4 h-4 text-slate-500 shrink-0" />
             <dt className="text-sm text-slate-500 w-28 shrink-0">Email status</dt>
             <dd className="text-sm font-medium">
               {user.emailVerified ? (
@@ -278,7 +278,7 @@ export async function AccountSettings({
         <h2 className="font-semibold text-lg text-mv-plum mb-5">Security</h2>
 
         <div className="flex items-start gap-4 py-3.5 border-b border-slate-100">
-          <Mail className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          <Mail className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-900">Verification code</p>
             <p className="text-sm text-slate-500 mt-0.5">
@@ -289,7 +289,7 @@ export async function AccountSettings({
         </div>
 
         <div className="flex items-start gap-4 pt-4">
-          <KeyRound className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          <KeyRound className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-900">Password</p>
             <p className="text-sm text-slate-500 mt-0.5">

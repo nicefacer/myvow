@@ -131,7 +131,7 @@ export function HumanEscalationButton({ summary }: { summary: string }) {
             type="button"
             onClick={handleWithdraw}
             disabled={isWithdrawing}
-            className="text-xs text-mv-ink/60 underline underline-offset-2 mt-3 hover:text-mv-plum disabled:opacity-60"
+            className="text-xs text-mv-ink/65 underline underline-offset-2 mt-3 hover:text-mv-plum disabled:opacity-60"
           >
             {isWithdrawing ? 'Withdrawing...' : 'I no longer need this - withdraw my request'}
           </button>

@@ -104,7 +104,7 @@ export function MissionCriticalDashboard({
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-gray-400 hover:text-gray-600"
+            className="h-8 w-8 text-gray-500 hover:text-gray-600"
             onClick={() => fetchMetrics(period)}
             title="Refresh Metrics"
           >
@@ -137,7 +137,7 @@ export function MissionCriticalDashboard({
           <CardContent className="pt-2 text-xs space-y-2.5">
             <div className="flex justify-between items-center py-1 border-b border-gray-100">
               <span className="text-gray-600 flex items-center gap-1.5">
-                <Building2 className="h-3.5 w-3.5 text-gray-400" />
+                <Building2 className="h-3.5 w-3.5 text-gray-500" />
                 Church Hub ARPU:
               </span>
               <span className="font-semibold text-gray-900">
@@ -147,13 +147,13 @@ export function MissionCriticalDashboard({
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div className="bg-gray-50 p-2 rounded-lg">
-                <p className="text-[10px] text-gray-500">Subscription Rev</p>
+                <p className="text-[11px] text-gray-500">Subscription Rev</p>
                 <p className="font-semibold text-gray-800">
                   {formatCurrency(arpu.subscriptionRevenue)}
                 </p>
               </div>
               <div className="bg-plum-50/50 p-2 rounded-lg">
-                <p className="text-[10px] text-plum-800 font-medium">Marketplace Fees</p>
+                <p className="text-[11px] text-plum-800 font-medium">Marketplace Fees</p>
                 <p className="font-semibold text-plum-900">
                   {formatCurrency(arpu.transactionCommissions)}
                 </p>
@@ -178,7 +178,7 @@ export function MissionCriticalDashboard({
               </span>
               <Badge
                 variant={churn.isEnterpriseTargetMet ? 'default' : 'destructive'}
-                className={churn.isEnterpriseTargetMet ? 'bg-emerald-600 text-[10px]' : 'text-[10px]'}
+                className={churn.isEnterpriseTargetMet ? 'bg-emerald-600 text-[11px]' : 'text-[11px]'}
               >
                 {churn.isEnterpriseTargetMet ? 'Enterprise Grade' : 'High Risk'}
               </Badge>
@@ -207,7 +207,7 @@ export function MissionCriticalDashboard({
                 <CheckCircle2 className="h-3.5 w-3.5 text-amber-700" />
                 Benchmark Status:
               </div>
-              <p className="text-[10px] text-amber-800 mt-0.5">
+              <p className="text-[11px] text-amber-800 mt-0.5">
                 {churn.churchAnnualChurnRate < 2.0
                   ? `Church churn (${churn.churchAnnualChurnRate}%) demonstrates enterprise-grade retention (< 2%).`
                   : `Church churn (${churn.churchAnnualChurnRate}%) exceeds target threshold (2.0%).`}
@@ -249,7 +249,7 @@ export function MissionCriticalDashboard({
               <span className="font-semibold text-gray-900">${cacLtv.blendedCac.toFixed(2)}</span>
             </div>
 
-            <div className="bg-emerald-50/70 p-2 rounded-lg border border-emerald-200/50 mt-2 text-[10px] text-emerald-900">
+            <div className="bg-emerald-50/70 p-2 rounded-lg border border-emerald-200/50 mt-2 text-[11px] text-emerald-900">
               <p>
                 <strong>B2B2C Leverage:</strong> Church hub CAC (${cacLtv.churchHubB2b2cCac.toFixed(2)}) versus
                 direct B2C (${cacLtv.directB2cCac.toFixed(2)}) drives investor-grade efficiency.
@@ -292,7 +292,7 @@ export function MissionCriticalDashboard({
               </span>
             </div>
 
-            <div className="bg-blue-50/70 p-2 rounded-lg border border-blue-200/50 mt-2 text-[10px] text-blue-900">
+            <div className="bg-blue-50/70 p-2 rounded-lg border border-blue-200/50 mt-2 text-[11px] text-blue-900">
               <p>
                 <strong>Commercial Viability:</strong> Autonomous triage funnels members safely to
                 vetted human counselors, activating escrow commissions without cold acquisition.
@@ -330,26 +330,26 @@ export function MissionCriticalDashboard({
           <CardContent className="pt-2 text-xs space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <div className="bg-gray-50 p-2.5 rounded-lg border">
-                <p className="text-[10px] text-gray-500">True Positives</p>
+                <p className="text-[11px] text-gray-500">True Positives</p>
                 <p className="text-base font-bold text-gray-900">{safetyFilter.truePositives}</p>
-                <p className="text-[9px] text-emerald-600">Disclosures caught</p>
+                <p className="text-[11px] text-emerald-600">Disclosures caught</p>
               </div>
               <div className="bg-gray-50 p-2.5 rounded-lg border">
-                <p className="text-[10px] text-gray-500">False Negatives</p>
+                <p className="text-[11px] text-gray-500">False Negatives</p>
                 <p className="text-base font-bold text-emerald-600">{safetyFilter.falseNegatives}</p>
-                <p className="text-[9px] text-gray-400">Zero missed requirement</p>
+                <p className="text-[11px] text-gray-500">Zero missed requirement</p>
               </div>
               <div className="bg-gray-50 p-2.5 rounded-lg border">
-                <p className="text-[10px] text-gray-500">False Positives</p>
+                <p className="text-[11px] text-gray-500">False Positives</p>
                 <p className="text-base font-bold text-gray-900">{safetyFilter.falsePositives}</p>
-                <p className="text-[9px] text-gray-400">Idiom guards active</p>
+                <p className="text-[11px] text-gray-500">Idiom guards active</p>
               </div>
               <div className="bg-gray-50 p-2.5 rounded-lg border">
-                <p className="text-[10px] text-gray-500">Live Interceptions</p>
+                <p className="text-[11px] text-gray-500">Live Interceptions</p>
                 <p className="text-base font-bold text-rose-700">
                   {safetyFilter.productionFirewallEventsCount + safetyFilter.productionSafetyEventsCount}
                 </p>
-                <p className="text-[9px] text-gray-400">Firewall + safety</p>
+                <p className="text-[11px] text-gray-500">Firewall + safety</p>
               </div>
             </div>
 

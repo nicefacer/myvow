@@ -78,7 +78,7 @@ export default async function AdminPromotionsPage() {
                     </p>
                   )}
                   <p className="text-sm text-slate-700">{details?.description}</p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-500">
                     {item.user.displayName ?? item.user.email} · {formatDate(item.createdAt)}
                   </p>
                   <PromotionApprovalActions promotionId={item.id} />

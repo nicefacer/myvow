@@ -60,7 +60,7 @@ export function SupportAIChat({ onTicketOpened }: { onTicketOpened?: (ticketId: 
         </p>
 
         {turns.length > 0 && (
-          <div className="max-h-72 overflow-y-auto space-y-2 rounded-xl bg-slate-50 p-3">
+          <div className="max-h-72 overflow-y-auto space-y-2 rounded-xl bg-slate-50 p-3" role="log" aria-label="Support conversation">
             {turns.map((t, i) => (
               <div
                 key={i}
@@ -82,7 +82,7 @@ export function SupportAIChat({ onTicketOpened }: { onTicketOpened?: (ticketId: 
         )}
 
         <div className="flex gap-2">
-          <input
+          <input aria-label="Ask the support assistant"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {

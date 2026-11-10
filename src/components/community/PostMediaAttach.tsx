@@ -105,7 +105,7 @@ export function PostMediaAttach({
             onChange={(e) => handleFiles(e.target.files)}
           />
         </label>
-        {uploading && <Loader2 className="w-4 h-4 animate-spin text-mv-ink/40" />}
+        {uploading && <Loader2 className="w-4 h-4 animate-spin text-mv-ink/65" />}
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
       {media.length > 0 && (

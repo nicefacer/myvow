@@ -76,7 +76,7 @@ export function ShopOrderSummary({
       </p>
     )
   }
-  if (!quote) return <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="Pricing your cart" />
+  if (!quote) return <Loader2 className="h-4 w-4 animate-spin text-slate-500" aria-label="Pricing your cart" />
 
   return (
     <div className="space-y-2 text-sm">

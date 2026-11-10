@@ -82,7 +82,7 @@ export default async function CommunityModerationPage() {
         </CardHeader>
         <CardContent>
           {pendingPosts.length === 0 ? (
-            <p className="text-sm text-gray-400 py-10 text-center">
+            <p className="text-sm text-gray-500 py-10 text-center">
               Nothing is waiting for moderation.
             </p>
           ) : (
@@ -101,7 +101,7 @@ export default async function CommunityModerationPage() {
                     >
                       {post.moderationStatus}
                     </span>
-                    <span className="text-xs text-gray-400 ml-auto">
+                    <span className="text-xs text-gray-500 ml-auto">
                       {format(post.createdAt, 'd MMM yyyy, HH:mm')}
                     </span>
                   </div>
@@ -120,7 +120,7 @@ export default async function CommunityModerationPage() {
                     </div>
                   )}
                   <p className="text-sm text-gray-700 whitespace-pre-wrap">{post.content}</p>
-                  <p className="text-xs text-gray-400 mt-2">
+                  <p className="text-xs text-gray-500 mt-2">
                     {post._count.comments} comment{post._count.comments === 1 ? '' : 's'}
                   </p>
                 </div>
@@ -136,7 +136,7 @@ export default async function CommunityModerationPage() {
         </CardHeader>
         <CardContent>
           {safetyEvents.length === 0 ? (
-            <p className="text-sm text-gray-400 py-10 text-center">No open safety events.</p>
+            <p className="text-sm text-gray-500 py-10 text-center">No open safety events.</p>
           ) : (
             <div className="divide-y">
               {safetyEvents.map((event) => (
@@ -154,7 +154,7 @@ export default async function CommunityModerationPage() {
                     <p className="text-sm text-gray-700">{openTriggerMessage(event)}</p>
                     <p className="text-xs text-gray-500 mt-1">Action taken: {event.actionTaken}</p>
                   </div>
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-gray-500">
                     {format(event.createdAt, 'd MMM yyyy, HH:mm')}
                   </span>
                 </div>

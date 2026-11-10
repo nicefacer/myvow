@@ -21,7 +21,7 @@ export function StartYourRestorationComingSoon() {
             progress tracker — anywhere from 7 days to 9 months, depending on where you&rsquo;re starting
             from. This is a separate program from your MyVow plan, and it&rsquo;s coming soon.
           </p>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-500">
             We&rsquo;ll let you know the moment enrollment opens. No purchase is available yet.
           </p>
         </CardContent>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { Loader2, Plus, ArrowUp, ArrowDown, EyeOff, Eye, UserPlus, Pencil } from 'lucide-react'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 type Room = {
   id: string
@@ -174,7 +175,7 @@ export function CommunityRoomsAdminTable() {
         <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">No rooms yet.</p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm">
+          <TableScroll label="Table"><table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Name</th>
@@ -233,7 +234,7 @@ export function CommunityRoomsAdminTable() {
                       )}
                     </td>
                     <td className="px-4 py-3 align-top">
-                      <span className={room.activeStatus ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
+                      <span className={room.activeStatus ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
                         {room.activeStatus ? 'Active' : 'Inactive'}
                       </span>
                     </td>
@@ -303,7 +304,7 @@ export function CommunityRoomsAdminTable() {
                 )
               })}
             </tbody>
-          </table>
+          </table></TableScroll>
         </div>
       )}
     </div>

@@ -63,7 +63,7 @@ export default async function AmbassadorApplicationsPage() {
           <Card key={stat.label}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">{stat.label}</CardTitle>
-              <Users className="w-4 h-4 text-gray-400" />
+              <Users className="w-4 h-4 text-gray-500" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stat.value}</div>
@@ -78,7 +78,7 @@ export default async function AmbassadorApplicationsPage() {
         </CardHeader>
         <CardContent>
           {applications.length === 0 ? (
-            <p className="text-sm text-gray-400 py-12 text-center">
+            <p className="text-sm text-gray-500 py-12 text-center">
               No ambassador applications yet.
             </p>
           ) : (
@@ -126,7 +126,7 @@ export default async function AmbassadorApplicationsPage() {
                           {application.backgroundCheckStatus}
                         </span>
                       </Badge>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500">
                         Joined {format(application.joinedDate, 'd MMM yyyy')}
                       </span>
                     </div>

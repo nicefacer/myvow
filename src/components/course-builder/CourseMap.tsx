@@ -43,11 +43,11 @@ export function CourseMap({ course, onSelect }: { course: BuilderCourse; onSelec
               >
                 <span className="absolute -left-6 top-1/2 h-0.5 w-6 bg-slate-300" aria-hidden />
                 <Layers className="w-4 h-4 text-slate-500 mb-1" />
-                <div className="text-xs text-slate-400">Section {si + 1}</div>
+                <div className="text-xs text-slate-500">Section {si + 1}</div>
                 <div className="font-semibold text-slate-800 text-sm leading-snug">{section.title}</div>
               </button>
               <div className="flex flex-col gap-3 border-l-2 border-slate-200 pl-6">
-                {section.lessons.length === 0 && <span className="text-xs text-slate-400 py-2">No lessons yet</span>}
+                {section.lessons.length === 0 && <span className="text-xs text-slate-500 py-2">No lessons yet</span>}
                 {section.lessons.map((lesson) => (
                   <div key={lesson.id} className="relative flex items-start gap-3">
                     <span className="absolute -left-6 top-5 h-0.5 w-6 bg-slate-200" aria-hidden />
@@ -56,9 +56,9 @@ export function CourseMap({ course, onSelect }: { course: BuilderCourse; onSelec
                       onClick={() => onSelect({ kind: 'lesson', id: lesson.id })}
                       className="w-48 shrink-0 rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-mv-plum"
                     >
-                      <BookOpen className="w-4 h-4 text-slate-400 mb-1" />
+                      <BookOpen className="w-4 h-4 text-slate-500 mb-1" />
                       <div className="text-sm font-medium text-slate-800 leading-snug">{lesson.title}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">{formatMinutes(lesson.estimatedMinutes)}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{formatMinutes(lesson.estimatedMinutes)}</div>
                     </button>
                     <div className="flex flex-wrap gap-1.5 max-w-md pt-1">
                       {lesson.activities.map((a) => {

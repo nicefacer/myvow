@@ -232,8 +232,8 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
 
           <form onSubmit={handleUpload} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Sermon Title *</label>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-700">Sermon Title *</span>
                 <input
                   type="text"
                   required
@@ -242,9 +242,9 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                   placeholder="e.g. Covenant Loyalty in Hard Seasons"
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Preacher Name</label>
+              </label>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-700">Preacher Name</span>
                 <input
                   type="text"
                   value={preacher}
@@ -252,16 +252,16 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                   placeholder="e.g. Pastor David"
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Preached Date</label>
+              </label>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-700">Preached Date</span>
                 <input
                   type="date"
                   value={preachedOn}
                   onChange={(e) => setPreachedOn(e.target.value)}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
                 />
-              </div>
+              </label>
             </div>
 
             {/* Source Type Selector */}
@@ -291,8 +291,8 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
             </div>
 
             {sourceType === 'TEXT' ? (
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Transcript Text *</label>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-700">Transcript Text *</span>
                 <textarea
                   rows={5}
                   value={transcript}
@@ -300,17 +300,17 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                   placeholder="Paste past sermon transcript here. Our pipeline will clean, chunk, and embed this teaching..."
                   className="mt-1 w-full rounded-md border border-slate-300 p-3 text-xs focus:border-emerald-600 focus:outline-none font-mono"
                 />
-              </div>
+              </label>
             ) : (
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Audio File (Max 25MB) *</label>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-700">Audio File (Max 25MB) *</span>
                 <input
                   type="file"
                   accept="audio/*,.mp3,.m4a,.wav"
                   onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
                   className="mt-1 block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
                 />
-              </div>
+              </label>
             )}
 
             {/* Copyright & Rights Attestation */}
@@ -400,40 +400,40 @@ export function SermonManager({ churchId, initialSermons = [] }: SermonManagerPr
                       <td className="py-3 px-3 text-slate-600 font-mono text-[11px]">{sermon.sourceType}</td>
                       <td className="py-3 px-3">
                         {sermon.takedownAt ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                             Taken Down
                           </span>
                         ) : sermon.status === 'READY' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" /> Indexed &amp; Active
                           </span>
                         ) : sermon.status === 'FAILED' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700" title={sermon.lastError || ''}>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700" title={sermon.lastError || ''}>
                             <AlertCircle className="h-3 w-3" /> Failed
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                             <Clock className="h-3 w-3" /> Processing...
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-3">
                         {!sermon.scripture || sermon.takedownAt ? (
-                          <span className="text-slate-400">Not indexed</span>
+                          <span className="text-slate-500">Not indexed</span>
                         ) : sermon.scripture.status === 'NEEDS_REVIEW' ? (
                           <button
                             type="button"
                             onClick={() => setReviewOpen(reviewOpen === sermon.id ? null : sermon.id)}
                             aria-expanded={reviewOpen === sermon.id}
-                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 hover:bg-amber-100"
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
                           >
                             <BookOpen className="h-3 w-3" />
                             {sermon.scripture.totalFindings} to review
                           </button>
                         ) : sermon.scripture.status === 'PENDING' ? (
-                          <span className="text-[10px] text-slate-500">Not checked yet</span>
+                          <span className="text-[11px] text-slate-500">Not checked yet</span>
                         ) : (
-                          <span className="text-[10px] text-emerald-700">No problems found</span>
+                          <span className="text-[11px] text-emerald-700">No problems found</span>
                         )}
                       </td>
                       <td className="py-3 px-3 text-slate-500">

@@ -160,7 +160,7 @@ export function BlogHub({
                 {p.title}
               </Link>
               <p className="text-sm text-slate-600 mt-1 line-clamp-2">{p.excerpt}</p>
-              <p className="text-xs text-slate-400 mt-2">
+              <p className="text-xs text-slate-500 mt-2">
                 {p.author?.displayName ?? 'MyVow'} {p.publishedAt ? `· ${formatDate(p.publishedAt)}` : ''}
               </p>
             </CardContent>
@@ -297,7 +297,7 @@ export function BlogHub({
                     <div>
                       <p className="font-medium text-slate-900">{p.title}</p>
                       <p className="text-sm text-slate-600 line-clamp-1">{p.excerpt}</p>
-                      <p className="text-xs text-slate-400 mt-1">{formatDate(p.createdAt)}</p>
+                      <p className="text-xs text-slate-500 mt-1">{formatDate(p.createdAt)}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       <Badge variant={statusVariant(p.status)}>{p.status.replace('_', ' ')}</Badge>

@@ -22,7 +22,7 @@ export interface RevenuePoint {
 export function RevenueChart({ data }: { data: RevenuePoint[] }) {
   if (data.length === 0) {
     return (
-      <div className="h-[300px] flex items-center justify-center text-sm text-gray-400">
+      <div className="h-[300px] flex items-center justify-center text-sm text-gray-500">
         No completed payments yet.
       </div>
     )

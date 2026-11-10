@@ -80,7 +80,7 @@ export function ReceivedTestimonials({ initial }: { initial: CoachTestimonialRow
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">{row.createdAt.slice(0, 10)}</p>
+                <p className="mt-0.5 text-xs text-slate-500">{row.createdAt.slice(0, 10)}</p>
               </div>
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-medium ${

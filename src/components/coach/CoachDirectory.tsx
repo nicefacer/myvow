@@ -91,7 +91,7 @@ export function CoachDirectory({
 
           <div className="relative mt-8 max-w-xl">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-mv-ink/35" />
-            <input
+            <input aria-label="Search coaches"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -125,14 +125,14 @@ export function CoachDirectory({
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
         {usingSamples && (
-          <p className="text-xs text-mv-ink/60 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
+          <p className="text-xs text-mv-ink/65 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
             Showing sample coaches — no profiles have been published yet. Real coaches replace these
             as soon as a profile is published in the admin panel.
           </p>
         )}
 
         {coaches.length > 0 && (
-          <p className="text-sm text-mv-ink/55 mb-6">
+          <p className="text-sm text-mv-ink/65 mb-6">
             {results.length} coach{results.length === 1 ? '' : 'es'}
             {specialty ? ` in ${specialty}` : ''}
           </p>
@@ -142,14 +142,14 @@ export function CoachDirectory({
           // Nothing published yet (production never shows sample coaches). A
           // calm note, not an error, and no invented date or number.
           <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
-            <p className="text-sm text-mv-ink/60">
+            <p className="text-sm text-mv-ink/65">
               We are onboarding our first coaches. No listings are available yet &mdash; please check
               back soon.
             </p>
           </div>
         ) : results.length === 0 ? (
           <div className="rounded-2xl border border-mv-plum/10 bg-white p-12 text-center">
-            <p className="text-sm text-mv-ink/60">
+            <p className="text-sm text-mv-ink/65">
               No coaches match that search. Try a different word, or clear the filters.
             </p>
           </div>
@@ -164,7 +164,7 @@ export function CoachDirectory({
                 className="group relative rounded-2xl border border-mv-plum/10 bg-white overflow-hidden hover:border-mv-rose/50 hover:shadow-xl hover:shadow-mv-plum/5 transition-all"
               >
                 {coach.isBoosted && (
-                  <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-mv-rose text-plum-950">
+                  <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-mv-rose text-plum-950">
                     <Zap className="w-3 h-3" />
                     Featured
                   </span>
@@ -198,7 +198,7 @@ export function CoachDirectory({
                   </div>
 
                   <h2 className="font-semibold text-mv-plum leading-tight">{coach.name}</h2>
-                  <p className="text-xs text-mv-ink/55 mt-0.5">{coach.title}</p>
+                  <p className="text-xs text-mv-ink/65 mt-0.5">{coach.title}</p>
 
                   <div className="flex items-center gap-3 mt-3 text-xs">
                     {coach.reviews > 0 ? (
@@ -207,15 +207,15 @@ export function CoachDirectory({
                           <Star className="w-3.5 h-3.5 fill-mv-rose text-mv-rose" />
                           {coach.rating.toFixed(1)}
                         </span>
-                        <span className="text-mv-ink/45">{coach.reviews} reviews</span>
+                        <span className="text-mv-ink/65">{coach.reviews} reviews</span>
                       </>
                     ) : (
-                      <span className="text-mv-ink/45">New to MyVow</span>
+                      <span className="text-mv-ink/65">New to MyVow</span>
                     )}
                     <span className="ml-auto font-semibold text-mv-plum">{coach.price}</span>
                   </div>
 
-                  <p className="flex items-center gap-1 text-xs text-mv-ink/50 mt-2">
+                  <p className="flex items-center gap-1 text-xs text-mv-ink/65 mt-2">
                     <MapPin className="w-3.5 h-3.5" />
                     {coach.location}
                   </p>
@@ -227,7 +227,7 @@ export function CoachDirectory({
                       </span>
                     ))}
                     {coach.specialties.length > 2 && (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/60">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-mv-mist text-mv-plum/75">
                         +{coach.specialties.length - 2}
                       </span>
                     )}
@@ -240,7 +240,7 @@ export function CoachDirectory({
                         Accepting clients
                       </span>
                     ) : (
-                      <span className="text-xs font-medium text-mv-ink/40">Waitlist only</span>
+                      <span className="text-xs font-medium text-mv-ink/65">Waitlist only</span>
                     )}
                     <ChevronRight className="w-4 h-4 text-mv-ink/30 group-hover:text-mv-rose transition-colors" />
                   </div>

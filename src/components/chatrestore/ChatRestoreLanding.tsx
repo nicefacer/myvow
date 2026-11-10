@@ -131,8 +131,8 @@ export function ChatRestoreLanding() {
                 <span
                   className={
                     plan.highlight
-                      ? 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-rose text-plum-950'
-                      : 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-mist text-mv-plum/70'
+                      ? 'text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-rose text-plum-950'
+                      : 'text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-mist text-mv-plum/70'
                   }
                 >
                   {plan.tag}
@@ -141,7 +141,7 @@ export function ChatRestoreLanding() {
 
               <div className="flex items-baseline gap-1 mb-6">
                 <span className="font-serif text-4xl font-semibold text-mv-plum">{plan.price}</span>
-                <span className="text-sm text-mv-ink/50">{plan.cadence}</span>
+                <span className="text-sm text-mv-ink/65">{plan.cadence}</span>
               </div>
 
               <ul className="space-y-2.5 mb-7">
@@ -303,7 +303,7 @@ export function ChatRestoreLanding() {
               {RESPONSE_SHAPE.map((field) => (
                 <li key={field.label} className="flex items-baseline justify-between gap-4 px-5 py-3">
                   <span className="text-sm font-medium text-mv-plum">{field.label}</span>
-                  <span className="text-xs text-mv-ink/50 text-right">{field.hint}</span>
+                  <span className="text-xs text-mv-ink/65 text-right">{field.hint}</span>
                 </li>
               ))}
             </ul>

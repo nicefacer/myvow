@@ -139,7 +139,7 @@ export function CoachStudentHub({
                   className="flex items-center justify-between gap-3 py-2 text-sm hover:text-mv-plum"
                 >
                   <span className="font-medium text-slate-900">{c.title}</span>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" />
                 </Link>
               </li>
             ))}

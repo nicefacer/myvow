@@ -61,7 +61,7 @@ export function GroupTagPicker({
           ))}
         </select>
       </div>
-      <label className={`flex items-center gap-2 text-sm ${value.groupId ? 'text-slate-700' : 'text-slate-400'}`}>
+      <label className={`flex items-center gap-2 text-sm ${value.groupId ? 'text-slate-700' : 'text-slate-500'}`}>
         <input
           type="checkbox"
           checked={value.groupOnly}

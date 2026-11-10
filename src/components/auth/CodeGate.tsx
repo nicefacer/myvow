@@ -550,7 +550,7 @@ export function CodeGate() {
                 )}
               </Button>
 
-              <div className="flex items-center justify-between text-xs text-mv-ink/50">
+              <div className="flex items-center justify-between text-xs text-mv-ink/65">
                 <span>
                   {secondsLeft === null
                     ? ''
@@ -571,7 +571,7 @@ export function CodeGate() {
           <button
             type="button"
             onClick={() => signOut({ callbackUrl: loginPath.current })}
-            className="mt-6 w-full text-center text-xs text-mv-ink/45 hover:text-mv-plum transition"
+            className="mt-6 w-full text-center text-xs text-mv-ink/65 hover:text-mv-plum transition"
           >
             {policy.copy.signOutOffer}
           </button>

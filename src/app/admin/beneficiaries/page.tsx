@@ -60,8 +60,8 @@ export default function BeneficiaryManagementPage() {
         {/* Search & Actions */}
         <div className="flex gap-4 mb-6">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input placeholder="Search by code or notes..." className="pl-10" value={search} onChange={e => setSearch(e.target.value)} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+            <Input aria-label="Search beneficiaries" placeholder="Search by code or notes..." className="pl-10" value={search} onChange={e => setSearch(e.target.value)} />
           </div>
           <Button className="gap-2"><UserPlus className="h-4 w-4" />Add Beneficiary</Button>
         </div>

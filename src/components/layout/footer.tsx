@@ -73,7 +73,7 @@ export function Footer() {
                 </span>
               </div>
             </div>
-            <p className="text-sm leading-relaxed mb-6 text-gray-400">
+            <p className="text-sm leading-relaxed mb-6 text-gray-500">
               Restoring homes, one vow at a time — Restoring broken homes through faith-based marriage principles and the transformative power of God&apos;s Word.
             </p>
             
@@ -140,7 +140,7 @@ export function Footer() {
           {/* Newsletter */}
           <div>
             <h4 className="font-semibold text-white mb-6 text-lg">Stay Connected</h4>
-            <p className="text-sm mb-4 text-gray-400">Get updates on our programs, events, and stories of transformation.</p>
+            <p className="text-sm mb-4 text-gray-500">Get updates on our programs, events, and stories of transformation.</p>
             {mounted ? (
               <NewsletterSignup />
             ) : (
@@ -166,7 +166,7 @@ export function Footer() {
               <li key={l.href}>
                 <FooterNavLink
                   link={l}
-                  className="text-xs text-gray-400 hover:text-rose-400 transition-colors"
+                  className="text-xs text-gray-500 hover:text-rose-400 transition-colors"
                 />
               </li>
             ))}

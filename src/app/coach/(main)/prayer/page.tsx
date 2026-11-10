@@ -74,7 +74,7 @@ export default async function PrayerCompanionPage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-xs text-slate-400 mt-6 pt-4 border-t border-slate-100">
+                <div className="flex items-center justify-between text-xs text-slate-500 mt-6 pt-4 border-t border-slate-100">
                   <div className="flex items-center gap-4">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-4 h-4" />

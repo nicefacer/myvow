@@ -5,6 +5,7 @@ import { AlertOctagon, Phone, KeyRound, Church } from 'lucide-react'
 import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
 import { stepUpUrl, resumeUnlockPath } from '@/lib/step-up-url'
 import { VettedCoachHandoff } from '@/components/chatrestore/VettedCoachHandoff'
+import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 /** A church's own crisis contact, as /api/chatrestore/crisis-contacts returns it. */
 interface ChurchCrisisContact {
@@ -86,8 +87,13 @@ export function CrisisLock({
     navigate(stepUpUrl(resumeUnlockPath(pathname + search)))
   }
 
+  // Not dismissable from the keyboard on purpose: no onClose. Focus still moves
+  // in and stays in, so a screen-reader user hears the safety message first.
+  const panelRef = useModalA11y<HTMLDivElement>(true)
+
   return (
     <div
+      ref={panelRef}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="crisis-lock-title"
@@ -96,7 +102,7 @@ export function CrisisLock({
       <div className="mx-auto max-w-md">
         <div className="flex items-center gap-3 text-red-700">
           <AlertOctagon className="h-7 w-7 shrink-0" aria-hidden="true" />
-          <h2 id="crisis-lock-title" className="font-serif text-2xl">
+          <h2 id="crisis-lock-title" tabIndex={-1} data-autofocus className="font-serif text-2xl focus:outline-none">
             Your safety comes first
           </h2>
         </div>
@@ -189,7 +195,7 @@ export function CrisisLock({
           true of a lock, false of a panic, and a promise of help the screen
           above says the app cannot give.
         */}
-        <p className="mt-4 text-center text-xs text-slate-400">
+        <p className="mt-4 text-center text-xs text-slate-500">
           Nothing has been deleted. Your conversation will be here when you unlock it.
         </p>
       </div>

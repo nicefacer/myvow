@@ -36,14 +36,14 @@ export default function CoachLayout({
             <div className="container mx-auto flex h-16 items-center justify-between px-4">
               <div className="flex items-center gap-2">
                 <span className="text-2xl font-serif font-bold text-mv-plum">Matrimony<span className="text-mv-rose">+</span></span>
-                <span className="text-xs font-semibold text-mv-plum/60 uppercase tracking-wider hidden sm:inline-block ml-2 border-l pl-2 border-mv-plum/20">by MyVow</span>
+                <span className="text-xs font-semibold text-mv-plum/75 uppercase tracking-wider hidden sm:inline-block ml-2 border-l pl-2 border-mv-plum/20">by MyVow</span>
               </div>
               <CoachNav />
             </div>
           </header>
 
           {/* Main Content */}
-          <main className="flex-1">
+          <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
             {children}
           </main>
 

@@ -66,9 +66,9 @@ export function AICreator({ contentType, onSubmit }: AICreatorProps) {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-8rem)]">
+    <div className="flex flex-col lg:flex-row gap-6 lg:h-[calc(100dvh-8rem)]">
       {/* Left: Chat Interface */}
-      <Card className="flex-1 flex flex-col h-full overflow-hidden shadow-md border-plum-100">
+      <Card className="flex-1 flex flex-col h-[70dvh] lg:h-full overflow-hidden shadow-md border-plum-100">
         <CardHeader className="bg-plum-50/50 border-b pb-4">
           <CardTitle className="flex items-center gap-2 text-plum-950">
             <Sparkles className="w-5 h-5 text-plum-600" /> ChatRestore Assistant
@@ -117,10 +117,11 @@ export function AICreator({ contentType, onSubmit }: AICreatorProps) {
                 value={input} 
                 onChange={e => setInput(e.target.value)} 
                 placeholder="Ask for ideas, outlines, or drafted paragraphs..."
+                aria-label="Message the AI writing assistant"
                 className="flex-1"
               />
-              <Button type="submit" size="icon" className="bg-plum-800 hover:bg-plum-900">
-                <Send className="w-4 h-4" />
+              <Button type="submit" size="icon" aria-label="Send message" className="bg-plum-800 hover:bg-plum-900">
+                <Send className="w-4 h-4" aria-hidden="true" />
               </Button>
             </form>
           </div>
@@ -128,30 +129,30 @@ export function AICreator({ contentType, onSubmit }: AICreatorProps) {
       </Card>
 
       {/* Right: Rich Text Editor */}
-      <Card className="flex-1 flex flex-col h-full overflow-hidden shadow-md">
+      <Card className="flex-1 flex flex-col min-h-[60dvh] lg:h-full overflow-hidden shadow-md">
         <CardHeader className="bg-slate-50 border-b pb-4">
           <CardTitle className="flex items-center gap-2 text-slate-900">
             <FileEdit className="w-5 h-5 text-slate-500" /> Content Editor
           </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 flex flex-col p-4 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
+          <label className="block">
+            <span className="block text-sm font-medium text-gray-700 mb-1">Title</span>
             <Input 
               value={editorTitle} 
               onChange={e => setEditorTitle(e.target.value)} 
               placeholder={`Enter a title for your ${contentType.slice(0, -1)}...`} 
             />
-          </div>
-          <div className="flex-1 flex flex-col">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Body Content</label>
-            <Textarea 
+          </label>
+          <label className="flex-1 flex flex-col">
+            <span className="block text-sm font-medium text-gray-700 mb-1">Body Content</span>
+            <Textarea
               className="flex-1 resize-none p-4 font-mono text-sm leading-relaxed"
               value={editorContent}
               onChange={e => setEditorContent(e.target.value)}
               placeholder="Paste generated content here and refine it before submitting..."
             />
-          </div>
+          </label>
         </CardContent>
         <CardFooter className="bg-slate-50 border-t p-4 flex justify-end gap-3">
           <Button variant="outline" onClick={() => { setEditorContent(''); setEditorTitle(''); }}>Clear</Button>

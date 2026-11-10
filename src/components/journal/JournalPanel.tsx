@@ -93,13 +93,13 @@ export async function JournalPanel({
               
               {entries.length === 0 ? (
                 <div className="text-center py-10 bg-white/50 rounded-3xl border border-mv-plum/5 border-dashed">
-                  <p className="text-mv-ink/40 text-sm">Your journal is empty. Write your first entry above.</p>
+                  <p className="text-mv-ink/65 text-sm">Your journal is empty. Write your first entry above.</p>
                 </div>
               ) : (
                 entries.map(entry => (
                   <div key={entry.id} className="bg-white rounded-3xl p-6 border border-mv-plum/10 shadow-sm">
                     <div className="flex items-center justify-between mb-4">
-                      <span className="text-sm font-semibold text-mv-ink/50 uppercase tracking-wider">
+                      <span className="text-sm font-semibold text-mv-ink/65 uppercase tracking-wider">
                         {new Date(entry.createdAt).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                       </span>
                       {entry.mood && (

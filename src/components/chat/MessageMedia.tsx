@@ -12,7 +12,7 @@ export function MessageMedia({ mediaId, kind }: { mediaId: string; kind: Exclude
   const src = `/api/media/objects/${mediaId}`
   if (kind === 'IMAGE') {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="Shared image" className="rounded-lg max-h-64 max-w-full object-cover" />
+    return <img src={src} alt="Attachment shared in this conversation" className="rounded-lg max-h-64 max-w-full object-cover" />
   }
   if (kind === 'VIDEO') {
     return <video src={src} controls preload="metadata" className="rounded-lg max-h-64 max-w-full" />

@@ -51,10 +51,10 @@ export function MyPostsTab({ communityBasePath = '/community' }: { communityBase
   return (
     <div className="bg-white rounded-3xl p-6 shadow-sm border border-mv-plum/10">
       <h3 className="text-xl font-serif font-bold text-mv-plum mb-4">My Posts</h3>
-      {!loaded && loading && <p className="text-sm text-mv-ink/50">Loading your posts...</p>}
+      {!loaded && loading && <p className="text-sm text-mv-ink/65">Loading your posts...</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
       {loaded && posts.length === 0 && !error && (
-        <p className="text-sm text-mv-ink/50 italic">You have not posted yet.</p>
+        <p className="text-sm text-mv-ink/65 italic">You have not posted yet.</p>
       )}
       <div className="space-y-3">
         {posts.map((p) => (
@@ -65,10 +65,10 @@ export function MyPostsTab({ communityBasePath = '/community' }: { communityBase
           >
             <div className="flex items-center justify-between gap-2 mb-1">
               <span className="font-semibold text-mv-plum text-sm">{p.title || p.roomName}</span>
-              <span className="text-xs text-mv-ink/40 shrink-0">{p.roomName}</span>
+              <span className="text-xs text-mv-ink/65 shrink-0">{p.roomName}</span>
             </div>
             <p className="text-sm text-mv-ink/70 line-clamp-2 mb-2">{p.snippet}</p>
-            <div className="flex items-center gap-4 text-xs text-mv-ink/50">
+            <div className="flex items-center gap-4 text-xs text-mv-ink/65">
               <span className="flex items-center gap-1">
                 <Heart className="w-3.5 h-3.5" /> {p.likeCount}
               </span>
@@ -79,7 +79,7 @@ export function MyPostsTab({ communityBasePath = '/community' }: { communityBase
                 <MessageSquare className="w-3.5 h-3.5" /> {p.commentCount}
               </span>
               {p.moderationStatus !== 'APPROVED' && (
-                <span className="ml-auto italic text-mv-ink/40">
+                <span className="ml-auto italic text-mv-ink/65">
                   {p.moderationStatus === 'PENDING' ? 'Pending review' : 'Removed'}
                 </span>
               )}

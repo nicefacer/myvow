@@ -102,7 +102,7 @@ export async function CommunityRoomPanel({
     <div className={outer}>
       <div className={inner}>
 
-        <Link href={communityBasePath} className="inline-flex items-center gap-2 text-sm font-semibold text-mv-ink/60 hover:text-mv-plum transition-colors">
+        <Link href={communityBasePath} className="inline-flex items-center gap-2 text-sm font-semibold text-mv-ink/65 hover:text-mv-plum transition-colors">
           <ArrowLeft className="w-4 h-4" /> Back to Safe Rooms
         </Link>
 
@@ -126,8 +126,8 @@ export async function CommunityRoomPanel({
           {room.posts.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-3xl border border-mv-plum/5">
               <ShieldAlert className="w-12 h-12 text-mv-ink/20 mx-auto mb-4" />
-              <h3 className="text-xl font-serif font-bold text-mv-ink/40 mb-2">It&rsquo;s quiet in here</h3>
-              <p className="text-mv-ink/40 text-sm max-w-sm mx-auto">Be the first to share an encouragement or ask for prayer in this safe space.</p>
+              <h3 className="text-xl font-serif font-bold text-mv-ink/65 mb-2">It&rsquo;s quiet in here</h3>
+              <p className="text-mv-ink/65 text-sm max-w-sm mx-auto">Be the first to share an encouragement or ask for prayer in this safe space.</p>
             </div>
           ) : (
             room.posts.map(post => (
@@ -179,7 +179,7 @@ export async function CommunityRoomPanel({
 
                 {/* Comments Section */}
                 <div className="bg-mv-mist-soft/50 rounded-2xl p-4 space-y-4">
-                  <h4 className="text-xs uppercase tracking-wider font-bold text-mv-ink/50 flex items-center gap-1.5 mb-2">
+                  <h4 className="text-xs uppercase tracking-wider font-bold text-mv-ink/65 flex items-center gap-1.5 mb-2">
                     <MessageSquare className="w-3 h-3" /> {post.comments.length} Replies
                   </h4>
 

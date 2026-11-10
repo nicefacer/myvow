@@ -95,7 +95,7 @@ export function ListingFeeSettings() {
             </p>
             <div className="space-y-1.5">
               <Label htmlFor={`fee-${kind}`}>Fee (USD)</Label>
-              <Input
+              <Input aria-label="Listing fee amount"
                 id={`fee-${kind}`}
                 inputMode="decimal"
                 value={rows[kind].price}

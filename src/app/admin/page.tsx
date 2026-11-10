@@ -163,7 +163,7 @@ export default async function AdminDashboard() {
           </CardHeader>
           <CardContent>
             {recentActivity.length === 0 ? (
-              <p className="text-sm text-gray-400 py-6 text-center">
+              <p className="text-sm text-gray-500 py-6 text-center">
                 No recorded activity yet.
               </p>
             ) : (
@@ -182,7 +182,7 @@ export default async function AdminDashboard() {
                         <p className="text-sm text-gray-500 truncate">
                           {entry.userEmail ?? 'System'}
                         </p>
-                        <p className="text-xs text-gray-400 mt-1">
+                        <p className="text-xs text-gray-500 mt-1">
                           {relativeTime(entry.createdAt)}
                         </p>
                       </div>

@@ -145,7 +145,7 @@ export function RegisterForm({
           We sent a confirmation link to
         </p>
         <p className="font-semibold text-mv-plum mb-6 break-all">{sentTo}</p>
-        <p className="text-sm text-mv-ink/60 leading-relaxed mb-8">
+        <p className="text-sm text-mv-ink/65 leading-relaxed mb-8">
           Click the link in that email to activate your account. It expires in 24 hours — check your
           spam folder if it has not arrived within a few minutes.
         </p>
@@ -155,7 +155,7 @@ export function RegisterForm({
         >
           I have a confirmation link
         </Button>
-        <p className="text-sm text-mv-ink/60 mt-5">
+        <p className="text-sm text-mv-ink/65 mt-5">
           <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose transition">
             Back to sign in
           </Link>
@@ -168,7 +168,7 @@ export function RegisterForm({
     <div className="w-full max-w-md space-y-8">
       <div>
         <h1 className="text-3xl font-serif font-bold tracking-tight text-mv-plum">{heading}</h1>
-        <p className="mt-2 text-sm text-mv-ink/60">{subheading}</p>
+        <p className="mt-2 text-sm text-mv-ink/65">{subheading}</p>
       </div>
 
       {error && (
@@ -228,7 +228,7 @@ export function RegisterForm({
             minLength={8}
             required
           />
-          <p className="text-xs text-mv-ink/45 mt-1.5">At least 8 characters.</p>
+          <p className="text-xs text-mv-ink/65 mt-1.5">At least 8 characters.</p>
         </div>
 
         <div>
@@ -286,7 +286,7 @@ export function RegisterForm({
         </Button>
       </form>
 
-      <p className="text-sm text-mv-ink/60 text-center">
+      <p className="text-sm text-mv-ink/65 text-center">
         Already have an account?{' '}
         <Link href={signInHref} className="font-semibold text-mv-plum hover:text-mv-rose transition">
           Sign in

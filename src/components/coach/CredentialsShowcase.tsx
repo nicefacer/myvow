@@ -37,16 +37,16 @@ export function CredentialsShowcase({
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-medium text-mv-plum">{c.title}</span>
                 {c.verified ? (
-                  <span className="text-[10px] font-bold uppercase text-mv-leaf bg-mv-leaf/10 px-2 py-0.5 rounded">
+                  <span className="text-[11px] font-bold uppercase text-mv-leaf bg-mv-leaf/10 px-2 py-0.5 rounded">
                     Verified
                   </span>
                 ) : (
-                  <span className="text-[10px] font-bold uppercase text-mv-ink/50 bg-mv-mist px-2 py-0.5 rounded">
+                  <span className="text-[11px] font-bold uppercase text-mv-ink/65 bg-mv-mist px-2 py-0.5 rounded">
                     Self-reported
                   </span>
                 )}
               </div>
-              <p className="text-xs text-mv-ink/55 mt-0.5">
+              <p className="text-xs text-mv-ink/65 mt-0.5">
                 {[c.issuer, c.issuedOn ? new Date(c.issuedOn).getFullYear() : null].filter(Boolean).join(' · ')}
               </p>
               {c.mediaObjectId && (
@@ -63,7 +63,7 @@ export function CredentialsShowcase({
           </li>
         ))}
       </ul>
-      <p className="text-[11px] text-mv-ink/40 mt-5">
+      <p className="text-[11px] text-mv-ink/65 mt-5">
         Credentials are provided by the coach. &ldquo;Verified&rdquo; means MyVow has checked the
         supporting document.
       </p>

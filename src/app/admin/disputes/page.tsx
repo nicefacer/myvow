@@ -230,7 +230,7 @@ export default async function DisputesPage() {
                   <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-3 text-xs">
                     {open(claim.triage.encryptedBrief)}
                   </pre>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-1 text-xs text-slate-500">
                     {claim.triage.modelVersion} &middot; input{' '}
                     {claim.triage.inputHash.slice(0, 12)}&hellip;
                   </p>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ShoppingBag, Loader2 } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * Shop orders (Slice 23d): every paid or refunded order, each line with its
@@ -85,7 +86,7 @@ export default function AdminOrdersPage() {
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {!orders ? (
-        <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Loading orders" />
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-label="Loading orders" />
       ) : orders.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">No paid shop orders yet.</p>
       ) : (
@@ -157,7 +158,7 @@ function OrderCard({ order, onChanged }: { order: Order; onChanged: () => void }
         </div>
       </div>
 
-      <table className="w-full text-sm">
+      <TableScroll label="Table"><table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-slate-500">
             <th className="py-1 font-medium">Item</th>
@@ -192,7 +193,7 @@ function OrderCard({ order, onChanged }: { order: Order; onChanged: () => void }
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
 
       {order.hasPhysical && order.paymentStatus === 'PAID' && (
         <div className="rounded-xl bg-slate-50 p-4 space-y-3">

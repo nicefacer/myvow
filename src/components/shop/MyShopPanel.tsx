@@ -86,7 +86,7 @@ export function MyShopPanel({ shopPath, earningsPath }: { shopPath: string; earn
   }, [load])
 
   if (loadError) return <p role="alert" className="text-sm text-red-700">{loadError}</p>
-  if (!data) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Loading your shop" />
+  if (!data) return <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-label="Loading your shop" />
 
   const { balance, products, sales } = data
 
@@ -157,7 +157,7 @@ export function MyShopPanel({ shopPath, earningsPath }: { shopPath: string; earn
                     <td className="px-4 py-2 text-slate-500">{s.orderNumber}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{s.quantity}</td>
                     <td className="px-4 py-2 text-right tabular-nums">
-                      {s.refunded ? <span className="text-slate-400 line-through">{cents(s.earningCents)}</span> : cents(s.earningCents)}
+                      {s.refunded ? <span className="text-slate-500 line-through">{cents(s.earningCents)}</span> : cents(s.earningCents)}
                       {s.refunded && <span className="ml-2 text-xs text-red-700">Refunded</span>}
                     </td>
                   </tr>

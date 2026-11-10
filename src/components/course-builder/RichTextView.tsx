@@ -14,6 +14,7 @@
  */
 import type { ReactNode } from 'react'
 import { COUNSELLING_BLOCK_LABEL, type CounsellingBlock, type RichTextDoc, type RichTextNode } from '@/lib/course-builder/rich-text'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 type Audience = 'student' | 'author'
 
@@ -96,7 +97,7 @@ function renderNode(node: RichTextNode, key: number, audience: Audience): ReactN
     case 'taskItem':
       return (
         <li key={key}>
-          <input type="checkbox" checked={Boolean(node.attrs?.checked)} readOnly aria-hidden className="mt-1.5" />
+          <input type="checkbox" checked={Boolean(node.attrs?.checked)} readOnly disabled aria-label={node.attrs?.checked ? 'Done' : 'Not done'} className="mt-1.5" />
           <div>{kids(node, audience)}</div>
         </li>
       )
@@ -114,9 +115,11 @@ function renderNode(node: RichTextNode, key: number, audience: Audience): ReactN
       return <br key={key} />
     case 'table':
       return (
-        <table key={key}>
-          <tbody>{kids(node, audience)}</tbody>
-        </table>
+        <TableScroll key={key} label="Table">
+          <table>
+            <tbody>{kids(node, audience)}</tbody>
+          </table>
+        </TableScroll>
       )
     case 'tableRow':
       return <tr key={key}>{kids(node, audience)}</tr>

@@ -103,13 +103,13 @@ export function SignInWelcome() {
             <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
 
-          <p className="text-xs text-mv-ink/40 mt-4">
+          <p className="text-xs text-mv-ink/65 mt-4">
             Taking you there automatically in {countdown}s…
           </p>
 
           <Link
             href="/"
-            className="inline-block mt-5 text-xs text-mv-ink/45 hover:text-mv-plum transition"
+            className="inline-block mt-5 text-xs text-mv-ink/65 hover:text-mv-plum transition"
           >
             Back to the main site
           </Link>

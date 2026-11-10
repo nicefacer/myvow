@@ -27,7 +27,7 @@ const focusAreas = [
 
 export default function MyVowFundingPage() {
   return (
-    <main className="bg-mv-mist-soft text-mv-ink">
+    <div className="bg-mv-mist-soft text-mv-ink">
       <section className="relative overflow-hidden bg-mv-plum text-mv-mist">
         <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-mv-rose/15 blur-3xl" />
         <div className="container relative mx-auto px-4 py-20 text-center sm:py-28">
@@ -107,11 +107,11 @@ export default function MyVowFundingPage() {
             <div key={tier.name} className="rounded-2xl border border-mv-plum/10 bg-white p-5 text-center">
               <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">{tier.name}</p>
               <p className="mt-2 font-serif text-3xl text-mv-plum">{tier.price}</p>
-              <p className="mt-1 text-sm text-mv-ink/60">{tier.detail}</p>
+              <p className="mt-1 text-sm text-mv-ink/65">{tier.detail}</p>
             </div>
           ))}
         </div>
-        <p className="mx-auto mt-6 max-w-3xl text-center text-sm leading-relaxed text-mv-ink/60">Illustrative, not actuals: the current scenario model uses 300,000 Year-1 downloads and charts growth from 5,000 paid subscribers / $1.2M ARR in Year 1 to 150,000 / $36M ARR in Year 5. The 1.7% conversion case is the conservative scenario; 5% is an upside assumption. Downloads, conversion, retention, and revenue are not yet demonstrated.</p>
+        <p className="mx-auto mt-6 max-w-3xl text-center text-sm leading-relaxed text-mv-ink/65">Illustrative, not actuals: the current scenario model uses 300,000 Year-1 downloads and charts growth from 5,000 paid subscribers / $1.2M ARR in Year 1 to 150,000 / $36M ARR in Year 5. The 1.7% conversion case is the conservative scenario; 5% is an upside assumption. Downloads, conversion, retention, and revenue are not yet demonstrated.</p>
       </section>
 
       <section className="bg-mv-plum py-16 text-mv-mist sm:py-20">
@@ -144,6 +144,6 @@ export default function MyVowFundingPage() {
         </div>
       </section>
       <footer className="bg-mv-plum px-4 py-6 text-center text-xs text-mv-mist/60">MyVow &middot; ChatRestore &middot; For discussion only; not an offer to sell securities.</footer>
-    </main>
+    </div>
   )
 }

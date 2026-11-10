@@ -90,7 +90,7 @@ export async function ProductView({
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         <Link
           href={`${basePath}/${handle}`}
-          className="inline-flex items-center gap-1.5 text-sm text-mv-ink/60 hover:text-mv-plum mb-4"
+          className="inline-flex items-center gap-1.5 text-sm text-mv-ink/65 hover:text-mv-plum mb-4"
         >
           <ArrowLeft className="w-4 h-4" /> Back to {profile.displayName}
         </Link>
@@ -106,16 +106,16 @@ export async function ProductView({
               )}
               <div className="p-6 sm:p-7">
                 <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-mv-plum">{product.title}</h1>
-                {product.tagline && <p className="text-mv-ink/60 mt-2">{product.tagline}</p>}
+                {product.tagline && <p className="text-mv-ink/65 mt-2">{product.tagline}</p>}
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-sm">
                   {product.ratingCount > 0 && (
                     <span className="flex items-center gap-1.5 font-semibold text-mv-plum">
                       <Star className="w-4 h-4 fill-mv-rose text-mv-rose" />
                       {product.ratingAverage.toFixed(1)}
-                      <span className="font-normal text-mv-ink/45">({product.ratingCount} reviews)</span>
+                      <span className="font-normal text-mv-ink/65">({product.ratingCount} reviews)</span>
                     </span>
                   )}
-                  <span className="text-mv-ink/60">By {profile.displayName}</span>
+                  <span className="text-mv-ink/65">By {profile.displayName}</span>
                   {verified && (
                     <span className="inline-flex items-center gap-1 text-mv-leaf font-medium">
                       <ShieldCheck className="w-4 h-4" /> Verified coach
@@ -177,20 +177,20 @@ export async function ProductView({
                       }) && pkg.originalPriceCents
                     return (
                       <div key={pkg.id} className="rounded-xl border border-mv-plum/10 p-4 flex flex-col">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-mv-plum/50">{pkg.tier}</p>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-mv-plum/75">{pkg.tier}</p>
                         <p className="font-medium text-mv-plum mt-0.5">{pkg.name}</p>
                         <div className="mt-2">
                           <span className="font-serif text-xl font-semibold text-mv-plum">
                             {formatPriceCents(price, pkg.currency)}
                           </span>
                           {onSale && (
-                            <span className="ml-2 text-sm text-mv-ink/40 line-through">
+                            <span className="ml-2 text-sm text-mv-ink/65 line-through">
                               {formatPriceCents(pkg.originalPriceCents!, pkg.currency)}
                             </span>
                           )}
                         </div>
-                        {pkg.description && <p className="text-sm text-mv-ink/60 mt-2 flex-1">{pkg.description}</p>}
-                        <ul className="text-xs text-mv-ink/60 mt-3 space-y-1">
+                        {pkg.description && <p className="text-sm text-mv-ink/65 mt-2 flex-1">{pkg.description}</p>}
+                        <ul className="text-xs text-mv-ink/65 mt-3 space-y-1">
                           {pkg.sessionCount ? <li>{pkg.sessionCount} session(s)</li> : null}
                           {pkg.sessionLengthMinutes ? <li>{pkg.sessionLengthMinutes} min each</li> : null}
                           {pkg.deliveryDays ? <li>Delivered in {pkg.deliveryDays} day(s)</li> : null}
@@ -256,7 +256,7 @@ export async function ProductView({
           {/* Sticky sidebar */}
           <aside className="lg:sticky lg:top-6 h-fit space-y-4">
             <div className="rounded-2xl border border-mv-plum/10 bg-white p-6">
-              <p className="text-sm text-mv-ink/50">Starting at</p>
+              <p className="text-sm text-mv-ink/65">Starting at</p>
               <p className="font-serif text-3xl font-semibold text-mv-plum">
                 {from !== null ? formatPriceCents(from, currency) : 'Enquire'}
               </p>
@@ -277,7 +277,7 @@ export async function ProductView({
               >
                 <MessageSquare className="w-4 h-4" /> Message coach
               </Link>
-              <p className="text-[11px] text-mv-ink/40 mt-3 text-center leading-relaxed">
+              <p className="text-[11px] text-mv-ink/65 mt-3 text-center leading-relaxed">
                 Coaches are independent practitioners. MyVow facilitates the introduction and handles payment.
               </p>
             </div>
@@ -289,12 +289,12 @@ export async function ProductView({
                 </p>
               )}
               {profile.location && (
-                <p className="flex items-center gap-2 text-mv-ink/60">
+                <p className="flex items-center gap-2 text-mv-ink/65">
                   <MapPin className="w-4 h-4" /> {profile.location}
                 </p>
               )}
               {profile.languages.length > 0 && (
-                <p className="flex items-center gap-2 text-mv-ink/60">
+                <p className="flex items-center gap-2 text-mv-ink/65">
                   <Languages className="w-4 h-4" /> {profile.languages.join(', ')}
                 </p>
               )}

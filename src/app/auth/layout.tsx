@@ -22,7 +22,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           <ThemeProvider attribute="class" defaultTheme="light" enableSystem nonce={nonce}>
             <div className="flex min-h-[100dvh] flex-col">
-              <main className="flex-1">{children}</main>
+              <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
             </div>
             <Toaster />
           </ThemeProvider>

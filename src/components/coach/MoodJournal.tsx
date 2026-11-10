@@ -56,7 +56,7 @@ export function MoodJournal() {
   return (
     <div className="bg-white rounded-3xl p-6 shadow-sm border border-mv-plum/10">
       <h3 className="font-serif font-bold text-mv-plum text-xl mb-1">Daily Check-In</h3>
-      <p className="text-sm text-mv-ink/60 mb-6">How are you feeling about your marriage today?</p>
+      <p className="text-sm text-mv-ink/65 mb-6">How are you feeling about your marriage today?</p>
       
       <form onSubmit={handleSubmit}>
         <div className="flex justify-between items-center mb-6 overflow-x-auto pb-2 gap-2">
@@ -70,14 +70,14 @@ export function MoodJournal() {
               }`}
             >
               <mood.icon className={`w-8 h-8 ${mood.color}`} />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-mv-ink">{mood.label}</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-mv-ink">{mood.label}</span>
             </button>
           ))}
         </div>
 
         {selectedMood && (
           <div className="animate-in fade-in slide-in-from-top-4 duration-300">
-            <textarea
+            <textarea aria-label="Private note"
               placeholder="Want to add a private note about why you feel this way?"
               value={note}
               onChange={(e) => setNote(e.target.value)}

@@ -113,7 +113,7 @@ export function CounselorOffer() {
             <span className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
               <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
               {c.ratingAverage.toFixed(1)}
-              <span className="text-slate-400">({c.ratingCount})</span>
+              <span className="text-slate-500">({c.ratingCount})</span>
             </span>
           )}
         </Link>
