@@ -116,11 +116,12 @@ describe('marketplace recruitment claims', () => {
 
   it('marks as planned the benefits whose features are not built', () => {
     const planned = MARKETPLACE_BENEFITS.filter((b) => b.status === 'planned').map((b) => b.title)
-    // Video and clinical records, a booking calendar and a practice dashboard,
-    // and handoff notes. NPI verification is now built, so it is no longer
-    // here. If one of these ships, move it to 'available' deliberately -- and
-    // this count with it.
-    expect(planned).toHaveLength(4)
+    // Video and in-platform clinical records, a booking calendar and a
+    // practice dashboard, and client ratings. NPI verification is built, and
+    // so now are the between-sessions notes -- CounselorSessionNote plus
+    // case-handoff -- so neither is here any more. If one of these ships,
+    // move it to 'available' deliberately -- and this count with it.
+    expect(planned).toHaveLength(3)
   })
 
   it('states the NPI is verified against the registry, not that board standing is', () => {
