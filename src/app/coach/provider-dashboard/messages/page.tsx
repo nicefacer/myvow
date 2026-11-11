@@ -103,7 +103,7 @@ export default async function CoachMessagesPage({
         <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
           <MessageSquare className="w-10 h-10 text-slate-300 mx-auto mb-4" />
           <p className="text-sm text-slate-500">No conversations yet.</p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-500 mt-1">
             Threads appear here once a client reaches out, or once you start one.
           </p>
         </div>
@@ -129,11 +129,11 @@ export default async function CoachMessagesPage({
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1">
-                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                         <span className="font-medium text-sm text-slate-900 truncate">
                           {otherName(conversation.participants)}
                         </span>
-                        <span className="ml-auto text-[11px] text-slate-400 shrink-0">
+                        <span className="ml-auto text-[11px] text-slate-500 shrink-0">
                           {formatDistanceToNow(conversation.lastMessageAt, { addSuffix: true })}
                         </span>
                       </div>

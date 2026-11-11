@@ -5,6 +5,21 @@ import { Heart, BookOpen, Users, Lightbulb, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { listPublishedPrograms } from '@/lib/listings/directory'
 import { ProgramDirectory } from '@/components/listings/ProgramDirectory'
+import { pageMetadata } from '@/lib/seo'
+
+export const metadata = pageMetadata({
+  title: 'Marriage Restoration Programs — Counseling, Courses and Groups',
+  description:
+    'Christ-centered programs for couples in crisis: marriage counseling, restoration courses, mentoring and small groups, plus programs led by others in the MyVow community.',
+  path: '/programs',
+  keywords: [
+    'marriage restoration program',
+    'christian marriage course',
+    'marriage counseling program',
+    'couples small group',
+    'marriage mentoring',
+  ],
+})
 
 const PROGRAMS = [
   {
@@ -123,7 +138,7 @@ export default async function ProgramsPage() {
             <Button asChild size="lg" className="bg-plum-800 hover:bg-plum-900">
               <Link href="/events">Register for a Workshop</Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="border-gray-600 text-gray-300 hover:bg-gray-800">
+            <Button asChild size="lg" variant="outline" className="bg-transparent border-white/50 text-white hover:bg-white/10 hover:text-white">
               <Link href="/contact">Contact Us</Link>
             </Button>
           </div>

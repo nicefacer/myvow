@@ -37,8 +37,8 @@ export default function ShopPage() {
         {/* Toolbar */}
         <div className="flex flex-col md:flex-row gap-4 mb-8">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+            <Input aria-label="Search products"
               placeholder="Search products..."
               className="pl-10"
               value={search}
@@ -93,7 +93,7 @@ export default function ShopPage() {
                     {product.images?.[0] ? (
                       <Image src={product.images[0]} alt={product.name} fill className="object-cover" />
                     ) : (
-                      <div className="flex items-center justify-center h-full text-gray-400">
+                      <div className="flex items-center justify-center h-full text-gray-500">
                         <ShoppingCart className="h-12 w-12" />
                       </div>
                     )}
@@ -110,7 +110,7 @@ export default function ShopPage() {
                   <div className="flex items-center gap-2 mt-2">
                     <span className="text-lg font-bold text-plum-800">{formatCurrency(product.displayPrice ?? product.price)}</span>
                     {product.compareAtPrice && (
-                      <span className="text-sm text-gray-400 line-through">{formatCurrency(product.compareAtPrice)}</span>
+                      <span className="text-sm text-gray-500 line-through">{formatCurrency(product.compareAtPrice)}</span>
                     )}
                   </div>
                 </CardContent>

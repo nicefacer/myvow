@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
+import { CaptionUploader } from '@/components/media/CaptionUploader'
 
 type WallTestimonial = {
   id: string
@@ -175,19 +177,19 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                 <Card key={t.id}>
                   <CardContent className="p-6">
                     {t.videoMediaId && (
-                      <video
+                      <CaptionedVideo
                         controls
                         playsInline
                         preload="metadata"
                         aria-label={`Video testimony from ${t.authorDisplayName}`}
-                        src={'/api/media/objects/' + t.videoMediaId}
+                        mediaId={t.videoMediaId}
                         className="w-full rounded-xl bg-black mb-3 max-h-96"
                       />
                     )}
                     <Quote className="w-5 h-5 text-plum-300 mb-2" />
                     {t.title && <p className="font-semibold text-slate-900 mb-1">{t.title}</p>}
                     <p className="text-slate-700 whitespace-pre-wrap">{t.body}</p>
-                    <p className="text-xs text-slate-400 mt-3">
+                    <p className="text-xs text-slate-500 mt-3">
                       {t.authorDisplayName}
                       {t.approvedAt ? ` · ${formatDate(t.approvedAt)}` : ''}
                     </p>
@@ -274,17 +276,20 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                     <div className="min-w-0 flex-1">
                       {t.title && <p className="font-medium text-slate-900">{t.title}</p>}
                       {t.videoMediaId && (
-                        <video
-                          controls
-                          playsInline
-                          preload="metadata"
-                          aria-label="Your video testimony"
-                          src={'/api/media/objects/' + t.videoMediaId}
-                          className="w-full rounded-lg bg-black my-2 max-h-64"
-                        />
+                        <>
+                          <CaptionedVideo
+                            controls
+                            playsInline
+                            preload="metadata"
+                            aria-label="Your video testimony"
+                            mediaId={t.videoMediaId}
+                            className="w-full rounded-lg bg-black my-2 max-h-64"
+                          />
+                          <CaptionUploader mediaId={t.videoMediaId} className="mb-2" />
+                        </>
                       )}
                       <p className="text-sm text-slate-600 line-clamp-2">{t.body}</p>
-                      <p className="text-xs text-slate-400 mt-1">{formatDate(t.createdAt)}</p>
+                      <p className="text-xs text-slate-500 mt-1">{formatDate(t.createdAt)}</p>
                     </div>
                     <Badge variant={statusVariant(t.status)}>{t.status}</Badge>
                   </CardContent>
@@ -315,7 +320,7 @@ export function TestimonialsWall({ isStaff = false }: { isStaff?: boolean }) {
                       )}
                       {t.title && <p className="font-medium text-slate-900">{t.title}</p>}
                       <p className="text-sm text-slate-700 whitespace-pre-wrap">{t.body}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-500">
                         {t.authorDisplayName} · {formatDate(t.createdAt)}
                       </p>
                       <div className="flex gap-2">

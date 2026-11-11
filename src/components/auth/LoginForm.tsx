@@ -13,6 +13,7 @@ import { useCookieChoice } from '@/components/legal/useCookieChoice'
 import { resolveDestination } from '@/lib/portal-home'
 import { encodeNext } from '@/lib/callback-url'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
+import { SERVICE_UNAVAILABLE } from '@/lib/auth-errors'
 
 /** What to tell a member the code page returned here, keyed by its `reason` marker. */
 // A Map, not an object literal: the marker is attacker-controlled text, and a
@@ -164,9 +165,22 @@ export function LoginForm({
       const res = await signIn('credentials', { redirect: false, email, password })
 
       if (res?.error) {
+        // Not every failure is a wrong password. authorize() throws
+        // SERVICE_UNAVAILABLE when something on our side broke -- an
+        // unreachable database, a sealed identity that would not open -- and
+        // telling that member their details were not recognised is simply
+        // untrue. It also sent at least one outage to be debugged as an auth
+        // bug, because the only thing the app said pointed at the credentials.
+        //
+        // Anything else keeps the unchanged wording, which deliberately does
+        // not say WHICH part was wrong: an unknown address, a deactivated
+        // account and a bad password must stay indistinguishable here.
+        const serviceUnavailable = res.error === SERVICE_UNAVAILABLE
         toast({
-          title: 'Login failed',
-          description: 'That email and password combination was not recognised.',
+          title: serviceUnavailable ? 'We could not sign you in' : 'Login failed',
+          description: serviceUnavailable
+            ? 'Something went wrong on our side, so this is not about your details. Please try again in a moment.'
+            : 'That email and password combination was not recognised.',
           variant: 'destructive',
         })
         resetCap()
@@ -196,7 +210,7 @@ export function LoginForm({
     <div className="w-full max-w-md space-y-8">
       <div>
         <h1 className="text-3xl font-serif font-bold tracking-tight text-mv-plum">{title}</h1>
-        <p className="mt-2 text-sm text-mv-ink/60">
+        <p className="mt-2 text-sm text-mv-ink/65">
           Sign in with your password, then confirm with the code we send you.
         </p>
       </div>
@@ -259,7 +273,7 @@ export function LoginForm({
 
           <Link
             href="/forgot-password"
-            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose-ink transition"
           >
             Forgot your password?
           </Link>
@@ -287,7 +301,7 @@ export function LoginForm({
                   <span className="w-full border-t border-mv-plum/15" />
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="bg-white px-2 text-mv-ink/40">or</span>
+                  <span className="bg-white px-2 text-mv-ink/65">or</span>
                 </div>
               </div>
 
@@ -306,11 +320,11 @@ export function LoginForm({
       </form>
 
       {registerHref && (
-        <p className="text-sm text-mv-ink/60 text-center">
+        <p className="text-sm text-mv-ink/65 text-center">
           {registerPrompt ?? 'Don\u2019t have an account?'}{' '}
           <Link
             href={registerHref}
-            className="font-semibold text-mv-plum hover:text-mv-rose transition"
+            className="font-semibold text-mv-plum hover:text-mv-rose-ink transition"
           >
             {registerCta ?? 'Create one'}
           </Link>

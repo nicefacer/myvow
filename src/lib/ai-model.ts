@@ -1,14 +1,21 @@
 /**
  * The ChatRestore model card and evaluation results.
  *
- * What is true today: ChatRestore runs Meta Llama 3.1 (8B and 70B), served on
- * Together AI. That is not aspirational -- it is what every model call in the
- * product reaches (src/lib/ai/together.ts). Those rows are `status: 'current'`.
+ * What is true today: ChatRestore is built on Qwen3.6-35B-A3B (Apache 2.0), a
+ * sparse mixture-of-experts checkpoint with 35B total and 3B active
+ * parameters, served on Together AI. That is not aspirational -- it is what
+ * every model call in the product reaches (src/lib/ai/together.ts). Those rows
+ * are `status: 'current'`.
  *
- * What is not shipped yet: the fine-tuning and preference alignment. The MVP
- * runs the base Llama 3.1 Instruct checkpoints; the LoRA fine-tune and DPO pass
- * are in development. Those rows are marked separately so the card never
- * presents a training run that has not happened as a finished fact.
+ * One base model, and no size variants. The several models this product will
+ * ship are the same checkpoint trained on different corpora, not different
+ * parameter counts, which is why the card has no "variants" row to fill in.
+ *
+ * What is not shipped yet: the fine-tuning, the humanisation pass and the
+ * preference alignment. The MVP runs the base Qwen3.6 checkpoint; the LoRA
+ * fine-tune, the human-cadence pass and the DPO pass are in development. Those
+ * rows are marked separately so the card never presents a training run that
+ * has not happened as a finished fact.
  *
  * ---------------------------------------------------------------------------
  * IMPORTANT -- the figures in BENCHMARKS and SAFETY_EVALS are placeholders.
@@ -34,18 +41,19 @@ export interface ModelSpec {
  * Architecture and training facts.
  *
  * The `current` rows come first, so a surface that shows only the first several
- * (the /ai home page slices to six) shows only what is true today. The two
- * `in_development` rows -- the fine-tune and the alignment pass -- come last
- * and are marked wherever they render.
+ * (the /ai home page slices to six) shows only what is true today. The three
+ * `in_development` rows -- the fine-tune, the humanisation pass and the
+ * alignment pass -- come last and are marked wherever they render.
  */
 export const MODEL_CARD: ModelSpec[] = [
-  { label: 'Base model', value: 'Llama 3.1', note: 'Meta, open weights, community licence', status: 'current' },
-  { label: 'Variants', value: '8B and 70B', note: 'Triage tier and full guidance tier', status: 'current' },
-  { label: 'Serving', value: 'Together AI', note: 'Hosted inference; the MVP runs the base Instruct checkpoints', status: 'current' },
-  { label: 'Context window', value: '128,000 tokens', note: 'Inherited from the base model', status: 'current' },
+  { label: 'Base model', value: 'Qwen3.6-35B-A3B', note: 'Alibaba Qwen, open weights, Apache 2.0', status: 'current' },
+  { label: 'Architecture', value: 'Sparse MoE, 3B active', note: '35B total parameters; one model, no size variants', status: 'current' },
+  { label: 'Serving', value: 'Together AI', note: 'Hosted inference; the MVP runs the base checkpoint', status: 'current' },
+  { label: 'Context window', value: '262,144 tokens', note: 'Inherited from the base model', status: 'current' },
   { label: 'Retrieval', value: 'Scripture-grounded (RAG)', note: 'World English Bible; every citation verified before it is shown', status: 'current' },
-  { label: 'Licence', value: 'Llama 3.1 Community Licence', note: 'Derivative naming requirements observed', status: 'current' },
+  { label: 'Licence', value: 'Apache 2.0', note: 'Permissive: no naming requirement, no acceptable-use conditions', status: 'current' },
   { label: 'Adaptation', value: 'LoRA supervised fine-tuning', note: 'In development: rank 64 on attention and MLP projections; not trained yet', status: 'in_development' },
+  { label: 'Humanisation', value: 'Human-cadence pass', note: 'In development: every model we train passes it; target 99.5% rated human by blind reviewers; not trained yet', status: 'in_development' },
   { label: 'Alignment', value: 'DPO on pastoral preference pairs', note: 'In development: ranked by licensed counsellors and ministers; not run yet', status: 'in_development' },
 ]
 
@@ -56,28 +64,48 @@ export interface TrainingStage {
   data: string
 }
 
-/** How the base model becomes ChatRestore. */
+/**
+ * How the base model becomes ChatRestore.
+ *
+ * One pipeline, run once per model we ship. The models differ only in what
+ * stage 02 is given to read. Stages 01, 03, 04, 05 and 06 -- Scripture,
+ * format, humanisation, preference and safety -- are identical for every one
+ * of them, which is what makes them recognisably the same product rather than
+ * a family of unrelated checkpoints.
+ */
 export const TRAINING_PIPELINE: TrainingStage[] = [
   {
     stage: '01',
-    title: 'Domain continued pre-training',
-    body: 'The base model is further trained on marriage counselling literature, pastoral theology and public-domain Scripture commentary so that the vocabulary of restoration is native rather than retrieved.',
-    data: 'Licensed and public-domain corpora only; no user conversations are used in this stage.',
+    title: 'Scripture foundation',
+    body: 'The first corpus the base model reads is the open-source Bible. Public-domain translations and out-of-copyright commentary go in before any partnership is signed, so the Scripture grounding is in the weights from the first training run rather than waiting on a licensing conversation.',
+    data: 'Public-domain Scripture and commentary: the World English Bible, the King James Version, open parallel-translation corpora and public-domain commentaries.',
   },
   {
     stage: '02',
+    title: 'Domain continued pre-training',
+    body: 'The model is then trained further on marriage counselling literature and pastoral theology, so that the vocabulary of restoration is native rather than retrieved. This is the one stage that differs between the models we ship: the corpus here is what specialises each of them.',
+    data: 'Open-licence and public-domain corpora first; rights-cleared partner material only once a partnership exists. No user conversations are used in this stage.',
+  },
+  {
+    stage: '03',
     title: 'Supervised fine-tuning',
     body: 'Instruction pairs teach the structured response format the product depends on: acknowledgement, situation summary, confirmed facts, risk level, next steps, Scripture, prayer.',
     data: 'Counsellor-authored exemplars; separately opted-in and curator-approved anonymized snippets may be considered.',
   },
   {
-    stage: '03',
+    stage: '04',
+    title: 'Humanisation',
+    body: 'Every model we train passes through this stage, whatever corpus specialised it. It trains out the register that gives machine text away — the stock opener, the symmetrical list, the flattened cadence, the summary that restates the question — and trains in the rhythm of somebody who has actually sat with couples. The target is prose that blind human reviewers call human-written 99.5% of the time.',
+    data: 'Paired human and machine answers to the same prompt, counsellor rewrites of model drafts, and a held-out panel of blind human-or-machine judgements.',
+  },
+  {
+    stage: '05',
     title: 'Preference alignment',
     body: 'Licensed counsellors and ministers rank candidate responses. DPO trains the model toward the ranked-better answer, which is where pastoral tone is actually learned.',
     data: 'Preference pairs from the review panel.',
   },
   {
-    stage: '04',
+    stage: '06',
     title: 'Safety hardening',
     body: 'Adversarial cases — abuse disclosure, self-harm, coercion, doctrinal manipulation — are trained against explicitly. The deterministic safety classifier in front of the model is separate and is not learned.',
     data: 'Red-team set maintained by the safety reviewers.',

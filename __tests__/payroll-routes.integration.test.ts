@@ -77,7 +77,11 @@ beforeEach(() => { currentSession = null })
 
 describe('POST /api/staff', () => {
   it('rejects a non-admin with 403', async () => {
-    currentSession = { user: { id: 'x', role: 'COACH' } }
+    // A real non-admin row: the route resolves the role through
+    // userFromSession, so an id that is in no table is 401 (unauthenticated),
+    // not the 403 this test is about.
+    const coach = await makeUser('COACH')
+    currentSession = { user: { id: coach.id, role: 'COACH' } }
     const res = await staffPost(req({ userId: 'u', employeeId: 'E1', department: 'D', position: 'P', salary: 1000 }))
     expect(res.status).toBe(403)
   })
@@ -125,7 +129,9 @@ describe('POST /api/staff', () => {
 
 describe('POST /api/payroll', () => {
   it('rejects a non-admin with 403', async () => {
-    currentSession = { user: { id: 'x', role: 'COACH' } }
+    // See the note in POST /api/staff: a real row, or this is a 401.
+    const coach = await makeUser('COACH')
+    currentSession = { user: { id: coach.id, role: 'COACH' } }
     const res = await payrollPost(
       req({ staffId: 's', periodStart: '2026-01-01', periodEnd: '2026-01-31', grossSalary: 5000, netSalary: 4000 })
     )

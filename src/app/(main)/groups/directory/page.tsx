@@ -7,10 +7,12 @@ import {
   type ProgramActivity,
 } from '@/lib/groups/constants'
 import { listDirectoryGroups, parseDirectoryState } from '@/lib/groups/directory'
+import { companyUrl } from '@/lib/company'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/groups/directory') },
   title: 'Group Directory | MyVow',
   description: 'Find a MyVow covenant marriage group near you, or an online group.',
 }

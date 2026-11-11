@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { validateChallenge } from 'capjs-core'
 import {
   CAP_SCOPE,
@@ -19,7 +20,7 @@ import { rateLimit } from '@/lib/rate-limit'
  * a primary-key insert.
  */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `cap-redeem:${ip}`, limit: 30, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })

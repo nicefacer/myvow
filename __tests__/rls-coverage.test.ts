@@ -1,0 +1,198 @@
+/**
+ * @jest-environment node
+ */
+export {} // force module scope: sibling tests declare their own top-level
+// names and this file would otherwise collide with them at the
+// `tsc --noEmit` global scope.
+
+/**
+ * The RLS contract, checked without a database.
+ *
+ * `npm run db:rls` checks a live database. This checks the things that can go
+ * wrong in the contract itself -- a table in two lists at once, a migration
+ * that enables a table nobody wrote down, a table in the contract that no
+ * migration actually enables -- and the gap-detection logic.
+ *
+ * The claim being defended: every table in the public schema has row security
+ * ENABLEd and FORCEd, and every table that is supposed to carry a policy
+ * actually has one. "RLS is on" and "the right rule is enforced" are separate
+ * claims, and only the second is worth anything.
+ */
+import {
+  RLS_COVERED_TABLES,
+  RLS_ELEVATED_ONLY,
+  RLS_EXEMPT_TABLES,
+  RLS_POLICY_OWNER,
+  RLS_POLICY_PARENT,
+  RLS_POLICY_PHASE1,
+  RLS_POLICY_SELF,
+  RLS_TABLES_WITH_POLICY,
+  rlsGaps,
+  unaccountedTables,
+  type RlsTableState,
+} from '@/lib/security/rls-coverage'
+import { readdirSync, readFileSync } from 'fs'
+import { join } from 'path'
+
+const MIGRATIONS_DIR = join(process.cwd(), 'prisma', 'migrations')
+
+/** Every table any migration turns row security on for. */
+function tablesEnabledByMigrations(): Set<string> {
+  const found = new Set<string>()
+  for (const entry of readdirSync(MIGRATIONS_DIR, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    let sql: string
+    try {
+      sql = readFileSync(join(MIGRATIONS_DIR, entry.name, 'migration.sql'), 'utf8')
+    } catch {
+      continue
+    }
+    // Only real statements, never the prose above them.
+    for (const line of sql.split('\n')) {
+      const match = /^\s*ALTER TABLE\s+"([^"]+)"\s+ENABLE\s+ROW LEVEL SECURITY/i.exec(line)
+      if (match) found.add(match[1])
+    }
+  }
+  return found
+}
+
+/** Every table any migration creates a policy for. */
+function tablesWithPolicyInMigrations(): Set<string> {
+  const found = new Set<string>()
+  for (const entry of readdirSync(MIGRATIONS_DIR, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    let sql: string
+    try {
+      sql = readFileSync(join(MIGRATIONS_DIR, entry.name, 'migration.sql'), 'utf8')
+    } catch {
+      continue
+    }
+    for (const line of sql.split('\n')) {
+      const match = /^\s*CREATE POLICY\s+\S+\s+ON\s+"([^"]+)"/i.exec(line)
+      if (match) found.add(match[1])
+    }
+  }
+  return found
+}
+
+function state(partial: Partial<RlsTableState> & { table: string }): RlsTableState {
+  return { enabled: true, forced: true, policies: 1, ...partial }
+}
+
+const GROUPS: Array<[string, readonly string[]]> = [
+  ['PHASE1', RLS_POLICY_PHASE1],
+  ['SELF', RLS_POLICY_SELF],
+  ['OWNER', RLS_POLICY_OWNER],
+  ['PARENT', RLS_POLICY_PARENT],
+  ['ELEVATED_ONLY', RLS_ELEVATED_ONLY],
+]
+
+describe('RLS coverage contract', () => {
+  it('puts every table in exactly one group', () => {
+    const seen = new Map<string, string>()
+    const duplicates: string[] = []
+    for (const [name, tables] of GROUPS) {
+      for (const t of tables) {
+        if (seen.has(t)) duplicates.push(`${t} (in ${seen.get(t)} and ${name})`)
+        else seen.set(t, name)
+      }
+    }
+    expect(duplicates).toEqual([])
+  })
+
+  it('never lists an exempt table as covered', () => {
+    const both = RLS_COVERED_TABLES.filter((t) =>
+      (RLS_EXEMPT_TABLES as readonly string[]).includes(t)
+    )
+    expect(both).toEqual([])
+  })
+
+  it('covers exactly the tables the migrations enable', () => {
+    const enabled = tablesEnabledByMigrations()
+
+    // A migration enabled something the contract does not know about.
+    const missingFromContract = [...enabled].filter(
+      (t) => !(RLS_COVERED_TABLES as readonly string[]).includes(t)
+    )
+    expect(missingFromContract).toEqual([])
+
+    // The contract claims a table no migration enables.
+    const claimedButNeverEnabled = RLS_COVERED_TABLES.filter((t) => !enabled.has(t))
+    expect(claimedButNeverEnabled).toEqual([])
+  })
+
+  it('gives a policy to every table that is supposed to have one', () => {
+    const withPolicy = tablesWithPolicyInMigrations()
+    const promisedButBare = RLS_TABLES_WITH_POLICY.filter((t) => !withPolicy.has(t))
+    expect(promisedButBare).toEqual([])
+  })
+
+  it('creates no policy for a table listed as elevated-only', () => {
+    // An elevated-only table denies the restricted role precisely BECAUSE it
+    // has no permissive policy. A policy appearing here would quietly undo
+    // that, so the lists and the SQL have to agree.
+    const withPolicy = tablesWithPolicyInMigrations()
+    const unexpected = RLS_ELEVATED_ONLY.filter((t) => withPolicy.has(t))
+    expect(unexpected).toEqual([])
+  })
+
+  it('covers all 212 application tables', () => {
+    expect(RLS_COVERED_TABLES.length).toBe(212)
+  })
+})
+
+describe('rlsGaps', () => {
+  it('is silent when every covered table is enabled, forced and policed', () => {
+    const rows = RLS_COVERED_TABLES.map((table) => state({ table }))
+    expect(rlsGaps(rows)).toEqual([])
+  })
+
+  it('reports a table missing from the schema', () => {
+    expect(rlsGaps([], ['journal_entries'], [])).toEqual([
+      { table: 'journal_entries', problem: 'table not found in the public schema' },
+    ])
+  })
+
+  it('reports row security switched off', () => {
+    const rows = [state({ table: 'journal_entries', enabled: false, forced: false })]
+    expect(rlsGaps(rows, ['journal_entries'], [])).toEqual([
+      { table: 'journal_entries', problem: 'row level security is not ENABLEd' },
+    ])
+  })
+
+  it('reports ENABLE without FORCE, which leaves the table owner exempt', () => {
+    const rows = [state({ table: 'wallets', forced: false })]
+    expect(rlsGaps(rows, ['wallets'], [])).toEqual([
+      { table: 'wallets', problem: 'row level security is ENABLEd but not FORCEd' },
+    ])
+  })
+
+  it('reports a table that should carry a policy but has none', () => {
+    const rows = [state({ table: 'wallets', policies: 0 })]
+    expect(rlsGaps(rows, ['wallets'], ['wallets'])).toEqual([
+      { table: 'wallets', problem: 'has row security but no policy, so it denies everyone' },
+    ])
+  })
+
+  it('accepts a policy-less table that is meant to be elevated-only', () => {
+    const rows = [state({ table: 'scripture_verses', policies: 0 })]
+    expect(rlsGaps(rows, ['scripture_verses'], [])).toEqual([])
+  })
+})
+
+describe('unaccountedTables', () => {
+  it('flags a table the contract says nothing about', () => {
+    const rows = [state({ table: 'brand_new_table', enabled: false })]
+    expect(unaccountedTables(rows, [], [])).toEqual(['brand_new_table'])
+  })
+
+  it('ignores the exempt migration bookkeeping table', () => {
+    const rows = [state({ table: '_prisma_migrations', enabled: false })]
+    expect(unaccountedTables(rows, [], RLS_EXEMPT_TABLES)).toEqual([])
+  })
+
+  it('ignores a covered table', () => {
+    const rows = [state({ table: 'wallets' })]
+    expect(unaccountedTables(rows)).toEqual([])
+  })
+})

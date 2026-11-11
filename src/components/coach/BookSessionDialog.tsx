@@ -218,7 +218,7 @@ export function BookSessionDialog({
               <>
                 <div className="space-y-2">
                   {services.length === 0 && (
-                    <p className="text-sm text-mv-ink/60">This coach has no bookable services yet.</p>
+                    <p className="text-sm text-mv-ink/65">This coach has no bookable services yet.</p>
                   )}
                   {services.map((s) => (
                     <button
@@ -234,7 +234,7 @@ export function BookSessionDialog({
                       }
                     >
                       <span className="font-medium text-mv-plum">{s.title}</span>
-                      <span className="block text-xs text-mv-ink/55 mt-0.5">
+                      <span className="block text-xs text-mv-ink/65 mt-0.5">
                         {[s.duration, s.price].filter(Boolean).join(' - ')}
                       </span>
                     </button>
@@ -245,19 +245,19 @@ export function BookSessionDialog({
                   <div>
                     <p className="text-sm font-medium text-mv-plum mb-2">Pick a time</p>
                     {loadingSlots && (
-                      <p className="flex items-center gap-2 text-sm text-mv-ink/60">
+                      <p className="flex items-center gap-2 text-sm text-mv-ink/65">
                         <Loader2 className="w-4 h-4 animate-spin" /> Loading open times...
                       </p>
                     )}
                     {!loadingSlots && slots && slots.length === 0 && !error && (
-                      <p className="text-sm text-mv-ink/60">
+                      <p className="text-sm text-mv-ink/65">
                         No open times in the next {WINDOW_DAYS} days. Check back soon.
                       </p>
                     )}
                     <div className="space-y-3 max-h-64 overflow-y-auto">
                       {days.map((d) => (
                         <div key={d.label}>
-                          <p className="text-xs font-semibold uppercase tracking-wide text-mv-ink/50 mb-1.5">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-mv-ink/65 mb-1.5">
                             {d.label}
                           </p>
                           <div className="flex flex-wrap gap-2">

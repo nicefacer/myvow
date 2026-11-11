@@ -7,6 +7,10 @@
  * src/lib/roadmap-content.ts and the division registry. The mapping lives in
  * src/lib/ai-milestone-seed.ts and is tested; this script only writes it.
  *
+ * It writes two sets: the division delivery record derived from the roadmap,
+ * and the planned content pillars from src/lib/content-pillars.ts, which group
+ * under their own heading after the releases.
+ *
  * The npm script preloads ./load-env (env file + the `@/` alias) with `-r`,
  * so a bare ts-node process finds DATABASE_URL and resolves the import below.
  *
@@ -19,12 +23,12 @@
  *   npm run milestones:seed
  */
 import { PrismaClient } from '@prisma/client'
-import { roadmapMilestoneRows } from '@/lib/ai-milestone-seed'
+import { milestoneSeedRows } from '@/lib/ai-milestone-seed'
 
 const prisma = new PrismaClient()
 
 async function main() {
-  const rows = roadmapMilestoneRows()
+  const rows = milestoneSeedRows()
   let created = 0
   const kept: string[] = []
 
@@ -43,7 +47,7 @@ async function main() {
     created++
   }
 
-  console.log(`${created} milestone(s) created from ${rows.length} in the roadmap`)
+  console.log(`${created} milestone(s) created from ${rows.length} in the roadmap and pillar plan`)
   if (kept.length) {
     console.log(`${kept.length} left untouched (already present): ${kept.join(', ')}`)
   }

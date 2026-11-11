@@ -17,11 +17,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, Loader2, Lock, PartyPopper, Printer, RotateCcw, XCircle } from 'lucide-react'
 import { RichTextView } from './RichTextView'
 import { ACTIVITY_ICON } from './CourseOutline'
-import { mediaUrl } from './builder-api'
 import { parseActivityContent, type ActivityContent, type ActivityType, type Question } from '@/lib/course-builder/schemas'
 import { isAnswerCorrect, scoreQuiz, type Answer } from '@/lib/course-builder/scoring'
 import { formatMinutes } from '@/lib/course-builder/structure'
 import { toast } from '@/components/ui/use-toast'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 type Audience = 'student' | 'author'
 
@@ -151,7 +151,7 @@ export function CoursePlayer({
         <nav className="mt-4 space-y-4" aria-label="Lessons">
           {course.sections.map((s) => (
             <div key={s.id}>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">{s.title}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">{s.title}</p>
               <ul className="space-y-0.5">
                 {s.lessons.map((l) => {
                   const i = lessons.findIndex((x) => x.lesson.id === l.id)
@@ -176,7 +176,7 @@ export function CoursePlayer({
         </nav>
       </aside>
 
-      <main className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-6">
         {courseComplete && (
           <div className="flex items-center gap-3 rounded-2xl border border-mv-leaf/30 bg-mv-leaf/10 px-5 py-4 text-mv-forest">
             <PartyPopper className="w-6 h-6 shrink-0" />
@@ -184,10 +184,10 @@ export function CoursePlayer({
           </div>
         )}
         <header className="rounded-2xl border border-slate-200 bg-white p-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{current.section.title}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{current.section.title}</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">{current.lesson.title}</h1>
           {current.lesson.summary && <p className="mt-2 text-slate-600">{current.lesson.summary}</p>}
-          {current.lesson.estimatedMinutes > 0 && <p className="mt-2 text-xs text-slate-400">{formatMinutes(current.lesson.estimatedMinutes)}</p>}
+          {current.lesson.estimatedMinutes > 0 && <p className="mt-2 text-xs text-slate-500">{formatMinutes(current.lesson.estimatedMinutes)}</p>}
         </header>
 
         {current.lesson.activities.length === 0 ? (
@@ -214,7 +214,7 @@ export function CoursePlayer({
             Next lesson <ChevronRight className="w-4 h-4" />
           </button>
         </div>
-      </main>
+      </div>
     </div>
   )
 }
@@ -242,7 +242,7 @@ function ActivityCard({ activity, audience, api, progress, savedAnswers, onDone 
     <section className="rounded-2xl border border-slate-200 bg-white p-6" aria-labelledby={`act-${activity.id}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={`act-${activity.id}`} className="flex items-center gap-2 text-lg font-bold text-slate-900">
-          <Icon className="w-5 h-5 text-mv-rose" /> {activity.title}
+          <Icon className="w-5 h-5 text-mv-rose-ink" /> {activity.title}
         </h2>
         {completed && (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-mv-forest">
@@ -403,7 +403,7 @@ function QuizPlayer({ activityId, content, api, best, onScored }: { activityId: 
       )}
       {questions.map((q, i) => (
         <div key={q.id} className="space-y-1">
-          <p className="text-xs font-semibold text-slate-400">Question {i + 1} of {questions.length}</p>
+          <p className="text-xs font-semibold text-slate-500">Question {i + 1} of {questions.length}</p>
           <QuestionView q={q} answer={answers[q.id]} solution={outcome?.solutions[q.id]} isCorrect={outcome?.perQuestion[q.id]} onAnswer={(a) => setAnswers((prev) => ({ ...prev, [q.id]: a }))} />
         </div>
       ))}
@@ -465,9 +465,9 @@ function VideoPlayer({ activityId, content, audience, api, completed, onComplete
   return (
     <div className="space-y-4">
       <div className="relative">
-        <video
+        <CaptionedVideo
           ref={video}
-          src={mediaUrl(content.mediaId)}
+          mediaId={content.mediaId}
           controls
           preload="metadata"
           controlsList="nodownload"
@@ -635,7 +635,7 @@ function WrittenActivity({ activityId, type, content, audience, api, completed, 
         <button type="button" disabled={submitting} onClick={() => void submit()} className="inline-flex items-center gap-1.5 rounded-lg bg-mv-plum px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {submitting && <Loader2 className="w-4 h-4 animate-spin" />} {completed ? 'Save changes' : copy?.submit ?? 'Save'}
         </button>
-        <span className="text-xs text-slate-400" aria-live="polite">
+        <span className="text-xs text-slate-500" aria-live="polite">
           {status === 'saving' ? 'Saving draft...' : status === 'saved' ? 'Draft saved' : status === 'error' ? 'Draft not saved -- check your connection' : ''}
         </span>
       </div>

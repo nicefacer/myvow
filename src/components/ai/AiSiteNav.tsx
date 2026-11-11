@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 export const AI_NAV = [
   { href: '/', label: 'Overview' },
   { href: '/about', label: 'About' },
+  { href: '/use-cases', label: 'Use cases' },
   { href: '/model', label: 'Model' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/blog', label: 'Blog' },

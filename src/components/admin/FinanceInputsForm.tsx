@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/utils'
 import type { FinanceInputDraft } from '@/lib/analytics/finance-inputs'
 import type { MeasuredBurn } from '@/lib/analytics/finance-metrics'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * Where the burn rate inputs are entered.
@@ -284,11 +285,11 @@ export function FinanceInputsForm({
               </p>
             </div>
             {usingDefaults ? (
-              <Badge variant="warning" className="shrink-0 text-[10px] uppercase">
+              <Badge variant="warning" className="shrink-0 text-[11px] uppercase">
                 Defaults
               </Badge>
             ) : (
-              <Badge variant="success" className="shrink-0 text-[10px] uppercase">
+              <Badge variant="success" className="shrink-0 text-[11px] uppercase">
                 Entered
               </Badge>
             )}
@@ -313,7 +314,7 @@ export function FinanceInputsForm({
               <label key={field.key} className="block">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium text-gray-700">{field.label}</span>
-                  <span className="text-[10px] uppercase tracking-wide text-gray-400">
+                  <span className="text-[11px] uppercase tracking-wide text-gray-500">
                     {field.unit}
                   </span>
                 </span>
@@ -409,9 +410,9 @@ export function FinanceInputsForm({
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                 Version history
               </h3>
-              <table className="mt-2 w-full text-xs">
+              <TableScroll label="Table"><table className="mt-2 w-full text-xs">
                 <thead>
-                  <tr className="border-b text-left text-[10px] uppercase text-gray-400">
+                  <tr className="border-b text-left text-[11px] uppercase text-gray-500">
                     <th className="py-1.5">From</th>
                     <th>Retired</th>
                     <th>Reason</th>
@@ -432,7 +433,7 @@ export function FinanceInputsForm({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableScroll>
             </div>
           ) : null}
         </CardContent>
@@ -492,7 +493,7 @@ export function FinanceInputsForm({
               <label className="block">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium text-gray-700">Balance</span>
-                  <span className="text-[10px] uppercase tracking-wide text-gray-400">$</span>
+                  <span className="text-[11px] uppercase tracking-wide text-gray-500">$</span>
                 </span>
                 <input
                   type="number"
@@ -543,9 +544,9 @@ export function FinanceInputsForm({
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                 Recorded readings
               </h3>
-              <table className="mt-2 w-full text-xs">
+              <TableScroll label="Table"><table className="mt-2 w-full text-xs">
                 <thead>
-                  <tr className="border-b text-left text-[10px] uppercase text-gray-400">
+                  <tr className="border-b text-left text-[11px] uppercase text-gray-500">
                     <th className="py-1.5">Date</th>
                     <th className="text-right">Balance</th>
                     <th>Note</th>
@@ -562,7 +563,7 @@ export function FinanceInputsForm({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableScroll>
             </div>
           ) : null}
         </CardContent>

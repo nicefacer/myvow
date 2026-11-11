@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import { getIdentity } from '@/lib/identity'
 import { rateLimit } from '@/lib/rate-limit'
 import { consumeToken, createToken } from '@/lib/tokens'
-import { sendVerificationEmail } from '@/lib/email'
+import { brandForRequest, sendAccountVerificationEmail } from '@/lib/auth-brand'
 import { logAudit } from '@/lib/audit'
 
 /**
  * POST — confirm an email address using the token from the verification email.
  */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `verify-email:${ip}`, limit: 10, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
  * endpoint cannot be used to probe which addresses have accounts.
  */
 export async function PUT(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `verify-resend:${ip}`, limit: 3, windowMs: 300_000 })
 
   const generic = NextResponse.json({
@@ -71,7 +72,15 @@ export async function PUT(request: NextRequest) {
     try {
       // Greeting name from the sealed identity record, not off User.
       const identity = await getIdentity(user.id)
-      await sendVerificationEmail({ to: user.email, name: identity?.firstName ?? '', token })
+      // Branded by the host the resend was asked for on, so someone who hit
+      // "resend" on ChatRestore's confirmation screen gets ChatRestore's mail
+      // and a link back to ChatRestore -- not the main site's.
+      await sendAccountVerificationEmail({
+        brand: brandForRequest(request),
+        to: user.email,
+        name: identity?.firstName ?? '',
+        token,
+      })
     } catch (err) {
       console.error('[verify-email] resend failed', err)
     }

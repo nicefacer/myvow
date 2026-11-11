@@ -48,7 +48,7 @@ export async function runTriage(
   const { payload, inputHash } = buildTriagePayload(input)
 
   const { object } = await generateObject({
-    // Llama 3.1 70B on Together AI: weighing a dispute brief evenly is
+    // Qwen3.6-35B-A3B on Together AI: weighing a dispute brief evenly is
     // the larger model's job.
     model: restoreModel(RESTORE_70B),
     schema: briefSchema,

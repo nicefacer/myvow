@@ -108,7 +108,7 @@ export async function notify(input: NotifyInput): Promise<void> {
     try {
       const identity = await getIdentity(userId)
       if (identity?.email) {
-        await sendNotificationEmail({ to: identity.email, title, message, link })
+        await sendNotificationEmail({ to: identity.email, title, message, link, category })
       }
     } catch {
       console.warn(`[notify] email channel failed (category ${category})`)

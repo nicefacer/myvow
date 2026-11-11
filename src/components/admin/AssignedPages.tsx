@@ -68,7 +68,7 @@ export function AssignedPages({ userId, portal }: { userId: string; portal: 'STA
     reload()
   }, [reload])
 
-  if (load.state === 'loading') return <span className="text-sm text-gray-400">Loading…</span>
+  if (load.state === 'loading') return <span className="text-sm text-gray-500">Loading…</span>
   if (load.state === 'failed') return <span className="text-sm text-red-600">{load.message}</span>
 
   const { pages, granted } = load

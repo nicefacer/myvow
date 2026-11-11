@@ -31,7 +31,7 @@ describe('GroupsHub -- apply to lead a group (Slice 15a Task 4)', () => {
 
     render(<GroupsHub currentPlan="STANDER" upgradeHref="/client/dashboard/upgrade" />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Apply to lead a group/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Apply to lead a group/i }))
 
     await waitFor(() => expect(screen.getByLabelText('State')).toBeInTheDocument())
     expect(screen.getByText('Texas')).toBeInTheDocument()
@@ -46,7 +46,7 @@ describe('GroupsHub -- apply to lead a group (Slice 15a Task 4)', () => {
 
     render(<GroupsHub currentPlan="FREE" upgradeHref="/client/dashboard/upgrade" />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Apply to lead a group/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Apply to lead a group/i }))
 
     const upgradeLink = await screen.findByRole('link', { name: /Upgrade/i })
     expect(upgradeLink).toHaveAttribute('href', '/client/dashboard/upgrade')
@@ -67,7 +67,7 @@ describe('GroupsHub -- apply to lead a group (Slice 15a Task 4)', () => {
     ])
 
     render(<GroupsHub currentPlan="STANDER" upgradeHref="/client/dashboard/upgrade" />)
-    fireEvent.click(screen.getByRole('button', { name: /Apply to lead a group/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Apply to lead a group/i }))
     await waitFor(() => expect(screen.getByLabelText('State')).toBeInTheDocument())
 
     fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Faithful Hearts' } })
@@ -113,7 +113,7 @@ describe('GroupsHub -- apply to lead a group (Slice 15a Task 4)', () => {
     ])
 
     render(<GroupsHub currentPlan="STANDER" upgradeHref="/client/dashboard/upgrade" />)
-    fireEvent.click(screen.getByRole('button', { name: /Apply to lead a group/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Apply to lead a group/i }))
 
     await waitFor(() => expect(screen.getByText('Faithful Hearts')).toBeInTheDocument())
     expect(screen.getByText('PENDING')).toBeInTheDocument()

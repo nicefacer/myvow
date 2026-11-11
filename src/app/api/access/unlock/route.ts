@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
@@ -20,7 +21,7 @@ const SCOPES: AccessScope[] = ['ROADMAP', 'MILESTONES']
  * wrong password, so asking for a scope you were not given gains nothing.
  */
 export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(req.headers)
   const limited = rateLimit({ key: `access:${ip}`, limit: 5, windowMs: 15 * 60_000 })
   if (!limited.success)
     return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 })

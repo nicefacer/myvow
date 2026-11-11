@@ -113,7 +113,7 @@ export default function ProductForm({ product, onSubmit, onCancel }: ProductForm
           <div>
             <Label>Tags</Label>
             <div className="flex gap-2 mt-1">
-              <Input placeholder="Add a tag" value={newTag} onChange={e => setNewTag(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag() } }} />
+              <Input aria-label="New tag" placeholder="Add a tag" value={newTag} onChange={e => setNewTag(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag() } }} />
               <Button type="button" variant="outline" onClick={addTag}><Plus className="h-4 w-4" /></Button>
             </div>
             {formData.tags.length > 0 && (

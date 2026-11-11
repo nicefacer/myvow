@@ -7,6 +7,8 @@ import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
 import { TRUSTED_DEVICE_COOKIE } from '@/lib/trusted-device'
+import { companyUrl } from '@/lib/company'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * One privacy document, covering both the platform and the clinical lane.
@@ -41,6 +43,7 @@ import { TRUSTED_DEVICE_COOKIE } from '@/lib/trusted-device'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/privacy') },
   title: 'Privacy Policy · MyVow',
   description:
     'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore, and the HIPAA Notice of Privacy Practices for care with a licensed clinical therapist.',
@@ -174,7 +177,7 @@ export default async function PrivacyPolicyPage() {
       </p>
 
       <h3>3.4 Data we hold, at a glance</h3>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Category</th>
@@ -224,7 +227,7 @@ export default async function PrivacyPolicyPage() {
             <td>No</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h3>3.5 Sub-processors</h3>
       <p>
@@ -251,7 +254,7 @@ export default async function PrivacyPolicyPage() {
       </p>
 
       <h2 id="why-we-use-it">4. Why we use your data, and our legal basis</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Purpose</th>
@@ -288,7 +291,7 @@ export default async function PrivacyPolicyPage() {
             <td>Consent (see section 5)</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="ai-and-training">5. ChatRestore, and how your conversations are used</h2>
       <p>
@@ -325,7 +328,9 @@ export default async function PrivacyPolicyPage() {
         <li>
           <strong>Service providers</strong> acting on our instructions — hosting, database,
           email delivery, payment processing, AI model inference and captcha services. Each is bound
-          by a written data processing agreement.
+          by a written data processing agreement. When ChatRestore searches the web it uses a search
+          service we run ourselves, which passes public search engines only a short generic query
+          written for the purpose — never your message, your name or the details of your situation.
         </li>
         <li>
           <strong>Coaches and counsellors</strong> you are matched with, and only the information
@@ -388,7 +393,7 @@ export default async function PrivacyPolicyPage() {
         The deadline depends on the law you are relying on, so both are stated rather than averaged
         into one promise:
       </p>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>If you are relying on</th>
@@ -411,7 +416,7 @@ export default async function PrivacyPolicyPage() {
             <td>A further 45 days where necessary, with notice</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
       <p>
         We verify who you are before acting on a request, proportionately to what is being asked
         for — a deletion needs more confidence than a question. We will not demand documents we do
@@ -507,7 +512,7 @@ export default async function PrivacyPolicyPage() {
         <Link href="/cookie-preferences">Cookie Preferences</Link> page; the table below is the
         summary.
       </p>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Cookie</th>
@@ -556,7 +561,7 @@ export default async function PrivacyPolicyPage() {
             <td>Until the grant behind it expires</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
       <p>
         Our CAPTCHA is self-hosted and proof-of-work based. It sets no tracking cookie and reports
         nothing to a third party.

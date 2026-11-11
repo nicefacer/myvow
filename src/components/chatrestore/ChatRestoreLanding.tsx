@@ -20,12 +20,25 @@ import { mainSiteHref } from '@/lib/site-urls'
  * signed in (middleware rewrites the guarded workspace to it). Signed-in
  * members get the workspace at the same address instead.
  *
- * Every way into a conversation goes through the member sign-in, which hands
- * the visitor back to /app. The href is relative on purpose: /auth is served
- * as-is on every host, and signing in on this host is what puts the session
- * cookie where the workspace can read it.
+ * Both front doors are ChatRestore's own, on this host: /signup for a new
+ * visitor and /login for someone who has been here before. Neither is the
+ * membership's -- ChatRestore has its own tiers and fees, and asking someone
+ * who came for the model to sign in to a product they never asked for was the
+ * wrong first thing to put in front of them.
+ *
+ * The hrefs are relative on purpose: both pages are served on this host (the
+ * /ai prefix is added by middleware), and signing in here is what puts the
+ * session cookie where the workspace can read it.
+ *
+ * Every conversion CTA on this page goes to SIGN_UP -- the hero, the three
+ * plan buttons and the closing "Talk to ChatRestore". Only a signed-out
+ * visitor ever sees this page (middleware serves the workspace to everyone
+ * else), so the person reading "Start wherever you are" has no account to
+ * sign in with, and a sign-in form is a wall rather than a first message.
+ * SIGN_IN is offered beside them, in smaller type, for somebody who does.
  */
-const SIGN_IN = '/auth/c/login?callbackUrl=%2Fapp'
+const SIGN_UP = '/signup'
+const SIGN_IN = '/login?callbackUrl=%2Fapp'
 
 export function ChatRestoreLanding() {
   return (
@@ -44,7 +57,7 @@ export function ChatRestoreLanding() {
             </span>
 
             <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-semibold leading-[1.05] mb-6">
-              This is <span className="text-mv-rose">ChatRestore</span>.
+              This is <span className="text-mv-rose-soft">ChatRestore</span>.
             </h1>
 
             <p className="text-base sm:text-lg md:text-xl text-mv-mist/80 leading-relaxed mb-4 max-w-2xl mx-auto">
@@ -53,13 +66,13 @@ export function ChatRestoreLanding() {
               answer shape it is never allowed to break.
             </p>
 
-            <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+            <div className="flex flex-col flex-wrap sm:flex-row gap-3 justify-center mt-8">
               <Link
-                href={SIGN_IN}
+                href={SIGN_UP}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
-                Start a conversation
+                Create your account
               </Link>
               <Link
                 href="#how-it-works"
@@ -70,9 +83,19 @@ export function ChatRestoreLanding() {
               </Link>
             </div>
 
-            <p className="mv-quote text-mv-mist/80 max-w-xl mx-auto text-sm sm:text-base mt-12 border-mv-rose/60 text-left">
+            <p className="mt-5 text-sm text-mv-mist/70">
+              Already have an account?{' '}
+              <Link
+                href={SIGN_IN}
+                className="font-semibold text-mv-rose-soft hover:text-mv-rose-soft transition"
+              >
+                Sign in
+              </Link>
+            </p>
+
+            <p className="mv-quote mv-quote--on-dark max-w-xl mx-auto text-sm sm:text-base mt-12 border-mv-rose/60 text-left">
               &ldquo;By wisdom a house is built, and through understanding it is established.&rdquo;
-              <span className="block mt-2 not-italic text-mv-mist/50 text-xs">Proverbs 24:3</span>
+              <span className="block mt-2 not-italic text-mv-mist/70 text-xs">Proverbs 24:3</span>
             </p>
           </div>
         </div>
@@ -81,7 +104,7 @@ export function ChatRestoreLanding() {
       {/* ==================== PLANS ==================== */}
       <section id="pricing" className="container px-4 py-16 sm:py-24">
         <div className="max-w-3xl mx-auto text-center mb-12 sm:mb-16">
-          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
             Plans
           </span>
           <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mt-3 mb-5">
@@ -108,8 +131,8 @@ export function ChatRestoreLanding() {
                 <span
                   className={
                     plan.highlight
-                      ? 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-rose text-plum-950'
-                      : 'text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-mist text-mv-plum/70'
+                      ? 'text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-rose text-plum-950'
+                      : 'text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-mv-mist text-mv-plum/80'
                   }
                 >
                   {plan.tag}
@@ -118,7 +141,7 @@ export function ChatRestoreLanding() {
 
               <div className="flex items-baseline gap-1 mb-6">
                 <span className="font-serif text-4xl font-semibold text-mv-plum">{plan.price}</span>
-                <span className="text-sm text-mv-ink/50">{plan.cadence}</span>
+                <span className="text-sm text-mv-ink/65">{plan.cadence}</span>
               </div>
 
               <ul className="space-y-2.5 mb-7">
@@ -131,7 +154,7 @@ export function ChatRestoreLanding() {
               </ul>
 
               <Link
-                href={SIGN_IN}
+                href={SIGN_UP}
                 className={
                   plan.highlight
                     ? 'flex items-center justify-center gap-2 w-full rounded-xl bg-mv-plum text-mv-mist px-5 py-3.5 text-sm font-semibold hover:bg-mv-plum-soft transition min-h-[48px]'
@@ -149,7 +172,7 @@ export function ChatRestoreLanding() {
       {/* ==================== WHAT MAKES IT DIFFERENT ==================== */}
       <section className="container px-4 py-16 sm:py-24">
         <div className="max-w-3xl mx-auto text-center mb-12 sm:mb-16">
-          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
             The difference
           </span>
           <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mt-3 mb-5">
@@ -212,7 +235,7 @@ export function ChatRestoreLanding() {
       <section id="how-it-works" className="mv-gradient-mist border-y border-mv-plum/10">
         <div className="container px-4 py-16 sm:py-24">
           <div className="max-w-3xl mx-auto text-center mb-12 sm:mb-16">
-            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
               How it works
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mt-3 mb-5">
@@ -231,7 +254,7 @@ export function ChatRestoreLanding() {
               >
                 <div className="flex sm:flex-col items-center sm:items-start gap-4 sm:gap-3 shrink-0">
                   <div className="w-12 h-12 rounded-xl bg-mv-plum flex items-center justify-center">
-                    <stage.icon className="w-5 h-5 text-mv-rose" />
+                    <stage.icon className="w-5 h-5 text-mv-rose-soft" />
                   </div>
                   <span className="font-serif text-2xl font-semibold text-mv-plum/25">{stage.step}</span>
                 </div>
@@ -249,7 +272,7 @@ export function ChatRestoreLanding() {
       <section className="container px-4 py-16 sm:py-24">
         <div className="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center max-w-6xl mx-auto">
           <div>
-            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
               The answer contract
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mt-3 mb-5">
@@ -262,7 +285,7 @@ export function ChatRestoreLanding() {
             </p>
             <Link
               href={mainSiteHref('/chatrestore/plan')}
-              className="inline-flex items-center gap-2 text-mv-plum font-semibold hover:text-mv-rose transition"
+              className="inline-flex items-center gap-2 text-mv-plum font-semibold hover:text-mv-rose-ink transition"
             >
               See how it becomes a 7-day plan
               <ArrowRight className="w-4 h-4" />
@@ -280,7 +303,7 @@ export function ChatRestoreLanding() {
               {RESPONSE_SHAPE.map((field) => (
                 <li key={field.label} className="flex items-baseline justify-between gap-4 px-5 py-3">
                   <span className="text-sm font-medium text-mv-plum">{field.label}</span>
-                  <span className="text-xs text-mv-ink/50 text-right">{field.hint}</span>
+                  <span className="text-xs text-mv-ink/65 text-right">{field.hint}</span>
                 </li>
               ))}
             </ul>
@@ -292,7 +315,7 @@ export function ChatRestoreLanding() {
       <section className="mv-gradient-mist border-y border-mv-plum/10">
         <div className="container px-4 py-16 sm:py-24">
           <div className="max-w-3xl mx-auto text-center mb-12 sm:mb-16">
-            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
               Who it serves
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mt-3">
@@ -326,7 +349,7 @@ export function ChatRestoreLanding() {
       <section className="mv-gradient-mist border-y border-mv-plum/10">
         <div className="container px-4 py-16 sm:py-24">
           <div className="max-w-3xl mx-auto text-center mb-12">
-            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+            <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
               Our commitments
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold text-mv-plum mt-3">
@@ -338,7 +361,7 @@ export function ChatRestoreLanding() {
             {COMMITMENTS.map((c) => (
               <div key={c.title} className="rounded-2xl border border-mv-plum/10 bg-white p-6 sm:p-7">
                 <div className="w-11 h-11 rounded-xl bg-mv-plum flex items-center justify-center mb-4">
-                  <c.icon className="w-5 h-5 text-mv-rose" />
+                  <c.icon className="w-5 h-5 text-mv-rose-soft" />
                 </div>
                 <h3 className="font-semibold text-lg text-mv-plum mb-2">{c.title}</h3>
                 <p className="text-sm text-mv-ink/70 leading-relaxed">{c.body}</p>
@@ -360,7 +383,7 @@ export function ChatRestoreLanding() {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
-                href={SIGN_IN}
+                href={SIGN_UP}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-mv-rose text-plum-950 px-6 py-4 text-base font-semibold shadow-lg shadow-mv-rose/20 hover:bg-mv-rose-soft transition min-h-[48px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
@@ -374,6 +397,16 @@ export function ChatRestoreLanding() {
                 Help fund the model
               </Link>
             </div>
+
+            <p className="mt-5 text-sm text-mv-mist/70">
+              Already have an account?{' '}
+              <Link
+                href={SIGN_IN}
+                className="font-semibold text-mv-rose-soft hover:text-mv-rose-soft transition"
+              >
+                Sign in
+              </Link>
+            </p>
           </div>
         </div>
       </section>

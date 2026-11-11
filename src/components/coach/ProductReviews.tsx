@@ -29,7 +29,7 @@ function Stars({ value }: { value: number }) {
       {[1, 2, 3, 4, 5].map((n) => (
         <Star
           key={n}
-          className={`w-3.5 h-3.5 ${n <= value ? 'fill-mv-rose text-mv-rose' : 'text-mv-ink/20'}`}
+          className={`w-3.5 h-3.5 ${n <= value ? 'fill-mv-rose text-mv-rose-ink' : 'text-mv-ink/20'}`}
         />
       ))}
     </span>
@@ -41,7 +41,7 @@ function StarInput({ value, onChange }: { value: number; onChange: (v: number) =
     <span className="inline-flex gap-0.5">
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} type="button" onClick={() => onChange(n)} aria-label={`${n} star`}>
-          <Star className={`w-5 h-5 ${n <= value ? 'fill-mv-rose text-mv-rose' : 'text-mv-ink/25 hover:text-mv-rose/50'}`} />
+          <Star className={`w-5 h-5 ${n <= value ? 'fill-mv-rose text-mv-rose-ink' : 'text-mv-ink/25 hover:text-mv-rose/50'}`} />
         </button>
       ))}
     </span>
@@ -102,7 +102,7 @@ export function ProductReviews({
       <h2 className="font-serif text-xl font-semibold text-mv-plum mb-5">Reviews</h2>
 
       {reviews.length === 0 ? (
-        <p className="text-sm text-mv-ink/50">No reviews yet.</p>
+        <p className="text-sm text-mv-ink/65">No reviews yet.</p>
       ) : (
         <div className="space-y-5">
           {reviews.map((r) => (
@@ -112,7 +112,7 @@ export function ProductReviews({
                 <Stars value={r.overall} />
               </div>
               <p className="text-mv-ink/75 text-sm mt-2 leading-relaxed">{r.comment}</p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-mv-ink/50">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-mv-ink/65">
                 <span>Communication {r.communication}/5</span>
                 <span>Knowledge {r.knowledge}/5</span>
                 <span>Helpfulness {r.helpfulness}/5</span>
@@ -152,7 +152,7 @@ export function ProductReviews({
               />
               I would recommend this coach
             </label>
-            <textarea
+            <textarea aria-label="Your review"
               className="w-full rounded-xl border border-mv-plum/15 px-3 py-2.5 text-sm focus:border-mv-plum focus:ring-2 focus:ring-mv-plum/20 outline-none min-h-[90px]"
               placeholder="Share your experience"
               value={form.comment}
@@ -170,7 +170,7 @@ export function ProductReviews({
           </form>
         )
       ) : (
-        <p className="mt-6 text-sm text-mv-ink/50 border-t border-mv-plum/10 pt-6">
+        <p className="mt-6 text-sm text-mv-ink/65 border-t border-mv-plum/10 pt-6">
           Sign in to leave a review.
         </p>
       )}

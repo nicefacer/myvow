@@ -68,7 +68,7 @@ export default async function CoachApplicationsPage() {
         </CardHeader>
         <CardContent>
           {applications.length === 0 ? (
-            <p className="text-sm text-gray-400 py-12 text-center">
+            <p className="text-sm text-gray-500 py-12 text-center">
               No applications yet. They arrive here from <code>/coach/apply</code>.
             </p>
           ) : (

@@ -123,7 +123,7 @@ export function BaaSigningForm({
         ref={scrollRef}
         onScroll={onScroll}
         data-testid="agreement-body"
-        className="prose prose-sm mt-6 max-h-[60vh] max-w-none overflow-y-auto rounded-lg border border-slate-200 bg-white p-6"
+        className="prose prose-sm mt-6 max-h-[60dvh] max-w-none overflow-y-auto rounded-lg border border-slate-200 bg-white p-6"
       >
         <ReactMarkdown>{bodyMarkdown}</ReactMarkdown>
       </div>

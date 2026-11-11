@@ -58,7 +58,7 @@ export function LegalPage({
           </span>
           <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-semibold mb-4">{title}</h1>
           <p className="text-mv-mist/75 text-base sm:text-lg leading-relaxed max-w-2xl">{subtitle}</p>
-          <p className="text-mv-mist/50 text-sm mt-6">
+          <p className="text-mv-mist/70 text-sm mt-6">
             {dateLine ?? `Last updated: ${LEGAL.lastUpdated}`}
           </p>
         </div>

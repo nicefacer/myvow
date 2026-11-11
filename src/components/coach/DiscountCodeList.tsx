@@ -83,7 +83,7 @@ export function DiscountCodeList({ initial }: { initial: CodeRow[] }) {
               </td>
               <td>{new Date(row.validUntil).toLocaleDateString()}</td>
               <td>
-                <span className={row.isActive ? 'text-green-700' : 'text-slate-400'}>
+                <span className={row.isActive ? 'text-green-700' : 'text-slate-500'}>
                   {row.isActive ? 'Active' : 'Off'}
                 </span>
               </td>

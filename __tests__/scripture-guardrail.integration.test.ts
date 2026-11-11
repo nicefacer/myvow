@@ -92,6 +92,13 @@ describe('generation-time constraint', () => {
     // Required-and-nullable under strict decoding, not optional: see
     // covenantResponseSchemaFor.
     extracted_facts: null, upgrade_required: null, recommend_counselors: null,
+    // Required here too, for the same reason: the per-turn schema promotes all
+    // three out of optional so OpenAI strict decoding has every property.
+    handoff: {
+      member_requested: false, kind: null, budget: null, gender_preference: null, emergency: false,
+    },
+    agreements: [] as { kind: string; summary: string }[],
+    web_sources: [] as { title: string; url: string }[],
   }
 
   it('accepts a retrieved citation', async () => {

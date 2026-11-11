@@ -9,6 +9,7 @@ import {
   GroupApplicationValidationError,
 } from '@/lib/groups/applications'
 import { notifyAdmins } from '@/lib/notifications/emit'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 
 /**
  * POST /api/groups/applications -- submit a group leader application
@@ -24,6 +25,10 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const user = await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } })
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // Each application emails the admins (notifyAdmins below).
+  const limited = emailRateLimit('group-application', user.id, EMAIL_LIMITS.memberToStaff)
+  if (limited) return limited
 
   const gate = await requireFeature(user.id, 'community_groups')
   if (!gate.ok) return NextResponse.json(gate, { status: gate.status })

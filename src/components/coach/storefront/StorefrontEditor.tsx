@@ -249,7 +249,7 @@ export function StorefrontEditor({
             <CardTitle className="text-base">Your storefront</CardTitle>
             <div className="flex flex-wrap items-center gap-3">
               <span
-                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase ${
                   isPublished ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'
                 }`}
               >

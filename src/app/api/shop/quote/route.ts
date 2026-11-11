@@ -8,6 +8,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { rateLimit } from '@/lib/rate-limit'
 import { CourseBuilderError } from '@/lib/course-builder/errors'
 import { parseCartItems, priceCart, stripeTaxEnabled } from '@/lib/shop/orders'
@@ -15,7 +16,7 @@ import { parseCartItems, priceCart, stripeTaxEnabled } from '@/lib/shop/orders'
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: Request) {
-  const ip = (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim()
+  const ip = rateLimitIp(req.headers)
   if (!rateLimit({ key: `shop-quote:${ip}`, limit: 60, windowMs: 60_000 }).success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
   }

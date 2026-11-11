@@ -44,19 +44,19 @@ export function GeneralAnonymousPostForm({ roomId }: { roomId: string }) {
     <div className="bg-mv-mist-soft rounded-2xl p-4 border border-mv-mist mb-8 transition-all">
       {isSuccess ? (
         <div className="flex flex-col items-center justify-center py-6 animate-in fade-in zoom-in duration-300 text-mv-plum">
-          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose" />
+          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose-ink" />
           <p className="font-bold">Your post has been shared safely.</p>
         </div>
       ) : (
         <>
-          <input
+          <input aria-label="Post title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             disabled={isSubmitting}
             placeholder="Title (optional)"
             className="w-full bg-transparent border-none focus:ring-0 p-0 text-mv-ink font-semibold placeholder:text-mv-ink/40 disabled:opacity-50 mb-2"
           />
-          <textarea
+          <textarea aria-label="Post body"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}

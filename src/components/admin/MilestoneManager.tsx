@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Eye, EyeOff, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 export interface AdminMilestone {
   id: string
@@ -57,6 +58,7 @@ function fromDateInput(value: string): string | null {
 export function MilestoneManager({ milestones }: { milestones: AdminMilestone[] }) {
   const router = useRouter()
   const [editing, setEditing] = useState<AdminMilestone | null>(null)
+  const editorRef = useModalA11y<HTMLFormElement>(editing !== null, { onClose: () => setEditing(null) })
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -135,7 +137,7 @@ export function MilestoneManager({ milestones }: { milestones: AdminMilestone[] 
       {milestones.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center">
           <p className="text-sm text-slate-500">No milestones yet.</p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-slate-500">
             Published milestones appear on the investor page at chatrestore.&lt;host&gt;/milestones.
           </p>
         </div>
@@ -167,7 +169,7 @@ export function MilestoneManager({ milestones }: { milestones: AdminMilestone[] 
                   {milestone.summary}
                 </p>
 
-                <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                   {milestone.targetDate && <span>Target {toDateInput(milestone.targetDate)}</span>}
                   {milestone.completedAt && (
                     <span>Shipped {toDateInput(milestone.completedAt)}</span>
@@ -217,18 +219,22 @@ export function MilestoneManager({ milestones }: { milestones: AdminMilestone[] 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4">
           <form
+            ref={editorRef}
             onSubmit={save}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="milestone-editor-title"
             className="my-8 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 id="milestone-editor-title" className="text-lg font-bold text-slate-900">
                 {editing.id ? 'Edit milestone' : 'New milestone'}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
                 aria-label="Close"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -397,7 +403,7 @@ function Field({
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </label>
   )
 }

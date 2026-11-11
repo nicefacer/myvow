@@ -73,7 +73,7 @@ export default async function CertificateReviewsPage() {
                     {open(review.encryptedAiDraft)}
                   </p>
                   {review.aiModelVersion && (
-                    <p className="mt-1 text-xs text-slate-400">{review.aiModelVersion}</p>
+                    <p className="mt-1 text-xs text-slate-500">{review.aiModelVersion}</p>
                   )}
                 </div>
               </CardContent>

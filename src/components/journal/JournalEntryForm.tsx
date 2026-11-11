@@ -40,7 +40,7 @@ export function JournalEntryForm() {
     <div className="bg-white rounded-3xl p-6 border border-mv-plum/10 shadow-sm">
       {isSuccess ? (
         <div className="flex flex-col items-center justify-center py-6 animate-in fade-in zoom-in duration-300 text-mv-plum">
-          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose" />
+          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose-ink" />
           <p className="font-bold">Entry safely locked away.</p>
         </div>
       ) : (
@@ -50,7 +50,7 @@ export function JournalEntryForm() {
             <h3 className="font-serif font-bold text-mv-plum">New Private Entry</h3>
           </div>
           
-          <textarea 
+          <textarea aria-label="Journal entry" 
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}
@@ -61,7 +61,7 @@ export function JournalEntryForm() {
 
           <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase text-mv-ink/50 mb-2">How are you feeling?</p>
+              <p className="text-xs font-semibold uppercase text-mv-ink/65 mb-2">How are you feeling?</p>
               <div className="flex flex-wrap gap-2">
                 {MOODS.map(m => (
                   <button

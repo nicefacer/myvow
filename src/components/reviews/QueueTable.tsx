@@ -467,9 +467,9 @@ export function QueueTable({
                         <div className="text-gray-600">Due in {gap}</div>
                       )
                     ) : (
-                      <div className="text-gray-400">Closed</div>
+                      <div className="text-gray-500">Closed</div>
                     )}
-                    <div className="mt-0.5 text-xs text-gray-400">
+                    <div className="mt-0.5 text-xs text-gray-500">
                       Asked {format(new Date(row.createdAt), 'MMM d, yyyy')}
                     </div>
                   </td>
@@ -491,7 +491,7 @@ export function QueueTable({
                     <div className="font-mono text-xs text-gray-900" title={row.subjectRef}>
                       {row.subjectRef.slice(0, 8)}
                     </div>
-                    <div className="mt-0.5 text-xs text-gray-400">
+                    <div className="mt-0.5 text-xs text-gray-500">
                       {row.subjectRefKind === 'SUBJECT' ? 'subject ref' : 'request ref only'}
                     </div>
                     {row.plan ? (
@@ -500,7 +500,7 @@ export function QueueTable({
                         {row.plan.pathway}
                       </div>
                     ) : (
-                      <div className="mt-0.5 text-xs text-gray-400">No active plan</div>
+                      <div className="mt-0.5 text-xs text-gray-500">No active plan</div>
                     )}
                   </td>
                   <td className="max-w-md px-4 py-4 text-gray-700">
@@ -514,7 +514,7 @@ export function QueueTable({
                       sentence as though a clinician had written it.
                     */}
                     {row.briefSource === 'MEMBER_NOTE' ? (
-                      <p className="mt-0.5 text-xs text-gray-400">
+                      <p className="mt-0.5 text-xs text-gray-500">
                         Member note - no brief was drafted
                       </p>
                     ) : null}
@@ -524,7 +524,7 @@ export function QueueTable({
                       {row.status}
                     </Badge>
                     {row.claimedAt ? (
-                      <div className="mt-0.5 text-xs text-gray-400">
+                      <div className="mt-0.5 text-xs text-gray-500">
                         Claimed {format(new Date(row.claimedAt), 'MMM d, HH:mm')}
                       </div>
                     ) : null}

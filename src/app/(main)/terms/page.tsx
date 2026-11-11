@@ -4,6 +4,7 @@ import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
 import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
+import { COMPANY, companyUrl } from '@/lib/company'
 
 /**
  * One terms document: the account agreement, the website terms, and the index
@@ -23,6 +24,7 @@ import { LEGAL } from '@/lib/legal'
  * silently repointed every one of those citations.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/terms') },
   title: 'Terms & Conditions · MyVow',
   description:
     'The agreement between you and MyVow: what the service is, what it is not, what you may do with it, how subscriptions work, the terms for using this website, and where to write about each kind of request.',
@@ -62,6 +64,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       selfHref="/terms"
+      dateLine="Last updated: 6 November 2026 (section 4a added)"
       title="Terms & Conditions"
       subtitle="The agreement between you and MyVow, the terms for using this website, and where to write about each kind of request. Please read section 4 carefully — it explains what ChatRestore is not, and when you must seek help elsewhere."
     >
@@ -193,6 +196,27 @@ export default function TermsPage() {
         clergy-penitent relationship, and communications through it are not privileged. Where you
         engage an independent coach through the Service, any professional duty they owe you arises
         from your relationship with them, not with us.
+      </p>
+
+      <h2 id="ai-makes-mistakes">4a. AI makes mistakes</h2>
+      <p>
+        ChatRestore, and every other AI feature in our products, is an artificial intelligence. AI
+        makes mistakes. Every ChatRestore conversation ends with a short reminder of this, and by
+        using ChatRestore or any other {COMPANY.legalName} product you agree that you have read and
+        accepted it.
+      </p>
+      <p>
+        <strong>
+          AI makes mistakes, which means MyVow is not liable for any mistake the AI may make in the
+          course of your using ChatRestore or any of our products. You hold harmless{' '}
+          {COMPANY.legalName}, a {COMPANY.entityType}, of any liability whatsoever, in all intents
+          and purposes, arising from those mistakes.
+        </strong>
+      </p>
+      <p>
+        This section works alongside sections 4.2, 11 and 12. As section 11 says, nothing in these
+        Terms excludes liability that cannot lawfully be excluded, and your statutory rights as a
+        consumer are unaffected.
       </p>
 
       <h2 id="acceptable-use">5. Acceptable use</h2>
@@ -396,7 +420,7 @@ export default function TermsPage() {
         You may close your account at any time from your settings page. We may suspend or terminate
         your access if you breach these Terms, if we are required to by law, or if continuing would
         put another person at risk. Where practical we will tell you why and give you a chance to
-        respond. Sections 6, 7, 11, 12, 13 and 16 survive termination.
+        respond. Sections 4a, 6, 7, 11, 12, 13 and 16 survive termination.
       </p>
 
       <h2 id="changes">15. Changes to these Terms</h2>

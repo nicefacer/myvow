@@ -15,6 +15,7 @@ import {
 import { isBoostPlacement, LEGACY_TIER_DAYS } from '@/lib/pricing/boost-pricing'
 import { payAffiliateRewardIfDue } from '@/lib/referral-rewards'
 import { markSalePaid } from '@/lib/course-builder/sales'
+import { activateChurchSubscription, isSellableChurchTier } from '@/lib/church/subscription'
 import { markOrderPaid } from '@/lib/coach-products/orders'
 import { markShopOrderPaid } from '@/lib/shop/orders'
 import { publishListing } from '@/lib/listings/listings'
@@ -168,6 +169,20 @@ export async function handleCheckoutCompleted(
       // qualify, which is exactly this payment kind. A no-op for anyone not
       // referred, and idempotent against a redelivered webhook.
       await payAffiliateRewardIfDue(userId)
+      return
+    }
+
+    case 'church_subscription': {
+      const churchId = session.metadata?.churchId
+      const tier = session.metadata?.tier
+      if (!churchId || !isSellableChurchTier(tier)) return
+      // Idempotent: a redelivered event writes the same plan, seats and ids.
+      await activateChurchSubscription({
+        churchId,
+        tier,
+        stripeCustomerId: typeof session.customer === 'string' ? session.customer : null,
+        stripeSubscriptionId: typeof session.subscription === 'string' ? session.subscription : null,
+      })
       return
     }
 

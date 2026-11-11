@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { rateLimit } from '@/lib/rate-limit'
-import { sendVerificationEmail, sendWelcomeEmail } from '@/lib/email'
+import { brandForRequest, sendAccountVerificationEmail, sendAccountWelcomeEmail } from '@/lib/auth-brand'
 import { createToken } from '@/lib/tokens'
 import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
@@ -11,15 +12,66 @@ import { linkReferredFriend } from '@/lib/friends/referral-onboarding'
 import { regionForCountry } from '@/lib/residency/regions'
 import { sealIdentity } from '@/lib/identity'
 
+/**
+ * Prisma failures that mean "the database was not reachable", as opposed to a
+ * bug in this handler.
+ *
+ * Kept to the genuinely transient ones. P1000 (bad credentials) and P1010
+ * (access denied) are configuration problems that will not fix themselves, so
+ * telling the caller to try again in a moment would be a lie.
+ */
+const UNREACHABLE_PRISMA_CODES = new Set(['P1001', 'P1002', 'P1017'])
+
+function databaseUnreachable(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const { name, code } = err as { name?: unknown; code?: unknown }
+  // Thrown when the client cannot establish a connection at all; it carries no
+  // code, which is why the name is checked as well.
+  if (name === 'PrismaClientInitializationError') return true
+  return typeof code === 'string' && UNREACHABLE_PRISMA_CODES.has(code)
+}
+
+/**
+ * The handler had no error handling, so an unreachable database escaped as
+ * Next's default 500 with an EMPTY body -- and the register page, which reads
+ * `data.error`, could only fall back to "Registration failed." The caller was
+ * told nothing it could act on about a condition that clears by itself.
+ *
+ * Two answers, because they ask different things of the caller: an outage is
+ * 503 and worth retrying in a moment, a bug is 500 and is not. Both are
+ * generic by construction -- the real error is logged and never returned,
+ * since a Prisma message can carry the database host or the DSN and this body
+ * goes to an unauthenticated caller.
+ */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  try {
+    return await register(request)
+  } catch (err) {
+    console.error('[register] could not create the account', err)
+
+    if (databaseUnreachable(err)) {
+      return NextResponse.json(
+        { error: 'We could not create your account just now. Please try again in a moment.' },
+        { status: 503 }
+      )
+    }
+
+    return NextResponse.json(
+      { error: 'Something went wrong creating your account. Please contact support if this continues.' },
+      { status: 500 }
+    )
+  }
+}
+
+async function register(request: NextRequest) {
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `register:${ip}`, limit: 5, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
   }
 
   const body = await request.json()
-  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry } = body
+  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry, acceptedTerms } = body
 
   // Captcha first — no account work happens for a failed challenge.
   const captcha = await verifyCapToken(captchaToken)
@@ -29,6 +81,17 @@ export async function POST(request: NextRequest) {
 
   if (!firstName || !lastName || !email || !password) {
     return NextResponse.json({ error: 'All fields are required' }, { status: 400 })
+  }
+
+  // The owner's rule (2026-11-06): nobody gets an account without ticking
+  // the Terms box, including section 4a (AI makes mistakes). Checked here and
+  // not only in the form, because the form is not the only thing that can
+  // POST to this route. Strictly `true`: a string "false" is truthy.
+  if (acceptedTerms !== true) {
+    return NextResponse.json(
+      { error: 'Please read and accept the Terms & Conditions to create an account.' },
+      { status: 400 }
+    )
   }
 
   // Optional, and only ever a two-letter code. Left null when not supplied:
@@ -97,6 +160,19 @@ export async function POST(request: NextRequest) {
     ipAddress: ip,
   })
 
+  // The record that this person ticked the box, and when. The Terms carry
+  // their own date line, so the version accepted is recoverable from the date.
+  await logAudit({
+    userId: user.id,
+    userEmail: normalizedEmail,
+    action: 'CREATE',
+    entity: 'TermsAcceptance',
+    entityId: user.id,
+    changes: { acceptedTerms: { new: true } },
+    ipAddress: ip,
+    userAgent: request.headers.get('user-agent') ?? undefined,
+  })
+
   // Attribute the referral, if the signup carried one -- both the aggregate
   // counter and (Slice 5) the specific member, for the affiliate payout.
   await recordReferralConversion(referralCode, user.id)
@@ -107,14 +183,23 @@ export async function POST(request: NextRequest) {
   await linkReferredFriend(user.id, referralCode)
 
   // Verification email is the gate; the welcome note is a nicety.
+  //
+  // Both are sent under the brand of the host this POST arrived on. This one
+  // endpoint serves every front door -- /register on the main site and /signup
+  // on chatrestore.<host> -- and it used to answer both as MyVow, so someone
+  // who signed up for the model was sent MyVow's mail and a confirmation link
+  // that landed them in the members area of the main site instead of the
+  // workspace they came for. The account created is the same either way; only
+  // the envelope and the link's host differ. See src/lib/auth-brand.ts.
+  const brand = brandForRequest(request)
   const token = await createToken('verify-email', normalizedEmail)
   try {
-    await sendVerificationEmail({ to: normalizedEmail, name: firstName, token })
+    await sendAccountVerificationEmail({ brand, to: normalizedEmail, name: firstName, token })
   } catch (err) {
     console.error('[register] verification email failed', err)
   }
   try {
-    await sendWelcomeEmail({ to: normalizedEmail, name: firstName })
+    await sendAccountWelcomeEmail({ brand, to: normalizedEmail, name: firstName })
   } catch {
     /* non-fatal */
   }

@@ -27,7 +27,7 @@ export default function AiFundingPage() {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_45%_at_50%_0%,hsl(var(--mv-rose)/0.18),transparent_70%)]"
         />
         <div className="container relative mx-auto px-4 py-20 md:py-24">
-          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose">Funding</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-mv-rose-ink">Funding</p>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-tight md:text-5xl">
             Where machine meets the Word
           </h1>
@@ -44,7 +44,7 @@ export default function AiFundingPage() {
                 className="rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-5"
               >
                 <p className="text-2xl font-bold">{item.value}</p>
-                <p className="mt-0.5 text-xs uppercase tracking-wider text-white/40">
+                <p className="mt-0.5 text-xs uppercase tracking-wider text-white/70">
                   {item.label}
                 </p>
               </div>
@@ -84,7 +84,7 @@ export default function AiFundingPage() {
       <section className="border-b border-white/10">
         <div className="container mx-auto px-4 py-20">
           <div className="flex items-center gap-3">
-            <Wallet className="h-5 w-5 text-mv-rose" />
+            <Wallet className="h-5 w-5 text-mv-rose-ink" />
             <h2 className="font-serif text-3xl font-bold">What the money does</h2>
           </div>
           <p className="mt-3 max-w-2xl text-white/55">
@@ -116,7 +116,7 @@ export default function AiFundingPage() {
 
           <a
             href={`${MAIN_SITE}/chatrestore-funding/deck`}
-            className="mt-10 inline-flex items-center gap-2 text-sm font-semibold text-mv-rose hover:text-mv-rose-soft"
+            className="mt-10 inline-flex items-center gap-2 text-sm font-semibold text-mv-rose-ink hover:text-mv-rose-soft"
           >
             Review the six-slide investor deck <ArrowRight className="h-4 w-4" />
           </a>
@@ -146,7 +146,7 @@ export default function AiFundingPage() {
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {RISKS.map((risk) => (
               <div key={risk.title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-7">
-                <risk.icon className="h-6 w-6 text-mv-rose" />
+                <risk.icon className="h-6 w-6 text-mv-rose-ink" />
                 <h3 className="mt-5 text-lg font-semibold">{risk.title}</h3>
                 <p className="mt-3 text-sm leading-relaxed text-white/60">{risk.body}</p>
               </div>

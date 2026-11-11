@@ -35,7 +35,7 @@ export default async function EarningsPage() {
       <WalletPanel />
 
       <p className="text-xs text-slate-500 flex items-start gap-2">
-        <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+        <ShieldCheck className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
         These figures are your MyVow wallet, not tax advice. Consult an accountant about your own obligations.
       </p>
     </div>

@@ -60,6 +60,10 @@ export async function deleteAccount(userId: string) {
     // fired and a full transcript of someone's marriage crisis survived their
     // own deletion request. Messages cascade from the thread.
     await tx.aiConversation.deleteMany({ where: { userId } })
+    // Agreements made in those threads. They key to the thread by id only, on
+    // purpose, so nothing cascades to them -- and the User row is anonymised
+    // rather than deleted, so its cascade never fires either.
+    await tx.conversationAgreement.deleteMany({ where: { userId } })
 
     // The sealed identity record. Dropping it is what completes erasure for
     // counseling history: counseling_sessions and counseling_messages key off

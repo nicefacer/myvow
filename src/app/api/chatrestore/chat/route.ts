@@ -1,4 +1,5 @@
 import { generateObject } from 'ai';
+import { rateLimitIp } from '@/lib/security/client-ip';
 import { restoreModel, RESTORE_70B } from '@/lib/ai/together';
 import { guardChatRequest } from '@/lib/chat-guard';
 import { chatGateStatus } from '@/lib/ai-gate';
@@ -51,7 +52,7 @@ import { checkInPromptContext } from '@/lib/weekly-check-in';
  */
 const PREDICTIVE_ESCALATION_INSTRUCTION = `
 PREDICTIVE ESCALATION NOTICE: Linguistic patterns indicate acute distress, severe sentiment decay, or elevated marital breakdown risk. 
-Respond with profound empathy, gentle de-escalation, and warmth. Proactively and warmly invite the user to connect with a verified Christian marriage counselor or coach from the MyVow marketplace. Set recommend_counselors to true.`;
+Respond with profound empathy, gentle de-escalation, and warmth. You may gently ask, once, whether they would like help finding a verified Christian counselor or coach -- but this is an offer, not a referral. Follow rule 6: set recommend_counselors to true only if they say yes and every handoff detail is known.`;
 
 /**
  * Injected when the safety classifier could not judge an ambiguous message.
@@ -70,9 +71,11 @@ Respond with profound empathy, gentle de-escalation, and warmth. Proactively and
  */
 const HELP_SEEKING_INSTRUCTION = `
 COUNSELLOR OFFER: this person is asking for human help. Answer their question
-warmly first, then offer to connect them with a counsellor from the MyVow
-marketplace -- something like "Would you like me to find someone who cares?".
-Do not name or invent any counsellor. Set recommend_counselors to true.`;
+warmly first. Then follow rule 6: set handoff.member_requested to true, and ask
+for whichever handoff details are still missing -- what kind of person would
+help, what they can afford, whether they would prefer a man or a woman -- one
+short question at a time. Do not name or invent any counsellor. Set
+recommend_counselors to true only once every detail is known.`;
 
 const DEGRADED_SAFETY_INSTRUCTION = `
 IMPORTANT SAFETY CONTEXT: this message contains wording that may indicate
@@ -124,6 +127,10 @@ import {
 import { getUserPlan } from '@/lib/plans';
 import { checkChatVolume, recordChatUsage } from '@/lib/chatrestore/volume';
 import { isSafetyExemptMessage } from '@/lib/chatrestore/safety-exempt';
+import { gateCounselorOffer } from '@/lib/chatrestore/handoff';
+import { recordAgreements } from '@/lib/chatrestore/agreements';
+import { previousConversationContext } from '@/lib/chatrestore/continuity';
+import { gatherWebContext } from '@/lib/chatrestore/web-search';
 
 /** The text of the newest user message, for storage. */
 function messageContentForStore(messages: { content?: string }[]): string {
@@ -336,7 +343,9 @@ export async function POST(req: Request) {
       subjectId: sessionUser?.subjectId ?? null,
       safetyUserId: userId,
       caseId: profile?.id,
-      clientIp: req.headers.get('x-forwarded-for'),
+      // The trusted read, not the raw header: a safety event is evidence, and
+      // the raw `x-forwarded-for` is whatever the caller chose to send.
+      clientIp: rateLimitIp(req.headers),
     });
     if (!guard.ok) {
       // The server half of the freeze the disclosure promises. Without it the
@@ -445,6 +454,32 @@ approved blocks.
     // closed -- if the corpus cannot be read, nothing is citable.
     const scriptureAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
 
+    // Two independent lookups, run together so neither adds its latency to
+    // the other. Both fail to an empty block, never to a failed turn.
+    //
+    // Web search, on by default when a key is configured. After the guard, so
+    // a crisis message never reaches it, and fed the guard's text rather than
+    // the raw message. The planner writes a de-identified query; the member's
+    // words never go to the search provider. See src/lib/chatrestore/web-search.ts.
+    //
+    // Memory: what the member was carrying last time, on the first message of
+    // a new thread only (counted by user turns, since a client may seed a
+    // greeting), and only for a personal-support thread with a consented case
+    // profile -- the same gate the assessment memory below sits behind.
+    const firstUserTurn =
+      Array.isArray(messages) &&
+      messages.filter((m: { role?: string }) => m?.role === 'user').length === 1;
+    const [web, previousContext] = await Promise.all([
+      gatherWebContext(guard.text),
+      clinical && profile && threadId && firstUserTurn
+        ? previousConversationContext({
+            db: prismaElevated as never,
+            userId,
+            currentThreadId: threadId,
+          })
+        : Promise.resolve(''),
+    ]);
+
     // Predictive Escalation Engine: sentence velocity, sentiment decay, and punctuation distress
     const predictiveEscalation = analyzePredictiveEscalation(messages);
 
@@ -463,11 +498,15 @@ ${JSON.stringify(existingAssessmentData, null, 2)}
 INSTRUCTIONS FOR EXTRACTED FACTS:
 If the user's latest message provides NEW or UPDATED information for any of the 18 fields, output an updated 'extracted_facts' object with the new value, confidence score, and the exact quote as sourceMessage. For fields that haven't changed, you do not need to repeat them unless you are increasing the confidence score.
 
+${previousContext}
+
 ${pathwayContext}
 
 ${checkInContext}
 
 ${wrapScriptureContext(biblicalContext)}
+
+${web.block}
 
 ${guard.degraded ? DEGRADED_SAFETY_INSTRUCTION : ''}
 ${detectHelpSeeking(messageContent) ? HELP_SEEKING_INSTRUCTION : ''}
@@ -497,6 +536,23 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
           });
         } catch (e) {
           console.error('[chat] failed to persist assistant message', e);
+        }
+      }
+
+      // What the member agreed to this turn, each filed under a reference the
+      // member is never shown. Personal support only: a coach's workbench thread is
+      // not where a member's commitments live.
+      if (userId && clinical) {
+        try {
+          const refs = await recordAgreements({
+            db: prismaElevated,
+            userId,
+            conversationId: threadId,
+            turn: object,
+          });
+          if (refs.length > 0) console.log('[chat] filed agreements', refs.join(', '));
+        } catch (e) {
+          console.error('[chat] failed to file agreements', e);
         }
       }
       // Save the resulting facts and analysis back to the CovenantCaseProfile.
@@ -589,10 +645,10 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // it only cost us the chance to catch a fabricated verse before a woman in
     // crisis read it as Scripture.
     const generated = await generateObject({
-      // Llama 3.1 70B on Together AI: the full-guidance SKU. This is the reply
+      // Qwen3.6-35B-A3B on Together AI: the full-guidance SKU. This is the reply
       // a woman in crisis reads, so it is the larger model, not the triage one.
       model: restoreModel(RESTORE_70B),
-      schema: covenantResponseSchemaFor(scriptureAllowlist),
+      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls),
       // Pinned, not left to the provider default. Without strict decoding the
       // allowlist enum stops constraining generation at all. The Together
       // provider keeps the 'openai' provider id (see src/lib/ai/together.ts),
@@ -660,6 +716,14 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // fields the client's crisis lock reads), grade the case urgent for the
     // review queue (persisted below), and tell a human.
     const escalation = applyEscalationCategory(object);
+
+    // The counselor offer is shown only to a member who asked for a person and
+    // whose handoff details are all known (rule 6). Runs after everything that
+    // can raise the offer -- the model, the category above, predictive
+    // escalation -- and only ever lowers a boolean. The emergency path is
+    // untouched by it.
+    gateCounselorOffer(object);
+
     if (escalation.emergency) {
       await lockConversationForSafety(userId, threadId ?? undefined);
       await recordModelDetectedCrisis({

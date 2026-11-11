@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { userFromSession, isAdminRole } from '@/lib/security/session-user'
 
 export async function DELETE(request: NextRequest) {
   const session = await getServerSession(authOptions)
-  const userRole = session ? (session.user as any).role : null
+  // Role from the database, not the session token: see src/lib/security/session-user.ts.
+  const userRole = (await userFromSession(session))?.role ?? null
   
   if (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

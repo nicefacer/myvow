@@ -10,11 +10,13 @@
 import { useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, Circle, Film, Loader2, Plus, Square, CheckSquare, Trash2 } from 'lucide-react'
 import { RichTextEditor } from './RichTextEditor'
-import { uploadMedia, mediaUrl } from './builder-api'
+import { uploadMedia } from './builder-api'
 import { itemId } from '@/lib/course-builder/ids'
 import type { ActivityContent, ActivityType, Question, QuestionKind } from '@/lib/course-builder/schemas'
 import { questionGaps } from '@/lib/course-builder/readiness'
 import { toast } from '@/components/ui/use-toast'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
+import { CaptionUploader } from '@/components/media/CaptionUploader'
 
 type EditorProps<T extends ActivityType> = {
   content: ActivityContent[T]
@@ -53,13 +55,13 @@ function RowActions({
   if (readOnly) return null
   return (
     <div className="flex items-center gap-1 shrink-0">
-      <button type="button" className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}>
+      <button type="button" className="p-1 text-slate-500 hover:text-slate-700 disabled:opacity-30" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}>
         <ArrowUp className="w-4 h-4" />
       </button>
-      <button type="button" className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
+      <button type="button" className="p-1 text-slate-500 hover:text-slate-700 disabled:opacity-30" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
         <ArrowDown className="w-4 h-4" />
       </button>
-      <button type="button" className="p-1 text-slate-400 hover:text-red-600" onClick={onRemove} aria-label={`Remove ${label}`}>
+      <button type="button" className="p-1 text-slate-500 hover:text-red-600" onClick={onRemove} aria-label={`Remove ${label}`}>
         <Trash2 className="w-4 h-4" />
       </button>
     </div>
@@ -155,7 +157,7 @@ export function QuestionEditor({ question, onChange, readOnly }: { question: Que
                 {!readOnly && q.options.length > 2 && (
                   <button
                     type="button"
-                    className="p-1 text-slate-400 hover:text-red-600"
+                    className="p-1 text-slate-500 hover:text-red-600"
                     aria-label="Remove answer"
                     onClick={() =>
                       set({
@@ -197,7 +199,7 @@ export function QuestionEditor({ question, onChange, readOnly }: { question: Que
             <div key={i} className="flex items-center gap-2">
               <input className={inputClass} value={a} maxLength={200} disabled={readOnly} aria-label={`Accepted answer ${i + 1}`} onChange={(e) => set({ acceptedAnswers: q.acceptedAnswers.map((x, j) => (j === i ? e.target.value : x)) })} />
               {!readOnly && q.acceptedAnswers.length > 1 && (
-                <button type="button" className="p-1 text-slate-400 hover:text-red-600" aria-label="Remove accepted answer" onClick={() => set({ acceptedAnswers: q.acceptedAnswers.filter((_, j) => j !== i) })}>
+                <button type="button" className="p-1 text-slate-500 hover:text-red-600" aria-label="Remove accepted answer" onClick={() => set({ acceptedAnswers: q.acceptedAnswers.filter((_, j) => j !== i) })}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
@@ -248,7 +250,7 @@ export function QuizEditor({ content, onChange, readOnly }: EditorProps<'QUIZ'>)
       <div className="grid gap-3 sm:grid-cols-[1fr_140px_auto] items-end">
         <div>
           <label className={labelClass} htmlFor={`${uid}-instructions`}>Instructions</label>
-          <input id={`${uid}-instructions`} className={inputClass} value={content.instructions} maxLength={2000} disabled={readOnly} onChange={(e) => set({ instructions: e.target.value })} placeholder="e.g. Answer these questions to check your understanding." />
+          <input aria-label="Instructions" id={`${uid}-instructions`} className={inputClass} value={content.instructions} maxLength={2000} disabled={readOnly} onChange={(e) => set({ instructions: e.target.value })} placeholder="e.g. Answer these questions to check your understanding." />
         </div>
         <div>
           <label className={labelClass} htmlFor={`${uid}-pass`}>Pass mark %</label>
@@ -304,7 +306,7 @@ function PromptListEditor({
     <div className="space-y-2">
       {prompts.map((p, i) => (
         <div key={p.id} className="flex items-start gap-2">
-          <span className="mt-2 w-6 text-right text-sm font-semibold text-slate-400">{i + 1}.</span>
+          <span className="mt-2 w-6 text-right text-sm font-semibold text-slate-500">{i + 1}.</span>
           <textarea className={inputClass} rows={2} maxLength={1000} value={p.text} disabled={readOnly} aria-label={`${noun} ${i + 1}`} onChange={(e) => onChange(prompts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} placeholder={`Write a ${noun}...`} />
           <RowActions index={i} count={prompts.length} label={noun} readOnly={readOnly} onMove={(d) => onChange(move(prompts, i, d))} onRemove={() => onChange(prompts.filter((_, j) => j !== i))} />
         </div>
@@ -395,9 +397,9 @@ export function WorksheetEditor({ content, onChange, courseId, readOnly }: Edito
                 {f.options.map((o, oi) => (
                   <div key={oi} className="flex items-center gap-2">
                     <Square className="w-4 h-4 text-slate-300" />
-                    <input className={inputClass} value={o} maxLength={200} disabled={readOnly} onChange={(e) => setField(i, { options: f.options.map((x, j) => (j === oi ? e.target.value : x)) })} />
+                    <input aria-label={`Checklist item ${oi + 1}`} className={inputClass} value={o} maxLength={200} disabled={readOnly} onChange={(e) => setField(i, { options: f.options.map((x, j) => (j === oi ? e.target.value : x)) })} />
                     {!readOnly && (
-                      <button type="button" className="p-1 text-slate-400 hover:text-red-600" aria-label="Remove item" onClick={() => setField(i, { options: f.options.filter((_, j) => j !== oi) })}>
+                      <button type="button" className="p-1 text-slate-500 hover:text-red-600" aria-label="Remove item" onClick={() => setField(i, { options: f.options.filter((_, j) => j !== oi) })}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -476,6 +478,8 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
   const set = (patch: Partial<ActivityContent['VIDEO']>) => onChange({ ...content, ...patch })
   const uid = useId()
   const [progress, setProgress] = useState<number | null>(null)
+  // Bumped when captions change so the preview re-reads its caption track.
+  const [captionsVersion, setCaptionsVersion] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
   async function upload(file: File) {
@@ -495,7 +499,7 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
       <div>
         <p className={labelClass}>Video file</p>
         {content.mediaId ? (
-          <video src={mediaUrl(content.mediaId)} controls preload="metadata" className="w-full rounded-xl bg-black max-h-[420px]" />
+          <CaptionedVideo mediaId={content.mediaId} captionsVersion={captionsVersion} controls preload="metadata" className="w-full rounded-xl bg-black max-h-[420px]" />
         ) : (
           <div className="rounded-xl border-2 border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
             <Film className="w-8 h-8 mx-auto mb-2 text-slate-300" />
@@ -512,7 +516,7 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
                 <Loader2 className="w-4 h-4 animate-spin" /> Uploading {Math.round(progress * 100)}%
               </span>
             )}
-            <input
+            <input aria-label="Upload video file"
               ref={input}
               type="file"
               accept="video/mp4,video/webm,video/quicktime"
@@ -526,6 +530,16 @@ export function VideoEditor({ content, onChange, courseId, readOnly }: EditorPro
           </div>
         )}
       </div>
+      {content.mediaId && (
+        <div>
+          <p className={labelClass}>Captions</p>
+          {readOnly ? (
+            <p className="text-sm text-slate-500">Captions can be changed while the course is a draft.</p>
+          ) : (
+            <CaptionUploader key={content.mediaId} mediaId={content.mediaId} onChange={() => setCaptionsVersion((v) => v + 1)} />
+          )}
+        </div>
+      )}
       <div>
         <label className={labelClass} htmlFor={`${uid}-transcript`}>Transcript (recommended for accessibility)</label>
         <textarea id={`${uid}-transcript`} className={inputClass} rows={5} maxLength={50_000} value={content.transcript} disabled={readOnly} onChange={(e) => set({ transcript: e.target.value })} />

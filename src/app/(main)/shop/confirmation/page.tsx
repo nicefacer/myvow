@@ -2,6 +2,13 @@ import Link from 'next/link'
 import { CheckCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { noindexMetadata } from '@/lib/seo'
+
+/**
+ * The last step of a checkout. It means nothing to anyone who did not just
+ * buy something.
+ */
+export const metadata = noindexMetadata('Order confirmed')
 
 export default function OrderConfirmationPage() {
   return (

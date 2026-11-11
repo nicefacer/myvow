@@ -5,7 +5,9 @@
 /**
  * The things that can silently break a published policy.
  *
- * 1. A link in the footer to a page that does not exist.
+ * 1. A link in the footer to a page that does not exist. Thirteen entries
+ *    are listed on every host; a typo in one href is a 404 a reader meets
+ *    while looking for the document that tells them their rights.
  *
  * 2. A policy that works on the main host and 404s on the other two. The
  *    product subdomains rewrite unknown paths into their own tree, so
@@ -43,13 +45,23 @@ const PATHS = LEGAL_LINKS.map((link) => link.href)
 const ALL_PATHS = [...PATHS, ...RETIRED_LEGAL_PATHS]
 
 /** The six documents the owner settled on, in the order they were given. */
-const THE_SIX = [
+/**
+ * Every published policy, in the order LEGAL_LINKS lists them. Contact Us is
+ * appended by the assertion: it is a navigation link, not a document.
+ */
+const THE_PUBLISHED_POLICIES = [
   'Terms & Conditions',
+  'Terms of Service: Consumer',
+  'Terms of Service: Commercial',
+  'Terms of Service: US K-12',
+  'Data Processing Agreement: US K-12',
   'License',
+  'Usage Policy',
+  'Responsible AI Policy',
   'Privacy Policy',
   'Cookie Preferences',
   'Refund Policy',
-  'Responsible AI Policy',
+  'Responsible Disclosure Policy',
 ]
 
 beforeEach(() => {
@@ -67,9 +79,37 @@ describe('the footer policy list', () => {
     expect(source('src/app/ai/(site)/layout.tsx')).toContain('links: LEGAL_LINKS')
   })
 
-  it('is the six documents, in order, plus the contact form', () => {
+  it('names the six agreements and policies published on 31 October 2026', () => {
+    // The consumer/commercial split, the school pair, the one conduct list and
+    // the disclosure policy. Asserted by label as well as path because the
+    // label is what a reader scans for, and "Terms of Service: Consumer"
+    // silently becoming "Consumer Terms" is a change to a published document's
+    // name rather than a rename of a nav item.
+    expect(LEGAL_LINKS).toEqual(
+      expect.arrayContaining([
+        { href: '/consumer-terms', label: 'Terms of Service: Consumer' },
+        { href: '/commercial-terms', label: 'Terms of Service: Commercial' },
+        { href: '/k12-terms', label: 'Terms of Service: US K-12' },
+        { href: '/k12-dpa', label: 'Data Processing Agreement: US K-12' },
+        { href: '/usage-policy', label: 'Usage Policy' },
+        { href: '/responsible-disclosure', label: 'Responsible Disclosure Policy' },
+      ])
+    )
+  })
+
+  it('carries no off-site destination in the policy list', () => {
+    // FOOTER_LINKS.resources holds one deliberately external entry (Google's
+    // preferred-sources setting). A policy is never external: an agreement
+    // served from someone else's domain is not ours to publish.
+    for (const link of LEGAL_LINKS) {
+      expect(link.external).toBeUndefined()
+      expect(link.href.startsWith('/')).toBe(true)
+    }
+  })
+
+  it('is every published policy, in order, plus the contact form', () => {
     const labels = LEGAL_LINKS.map((link) => link.label)
-    expect(labels).toEqual([...THE_SIX, 'Contact Us'])
+    expect(labels).toEqual([...THE_PUBLISHED_POLICIES, 'Contact Us'])
   })
 
   it('no longer offers the three that were folded in', () => {

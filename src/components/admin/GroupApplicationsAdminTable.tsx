@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { Loader2, CheckCircle, XCircle } from 'lucide-react'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 type Application = {
   id: string
@@ -104,7 +105,7 @@ export function GroupApplicationsAdminTable() {
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm">
+          <TableScroll label="Table"><table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Group</th>
@@ -133,7 +134,7 @@ export function GroupApplicationsAdminTable() {
                     <td className="px-4 py-3 align-top text-slate-700">{app.attestedMemberCount}</td>
                     <td className="px-4 py-3 align-top">
                       <span className={statusClass(app.status)}>{app.status}</span>
-                      {app.reviewNote && <p className="text-xs text-slate-400 mt-0.5">{app.reviewNote}</p>}
+                      {app.reviewNote && <p className="text-xs text-slate-500 mt-0.5">{app.reviewNote}</p>}
                     </td>
                     <td className="px-4 py-3 align-top">
                       {app.status === 'PENDING' ? (
@@ -179,14 +180,14 @@ export function GroupApplicationsAdminTable() {
                           </div>
                         )
                       ) : (
-                        <span className="text-xs text-slate-400">Reviewed</span>
+                        <span className="text-xs text-slate-500">Reviewed</span>
                       )}
                     </td>
                   </tr>
                 )
               })}
             </tbody>
-          </table>
+          </table></TableScroll>
         </div>
       )}
     </div>

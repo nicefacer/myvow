@@ -104,7 +104,10 @@ describe('/church claims', () => {
   it('says the platform is not yet available rather than implying it is live', () => {
     render(<ChurchB2BPage />)
     expect(pageText()).toMatch(/not yet open to churches/)
-    expect(pageText()).toMatch(/Church billing is not connected yet/)
+    // Billing runs through Stripe from the church dashboard once a church is
+    // set up; the page says so rather than offering a buy button here.
+    expect(pageText()).toMatch(/subscribes to Community or Impact by card from the church dashboard, through Stripe/)
+    expect(pageText()).toMatch(/Enterprise is agreed with each network directly/)
   })
 
   it('has metadata true to the page', () => {

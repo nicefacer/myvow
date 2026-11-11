@@ -6,17 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Calendar, MapPin, Users, Clock, Video, ChevronRight } from 'lucide-react'
-import { sampleEventsByDate, isOnline, type DisplayEvent } from '@/lib/events-directory'
-
-/** Keys match the EventType enum in prisma/schema.prisma. */
-const EVENT_TYPE_COLORS: Record<string, string> = {
-  WORKSHOP: 'bg-rose-200 text-plum-900',
-  SEMINAR: 'bg-plum-100 text-plum-800',
-  CONFERENCE: 'bg-rose-100 text-rose-700',
-  RETREAT: 'bg-leaf-100 text-leaf-700',
-  WEBINAR: 'bg-mv-mist text-mv-plum',
-  COMMUNITY_EVENT: 'bg-plum-100 text-plum-700',
-}
+import {
+  sampleEventsByDate,
+  isOnline,
+  EVENT_TYPE_COLORS,
+  eventTypeLabel as label,
+  type DisplayEvent,
+} from '@/lib/events-directory'
 
 const TYPES = [
   'All',
@@ -27,14 +23,6 @@ const TYPES = [
   'WEBINAR',
   'COMMUNITY_EVENT',
 ] as const
-
-function label(type: string): string {
-  if (type === 'All') return 'All'
-  return type
-    .split('_')
-    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
-    .join(' ')
-}
 
 export default function EventsPage() {
   const [events, setEvents] = useState<DisplayEvent[]>([])
@@ -86,7 +74,7 @@ export default function EventsPage() {
     <div className="min-h-screen bg-mv-mist-soft">
       <section className="mv-gradient-hero text-white py-16">
         <div className="container mx-auto px-4 text-center">
-          <Calendar className="h-10 w-10 mx-auto mb-4 text-mv-rose" />
+          <Calendar className="h-10 w-10 mx-auto mb-4 text-mv-rose-soft" />
           <h1 className="text-4xl font-bold font-serif mb-4">Upcoming Events</h1>
           <p className="text-white/75 max-w-2xl mx-auto">
             Workshops, retreats and quiet evenings of prayer. All are welcome.
@@ -112,7 +100,7 @@ export default function EventsPage() {
         </div>
 
         {usingSamples && !loading && events.length > 0 && (
-          <p className="text-xs text-mv-ink/60 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
+          <p className="text-xs text-mv-ink/65 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 mb-6">
             Showing sample events — none have been published yet. Real events replace these as soon
             as they are created in the admin panel.
           </p>
@@ -133,7 +121,7 @@ export default function EventsPage() {
             ))}
           </div>
         ) : events.length === 0 ? (
-          <div className="text-center py-20 text-mv-ink/50">
+          <div className="text-center py-20 text-mv-ink/65">
             <Calendar className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p className="text-lg">No upcoming events</p>
             <p className="text-sm">Try a different category, or check back soon.</p>
@@ -150,7 +138,7 @@ export default function EventsPage() {
                 <Card key={event.id} className="hover:shadow-md transition-shadow">
                   <CardContent className="flex flex-col sm:flex-row gap-6 p-6">
                     <div className="w-20 h-20 bg-mv-mist rounded-lg flex flex-col items-center justify-center flex-shrink-0 border border-mv-plum/10">
-                      <span className="text-xs font-semibold text-mv-plum/70 uppercase">
+                      <span className="text-xs font-semibold text-mv-plum/80 uppercase">
                         {month}
                       </span>
                       <span className="text-2xl font-bold text-mv-plum">{day}</span>
@@ -182,7 +170,7 @@ export default function EventsPage() {
                       <h3 className="text-lg font-bold text-mv-plum">{event.title}</h3>
                       <p className="text-sm text-mv-ink/70 line-clamp-2 mt-1">{event.description}</p>
 
-                      <div className="flex flex-wrap gap-4 mt-2 text-xs text-mv-ink/55">
+                      <div className="flex flex-wrap gap-4 mt-2 text-xs text-mv-ink/65">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
                           {time}

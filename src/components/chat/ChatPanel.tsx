@@ -62,7 +62,7 @@ export function ChatPanel({
 
   return (
     <div className="space-y-3">
-      <div className="max-h-96 min-h-40 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 space-y-2" aria-label="Messages">
+      <div className="max-h-96 min-h-40 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 space-y-2" role="log" aria-label="Messages" aria-relevant="additions">
         {loading ? (
           <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-plum-400" /></div>
         ) : messages.length === 0 ? (
@@ -79,7 +79,7 @@ export function ChatPanel({
                   ) : m.attachmentMediaId ? (
                     <MessageMedia mediaId={m.attachmentMediaId} kind={m.kind} />
                   ) : null}
-                  <p className="text-[10px] text-slate-400 mt-0.5">{formatDate(m.createdAt)}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{formatDate(m.createdAt)}</p>
                 </div>
               </div>
             )

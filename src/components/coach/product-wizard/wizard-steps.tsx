@@ -80,8 +80,8 @@ export function StepBasic({ draft, patch }: { draft: ProductDraft; patch: Patch 
   }
   return (
     <div className="space-y-5">
-      <div>
-        <label className={label}>Short tagline</label>
+      <label className="block">
+        <span className={label}>Short tagline</span>
         <input
           className={input}
           value={draft.tagline}
@@ -89,20 +89,20 @@ export function StepBasic({ draft, patch }: { draft: ProductDraft; patch: Patch 
           placeholder="Helping couples rebuild trust."
           onChange={(e) => patch({ tagline: e.target.value })}
         />
-      </div>
+      </label>
       <div className="grid sm:grid-cols-2 gap-4">
-        <div>
-          <label className={label}>Category</label>
+        <label className="block">
+          <span className={label}>Category</span>
           <input className={input} value={draft.category} onChange={(e) => patch({ category: e.target.value })} />
-        </div>
-        <div>
-          <label className={label}>Subcategory</label>
+        </label>
+        <label className="block">
+          <span className={label}>Subcategory</span>
           <input className={input} value={draft.subcategory} onChange={(e) => patch({ subcategory: e.target.value })} />
-        </div>
-        <div>
-          <label className={label}>Language</label>
+        </label>
+        <label className="block">
+          <span className={label}>Language</span>
           <input className={input} value={draft.language} onChange={(e) => patch({ language: e.target.value })} />
-        </div>
+        </label>
       </div>
       <div>
         <p className={label}>Delivery method</p>
@@ -130,11 +130,13 @@ export function StepBasic({ draft, patch }: { draft: ProductDraft; patch: Patch 
 export function StepDescription({ draft, patch }: { draft: ProductDraft; patch: Patch }) {
   return (
     <div>
-      <label className={label}>Describe your service</label>
-      <p className="text-xs text-slate-500 mb-2">
+      <label htmlFor="wizard-description" className={label}>Describe your service</label>
+      <p id="wizard-description-hint" className="text-xs text-slate-500 mb-2">
         Who it&rsquo;s for, the problem it solves, what happens in sessions, and the outcomes.
       </p>
       <textarea
+        id="wizard-description"
+        aria-describedby="wizard-description-hint"
         className={`${input} min-h-[220px] leading-relaxed`}
         value={draft.description}
         maxLength={20000}
@@ -159,7 +161,7 @@ function EditableList({
     <div className="space-y-2">
       {items.map((item, i) => (
         <div key={i} className="flex gap-2">
-          <input
+          <input aria-label={`${addLabel.replace(/^Add /, '')} ${i + 1}`}
             className={input}
             value={item}
             placeholder={placeholder}
@@ -167,8 +169,8 @@ function EditableList({
           />
           <button
             type="button"
-            aria-label="Remove"
-            className="shrink-0 rounded-xl border border-slate-200 px-3 text-slate-400 hover:text-rose-500 hover:border-rose-200"
+            aria-label={`Remove ${addLabel.replace(/^Add /, '')} ${i + 1}`}
+            className="shrink-0 rounded-xl border border-slate-200 px-3 text-slate-500 hover:text-rose-500 hover:border-rose-200"
             onClick={() => onChange(items.filter((_, j) => j !== i))}
           >
             <X className="w-4 h-4" />
@@ -189,7 +191,7 @@ function EditableList({
 export function StepBenefits({ draft, patch }: { draft: ProductDraft; patch: Patch }) {
   return (
     <div>
-      <label className={label}>What customers get</label>
+      <p className={label}>What customers get</p>
       <p className="text-xs text-slate-500 mb-3">Each line is one benefit shown with a tick on the product page.</p>
       <EditableList
         items={draft.benefits}
@@ -236,7 +238,7 @@ export function StepPackages({ draft, patch }: { draft: ProductDraft; patch: Pat
             <span className="text-xs font-bold uppercase tracking-wide text-plum-700">{pkg.tier}</span>
             <button
               type="button"
-              className="text-slate-400 hover:text-rose-500"
+              className="text-slate-500 hover:text-rose-500"
               aria-label="Remove package"
               onClick={() => patch({ packages: draft.packages.filter((_, j) => j !== i) })}
             >
@@ -244,56 +246,56 @@ export function StepPackages({ draft, patch }: { draft: ProductDraft; patch: Pat
             </button>
           </div>
           <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className={label}>Package name</label>
+            <label className="block">
+              <span className={label}>Package name</span>
               <input className={input} value={pkg.name} onChange={(e) => updatePkg(i, { name: e.target.value })} />
-            </div>
-            <div>
-              <label className={label}>Price (in your currency, e.g. 75.00)</label>
+            </label>
+            <label className="block">
+              <span className={label}>Price (in your currency, e.g. 75.00)</span>
               <input
                 className={input}
                 inputMode="decimal"
                 value={pkg.priceDollars}
                 onChange={(e) => updatePkg(i, { priceDollars: e.target.value })}
               />
-            </div>
+            </label>
           </div>
-          <div>
-            <label className={label}>Description</label>
+          <label className="block">
+            <span className={label}>Description</span>
             <textarea
               className={`${input} min-h-[64px]`}
               value={pkg.description}
               onChange={(e) => updatePkg(i, { description: e.target.value })}
             />
-          </div>
+          </label>
           <div className="grid sm:grid-cols-3 gap-3">
-            <div>
-              <label className={label}>Session length (min)</label>
+            <label className="block">
+              <span className={label}>Session length (min)</span>
               <input
                 className={input}
                 inputMode="numeric"
                 value={pkg.sessionLengthMinutes}
                 onChange={(e) => updatePkg(i, { sessionLengthMinutes: e.target.value })}
               />
-            </div>
-            <div>
-              <label className={label}>No. of sessions</label>
+            </label>
+            <label className="block">
+              <span className={label}>No. of sessions</span>
               <input
                 className={input}
                 inputMode="numeric"
                 value={pkg.sessionCount}
                 onChange={(e) => updatePkg(i, { sessionCount: e.target.value })}
               />
-            </div>
-            <div>
-              <label className={label}>Delivery time (days)</label>
+            </label>
+            <label className="block">
+              <span className={label}>Delivery time (days)</span>
               <input
                 className={input}
                 inputMode="numeric"
                 value={pkg.deliveryDays}
                 onChange={(e) => updatePkg(i, { deliveryDays: e.target.value })}
               />
-            </div>
+            </label>
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
@@ -306,41 +308,41 @@ export function StepPackages({ draft, patch }: { draft: ProductDraft; patch: Pat
           <details className="text-sm">
             <summary className="cursor-pointer text-plum-700 font-medium">Discount (optional)</summary>
             <div className="grid sm:grid-cols-2 gap-3 mt-3">
-              <div>
-                <label className={label}>Original &ldquo;was&rdquo; price</label>
+              <label className="block">
+                <span className={label}>Original &ldquo;was&rdquo; price</span>
                 <input
                   className={input}
                   inputMode="decimal"
                   value={pkg.originalPriceDollars}
                   onChange={(e) => updatePkg(i, { originalPriceDollars: e.target.value })}
                 />
-              </div>
-              <div>
-                <label className={label}>Discount %</label>
+              </label>
+              <label className="block">
+                <span className={label}>Discount %</span>
                 <input
                   className={input}
                   inputMode="numeric"
                   value={pkg.discountPercent}
                   onChange={(e) => updatePkg(i, { discountPercent: e.target.value })}
                 />
-              </div>
-              <div>
-                <label className={label}>Discount ends</label>
+              </label>
+              <label className="block">
+                <span className={label}>Discount ends</span>
                 <input
                   className={input}
                   type="date"
                   value={pkg.discountEndsAt}
                   onChange={(e) => updatePkg(i, { discountEndsAt: e.target.value })}
                 />
-              </div>
-              <div>
-                <label className={label}>Coupon code</label>
+              </label>
+              <label className="block">
+                <span className={label}>Coupon code</span>
                 <input
                   className={input}
                   value={pkg.couponCode}
                   onChange={(e) => updatePkg(i, { couponCode: e.target.value })}
                 />
-              </div>
+              </label>
             </div>
           </details>
         </div>
@@ -377,7 +379,7 @@ export function StepMedia({ draft, actions }: { draft: ProductDraft; actions: Me
       </p>
       {draft.id ? (
         <>
-          <input
+          <input aria-label="Upload media"
             ref={fileRef}
             type="file"
             className="hidden"
@@ -408,7 +410,7 @@ export function StepMedia({ draft, actions }: { draft: ProductDraft; actions: Me
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={mediaUrl(m.mediaObjectId)} alt={m.caption ?? ''} className="w-full h-28 object-cover" />
                   ) : (
-                    <div className="w-full h-28 flex items-center justify-center bg-slate-50 text-slate-400">
+                    <div className="w-full h-28 flex items-center justify-center bg-slate-50 text-slate-500">
                       <Icon className="w-8 h-8" />
                     </div>
                   )}
@@ -475,10 +477,10 @@ export function StepAvailability({ draft, patch }: { draft: ProductDraft; patch:
         />
         Booking required (clients pick a time)
       </label>
-      <div>
-        <label className={label}>Timezone</label>
+      <label className="block">
+        <span className={label}>Timezone</span>
         <input className={input} placeholder="e.g. Europe/London" value={draft.timezone} onChange={(e) => patch({ timezone: e.target.value })} />
-      </div>
+      </label>
       <div>
         <p className={label}>Working days</p>
         <div className="flex flex-wrap gap-2">
@@ -499,14 +501,14 @@ export function StepAvailability({ draft, patch }: { draft: ProductDraft; patch:
         </div>
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
-        <div>
-          <label className={label}>Available from</label>
+        <label className="block">
+          <span className={label}>Available from</span>
           <input className={input} type="time" value={draft.hoursStart} onChange={(e) => patch({ hoursStart: e.target.value })} />
-        </div>
-        <div>
-          <label className={label}>Available until</label>
+        </label>
+        <label className="block">
+          <span className={label}>Available until</span>
           <input className={input} type="time" value={draft.hoursEnd} onChange={(e) => patch({ hoursEnd: e.target.value })} />
-        </div>
+        </label>
       </div>
     </div>
   )
@@ -516,17 +518,17 @@ export function StepSeo({ draft, patch }: { draft: ProductDraft; patch: Patch })
   return (
     <div className="space-y-5">
       <div>
-        <label className={label}>Extras (optional upsells)</label>
+        <p className={label}>Extras (optional upsells)</p>
         <p className="text-xs text-slate-500 mb-2">Add-ons a customer can choose at checkout.</p>
         {draft.extras.map((ex: ExtraDraft, i) => (
           <div key={i} className="flex gap-2 mb-2">
-            <input
+            <input aria-label="Extra title"
               className={input}
               placeholder="e.g. Extra 30 minutes"
               value={ex.title}
               onChange={(e) => patch({ extras: draft.extras.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })}
             />
-            <input
+            <input aria-label="Extra price"
               className={`${input} w-32`}
               inputMode="decimal"
               placeholder="Price"
@@ -536,7 +538,7 @@ export function StepSeo({ draft, patch }: { draft: ProductDraft; patch: Patch })
             <button
               type="button"
               aria-label="Remove extra"
-              className="shrink-0 rounded-xl border border-slate-200 px-3 text-slate-400 hover:text-rose-500"
+              className="shrink-0 rounded-xl border border-slate-200 px-3 text-slate-500 hover:text-rose-500"
               onClick={() => patch({ extras: draft.extras.filter((_, j) => j !== i) })}
             >
               <X className="w-4 h-4" />
@@ -553,11 +555,11 @@ export function StepSeo({ draft, patch }: { draft: ProductDraft; patch: Patch })
       </div>
 
       <div>
-        <label className={label}>FAQ (optional)</label>
+        <p className={label}>FAQ (optional)</p>
         {draft.faqs.map((f: FaqDraft, i) => (
           <div key={i} className="rounded-xl border border-slate-200 p-3 mb-2 space-y-2">
             <div className="flex gap-2">
-              <input
+              <input aria-label="FAQ question"
                 className={input}
                 placeholder="Question"
                 value={f.question}
@@ -566,13 +568,13 @@ export function StepSeo({ draft, patch }: { draft: ProductDraft; patch: Patch })
               <button
                 type="button"
                 aria-label="Remove FAQ"
-                className="shrink-0 rounded-xl border border-slate-200 px-3 text-slate-400 hover:text-rose-500"
+                className="shrink-0 rounded-xl border border-slate-200 px-3 text-slate-500 hover:text-rose-500"
                 onClick={() => patch({ faqs: draft.faqs.filter((_, j) => j !== i) })}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <textarea
+            <textarea aria-label="FAQ answer"
               className={`${input} min-h-[56px]`}
               placeholder="Answer"
               value={f.answer}
@@ -590,19 +592,19 @@ export function StepSeo({ draft, patch }: { draft: ProductDraft; patch: Patch })
       </div>
 
       <div className="border-t border-slate-100 pt-5 space-y-4">
-        <div>
-          <label className={label}>SEO meta title</label>
+        <label className="block">
+          <span className={label}>SEO meta title</span>
           <input className={input} maxLength={70} value={draft.metaTitle} onChange={(e) => patch({ metaTitle: e.target.value })} />
-        </div>
-        <div>
-          <label className={label}>SEO meta description</label>
+        </label>
+        <label className="block">
+          <span className={label}>SEO meta description</span>
           <textarea
             className={`${input} min-h-[64px]`}
             maxLength={200}
             value={draft.metaDescription}
             onChange={(e) => patch({ metaDescription: e.target.value })}
           />
-        </div>
+        </label>
       </div>
     </div>
   )

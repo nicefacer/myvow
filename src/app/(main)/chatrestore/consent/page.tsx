@@ -4,6 +4,12 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { activeDisclosureFor, hasActivePlatformConsent } from '@/lib/consent'
 import { DisclosureGate } from '@/components/counseling/DisclosureGate'
+import { noindexMetadata } from '@/lib/seo'
+
+/**
+ * A consent gate shown once, mid-flow. Not a landing page.
+ */
+export const metadata = noindexMetadata('Before you begin')
 
 /**
  * The disclosure a member reads once, before their first conversation.

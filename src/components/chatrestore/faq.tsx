@@ -12,7 +12,7 @@ const items: QA[] = [
   },
   {
     q: 'What has been built, and what is still ahead?',
-    a: <>The codebase includes a working web application, AI chat and safety workflows, learning/community features, privacy controls, and counselor-marketplace foundations. The current AI uses base Meta Llama 3.1 models through Together AI. In development: custom LoRA fine-tuning and DPO alignment using rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings. User-contributed excerpts require opt-in, anonymization, and human curation before training use.</>,
+    a: <>The codebase includes a working web application, AI chat and safety workflows, learning/community features, privacy controls, and counselor-marketplace foundations. The current AI uses the base Qwen3.6-35B-A3B model (Apache 2.0) through Together AI. In development: custom LoRA fine-tuning, a humanization pass and DPO alignment using the open-source Bible first, then rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings. User-contributed excerpts require opt-in, anonymization, and human curation before training use.</>,
   },
   {
     q: 'How does MyVow approach safety and privacy?',
@@ -55,7 +55,7 @@ export function MyVowAIFAQ() {
               aria-expanded={isOpen}
             >
               <span className="font-serif text-base leading-snug text-mv-plum sm:text-lg">{item.q}</span>
-              <ChevronDown className={'mt-1 h-5 w-5 flex-shrink-0 text-mv-rose transition-transform ' + (isOpen ? 'rotate-180' : '')} />
+              <ChevronDown className={'mt-1 h-5 w-5 flex-shrink-0 text-mv-rose-ink transition-transform ' + (isOpen ? 'rotate-180' : '')} />
             </button>
             {isOpen && <div className="px-5 pb-5 text-sm leading-relaxed text-mv-ink/80 sm:px-6 sm:pb-6 sm:text-base">{item.a}</div>}
           </div>

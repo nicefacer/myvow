@@ -76,7 +76,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
   return (
     <div className="bg-white rounded-3xl p-6 shadow-sm border border-mv-plum/10">
       <h3 className="text-lg font-serif font-bold text-mv-plum mb-4 flex items-center gap-2">
-        <Target className="w-5 h-5 text-mv-rose" /> Weekly Check-In
+        <Target className="w-5 h-5 text-mv-rose-ink" /> Weekly Check-In
       </h3>
 
       {!open && (
@@ -106,7 +106,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
                         <TrendingUp className="w-3.5 h-3.5 text-mv-leaf" aria-label="up from last check-in" />
                       )}
                       {trend && trend[d.key] < 0 && (
-                        <TrendingDown className="w-3.5 h-3.5 text-mv-rose" aria-label="down from last check-in" />
+                        <TrendingDown className="w-3.5 h-3.5 text-mv-rose-ink" aria-label="down from last check-in" />
                       )}
                     </span>
                   </li>
@@ -116,8 +116,8 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
           )}
 
           {history.length > 1 && (
-            <div className="mb-4" aria-label="Recent weeks">
-              <p className="text-xs font-semibold uppercase text-mv-ink/50 mb-2">Recent weeks</p>
+            <div className="mb-4" role="group" aria-label="Recent weeks">
+              <p className="text-xs font-semibold uppercase text-mv-ink/65 mb-2">Recent weeks</p>
               <div className="flex items-end gap-2 h-16">
                 {history
                   .slice(0, 8)
@@ -131,7 +131,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
                           style={{ height: `${(avg / 5) * 48}px` }}
                           title={`Week of ${formatWeek(c.weekStart)}: ${avg}/5`}
                         />
-                        <span className="text-[10px] text-mv-ink/50">{formatWeek(c.weekStart)}</span>
+                        <span className="text-[11px] text-mv-ink/65">{formatWeek(c.weekStart)}</span>
                       </div>
                     )
                   })}
@@ -167,8 +167,20 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
                       role="radio"
                       aria-checked={selected}
                       aria-label={`${d.label}: ${n} ${SCORE_LABELS[n]}`}
+                      // Roving tabindex (APG radio group): one tab stop per question,
+                      // arrow keys move and select within it.
+                      tabIndex={selected || (!scores[d.key] && n === 1) ? 0 : -1}
+                      onKeyDown={(e) => {
+                        const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+                        if (!delta) return
+                        e.preventDefault()
+                        const next = ((n - 1 + delta + 5) % 5) + 1
+                        setScores((s) => ({ ...s, [d.key]: next }))
+                        const group = e.currentTarget.parentElement
+                        ;(group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next - 1])?.focus()
+                      }}
                       onClick={() => setScores((s) => ({ ...s, [d.key]: n }))}
-                      className={`rounded-lg border py-2 text-sm font-bold transition-colors ${
+                      className={`min-h-[44px] rounded-lg border py-2 text-sm font-bold transition-colors ${
                         selected
                           ? 'bg-mv-plum text-mv-mist border-mv-plum'
                           : 'bg-white text-mv-ink/70 border-mv-plum/15 hover:border-mv-plum/40'
@@ -179,7 +191,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
                   )
                 })}
               </div>
-              <p className="mt-1 text-xs text-mv-ink/50" aria-live="polite">
+              <p className="mt-1 text-xs text-mv-ink/65" aria-live="polite">
                 {scores[d.key] ? SCORE_LABELS[scores[d.key]] : 'Not rated yet'}
               </p>
             </fieldset>
@@ -200,7 +212,7 @@ export function WeeklyCheckIn({ initial, currentWeekStart, save = saveWeeklyChec
           </div>
 
           {error && (
-            <p role="alert" className="text-sm font-medium text-mv-rose">
+            <p role="alert" className="text-sm font-medium text-mv-rose-ink">
               {error}
             </p>
           )}

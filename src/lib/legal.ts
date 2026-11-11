@@ -42,11 +42,16 @@ export const LEGAL = {
   /**
    * Last substantive revision of the policy text in this repository.
    *
-   * Bumped on 30 October 2026, when the Site Terms, the License, the
+   * Bumped on 31 October 2026, when the Consumer Terms, the Commercial Terms,
+   * the US K-12 Terms, the US K-12 Data Processing Agreement, the Usage Policy
+   * and the Responsible Disclosure Policy were published, and the /legal hub
+   * grew the sections that index them.
+   *
+   * Before that, on 30 October 2026: the Site Terms, the License, the
    * Responsible AI Policy and the Cookie Preferences notice were published and
    * the Privacy Policy's cookie inventory was corrected.
    */
-  lastUpdated: '30 October 2026',
+  lastUpdated: '31 October 2026',
 
   /** True while any entity detail is still unset. */
   get incomplete() {

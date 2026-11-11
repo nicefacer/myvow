@@ -22,6 +22,7 @@ const FOOTER_GROUPS: { heading: string; links: readonly FooterLink[] }[] = [
     heading: 'Product',
     links: [
       { href: '/about', label: 'About ChatRestore' },
+      { href: '/use-cases', label: 'Use cases' },
       { href: '/model', label: 'Model & benchmarks' },
       { href: '/pricing', label: 'Pricing' },
       { href: '/app', label: 'Open the workspace' },
@@ -48,7 +49,7 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
     <div className="flex min-h-[100dvh] flex-col bg-mv-ink font-sans text-white antialiased">
       <AiSiteNav />
 
-      <main className="flex-1">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
 
       <footer className="border-t border-white/10 bg-mv-ink">
         <div className="container mx-auto grid gap-10 px-4 py-14 md:grid-cols-3 lg:grid-cols-5">
@@ -57,14 +58,14 @@ export default function AiSiteLayout({ children }: { children: React.ReactNode }
               Chat<span className="text-mv-rose">Restore</span>
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/55">
-              A scripture-anchored restoration model. Built on Llama 3.1, aligned by licensed
+              A scripture-anchored restoration model. Built on Qwen3.6-35B-A3B, aligned by licensed
               counsellors, and wrapped in a safety layer that runs before the model does.
             </p>
           </div>
 
           {FOOTER_GROUPS.map((group) => (
             <div key={group.heading}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/70">
                 {group.heading}
               </p>
               <ul className="mt-4 space-y-2.5">

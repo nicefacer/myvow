@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ShopFeeForm } from '@/components/admin/ShopFeeForm'
 import { DEFAULT_PROCESSING_RATE, processingRate } from '@/lib/shop/pricing'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 export const metadata = { title: 'Shop Fee | MyVow Admin' }
 export const dynamic = 'force-dynamic'
@@ -60,7 +61,7 @@ export default async function ShopFeePage() {
 
       <div>
         <h2 className="font-serif text-lg">History</h2>
-        <table className="mt-3 w-full max-w-2xl text-sm">
+        <TableScroll label="Table"><table className="mt-3 w-full max-w-2xl text-sm">
           <thead>
             <tr className="border-b text-left text-xs uppercase text-slate-500">
               <th className="py-2">Fee</th>
@@ -79,7 +80,7 @@ export default async function ShopFeePage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableScroll>
       </div>
     </div>
   )

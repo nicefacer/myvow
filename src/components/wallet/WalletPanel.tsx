@@ -125,7 +125,7 @@ export function WalletPanel() {
   }, [load])
 
   if (loadError) return <p role="alert" className="text-sm text-red-700">{loadError}</p>
-  if (!data) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Loading your wallet" />
+  if (!data) return <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-label="Loading your wallet" />
 
   const { balance, activity, metrics, payouts } = data
 

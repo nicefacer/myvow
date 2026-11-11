@@ -6,6 +6,7 @@ import { checkPendingSermonScripture } from '@/lib/sermons/scripture-check'
 import { finalizePendingAzureSermons } from '@/lib/sermons/azure-pipeline'
 import { prisma } from '@/lib/prisma'
 import type { SermonJobKind } from '@prisma/client'
+import { isCronAuthorized } from '@/lib/course-builder/http'
 
 /**
  * Processes queued sermon work: transcription, then embedding.
@@ -38,8 +39,10 @@ import type { SermonJobKind } from '@prisma/client'
 const MAX_JOBS_PER_RUN = 10
 
 export async function POST(req: Request) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+  // Constant-time, via the shared helper. A plain `!==` on a bearer secret
+  // compares byte by byte and returns early, which leaks the secret's prefix
+  // through response timing; the other cron routes already compare this way.
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

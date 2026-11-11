@@ -96,7 +96,7 @@ export function StorefrontChat({
           <MessageCircle className="w-4 h-4" aria-hidden="true" />
           {CTA_COPY}
         </Link>
-        {presence && <p className="mt-3 text-sm text-mv-ink/60">{presence}</p>}
+        {presence && <p className="mt-3 text-sm text-mv-ink/65">{presence}</p>}
       </div>
     )
   }
@@ -230,7 +230,7 @@ function SignedInChat({
       {!hasHeading && (
         <h2 className="font-serif text-xl font-semibold text-mv-plum mb-1">{CTA_COPY}</h2>
       )}
-      {presence && <p className="text-sm text-mv-ink/60 mb-3">{presence}</p>}
+      {presence && <p className="text-sm text-mv-ink/65 mb-3">{presence}</p>}
 
       {messages.length > 0 && (
         <ul
@@ -243,14 +243,14 @@ function SignedInChat({
             if (m.offer) {
               return (
                 <li key={m.id} className="mr-8">
-                  <p className="text-xs text-mv-ink/45 mb-0.5">{coachName} sent an offer</p>
+                  <p className="text-xs text-mv-ink/65 mb-0.5">{coachName} sent an offer</p>
                   <OfferCard offer={m.offer} viewer="buyer" onChanged={() => void load()} />
                 </li>
               )
             }
             return (
               <li key={m.id} className={fromCoach ? 'mr-8' : 'ml-8 text-right'}>
-                <p className="text-xs text-mv-ink/45 mb-0.5">{fromCoach ? coachName : 'You'}</p>
+                <p className="text-xs text-mv-ink/65 mb-0.5">{fromCoach ? coachName : 'You'}</p>
                 <p
                   className={`inline-block rounded-xl px-3 py-2 text-sm text-left whitespace-pre-line ${
                     fromCoach ? 'bg-mv-mist-soft text-mv-ink/80' : 'bg-mv-plum/10 text-mv-plum'

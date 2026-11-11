@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { generateChallenge } from 'capjs-core'
 import { CAP_SCOPE, getCapSecret, isCapConfigured, pruneExpiredKeys } from '@/lib/cap'
 import { rateLimit } from '@/lib/rate-limit'
@@ -10,7 +11,7 @@ import { rateLimit } from '@/lib/rate-limit'
  * WebAssembly worker, then posts the solutions to /api/cap/redeem.
  */
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `cap-challenge:${ip}`, limit: 30, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })

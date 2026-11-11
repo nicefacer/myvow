@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
 /** Read-only value with a copy button — used for referral and invite links. */
-export function CopyField({ value }: { value: string }) {
+export function CopyField({ value, label = 'Value to copy' }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = async () => {
@@ -19,7 +19,7 @@ export function CopyField({ value }: { value: string }) {
 
   return (
     <div className="flex gap-2">
-      <input
+      <input aria-label={label}
         type="text"
         readOnly
         value={value}

@@ -8,6 +8,7 @@ import { parseSnapshot, findActivity } from '@/lib/course-builder/releases'
 import { prisma } from '@/lib/prisma'
 import { formatCurrency } from '@/lib/utils'
 import { format } from 'date-fns'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 export const metadata = { title: 'Course Students | MyVow' }
 
@@ -77,7 +78,7 @@ export default async function CourseStudentsPage({ params }: { params: Promise<{
         </div>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full text-sm">
+          <TableScroll label="Table"><table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Student</th>
@@ -123,7 +124,7 @@ export default async function CourseStudentsPage({ params }: { params: Promise<{
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableScroll>
         </div>
       )}
     </div>

@@ -128,13 +128,13 @@ export async function AccountSettings({
         <dl className="divide-y divide-slate-100">
           {rows.map((row) => (
             <div key={row.label} className="flex items-center gap-4 py-3.5">
-              <row.icon className="w-4 h-4 text-slate-400 shrink-0" />
+              <row.icon className="w-4 h-4 text-slate-500 shrink-0" />
               <dt className="text-sm text-slate-500 w-28 shrink-0">{row.label}</dt>
               <dd className="text-sm font-medium text-slate-900 break-all">{row.value}</dd>
             </div>
           ))}
           <div className="flex items-center gap-4 py-3.5">
-            <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+            <Mail className="w-4 h-4 text-slate-500 shrink-0" />
             <dt className="text-sm text-slate-500 w-28 shrink-0">Email status</dt>
             <dd className="text-sm font-medium">
               {user.emailVerified ? (
@@ -170,12 +170,12 @@ export async function AccountSettings({
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-mv-rose" />
+            <Sparkles className="w-5 h-5 text-mv-rose-ink" />
             Subscription
           </h2>
           <Link
             href="/chatrestore"
-            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose-ink transition"
           >
             View plans
           </Link>
@@ -210,12 +210,12 @@ export async function AccountSettings({
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-semibold text-lg text-mv-plum flex items-center gap-2">
-            <CalendarDays className="w-5 h-5 text-mv-rose" />
+            <CalendarDays className="w-5 h-5 text-mv-rose-ink" />
             Events
           </h2>
           <Link
             href="/events"
-            className="text-sm font-medium text-mv-plum hover:text-mv-rose transition"
+            className="text-sm font-medium text-mv-plum hover:text-mv-rose-ink transition"
           >
             Browse events
           </Link>
@@ -267,7 +267,7 @@ export async function AccountSettings({
       {/* Notifications ------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
         <h2 className="font-semibold text-lg text-mv-plum mb-1 flex items-center gap-2">
-          <Bell className="w-5 h-5 text-mv-rose" />
+          <Bell className="w-5 h-5 text-mv-rose-ink" />
           Notifications
         </h2>
         <NotificationPreferences role={user.role} />
@@ -278,7 +278,7 @@ export async function AccountSettings({
         <h2 className="font-semibold text-lg text-mv-plum mb-5">Security</h2>
 
         <div className="flex items-start gap-4 py-3.5 border-b border-slate-100">
-          <Mail className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          <Mail className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-900">Verification code</p>
             <p className="text-sm text-slate-500 mt-0.5">
@@ -289,12 +289,12 @@ export async function AccountSettings({
         </div>
 
         <div className="flex items-start gap-4 pt-4">
-          <KeyRound className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          <KeyRound className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-900">Password</p>
             <p className="text-sm text-slate-500 mt-0.5">
               Change it any time via the{' '}
-              <Link href="/forgot-password" className="text-mv-plum underline hover:text-mv-rose">
+              <Link href="/forgot-password" className="text-mv-plum underline hover:text-mv-rose-ink">
                 password reset flow
               </Link>
               . A password reset also stops us trusting every browser you have asked us to

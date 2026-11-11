@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { parseZoned, toLocalInput } from '@/lib/coach/schedule-tz'
 import { apiError, apptWho, type Appt, type ClientOpt } from './types'
+import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm'
 const lbl = 'block text-sm font-medium text-slate-700'
@@ -31,6 +32,7 @@ export function AppointmentDialog({
   onSaved: () => void
 }) {
   const editing = Boolean(appointment)
+  const panelRef = useModalA11y<HTMLDivElement>(true, { onClose: () => onClose() })
   const [clients, setClients] = useState<ClientOpt[]>([])
   const [clientUserId, setClientUserId] = useState('')
   const [label, setLabel] = useState('')
@@ -174,10 +176,11 @@ export function AppointmentDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={editing ? 'Edit appointment' : 'New appointment'}
-        className="relative z-50 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        className="relative z-50 max-h-[90dvh] overscroll-contain w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
       >
         <div className="mb-4 flex items-start justify-between gap-2">
           <h2 className="text-lg font-semibold text-slate-900">

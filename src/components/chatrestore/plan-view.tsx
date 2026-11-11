@@ -142,7 +142,7 @@ export function PlanView() {
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <Loader2 className="w-6 h-6 animate-spin text-mv-rose" />
+        <Loader2 className="w-6 h-6 animate-spin text-mv-rose-ink" />
       </div>
     )
   }
@@ -154,7 +154,7 @@ export function PlanView() {
     return (
       <div className="max-w-2xl mx-auto text-center px-4 py-16">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-mv-rose/15 flex items-center justify-center mb-6">
-          <Lock className="w-8 h-8 text-mv-rose" />
+          <Lock className="w-8 h-8 text-mv-rose-ink" />
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl text-mv-plum leading-tight">
           This is paused.
@@ -190,7 +190,7 @@ export function PlanView() {
     return (
       <div className="max-w-2xl mx-auto text-center px-4 py-16">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-mv-rose/15 flex items-center justify-center mb-6">
-          <Lock className="w-8 h-8 text-mv-rose" />
+          <Lock className="w-8 h-8 text-mv-rose-ink" />
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl text-mv-plum leading-tight">
           Your 7-Day Restoration Plan awaits.
@@ -224,7 +224,7 @@ export function PlanView() {
     return (
       <div className="max-w-2xl mx-auto text-center px-4 py-16">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-mv-rose/15 flex items-center justify-center mb-6">
-          <Sparkles className="w-8 h-8 text-mv-rose" />
+          <Sparkles className="w-8 h-8 text-mv-rose-ink" />
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl text-mv-plum leading-tight">
           Ready to walk this out one day at a time?
@@ -258,7 +258,7 @@ export function PlanView() {
     <div className="max-w-4xl mx-auto px-4 py-10 sm:py-16">
       {/* Header */}
       <div className="mb-8 sm:mb-10">
-        <div className="text-xs uppercase tracking-[0.2em] text-mv-rose font-semibold">
+        <div className="text-xs uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
           Your 7-Day Restoration Plan
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-mv-plum mt-2 leading-tight">
@@ -272,15 +272,15 @@ export function PlanView() {
         <div className="mt-6 grid grid-cols-3 gap-3">
           <div className="rounded-2xl bg-white border border-mv-plum/10 p-4 text-center">
             <div className="font-serif text-3xl text-mv-plum">{stats.done}</div>
-            <div className="text-xs uppercase tracking-wider text-mv-ink/60 mt-1">Completed</div>
+            <div className="text-xs uppercase tracking-wider text-mv-ink/65 mt-1">Completed</div>
           </div>
           <div className="rounded-2xl bg-white border border-mv-plum/10 p-4 text-center">
             <div className="font-serif text-3xl text-mv-leaf">{stats.skipped}</div>
-            <div className="text-xs uppercase tracking-wider text-mv-ink/60 mt-1">Skipped</div>
+            <div className="text-xs uppercase tracking-wider text-mv-ink/65 mt-1">Skipped</div>
           </div>
           <div className="rounded-2xl bg-white border border-mv-plum/10 p-4 text-center">
-            <div className="font-serif text-3xl text-mv-rose">{stats.remaining}</div>
-            <div className="text-xs uppercase tracking-wider text-mv-ink/60 mt-1">To go</div>
+            <div className="font-serif text-3xl text-mv-rose-ink">{stats.remaining}</div>
+            <div className="text-xs uppercase tracking-wider text-mv-ink/65 mt-1">To go</div>
           </div>
         </div>
       </div>
@@ -344,7 +344,7 @@ function DayCard({
       Skipped
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-mv-rose/15 text-mv-rose text-xs font-semibold px-2.5 py-1">
+    <span className="inline-flex items-center gap-1 rounded-full bg-mv-rose/15 text-mv-rose-ink text-xs font-semibold px-2.5 py-1">
       Open
     </span>
   )
@@ -368,14 +368,14 @@ function DayCard({
         <div
           className={
             'w-10 h-10 sm:w-12 sm:h-12 rounded-xl font-serif text-lg sm:text-xl font-semibold flex items-center justify-center flex-shrink-0 ' +
-            (done ? 'bg-mv-leaf/20 text-mv-leaf' : 'bg-mv-plum text-mv-rose')
+            (done ? 'bg-mv-leaf/20 text-mv-leaf' : 'bg-mv-plum text-mv-rose-soft')
           }
         >
           {day.dayNumber}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs uppercase tracking-wider text-mv-ink/50 font-semibold">Day {day.dayNumber}</span>
+            <span className="text-xs uppercase tracking-wider text-mv-ink/65 font-semibold">Day {day.dayNumber}</span>
             {statusPill}
           </div>
           <div className="font-serif text-base sm:text-lg text-mv-plum leading-snug mt-0.5 truncate">
@@ -383,7 +383,7 @@ function DayCard({
           </div>
         </div>
         <ChevronDown
-          className={'w-5 h-5 text-mv-rose flex-shrink-0 transition-transform ' + (isOpen ? 'rotate-180' : '')}
+          className={'w-5 h-5 text-mv-rose-ink flex-shrink-0 transition-transform ' + (isOpen ? 'rotate-180' : '')}
         />
       </button>
 
@@ -391,9 +391,9 @@ function DayCard({
         <div className="border-t border-mv-plum/10 px-4 sm:px-6 py-5 sm:py-6 space-y-5 text-sm sm:text-base">
           {/* Scripture */}
           <div className="rounded-xl bg-mv-mist-soft border-l-4 border-mv-rose px-4 py-3">
-            <div className="text-xs uppercase tracking-wider text-mv-rose font-semibold">Scripture</div>
+            <div className="text-xs uppercase tracking-wider text-mv-rose-ink font-semibold">Scripture</div>
             <p className="italic text-mv-plum mt-1 leading-relaxed">&ldquo;{day.scripture}&rdquo;</p>
-            <div className="text-xs text-mv-ink/60 mt-1">{day.scriptureReference}</div>
+            <div className="text-xs text-mv-ink/65 mt-1">{day.scriptureReference}</div>
           </div>
 
           <Field label="Today's action" body={day.actionItem} />
@@ -401,7 +401,7 @@ function DayCard({
           <Field label="Boundary" body={day.boundaryAction} />
 
           <div className="rounded-xl bg-mv-plum text-mv-mist px-4 py-4">
-            <div className="text-xs uppercase tracking-wider text-mv-rose font-semibold">Prayer</div>
+            <div className="text-xs uppercase tracking-wider text-mv-rose-soft font-semibold">Prayer</div>
             <p className="mt-1 leading-relaxed">{day.prayer}</p>
           </div>
 
@@ -444,7 +444,7 @@ function DayCard({
 function Field({ label, body, muted = false }: { label: string; body: string; muted?: boolean }) {
   return (
     <div>
-      <div className="text-xs uppercase tracking-wider text-mv-rose font-semibold">{label}</div>
+      <div className="text-xs uppercase tracking-wider text-mv-rose-ink font-semibold">{label}</div>
       <p className={'mt-1 leading-relaxed ' + (muted ? 'text-mv-ink/65' : 'text-mv-ink/85')}>{body}</p>
     </div>
   )

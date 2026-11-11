@@ -36,13 +36,13 @@ export default async function CoachAIPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-          <Sparkles className="w-6 h-6 text-mv-rose" />
+          <Sparkles className="w-6 h-6 text-mv-rose-ink" />
           ChatRestore
         </h1>
         <p className="text-slate-500 mt-1">
           Draft materials, analyse notes, and prepare exercises for the couples you serve.
         </p>
-        <p className="text-sm text-slate-400 mt-1">
+        <p className="text-sm text-slate-500 mt-1">
           Included with your coach membership &mdash; unlimited messaging, no separate subscription.
         </p>
       </div>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { userFromSession, isAdminRole } from '@/lib/security/session-user'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { ensureProfileForUser } from '@/lib/coach-storefront/profile'
@@ -12,11 +14,17 @@ const ALLOWED_STATUS = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'] as co
 /** Move an application through review, and grant the COACH role on approval. */
 export async function PATCH(request: NextRequest) {
   const session = await getServerSession(authOptions)
-  const role = session ? (session.user as any).role : null
+  // Role from the database, not the session token: see src/lib/security/session-user.ts.
+  const caller = await userFromSession(session)
+  const role = caller?.role ?? null
 
   if (!role || !ADMIN_ROLES.includes(role)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+
+  // Each decision emails the applicant (notify below).
+  const limited = emailRateLimit('admin-coach-decision', caller!.id, EMAIL_LIMITS.staffDecision)
+  if (limited) return limited
 
   const { id, status, notes } = await request.json().catch(() => ({}))
 
@@ -29,7 +37,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Application not found' }, { status: 404 })
   }
 
-  const reviewerId = (session!.user as any).id as string
+  const reviewerId = caller!.id
 
   const updated = await prisma.coachApplication.update({
     where: { id },

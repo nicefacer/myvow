@@ -23,8 +23,20 @@ Thumbs.db
 !docs/superpowers/specs/*.md
 !docs/superpowers/plans/*.md
 
+# The To Do NEXT register serves these as downloads from /admin/to-do-next, so
+# they have to be in the repository: untracked, the page deploys with three
+# download buttons and no files behind them. They are internal drafts and stay
+# out of public/ -- the download route is admin-gated -- but committing them
+# does mean anyone with repository access can read them.
+!docs/to-do-next/*.md
+
 # Provenance must travel with the data it describes.
 !prisma/data/**/*.md
 
 # Claude Code agent worktrees (never commit)
 .claude/worktrees/
+
+# Test and performance reports (CI uploads them as artifacts)
+playwright-report/
+test-results/
+.lighthouseci/

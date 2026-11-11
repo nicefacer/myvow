@@ -33,25 +33,25 @@ export default function AffiliateIntegrationAdmin() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>Product Name</Label>
-                <Input placeholder="e.g. Christian Family Budgeting Software" />
+                <Input aria-label="Product name" placeholder="e.g. Christian Family Budgeting Software" />
               </div>
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Affiliate URL / Tracking Link</Label>
                   <div className="relative">
-                    <LinkIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <Input className="pl-9" placeholder="https://..." />
+                    <LinkIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <Input aria-label="Affiliate link URL" className="pl-9" placeholder="https://..." />
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Commission Rate (%)</Label>
-                  <Input type="number" placeholder="e.g. 10" />
+                  <Input aria-label="Commission percentage" type="number" placeholder="e.g. 10" />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Integration Type</Label>
+                <Label id="integration-type-label">Integration Type</Label>
                 <Select defaultValue="standard">
-                  <SelectTrigger>
+                  <SelectTrigger aria-labelledby="integration-type-label">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -63,7 +63,7 @@ export default function AffiliateIntegrationAdmin() {
               </div>
               <div className="space-y-2">
                 <Label>HTML Snippet / Description</Label>
-                <Textarea placeholder="Paste widget code or product description here..." className="h-32" />
+                <Textarea aria-label="Widget code or product description" placeholder="Paste widget code or product description here..." className="h-32" />
               </div>
               <Button>Save Integration</Button>
             </CardContent>

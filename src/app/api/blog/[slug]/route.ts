@@ -22,10 +22,35 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ slug: 
 
   if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
 
+  const session = await getServerSession(authOptions)
+  const viewerId: string | null = (session?.user as any)?.id ?? null
+  const viewerRole: string | null = (session?.user as any)?.role ?? null
+
+  // Only a PUBLISHED post is public. This route read by slug alone and
+  // returned the row whatever its status, so a DRAFT or a PENDING_APPROVAL
+  // article -- the ones held back precisely because nobody has approved them
+  // -- was readable by anyone who guessed or was told the slug, which
+  // slugify() makes guessable from the title. The approval gate in POST
+  // decided the status and then nothing enforced it.
+  //
+  // The author still reads their own drafts (the composer previews them), and
+  // so do the administrators who work the approval queue.
+  if (post.status !== 'PUBLISHED') {
+    const isAuthor = viewerId !== null && viewerId === post.authorId
+    const isApprover = viewerRole === 'ADMIN' || viewerRole === 'SUPER_ADMIN'
+    if (!isAuthor && !isApprover) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+    }
+  }
+
+  // A COMMUNITY post is members-only, the same rule the collection GET
+  // applies: signed out, it does not exist.
+  if (post.audience === 'COMMUNITY' && !viewerId) {
+    return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+  }
+
   // A group-only article is a 404 to everyone outside its group (and signed out).
   if (post.groupOnly) {
-    const session = await getServerSession(authOptions)
-    const viewerId: string | null = (session?.user as any)?.id ?? null
     if (!(await canViewGroupTagged(post, viewerId))) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 })
     }
