@@ -45,7 +45,7 @@ export function buildTimeline(video: VideoId): Timeline {
       from: cursor,
       frames,
       voiceFrames: Math.ceil(voice * FPS),
-      audio: `audio/${video}/${s.id}.wav`,
+      audio: `audio/${video}/${s.id}.mp3`,
     }
     cursor += frames
     return scene
