@@ -25,7 +25,7 @@ export default async function TransactionsPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <Link href="/client/dashboard/settings" className="text-sm text-mv-plum hover:text-mv-rose">
+        <Link href="/client/dashboard/settings" className="text-sm text-mv-plum hover:text-mv-rose-ink">
           &larr; Settings
         </Link>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-mv-plum">Transactions</h1>

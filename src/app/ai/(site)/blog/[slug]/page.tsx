@@ -58,7 +58,7 @@ export default async function AiBlogPostPage({ params }: { params: Promise<{ slu
     <article className="container mx-auto max-w-3xl px-4 py-16 md:py-20">
       <Link
         href="/blog"
-        className="inline-flex items-center gap-2 text-sm text-white/50 hover:text-mv-rose"
+        className="inline-flex items-center gap-2 text-sm text-white/70 hover:text-mv-rose"
       >
         <ArrowLeft className="h-4 w-4" /> All posts
       </Link>
@@ -68,7 +68,7 @@ export default async function AiBlogPostPage({ params }: { params: Promise<{ slu
           {categories.map((category) => (
             <span
               key={category}
-              className="rounded-full bg-mv-rose/15 px-3 py-1 text-xs font-semibold text-mv-rose"
+              className="rounded-full bg-mv-rose/15 px-3 py-1 text-xs font-semibold text-mv-rose-ink"
             >
               {category}
             </span>
@@ -79,7 +79,7 @@ export default async function AiBlogPostPage({ params }: { params: Promise<{ slu
           {post.title}
         </h1>
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/40">
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/70">
           <span className="flex items-center gap-1.5">
             <CalendarDays className="h-3.5 w-3.5" />
             {format(new Date(post.publishedAt), 'd MMMM yyyy')}

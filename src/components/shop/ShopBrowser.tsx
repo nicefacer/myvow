@@ -49,8 +49,8 @@ export function ShopBrowser({ basePath, showHeading = true }: { basePath: string
 
       <div className="flex flex-col md:flex-row gap-4">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <Input
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+          <Input aria-label="Search products"
             placeholder="Search products…"
             className="pl-10"
             value={search}
@@ -94,7 +94,7 @@ export function ShopBrowser({ basePath, showHeading = true }: { basePath: string
                   {product.images?.[0] ? (
                     <Image src={product.images[0]} alt={product.name} fill className="object-cover" />
                   ) : (
-                    <div className="flex items-center justify-center h-full text-gray-400">
+                    <div className="flex items-center justify-center h-full text-gray-500">
                       <ShoppingCart className="h-12 w-12" />
                     </div>
                   )}

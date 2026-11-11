@@ -1,0 +1,50 @@
+/**
+ * The in-handler admin check, for routes that read the session directly
+ * rather than going through one of the feature `handle()` wrappers.
+ *
+ * `/api/admin/*` is already gated by middleware -- an authenticated
+ * ADMIN/SUPER_ADMIN that has cleared the code step-up. This is the second
+ * layer, read from the database the way src/app/api/admin/shop/admin.ts does
+ * it for the shop routes, and for the same reason: middleware is one file,
+ * one matcher and one framework mechanism, and an admin write path should not
+ * have it as its only gate. Every other handler under /api/admin already
+ * checks for itself; the AI-milestone routes were the two that did not, and
+ * said so in a comment ("Authorisation is handled in middleware").
+ *
+ * The role is read from the database rather than the JWT, so an account
+ * demoted since its token was issued is refused here even while that token is
+ * still valid.
+ *
+ * Plain ASCII only: non-ASCII characters are transliterated in this repository.
+ */
+import { NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { isAdminRole, userFromSession } from '@/lib/security/session-user'
+
+export type AdminGuardResult =
+  | { ok: true; userId: string; role: string }
+  | { ok: false; response: NextResponse }
+
+/**
+ * Resolves the caller and confirms they are an administrator.
+ *
+ * 401 when there is no session, 403 when there is one and it is not an
+ * admin's -- the same two answers middleware gives for this namespace, so a
+ * client sees no difference in which layer refused it.
+ */
+export async function requireAdminSession(): Promise<AdminGuardResult> {
+  const session = await getServerSession(authOptions)
+  if (!session?.user) {
+    return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  }
+
+  // Also refuses a suspended, banned, deactivated or deleted account, which a
+  // role check alone would let through while its token is still valid.
+  const user = await userFromSession(session)
+  if (!user || !isAdminRole(user.role)) {
+    return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
+  }
+
+  return { ok: true, userId: user.id, role: user.role }
+}

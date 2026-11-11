@@ -263,7 +263,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
           <div>
             <h2 className="text-xl font-bold text-mv-plum">{selected.name}</h2>
             {selected.description && <p className="text-sm text-slate-600">{selected.description}</p>}
-            <p className="text-xs text-slate-400 mt-1 flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {selected.memberCount} members</p>
+            <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {selected.memberCount} members</p>
             {typeof selected.friendsInGroup === 'number' && selected.friendsInGroup > 0 && (
               <p className="text-xs text-mv-leaf mt-1" data-testid="friends-in-group">
                 {selected.friendsInGroup} of your friends {selected.friendsInGroup === 1 ? 'is' : 'are'} here
@@ -332,7 +332,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
               <Card key={`fp-${fp.id}`}>
                 <CardContent className="p-4 space-y-1">
                   <p className="text-sm text-slate-700 whitespace-pre-wrap line-clamp-4">{fp.content}</p>
-                  <p className="text-xs text-slate-400">{fp.author} · {formatDate(fp.createdAt)}</p>
+                  <p className="text-xs text-slate-500">{fp.author} · {formatDate(fp.createdAt)}</p>
                 </CardContent>
               </Card>
             ))}
@@ -341,7 +341,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
                 <CardContent className="p-4 space-y-1">
                   <a href={`${basePath}/blog/${a.slug}`} className="font-semibold text-slate-900 hover:text-plum-800">{a.title}</a>
                   {a.excerpt && <p className="text-sm text-slate-600 line-clamp-2">{a.excerpt}</p>}
-                  <p className="text-xs text-slate-400">{a.author} · {formatDate(a.publishedAt)}</p>
+                  <p className="text-xs text-slate-500">{a.author} · {formatDate(a.publishedAt)}</p>
                 </CardContent>
               </Card>
             ))}
@@ -349,7 +349,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
         )}
         <Card>
           <CardContent className="p-5 space-y-3">
-            <Textarea value={postContent} onChange={(e) => setPostContent(e.target.value)} placeholder="Share something with the group…" rows={3} />
+            <Textarea aria-label="Post to the group" value={postContent} onChange={(e) => setPostContent(e.target.value)} placeholder="Share something with the group…" rows={3} />
             <Button onClick={submitPost} disabled={posting || !postContent.trim()} size="sm">
               {posting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Post'}
             </Button>
@@ -364,7 +364,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
               <Card key={p.id}>
                 <CardContent className="p-4 space-y-3">
                   <p className="text-sm text-slate-700 whitespace-pre-wrap">{p.content}</p>
-                  <p className="text-xs text-slate-400">{p.author} · {formatDate(p.createdAt)}</p>
+                  <p className="text-xs text-slate-500">{p.author} · {formatDate(p.createdAt)}</p>
                   <div className="space-y-2 border-t border-slate-100 pt-3">
                     {p.comments.map((c) => (
                       <div key={c.id} className="text-sm">
@@ -373,7 +373,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
                       </div>
                     ))}
                     <div className="flex gap-2">
-                      <input
+                      <input aria-label="Reply"
                         value={commentDrafts[p.id] ?? ''}
                         onChange={(e) => setCommentDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
                         placeholder="Reply…"
@@ -417,7 +417,7 @@ export function GroupsHub({ currentPlan, upgradeHref, basePath = '' }: { current
                     <div key={m.userId} className="flex items-center justify-between px-3 py-2">
                       <p className="text-sm text-slate-800">
                         {m.name}{m.isMe ? ' (you)' : ''}
-                        {m.role === 'OWNER' && <span className="ml-2 text-xs text-slate-400">Owner</span>}
+                        {m.role === 'OWNER' && <span className="ml-2 text-xs text-slate-500">Owner</span>}
                       </p>
                       <MemberMenu
                         groupId={selected.id}
@@ -714,7 +714,7 @@ function GroupApplicationPanel() {
                 onChange={(e) => setAttestedMemberCount(e.target.value)}
                 required
               />
-              <p className="text-xs text-slate-400">At least 5 members. No names or other member details are collected here.</p>
+              <p className="text-xs text-slate-500">At least 5 members. No names or other member details are collected here.</p>
             </div>
 
             <label className="flex items-start gap-2 text-sm text-slate-700">
@@ -747,7 +747,7 @@ function GroupApplicationPanel() {
                 <CardContent className="p-4 flex items-center justify-between gap-3">
                   <div>
                     <p className="font-medium text-slate-900">{a.groupName}</p>
-                    <p className="text-xs text-slate-400">{formatDate(a.createdAt)}</p>
+                    <p className="text-xs text-slate-500">{formatDate(a.createdAt)}</p>
                     {a.status === 'REJECTED' && a.reviewNote && (
                       <p className="text-xs text-red-600 mt-1">{a.reviewNote}</p>
                     )}

@@ -108,7 +108,7 @@ export default async function AdminContentApprovalPage() {
         </CardHeader>
         <CardContent>
           {queue.length === 0 ? (
-            <p className="text-sm text-gray-400 py-12 text-center">
+            <p className="text-sm text-gray-500 py-12 text-center">
               Nothing is waiting for approval.
             </p>
           ) : (
@@ -131,7 +131,7 @@ export default async function AdminContentApprovalPage() {
                           {meta.label}
                         </Badge>
                         <span className="text-xs text-gray-500">{item.author}</span>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-gray-500">
                           {formatDistanceToNow(item.createdAt, { addSuffix: true })}
                         </span>
                       </div>

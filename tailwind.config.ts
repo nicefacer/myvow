@@ -112,6 +112,8 @@ const config: Config = {
           'plum-soft': "hsl(var(--mv-plum-soft) / <alpha-value>)",
           mauve: "hsl(var(--mv-mauve) / <alpha-value>)",
           rose: "hsl(var(--mv-rose) / <alpha-value>)",
+          // Text on light surfaces. --mv-rose is for fills and text on dark.
+          'rose-ink': "hsl(var(--mv-rose-ink) / <alpha-value>)",
           'rose-soft': "hsl(var(--mv-rose-soft) / <alpha-value>)",
           mist: "hsl(var(--mv-mist) / <alpha-value>)",
           'mist-soft': "hsl(var(--mv-mist-soft) / <alpha-value>)",

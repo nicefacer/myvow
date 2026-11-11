@@ -24,7 +24,7 @@ export function ShopPurchases({ orders }: { orders: Orders }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
       <h2 className="font-semibold text-lg text-mv-plum mb-1 flex items-center gap-2">
-        <Package className="w-5 h-5 text-mv-rose" aria-hidden="true" />
+        <Package className="w-5 h-5 text-mv-rose-ink" aria-hidden="true" />
         Your shop purchases
       </h2>
       <p className="text-sm text-slate-500 mb-5">Downloads for digital products, and where your physical orders are.</p>

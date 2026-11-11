@@ -35,15 +35,15 @@ export default function CoachLayout({
           <header className="sticky top-0 z-50 w-full border-b border-mv-plum/10 bg-mv-mist-soft/90 backdrop-blur shadow-sm">
             <div className="container mx-auto flex h-16 items-center justify-between px-4">
               <div className="flex items-center gap-2">
-                <span className="text-2xl font-serif font-bold text-mv-plum">Matrimony<span className="text-mv-rose">+</span></span>
-                <span className="text-xs font-semibold text-mv-plum/60 uppercase tracking-wider hidden sm:inline-block ml-2 border-l pl-2 border-mv-plum/20">by MyVow</span>
+                <span className="text-2xl font-serif font-bold text-mv-plum">Matrimony<span className="text-mv-rose-ink">+</span></span>
+                <span className="text-xs font-semibold text-mv-plum/75 uppercase tracking-wider hidden sm:inline-block ml-2 border-l pl-2 border-mv-plum/20">by MyVow</span>
               </div>
               <CoachNav />
             </div>
           </header>
 
           {/* Main Content */}
-          <main className="flex-1">
+          <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
             {children}
           </main>
 
@@ -62,7 +62,7 @@ export default function CoachLayout({
                             {...(l.external
                               ? { target: '_blank', rel: 'noopener noreferrer' }
                               : {})}
-                            className="hover:text-mv-rose transition-colors"
+                            className="hover:text-mv-rose-soft transition-colors"
                           >
                             {l.label}
                           </a>
@@ -74,9 +74,9 @@ export default function CoachLayout({
               </nav>
               <p className="mb-4 text-mv-mist">Matrimony+ is a product of MyVow Global Tech Corporation PBS.</p>
               <div className="flex flex-wrap justify-center gap-4 text-sm">
-                <a href="/privacy" className="hover:text-mv-rose transition-colors">Privacy Policy</a>
-                <a href="/terms" className="hover:text-mv-rose transition-colors">Terms of Service</a>
-                <a href={mainSiteUrl()} className="hover:text-mv-rose transition-colors">Return to MyVow Main Site</a>
+                <a href="/privacy" className="hover:text-mv-rose-soft transition-colors">Privacy Policy</a>
+                <a href="/terms" className="hover:text-mv-rose-soft transition-colors">Terms of Service</a>
+                <a href={mainSiteUrl()} className="hover:text-mv-rose-soft transition-colors">Return to MyVow Main Site</a>
               </div>
             </div>
           </footer>

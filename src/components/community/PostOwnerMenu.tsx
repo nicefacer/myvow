@@ -45,7 +45,7 @@ export function PostOwnerMenu({
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
-  if (deleted) return <p className="text-sm italic text-mv-ink/40">Deleted.</p>
+  if (deleted) return <p className="text-sm italic text-mv-ink/65">Deleted.</p>
   if (!canEdit && !canDelete) return <>{children}</>
 
   function handleSave() {
@@ -84,14 +84,14 @@ export function PostOwnerMenu({
     return (
       <div className="space-y-2">
         {kind === 'post' && (
-          <input
+          <input aria-label="Post title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Title (optional)"
             className="w-full text-sm rounded-lg border border-mv-plum/10 px-3 py-1.5"
           />
         )}
-        <textarea
+        <textarea aria-label="Post body"
           value={content}
           onChange={(e) => setContent(e.target.value)}
           className="w-full text-sm rounded-lg border border-mv-plum/10 px-3 py-2"
@@ -115,7 +115,7 @@ export function PostOwnerMenu({
               setTitle(initialTitle)
               setError(null)
             }}
-            className="text-xs font-semibold px-3 py-1.5 rounded-lg text-mv-ink/60 hover:text-mv-ink"
+            className="text-xs font-semibold px-3 py-1.5 rounded-lg text-mv-ink/65 hover:text-mv-ink"
           >
             Cancel
           </button>
@@ -132,7 +132,7 @@ export function PostOwnerMenu({
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="flex items-center gap-1 text-[11px] font-semibold text-mv-ink/40 hover:text-mv-plum transition-colors"
+            className="flex items-center gap-1 text-[11px] font-semibold text-mv-ink/65 hover:text-mv-plum transition-colors"
           >
             <Pencil className="w-3 h-3" /> Edit
           </button>
@@ -142,7 +142,7 @@ export function PostOwnerMenu({
             type="button"
             onClick={handleDelete}
             disabled={pending}
-            className="flex items-center gap-1 text-[11px] font-semibold text-mv-ink/40 hover:text-red-600 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1 text-[11px] font-semibold text-mv-ink/65 hover:text-red-600 transition-colors disabled:opacity-50"
           >
             <Trash2 className="w-3 h-3" /> Delete
           </button>

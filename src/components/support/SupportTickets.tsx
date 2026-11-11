@@ -234,7 +234,7 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
                 <Badge variant={statusVariant(t.status)}>{t.status}</Badge>
               </div>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {showRequester && t.user ? `${t.user.displayName ?? t.user.email} · ` : ''}
               {t.category ? `${t.category} · ` : ''}
               {formatDate(t.updatedAt)} · {t._count.messages} message
@@ -296,12 +296,12 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
                   {m.isStaff ? 'MyVow Support' : m.author.displayName ?? 'You'}
                 </p>
                 <p className="whitespace-pre-wrap text-slate-700">{m.body}</p>
-                <p className="text-[11px] text-slate-400 mt-1">{formatDate(m.createdAt)}</p>
+                <p className="text-[11px] text-slate-500 mt-1">{formatDate(m.createdAt)}</p>
               </div>
             ))}
           </div>
           <div className="flex gap-2">
-            <Textarea
+            <Textarea aria-label="Reply"
               value={reply}
               onChange={(e) => setReply(e.target.value)}
               placeholder="Write a reply…"

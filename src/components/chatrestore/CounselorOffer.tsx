@@ -52,7 +52,7 @@ export function CounselorOffer() {
     return (
       <div className="rounded-lg border border-mv-rose/30 bg-rose-50/60 p-4">
         <div className="flex items-start gap-3">
-          <HeartHandshake className="mt-0.5 h-5 w-5 shrink-0 text-mv-rose" aria-hidden="true" />
+          <HeartHandshake className="mt-0.5 h-5 w-5 shrink-0 text-mv-rose-ink" aria-hidden="true" />
           <div className="flex-1">
             <p className="text-sm text-slate-700">
               Would you like me to find someone who cares? I can show you a few
@@ -67,7 +67,7 @@ export function CounselorOffer() {
               type="button"
               onClick={findCounselors}
               disabled={loading}
-              className="mt-3 rounded-lg bg-mv-rose px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="mt-3 rounded-lg bg-mv-rose px-4 py-2 text-sm font-medium text-mv-ink disabled:opacity-50"
             >
               {loading ? 'Finding…' : 'Yes, show me counsellors'}
             </button>
@@ -113,7 +113,7 @@ export function CounselorOffer() {
             <span className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
               <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
               {c.ratingAverage.toFixed(1)}
-              <span className="text-slate-400">({c.ratingCount})</span>
+              <span className="text-slate-500">({c.ratingCount})</span>
             </span>
           )}
         </Link>

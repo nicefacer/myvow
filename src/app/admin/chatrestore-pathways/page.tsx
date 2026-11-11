@@ -70,7 +70,7 @@ export default async function PathwayContentPage() {
         </CardHeader>
         <CardContent>
           {pathwayGroups.length === 0 ? (
-            <p className="text-sm text-gray-400 py-8 text-center">
+            <p className="text-sm text-gray-500 py-8 text-center">
               No restoration plans have been generated yet.
             </p>
           ) : (
@@ -94,7 +94,7 @@ export default async function PathwayContentPage() {
         </CardHeader>
         <CardContent>
           {recentPlans.length === 0 ? (
-            <p className="text-sm text-gray-400 py-8 text-center">Nothing generated yet.</p>
+            <p className="text-sm text-gray-500 py-8 text-center">Nothing generated yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
@@ -135,7 +135,7 @@ export default async function PathwayContentPage() {
         </CardHeader>
         <CardContent>
           {articles.length === 0 ? (
-            <p className="text-sm text-gray-400 py-8 text-center">
+            <p className="text-sm text-gray-500 py-8 text-center">
               The knowledge base is empty. Seed it before relying on retrieval.
             </p>
           ) : (
@@ -154,7 +154,7 @@ export default async function PathwayContentPage() {
                   {article.reference && (
                     <span className="text-xs text-gray-500">{article.reference}</span>
                   )}
-                  <span className="text-xs text-gray-400 ml-auto">
+                  <span className="text-xs text-gray-500 ml-auto">
                     {format(article.updatedAt, 'd MMM yyyy')}
                   </span>
                 </div>

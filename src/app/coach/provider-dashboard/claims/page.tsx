@@ -50,7 +50,7 @@ export default async function CoachClaimsPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <Scale className="mx-auto h-10 w-10 text-slate-300" />
           <p className="mt-3 text-sm text-slate-500">No claims. Long may it last.</p>
-          <p className="mx-auto mt-2 max-w-md text-xs text-slate-400">
+          <p className="mx-auto mt-2 max-w-md text-xs text-slate-500">
             If one ever arrives, you answer it here: a client asks for a percentage back, you accept it
             or offer a figure inside the band, and the money is held until the two of you agree or MyVow
             decides.

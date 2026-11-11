@@ -44,7 +44,7 @@ export function ArchitectureFlow() {
           <div className="absolute -top-3 left-5 rounded-full bg-mv-plum text-mv-mist text-xs font-semibold px-2.5 py-1">
             {i + 1}
           </div>
-          <s.icon className="w-6 h-6 text-mv-rose mb-3" strokeWidth={1.6} />
+          <s.icon className="w-6 h-6 text-mv-rose-ink mb-3" strokeWidth={1.6} />
           <h3 className="font-serif text-lg text-mv-plum leading-tight">{s.title}</h3>
           <p className="text-xs text-mv-leaf uppercase tracking-wider mt-0.5 mb-2">{s.tech}</p>
           <p className="text-sm text-mv-ink/75 leading-relaxed">{s.body}</p>

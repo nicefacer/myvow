@@ -1,20 +1,68 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Calendar, Heart, BookOpen, Users, ArrowRight, Star, Play, ChevronRight, Sparkles, HeartHandshake, ShoppingBag } from 'lucide-react'
+import { Calendar, Heart, BookOpen, Users, ArrowRight, Play, ChevronRight, Sparkles, HeartHandshake, ShoppingBag } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { chatrestoreSiteHref, coachSiteHref } from '@/lib/site-urls'
 import { MembershipPricing } from '@/components/marketing/MembershipPricing'
 import { UpcomingEvents } from '@/components/marketing/UpcomingEvents'
 import { LatestPosts } from '@/components/marketing/LatestPosts'
-import { Testimonials } from '@/components/marketing/Testimonials'
 import { FamilyCollage } from '@/components/marketing/FamilyCollage'
+import { HomeTestimonials } from '@/components/marketing/HomeTestimonials'
 import { AnchorLink } from '@/components/ui/anchor-link'
 import { LogoMark } from '@/components/brand/Logo'
+import { headers } from 'next/headers'
+import { JsonLd } from '@/components/seo/JsonLd'
+import { jsonLdGraph, organizationJsonLd, pageMetadata, webSiteJsonLd } from '@/lib/seo'
 
-export default function Home() {
+/**
+ * The homepage had no metadata of its own, so it inherited the (main) layout's
+ * title and description -- the same pair every other page under that layout
+ * inherited. It also had no canonical, which matters here because the site is
+ * reachable on `myvow.online` and `www.myvow.online` and the homepage is the
+ * one URL every external link points at.
+ *
+ * The description below leads with what someone in trouble would actually type
+ * into a search box, rather than with the organisation's name.
+ */
+export const metadata = pageMetadata({
+  title: 'MyVow — Christian Marriage Restoration, Counseling and Community',
+  description:
+    'Rebuild your marriage on God’s Word with scripture-anchored guidance, Christ-centered counseling, courses and a praying community. Start free with MyVow.',
+  path: '/',
+  // Led by the one measured keyword the get-found checklist asks for:
+  // "christian marriage counseling", 9,900 US searches a month at difficulty 5
+  // (DataForSEO, 9 Nov 2026). See docs/to-do-next/myvow-keywords-and-questions.md.
+  keywords: [
+    'christian marriage counseling',
+    'christian marriage restoration',
+    'christian marriage counseling online',
+    'prayer for marriage restoration',
+    'faith based marriage counseling',
+    'how to save my marriage',
+    'marriage restoration ministry',
+  ],
+})
+
+export default async function Home() {
+  // The CSP carries no 'unsafe-inline' for scripts, so JSON-LD needs the nonce
+  // the middleware put on the request.
+  const nonce = (await headers()).get('x-nonce') ?? undefined
+
   return (
     <>
+      {/*
+        The Organization and WebSite nodes for the whole site, defined here
+        because the homepage is the one page that is about the site itself.
+
+        This also repairs a reference that was already being made: every blog
+        article's JSON-LD names `${siteOrigin}/#organization` as its publisher
+        (see lib/blog-seo.ts), but no page defined that node, so the @id
+        resolved to nothing. A dangling @id tells a consumer no more than an
+        absent one -- the articles claimed a publisher that did not exist.
+      */}
+      <JsonLd data={jsonLdGraph(organizationJsonLd(), webSiteJsonLd())} nonce={nonce} />
+
       {/* Hero Section - Eye-Catching Full Screen */}
       <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
         {/* Animated Background */}
@@ -243,18 +291,13 @@ export default function Home() {
             
             <div className="relative">
               <FamilyCollage />
-              {/* Floating testimonial card */}
-              <div className="absolute -bottom-6 -left-6 bg-white rounded-xl p-4 shadow-xl max-w-xs">
-                <div className="flex gap-1 mb-2">
-                  {[1,2,3,4,5].map(i => <Star key={i} className="w-4 h-4 fill-rose-400 text-rose-400" />)}
-                </div>
-                <p className="text-gray-700 text-sm italic">&ldquo;MyVow saved our marriage. We are forever grateful!&rdquo;</p>
-                <p className="text-plum-800 text-xs mt-2 font-semibold">— David & Sarah M.</p>
-              </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Testimonies: one row of approved testimonials, hidden while there are none */}
+      <HomeTestimonials />
 
       {/* Featured Products Preview */}
       <section className="py-24 bg-gradient-to-b from-gray-50 to-white">
@@ -314,9 +357,6 @@ export default function Home() {
 
       {/* From the blog */}
       <LatestPosts />
-
-      {/* Stories of restoration */}
-      <Testimonials />
 
       {/* Membership */}
       <MembershipPricing />

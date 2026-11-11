@@ -66,7 +66,7 @@ const BASIS_NOTE: Record<MetricBasis, string> = {
 function StandingBadge({ standing }: { standing: BenchmarkStanding }) {
   const style = STANDING_STYLE[standing]
   return (
-    <Badge variant={style.badge} className="text-[10px] uppercase tracking-wide">
+    <Badge variant={style.badge} className="text-[11px] uppercase tracking-wide">
       {style.label}
     </Badge>
   )
@@ -106,7 +106,7 @@ function BenchmarkBar({
           title={`MyVow ${value}${benchmark.unit}`}
         />
       </div>
-      <div className="flex justify-between text-[10px] text-gray-400">
+      <div className="flex justify-between text-[11px] text-gray-500">
         <span>
           {benchmark.low}
           {benchmark.unit}
@@ -141,8 +141,8 @@ function Line({
         strong ? 'border-t pt-1.5 font-semibold text-gray-900' : ''
       }`}
     >
-      <span className={muted ? 'text-gray-400' : 'text-gray-500'}>{label}</span>
-      <span className={`tabular-nums ${muted ? 'text-gray-400' : 'text-gray-700'}`}>{value}</span>
+      <span className={muted ? 'text-gray-500' : 'text-gray-500'}>{label}</span>
+      <span className={`tabular-nums ${muted ? 'text-gray-500' : 'text-gray-700'}`}>{value}</span>
     </div>
   )
 }
@@ -194,7 +194,7 @@ function MetricCard({
               <Icon className="h-4 w-4 shrink-0 text-plum-800" />
               <span className="truncate">{name}</span>
               {acronym ? (
-                <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-gray-500">
+                <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-bold tracking-wider text-gray-500">
                   {acronym}
                 </span>
               ) : null}
@@ -215,13 +215,13 @@ function MetricCard({
             </p>
             <BenchmarkBar value={benchmarkValue} benchmark={benchmark} />
             <p className="text-[11px] leading-relaxed text-gray-500">{benchmark.cohort}</p>
-            <p className="text-[10px] italic text-gray-400">Source: {benchmark.source}</p>
+            <p className="text-[11px] italic text-gray-500">Source: {benchmark.source}</p>
           </div>
         ) : null}
 
         <div className="space-y-2.5 border-t pt-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
               Formula
             </p>
             <code className="mt-1 block rounded bg-plum-50 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-plum-900">
@@ -229,18 +229,18 @@ function MetricCard({
             </code>
           </div>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
               What it means
             </p>
             <p className="mt-1 leading-relaxed text-gray-600">{definition}</p>
           </div>
           <div className="rounded-lg border border-leaf-200 bg-leaf-50/60 p-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-leaf-700">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-leaf-700">
               How it keeps MyVow alive
             </p>
             <p className="mt-1 leading-relaxed text-gray-700">{whyItKeepsUsAlive}</p>
           </div>
-          <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-gray-400">
+          <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-gray-500">
             <Info className="mt-0.5 h-3 w-3 shrink-0" />
             {BASIS_NOTE[basis]}
           </p>
@@ -344,7 +344,7 @@ export function FinanceReportDashboard({
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-gray-400 hover:text-gray-600"
+            className="h-8 w-8 text-gray-500 hover:text-gray-600"
             onClick={() => void load(period)}
             title="Refresh"
           >
@@ -375,7 +375,7 @@ export function FinanceReportDashboard({
       {/* Survival banner: the two numbers that decide whether there is a next year */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
             Runway
           </p>
           <p
@@ -396,7 +396,7 @@ export function FinanceReportDashboard({
           </p>
         </div>
         <div className="rounded-xl border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
             LTV : CAC
           </p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">
@@ -407,7 +407,7 @@ export function FinanceReportDashboard({
           </p>
         </div>
         <div className="rounded-xl border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
             Annual recurring revenue
           </p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">

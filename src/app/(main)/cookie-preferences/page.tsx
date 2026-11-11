@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
 import { TRUSTED_DEVICE_COOKIE, trustEnabled, trustWindowDays } from '@/lib/trusted-device'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * The cookie page, with no switches on it.
@@ -29,6 +30,7 @@ import { TRUSTED_DEVICE_COOKIE, trustEnabled, trustWindowDays } from '@/lib/trus
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/cookie-preferences') },
   title: 'Cookie Preferences · MyVow',
   description:
     'Every cookie MyVow sets, why it is set, how long it lasts, and the controls you actually have over it. We run no analytics, advertising or cross-site tracking cookies.',
@@ -70,7 +72,7 @@ export default function CookiePreferencesPage() {
         <code> HttpOnly</code> where the browser never needs to read them, and are marked{' '}
         <code>Secure</code> over HTTPS.
       </p>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Cookie</th>
@@ -118,7 +120,7 @@ export default function CookiePreferencesPage() {
             <td>Until the access grant behind it expires</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="optional">3. The one optional cookie: remembering this device</h2>
       {deviceTrustOn ? (

@@ -59,7 +59,7 @@ export function BoostOptions({
     }
   }, [entityType])
 
-  if (options === null) return <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="Loading boost prices" />
+  if (options === null) return <Loader2 className="h-4 w-4 animate-spin text-slate-500" aria-label="Loading boost prices" />
   if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>
   if (options.length === 0) return <p className="text-sm text-slate-500">Boosting is not offered for this yet.</p>
 

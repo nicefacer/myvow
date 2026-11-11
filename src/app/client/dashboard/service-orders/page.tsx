@@ -111,7 +111,7 @@ export default async function ServiceOrdersPage({
                       {formatPriceCents(order.grossCents + order.taxCents, order.currency)}
                     </p>
                     {order.taxCents > 0 && (
-                      <p className="text-xs text-slate-400">incl. {formatPriceCents(order.taxCents, order.currency)} tax</p>
+                      <p className="text-xs text-slate-500">incl. {formatPriceCents(order.taxCents, order.currency)} tax</p>
                     )}
                   </div>
                 </div>

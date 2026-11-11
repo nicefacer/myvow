@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Card, CardContent } from '@/components/ui/card'
 import { Mail, Phone, MapPin, ShieldAlert } from 'lucide-react'
 import { ContactForm } from '@/components/contact/ContactForm'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { CRISIS_HOTLINES } from '@/lib/crisis-lock'
 import { CONTACT_NOT_MONITORED } from '@/lib/contact/contact-message-schema'
 
@@ -31,6 +31,7 @@ import { CONTACT_NOT_MONITORED } from '@/lib/contact/contact-message-schema'
  */
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/contact') },
   title: 'Contact MyVow',
   description:
     'Reach MyVow about counseling, partnerships, press or a privacy request. Messages are read by the MyVow team; this form is not an emergency service.',

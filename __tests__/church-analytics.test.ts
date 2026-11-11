@@ -124,12 +124,39 @@ describe('ChurchDashboardMetric stays out of church-facing code', () => {
 })
 
 describe('church billing', () => {
-  it('reports the stored tier and licence limit, and that billing is not connected', () => {
+  it('reports a never-billed church as not connected, with its stored tier and seats', () => {
     expect(churchBillingView({ subscriptionTier: 'COMMUNITY', maxMemberLicenses: 50 })).toEqual({
       billingConnected: false,
+      status: 'NONE',
       planOnRecord: 'COMMUNITY',
       memberLicences: 50,
+      hasBillingAccount: false,
     })
+  })
+
+  it('reports an active or past-due Stripe subscription as connected', () => {
+    const active = churchBillingView({
+      subscriptionTier: 'IMPACT',
+      maxMemberLicenses: 2000,
+      billingStatus: 'ACTIVE',
+      stripeCustomerId: 'cus_123',
+    })
+    expect(active).toMatchObject({ billingConnected: true, status: 'ACTIVE', hasBillingAccount: true })
+    expect(
+      churchBillingView({ subscriptionTier: 'IMPACT', maxMemberLicenses: 2000, billingStatus: 'PAST_DUE' })
+        .billingConnected
+    ).toBe(true)
+    expect(
+      churchBillingView({ subscriptionTier: 'IMPACT', maxMemberLicenses: 50, billingStatus: 'CANCELED' })
+        .billingConnected
+    ).toBe(false)
+  })
+
+  it('narrows an unknown stored status to NONE rather than showing it', () => {
+    expect(
+      churchBillingView({ subscriptionTier: 'COMMUNITY', maxMemberLicenses: 50, billingStatus: 'WEIRD' })
+        .status
+    ).toBe('NONE')
   })
 
   it('resolves a stored tier to its published church plan, and legacy values to null', () => {
@@ -145,11 +172,19 @@ describe('church billing', () => {
     expect(publishedPlanFor('Team')).toBeNull()
   })
 
-  it('Church itself carries no billing field (no customer, subscription or card)', () => {
+  it('Church holds only the Stripe ids and a status -- never a card, invoice or amount', () => {
     const schema = read('prisma/schema.prisma')
     const church = schema.slice(schema.indexOf('model Church {'))
     const body = church.slice(0, church.indexOf('\n}'))
-    expect(body).not.toMatch(/stripe|customer|invoice|paymentMethod|billing/i)
+    expect(body).toMatch(/stripeCustomerId/)
+    expect(body).toMatch(/stripeSubscriptionId\s+String\? @unique/)
+    expect(body).toMatch(/billingStatus/)
+    expect(body).not.toMatch(/invoice|paymentMethod|card|amount/i)
+  })
+
+  it('holds billingStatus to the four known states in the database', () => {
+    const sql = read('prisma/migrations/20261101120000_church_billing/migration.sql')
+    expect(sql).toMatch(/CHECK \("billingStatus" IN \('NONE', 'ACTIVE', 'PAST_DUE', 'CANCELED'\)\)/)
   })
 })
 
@@ -182,7 +217,11 @@ describe('plain ASCII', () => {
   it.each([
     'src/lib/church/analytics.ts',
     'src/lib/church/billing.ts',
+    'src/lib/church/billing-plans.ts',
+    'src/lib/church/subscription.ts',
+    'src/components/church/ChurchBillingPanel.tsx',
     'src/app/church/dashboard/page.tsx',
+    'prisma/migrations/20261101120000_church_billing/migration.sql',
     'src/app/api/cron/church-metrics/route.ts',
     'prisma/migrations/20260916120000_church_metrics_truthful_columns/migration.sql',
     '__tests__/church-analytics.test.ts',

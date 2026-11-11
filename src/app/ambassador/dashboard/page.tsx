@@ -125,9 +125,9 @@ export default async function AmbassadorDashboardOverview() {
                 >
                   <div className="flex justify-between items-center mb-2">
                     <span className="font-medium text-sm text-slate-800">{link.label}</span>
-                    <LinkIcon className="w-4 h-4 text-slate-400 group-hover:text-rose-400" />
+                    <LinkIcon className="w-4 h-4 text-slate-500 group-hover:text-rose-400" />
                   </div>
-                  <CopyField value={`${siteUrl}/r/${link.code}`} />
+                  <CopyField value={`${siteUrl}/r/${link.code}`} label="Referral link" />
                 </div>
               ))}
             </div>

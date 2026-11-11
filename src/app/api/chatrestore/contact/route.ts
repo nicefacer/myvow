@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import nodemailer from 'nodemailer'
+import { mailDeliveryConfigured, sendEmail } from '@/lib/email'
 import { z } from 'zod'
+import { rateLimitIp } from '@/lib/security/client-ip'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
 
 const schema = z.object({
   name: z.string().min(1).max(120),
@@ -12,6 +18,12 @@ const schema = z.object({
 })
 
 export async function POST(req: NextRequest) {
+  // Public and unauthenticated, and every accepted submission sends an email,
+  // so it is limited per IP before anything else runs and per address once
+  // the form is parsed. It had neither.
+  const byIp = emailRateLimit('chatrestore-contact', rateLimitIp(req.headers), EMAIL_LIMITS.publicForm)
+  if (byIp) return byIp
+
   let body: unknown
   try {
     body = await req.json()
@@ -25,6 +37,13 @@ export async function POST(req: NextRequest) {
   }
 
   const { name, email, organization, role, amount, message } = parsed.data
+
+  const byAddress = emailRateLimit(
+    'chatrestore-contact-address',
+    email.trim().toLowerCase(),
+    EMAIL_LIMITS.publicFormPerAddress
+  )
+  if (byAddress) return byAddress
   // Destination is environment-configured; no address is baked into the source.
   const to = process.env.MYVOW_CONTACT_TO
   if (!to) {
@@ -34,12 +53,6 @@ export async function POST(req: NextRequest) {
       { status: 503 }
     )
   }
-  const host = process.env.SMTP_HOST
-  const port = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined
-  const user = process.env.SMTP_USER
-  const pass = process.env.SMTP_PASS
-  const from = process.env.SMTP_FROM || process.env.EMAIL_FROM || user
-
   const emailText = [
     `New ChatRestore supporter inquiry`,
     ``,
@@ -53,28 +66,26 @@ export async function POST(req: NextRequest) {
     message,
   ].filter(Boolean).join('\n')
 
-  if (!host || !user || !pass) {
-    console.log('[ChatRestore contact] SMTP not configured — logging only:\n' + emailText)
+  // Through the one sender every other MyVow mail uses (Mailtrap when it is
+  // configured, SMTP otherwise), rather than a transport of its own built
+  // from the SMTP settings on every request.
+  if (!mailDeliveryConfigured()) {
+    console.log(`[ChatRestore contact] mail not configured -- logging only:\n${emailText}`)
     return NextResponse.json({
       ok: true,
       delivered: false,
-      note: 'Message received (SMTP not configured — logged server-side).',
+      note: 'Message received (mail not configured -- logged server-side).',
     })
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port: port || 587,
-      secure: (port || 587) === 465,
-      auth: { user, pass },
-    })
-    await transporter.sendMail({
-      from,
+    await sendEmail({
       to,
       replyTo: email,
       subject: `[ChatRestore] Supporter inquiry from ${name}`,
       text: emailText,
+      html: `<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">${escapeHtml(emailText)}</pre>`,
+      category: 'Contact form',
     })
     return NextResponse.json({ ok: true, delivered: true })
   } catch (err) {

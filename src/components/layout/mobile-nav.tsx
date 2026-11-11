@@ -20,22 +20,25 @@ export function MobileNav() {
   return (
     <nav
       data-mobile-nav
+      aria-label="Quick links"
       className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t lg:hidden safe-area-bottom"
     >
-      <div className="flex items-center justify-around h-16">
+      <div className="flex items-stretch justify-around h-16">
         {TABS.map((tab) => {
-          const active = pathname === tab.href
+          const active = tab.href === '/' ? pathname === '/' : pathname === tab.href || pathname?.startsWith(`${tab.href}/`)
           return (
             <Link
               key={tab.href}
               href={tab.href}
+              aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex flex-col items-center gap-1 py-1 px-3 text-xs transition-colors',
-                active ? 'text-plum-800' : 'text-muted-foreground hover:text-foreground'
+                // Each tab fills its share of the bar, so the whole cell is the tap target.
+                'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs transition-colors',
+                active ? 'text-plum-800 font-semibold' : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              <tab.icon className={cn('w-5 h-5', active && 'fill-plum-800/20')} />
-              <span>{tab.label}</span>
+              <tab.icon aria-hidden="true" className={cn('w-5 h-5', active && 'fill-plum-800/20')} />
+              <span className="truncate max-w-full">{tab.label}</span>
             </Link>
           )
         })}

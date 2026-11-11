@@ -16,6 +16,7 @@ import { handle, HttpError, requireActor, limitWrites } from '@/lib/coach-storef
 import { currentCourseActor } from '@/lib/course-builder/access'
 import { archiveShopProduct, readShopProduct, updateShopProduct } from '@/lib/shop/products'
 import { withDisplayPrices } from '@/lib/shop/display'
+import { withParsedLists } from '@/lib/shop/serialize'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,13 @@ export async function GET(_: NextRequest, { params }: Ctx) {
     const product = await readShopProduct(slug, viewer ? { userId: viewer.userId, role: viewer.role } : null)
     if (!product) throw new HttpError(404, 'Product not found')
     const [decorated] = await withDisplayPrices([product])
-    return NextResponse.json({ product: decorated })
+    // `images` and `tags` are stored as strings -- a JSON array and a
+    // comma-joined list respectively. Until this decoded them, every consumer
+    // of this route (the dashboards' ProductDetail, the ShopBrowser, the cart)
+    // received a string where its own `Product` type promised an array, so
+    // `images[0]` was the character `[` and `tags.map` threw. See
+    // lib/shop/serialize.ts.
+    return NextResponse.json({ product: withParsedLists(decorated) })
   })
 }
 

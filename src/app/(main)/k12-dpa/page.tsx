@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import {
   K12_STUDENT_SERVICE_AVAILABLE,
   K12_STUDENT_SERVICE_STATUS,
 } from '@/lib/k12-student-service'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * The processor-side half of a school licence.
@@ -32,6 +33,7 @@ import {
  * cannot offer is a report number.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/k12-dpa') },
   title: 'Data Processing Agreement: US K-12 · MyVow',
   description:
     'The data processing agreement for a US school or district licensing MyVow: roles, instructions, FERPA and student-privacy commitments, sub-processors, individual requests, security measures, breach notification and deletion.',
@@ -290,7 +292,7 @@ export default function K12DpaPage() {
       </p>
 
       <h2 id="schedule-1">Schedule 1 — Details of processing</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <tbody>
           <tr>
             <td>
@@ -355,7 +357,7 @@ export default function K12DpaPage() {
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="schedule-2">Schedule 2 — Security measures</h2>
       <p>What is in place today:</p>

@@ -42,6 +42,7 @@ jest.mock('@/lib/prisma', () => {
       userBadge: { findMany: jest.fn() },
       streak: { findUnique: jest.fn() },
       humanReview: { findMany: jest.fn() },
+      conversationAgreement: { findMany: jest.fn() },
     },
   }
 })
@@ -145,6 +146,7 @@ beforeEach(() => {
     'xPEvent',
     'userBadge',
     'humanReview',
+    'conversationAgreement',
   ] as const) {
     ;((prisma as any)[model].findMany as jest.Mock).mockResolvedValue([])
   }
@@ -317,5 +319,41 @@ describe('the case profile in a member export', () => {
     const body = await payload()
 
     expect(body.user.id).toBe(USER_ID)
+  })
+})
+
+/**
+ * Agreements made in conversation (2026-11-06). What the member agreed to is
+ * theirs and goes in the export; the reference staff quote is not -- the
+ * owner's rule is that the member is never shown it.
+ */
+describe('the conversation agreements in a member export', () => {
+  it('opens each summary and leaves the reference out', async () => {
+    const { encryptToBytes } = jest.requireActual('@/lib/encryption') as typeof import('@/lib/encryption')
+    ;((prisma as any).conversationAgreement.findMany as jest.Mock).mockResolvedValue([
+      {
+        kind: 'assignment',
+        encryptedSummary: encryptToBytes('Agreed to pray together on Sunday.'),
+        conversationId: 'thread-1',
+        createdAt: new Date('2026-11-05T10:00:00Z'),
+      },
+    ])
+    const body = await payload()
+
+    expect(body.conversationAgreements).toEqual([
+      {
+        kind: 'assignment',
+        summary: 'Agreed to pray together on Sunday.',
+        conversationId: 'thread-1',
+        createdAt: '2026-11-05T10:00:00.000Z',
+      },
+    ])
+    expect(JSON.stringify(body)).not.toMatch(/AGR-/)
+  })
+
+  it('never selects the reference code from the database', async () => {
+    await payload()
+    const args = ((prisma as any).conversationAgreement.findMany as jest.Mock).mock.calls[0][0]
+    expect(args.select).toEqual({ kind: true, encryptedSummary: true, conversationId: true, createdAt: true })
   })
 })

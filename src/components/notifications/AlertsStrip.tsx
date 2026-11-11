@@ -38,7 +38,7 @@ export function AlertsStrip({ alerts, centerHref }: { alerts: AlertSummary; cent
                 <span className="block font-medium text-slate-900">{n.title}</span>
                 <span className="block truncate text-slate-600">{n.message}</span>
               </span>
-              <span className="shrink-0 text-xs text-slate-400">
+              <span className="shrink-0 text-xs text-slate-500">
                 {categoryLabel(n.category)} · {timeAgo(n.createdAt)}
               </span>
             </Link>

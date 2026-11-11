@@ -171,3 +171,34 @@ export function sampleEventsByDate(): DisplayEvent[] {
     (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
   )
 }
+
+/** One sample event by slug, for the detail page's fallback. */
+export function sampleEventBySlug(slug: string): DisplayEvent | null {
+  return SAMPLE_EVENTS.find((event) => event.slug === slug) ?? null
+}
+
+/**
+ * Badge colours per event type. Keys match the EventType enum.
+ *
+ * Here rather than in the events page because the detail page needs the same
+ * map, and a second copy would be a second thing to update when a type is
+ * added — the sort of drift that ends with one surface showing an unstyled
+ * badge.
+ */
+export const EVENT_TYPE_COLORS: Record<string, string> = {
+  WORKSHOP: 'bg-rose-200 text-plum-900',
+  SEMINAR: 'bg-plum-100 text-plum-800',
+  CONFERENCE: 'bg-rose-100 text-rose-700',
+  RETREAT: 'bg-leaf-100 text-leaf-700',
+  WEBINAR: 'bg-mv-mist text-mv-plum',
+  COMMUNITY_EVENT: 'bg-plum-100 text-plum-700',
+}
+
+/** `COMMUNITY_EVENT` -> `Community Event`, for anything shown to a reader. */
+export function eventTypeLabel(type: string): string {
+  if (type === 'All') return 'All'
+  return type
+    .split('_')
+    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
+    .join(' ')
+}

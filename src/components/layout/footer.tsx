@@ -6,6 +6,7 @@ import { COMPANY } from '@/lib/company'
 import { FOOTER_LINKS, type FooterLink } from '@/lib/footer-links'
 import { Facebook, Twitter, Instagram, Youtube, Mail, MapPin, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { NewsletterSignup } from '@/components/newsletter/NewsletterSignup'
 
 const LINKS = FOOTER_LINKS
 
@@ -141,17 +142,7 @@ export function Footer() {
             <h4 className="font-semibold text-white mb-6 text-lg">Stay Connected</h4>
             <p className="text-sm mb-4 text-gray-400">Get updates on our programs, events, and stories of transformation.</p>
             {mounted ? (
-              <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
-                <div>
-                  <input type="email" placeholder="Your email address" autoComplete="off" data-lpignore="true" data-form-type="other" className="w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 focus:border-transparent" />
-                </div>
-                <div>
-                  <button type="submit" className="w-full px-4 py-3 bg-gradient-to-r from-plum-700 to-rose-500 text-white rounded-xl text-sm font-semibold hover:from-plum-800 hover:to-rose-400 transition-all flex items-center justify-center gap-2">
-                    <Mail className="w-4 h-4" />
-                    Subscribe
-                  </button>
-                </div>
-              </form>
+              <NewsletterSignup />
             ) : (
               <div className="space-y-3 opacity-0">
                 <div className="w-full h-12 bg-gray-800 rounded-xl"></div>
@@ -185,8 +176,8 @@ export function Footer() {
 
       <div className="border-t border-gray-800">
         <div className="container px-4 py-6 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-gray-500">&copy; {new Date().getFullYear()} MyVow — Restoring Homes Through Faith. All rights reserved.</p>
-          <p className="text-sm text-gray-500">A registered PBS organization in DE</p>
+          <p className="text-sm text-gray-400">&copy; {new Date().getFullYear()} MyVow — Restoring Homes Through Faith. All rights reserved.</p>
+          <p className="text-sm text-gray-400">A registered PBS organization in DE</p>
         </div>
       </div>
     </footer>

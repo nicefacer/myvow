@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 export const metadata = { title: 'Counselor Standards | MyVow Admin' }
 export const dynamic = 'force-dynamic'
@@ -54,7 +55,7 @@ export default async function CounselorStandardsPage() {
         <p className="mt-6 text-sm text-slate-500">No approved counselors yet.</p>
       )}
 
-      <table className="mt-6 w-full max-w-4xl text-sm">
+      <TableScroll label="Table"><table className="mt-6 w-full max-w-4xl text-sm">
         <thead>
           <tr className="border-b text-left text-xs uppercase text-slate-500">
             <th className="py-2">Counselor</th>
@@ -86,7 +87,7 @@ export default async function CounselorStandardsPage() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
     </div>
   )
 }

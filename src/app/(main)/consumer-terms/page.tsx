@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 
 /**
@@ -29,6 +29,7 @@ import { LEGAL } from '@/lib/legal'
  * be the single most hostile thing in the whole legal set.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/consumer-terms') },
   title: 'Terms of Service: Consumer · MyVow',
   description:
     'The agreement for an individual using MyVow or ChatRestore for themselves: your account, billing and auto-renewal, cancelling, refunds, your content, and the statutory rights nothing here can take away.',

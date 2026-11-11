@@ -24,7 +24,7 @@ export default async function StaffMyVowAIPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-mv-plum flex items-center gap-2">
-          <Sparkles className="w-6 h-6 text-mv-rose" />
+          <Sparkles className="w-6 h-6 text-mv-rose-ink" />
           ChatRestore
         </h1>
         <p className="text-slate-500 mt-1">

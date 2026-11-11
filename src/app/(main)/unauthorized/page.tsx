@@ -1,6 +1,13 @@
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ShieldX } from 'lucide-react'
+import { noindexMetadata } from '@/lib/seo'
+
+/**
+ * An error page. Indexing it puts "Access Denied" in the search results for
+ * a site that is mostly open.
+ */
+export const metadata = noindexMetadata('Access denied')
 
 export default function UnauthorizedPage() {
   return (

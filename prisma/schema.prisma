@@ -111,6 +111,7 @@ model User {
   marriageEvents       MarriageEvent[]
   covenantPayments     CovenantPayment[]
   chatFeedback         ChatFeedback[]
+  conversationAgreements ConversationAgreement[]
   streak               Streak?
   userBadges           UserBadge[]
   xpEvents             XPEvent[]
@@ -123,6 +124,14 @@ model User {
   presence             UserPresence?
   sentMessages         Message[]
   aiConversations      AiConversation[]
+  // The ChatRestore workspace's own surfaces. Owner-only, RLS-enforced, and
+  // keyed on User rather than subjectId because none of them is a clinical
+  // record: a project is a folder, a collection is a scrapbook, a connector is
+  // a switch. What a collection ITEM holds can be counseling material, so that
+  // row is sealed -- see ChatRestoreCollectionItem.
+  chatRestoreProjects    ChatRestoreProject[]
+  chatRestoreCollections ChatRestoreCollection[]
+  chatRestoreConnectors  ChatRestoreConnector[]
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
   churchMemberships    ChurchMembership[]
@@ -2987,6 +2996,14 @@ model AiConversation {
 
   pinned Boolean @default(false)
 
+  /// The project this thread was filed under, if any. Optional and nullable by
+  /// design: filing is something the member chooses to do later, and a thread
+  /// must never be blocked from existing because no folder was picked first.
+  /// SetNull on delete, so deleting a project unfiles its threads rather than
+  /// destroying the conversations inside it.
+  projectId String?
+  project   ChatRestoreProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
   status      AiConversationStatus @default(ACTIVE)
   suspendedAt DateTime?            @db.Timestamptz(6)
 
@@ -2997,6 +3014,7 @@ model AiConversation {
 
   @@index([userId, updatedAt])
   @@index([contextClass, updatedAt])
+  @@index([projectId, updatedAt])
   @@map("ai_conversations")
 }
 
@@ -3026,6 +3044,176 @@ model AiChatMessage {
 
   @@index([conversationId, createdAt])
   @@map("ai_chat_messages")
+}
+
+/// Something a member clearly agreed to in a ChatRestore conversation: a next
+/// step, an assignment, a fact confirmed, consent to be handed to a person, or
+/// a piece of guidance they said helped.
+///
+/// Each row carries a reference code staff can quote later. The member is
+/// never shown it -- the owner's rule -- though the agreement itself is theirs
+/// and appears in their data export. The summary is lifted out of a counseling
+/// conversation, so it is sealed with the same envelope as a chat message.
+model ConversationAgreement {
+  id            String @id @default(cuid())
+  /// Unguessable, and the only identifier staff should quote. See
+  /// src/lib/chatrestore/agreements.ts.
+  referenceCode String @unique
+  userId        String
+  user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The thread it was made in. Not a foreign key, on purpose: a thread can be
+  /// deleted or closed by a panic, and the record of what was agreed must not
+  /// cascade away with it. Account deletion removes these explicitly.
+  conversationId String?
+
+  /// One of AGREEMENT_KINDS in src/lib/covenant-response-schema.ts, enforced by
+  /// a CHECK constraint in the migration.
+  kind String
+
+  encryptedSummary Bytes
+  keyVersion       Int   @default(2)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([conversationId, createdAt])
+  @@map("conversation_agreements")
+}
+
+// ===========================================================================
+// THE CHATRESTORE WORKSPACE
+//
+// Projects, Collections and Connectors -- the three surfaces of the workspace
+// that keep state. Images, Vibe Koda and Plan keep none yet: their weights are
+// still in training, and a table whose only job is to hold the output of a
+// model that does not answer yet would be guesswork about a shape nobody has
+// seen. They are added when there is something real to put in them.
+//
+// All three are owner-only and RLS-enforced, like ai_conversations beside
+// them. None is a clinical record -- a project is a folder, a collection is a
+// scrapbook, a connector is a switch -- so all three are keyed on User rather
+// than through the subjectId indirection the counseling tables use. The one
+// exception is what a collection ITEM holds, which can be an assistant turn
+// about an affair or a danger, and is sealed for exactly that reason.
+// ===========================================================================
+
+/// A folder for conversations, so someone working through several separate
+/// things at once can keep them apart.
+model ChatRestoreProject {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name String
+  /// What the member is using this project for, in their words. Plaintext: it
+  /// is a folder label they chose, not counseling material, and it has to be
+  /// searchable and listable without a key.
+  description String?
+  /// An accent, chosen from the fixed list the UI offers (see
+  /// PROJECT_COLORS in src/lib/chatrestore/workspace.ts). Stored as a token
+  /// rather than a hex so a palette change is not a data migration.
+  color String @default("rose")
+
+  /// Archived rather than deleted, so filing a project away never takes the
+  /// conversations inside it out of reach.
+  archivedAt DateTime? @db.Timestamptz(6)
+
+  conversations AiConversation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+  @@map("chatrestore_projects")
+}
+
+/// The member's library: the passages, prayers, assignments and answers they
+/// chose to keep out of a conversation they may later close or delete.
+model ChatRestoreCollection {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+
+  items ChatRestoreCollectionItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+  @@map("chatrestore_collections")
+}
+
+/// What kind of thing was saved, so the library can be read at a glance.
+enum ChatRestoreSavedKind {
+  SCRIPTURE
+  PRAYER
+  GUIDANCE
+  ASSIGNMENT
+  NOTE
+}
+
+/// One saved item.
+///
+/// `encryptedBody` is sealed with the same envelope as a chat message
+/// (src/lib/encryption.ts, AES-256-GCM, PHI_KEY_VERSION). It has to be: what
+/// gets saved here is lifted straight out of a counseling conversation -- an
+/// assistant turn about an affair, a boundary, a danger -- so storing it in
+/// plaintext beside the sealed original would undo the sealing of the original.
+/// The title is the member's own label and stays readable so the list can be
+/// rendered and searched without decrypting every row.
+model ChatRestoreCollectionItem {
+  id           String                @id @default(cuid())
+  collectionId String
+  collection   ChatRestoreCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  /// Denormalised owner, so the RLS policy on this table can be checked
+  /// without a join to the parent collection. A policy that has to join is a
+  /// policy that can be defeated by a query planner surprise.
+  userId String
+
+  kind  ChatRestoreSavedKind @default(NOTE)
+  title String
+
+  encryptedBody Bytes?
+  keyVersion    Int    @default(2)
+
+  /// Where it came from, for a "back to the conversation" link. Deliberately
+  /// NOT a foreign key: the thread may be deleted or closed by a panic, and
+  /// that must not cascade away something the member explicitly chose to keep.
+  sourceConversationId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([collectionId, createdAt])
+  @@index([userId, createdAt])
+  @@map("chatrestore_collection_items")
+}
+
+/// Per-member state for one entry in the connector catalogue.
+///
+/// The catalogue itself is code (src/lib/chatrestore/connectors.ts), not rows:
+/// what a connector is, what it reaches and whether it is available at all are
+/// decisions that ship with a release and get reviewed, never values a request
+/// can write. This table holds only the member's own switch.
+model ChatRestoreConnector {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Catalogue key. Validated against the catalogue before any write, so an
+  /// unknown key cannot be stored.
+  key     String
+  enabled Boolean @default(false)
+
+  connectedAt DateTime? @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, key])
+  @@map("chatrestore_connectors")
 }
 
 // ===========================================================================
@@ -4837,6 +5025,16 @@ model Church {
   subscriptionTier  String @default("COMMUNITY") @db.VarChar(30)
   maxMemberLicenses Int    @default(50)
 
+  /// Church billing (src/lib/church/subscription.ts). A church subscribes from
+  /// its dashboard through Stripe Checkout; these change ONLY in response to
+  /// signed Stripe webhooks, never from a client request. billingStatus is
+  /// NONE (never subscribed, e.g. a staff-onboarded pilot), ACTIVE, PAST_DUE
+  /// (a failed renewal, still in grace) or CANCELED; a CHECK constraint in the
+  /// migration holds it to those four.
+  stripeCustomerId     String? @db.VarChar(255)
+  stripeSubscriptionId String? @unique @db.VarChar(255)
+  billingStatus        String  @default("NONE") @db.VarChar(20)
+
   memberships        ChurchMembership[]
   memberProxies      ChurchMemberProxy[]
   dashboardMetrics   ChurchDashboardMetric[]
@@ -6407,6 +6605,15 @@ model MediaObject {
   originalName String            @db.VarChar(200)
   status       MediaObjectStatus @default(PENDING)
 
+  /// A video's caption track (a 'video-captions' object, always WebVTT). Set on
+  /// the VIDEO, so every surface that shows the video -- course, testimonial,
+  /// community, chat -- gets its captions without a column of its own. Served
+  /// through /api/media/objects/<videoId>/captions under the video's own read
+  /// rule. See src/lib/storage/captions.ts.
+  captionsMediaId String?       @db.Uuid
+  captions        MediaObject?  @relation("VideoCaptions", fields: [captionsMediaId], references: [id], onDelete: SetNull)
+  captionsFor     MediaObject[] @relation("VideoCaptions")
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
@@ -6415,6 +6622,7 @@ model MediaObject {
 
   @@index([ownerUserId, purpose])
   @@index([purpose, scopeId])
+  @@index([captionsMediaId])
   @@map("media_objects")
 }
 

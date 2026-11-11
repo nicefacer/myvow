@@ -4,6 +4,8 @@ import { activeDisclosureFor } from '@/lib/consent'
 import { DisclosureGate } from '@/components/counseling/DisclosureGate'
 
 export const metadata = {
+  // Per-counselor consent gate, shown mid-booking. Not a landing page.
+  robots: { index: false, follow: true },
   title: 'Before you connect | MyVow',
 }
 

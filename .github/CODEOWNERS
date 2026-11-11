@@ -16,3 +16,10 @@
 /src/app/api/webhooks/stripe/            @nicefacer
 /src/app/api/cron/                       @nicefacer
 /prisma/schema.prisma                    @nicefacer
+
+# Release machinery. A change here changes what reaches production and how,
+# so it gets the same owner review as the money paths.
+/.github/workflows/                      @nicefacer
+/.github/actions/                        @nicefacer
+/deploy/release/                         @nicefacer
+/Dockerfile                              @nicefacer

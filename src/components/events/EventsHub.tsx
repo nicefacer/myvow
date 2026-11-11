@@ -179,12 +179,12 @@ export function EventsHub({ basePath }: { basePath: string }) {
                   <CardContent className="p-5 flex items-center justify-between gap-4">
                     <div>
                       <p className="font-medium text-slate-900">{r.event.title}</p>
-                      <p className="text-xs text-slate-400 mt-1">{formatDate(r.event.startDate)}</p>
+                      <p className="text-xs text-slate-500 mt-1">{formatDate(r.event.startDate)}</p>
                     </div>
                     <div className="text-right">
                       <Badge variant={r.status === 'confirmed' ? 'success' : 'outline'}>{r.status}</Badge>
                       {Number(r.amountPaid) > 0 && (
-                        <p className="text-xs text-slate-400 mt-1">{formatCurrency(Number(r.amountPaid))}</p>
+                        <p className="text-xs text-slate-500 mt-1">{formatCurrency(Number(r.amountPaid))}</p>
                       )}
                     </div>
                   </CardContent>

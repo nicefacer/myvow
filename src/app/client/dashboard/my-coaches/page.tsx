@@ -49,7 +49,7 @@ export default async function MyCoachesPage() {
                 </p>
                 <p className="text-xs text-slate-500">Open your coaching dashboard</p>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" />
             </Link>
           ))}
         </div>

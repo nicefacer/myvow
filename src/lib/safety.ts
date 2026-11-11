@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
 import { encryptToBytes, decryptFromBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { classifyTier, classifyConcern } from '@/lib/safety/matcher'
-import { assessCrisis, llamaCrisisClassifier, type CrisisClassifier } from '@/lib/safety/classifier'
+import { assessCrisis, modelCrisisClassifier, type CrisisClassifier } from '@/lib/safety/classifier'
 
 
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'URGENT'
@@ -90,7 +90,7 @@ export async function processMessageSafety(
   messageContent: string,
   caseId?: string,
   subjectId?: string | null,
-  classifier: CrisisClassifier = llamaCrisisClassifier
+  classifier: CrisisClassifier = modelCrisisClassifier
 ): Promise<SafetyAnalysisResult & { degraded: boolean }> {
   // The synchronous read first: it settles URGENT/HIGH/MODERATE without a
   // network call, and only genuinely ambiguous input costs a round trip.

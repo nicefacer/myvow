@@ -11,6 +11,38 @@ import { Badge } from '@/components/ui/badge'
 import { CheckCircle, Globe, Gift, Laptop, TrendingUp, HeartHandshake, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 
+/**
+ * What an Ambassador gets. Only the affiliate programme exists today
+ * (src/lib/referrals.ts); the rest are planned and say so, so nobody applies
+ * expecting a laptop or reimbursement that has no budget behind it yet.
+ */
+const BENEFITS = [
+  {
+    icon: TrendingUp,
+    title: 'Affiliate Program Access',
+    body: 'Receive a unique Ambassador Affiliate Number. Earn commissions and benefits when you refer couples to our premium courses, retreats, and the Coach platform.',
+    available: true,
+  },
+  {
+    icon: Gift,
+    title: 'Ambassador Welcome Kit',
+    body: 'A welcome kit with a study Bible, MyVow materials and branded items for Ambassadors who represent the ministry in their city.',
+    available: false,
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Event Support',
+    body: 'Financial support for approved workshops, seminars and community events you organise to promote marriage restoration.',
+    available: false,
+  },
+  {
+    icon: Laptop,
+    title: 'Tech & Marketing Support',
+    body: 'Professional marketing materials for your presentations, with equipment such as a laptop or iPad planned for qualifying top-tier Ambassadors.',
+    available: false,
+  },
+]
+
 const SKILLS = ['Counseling', 'Public Speaking', 'Event Organizing', 'Social Media', 'Marketing', 'Ministry Leadership', 'Networking']
 
 export default function AmbassadorPage() {
@@ -73,7 +105,7 @@ export default function AmbassadorPage() {
             Become a MyVow Ambassador
           </h1>
           <p className="text-xl text-green-100 max-w-3xl mx-auto mb-10 leading-relaxed">
-            Join an exclusive network of passionate leaders driving the Christian marriage restoration movement globally. Advocate for healthy marriages, represent MyVow in your city, and unlock premium benefits.
+            Join an exclusive network of passionate leaders driving the Christian marriage restoration movement globally. Advocate for healthy marriages, represent MyVow in your city, and grow with the benefits we are building for our Ambassadors.
           </p>
           {!session && (
             <Link href="/auth/a/login?callbackUrl=/ambassador">
@@ -89,50 +121,40 @@ export default function AmbassadorPage() {
       <section className="py-20 bg-white">
         <div className="container mx-auto px-4 max-w-6xl">
           <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold font-serif text-gray-900 mb-4">Premium Ambassador Benefits</h2>
-            <p className="text-gray-600 max-w-2xl mx-auto">We equip our Ambassadors with everything they need to succeed and expand the ministry&rsquo;s reach with excellence.</p>
+            <h2 className="text-3xl md:text-4xl font-bold font-serif text-gray-900 mb-4">Ambassador Benefits</h2>
+            <p className="text-gray-600 max-w-2xl mx-auto">
+              Affiliate access is available to every approved Ambassador today. The kit, event support and
+              equipment below are planned and will roll out in phases as the ministry grows; current
+              Ambassadors hear first when each one opens and who qualifies.
+            </p>
           </div>
 
           <div className="grid md:grid-cols-3 gap-8">
-            <Card className="border-none shadow-lg hover:shadow-xl transition-shadow bg-gradient-to-b from-white to-green-50/50">
-              <CardContent className="pt-8 text-center">
-                <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <Gift className="h-8 w-8 text-green-700" />
-                </div>
-                <h3 className="text-xl font-bold mb-3 text-gray-900">Premium Ambassador Kit</h3>
-                <p className="text-gray-600">Receive an exclusive welcome kit including a premium study Bible, high-quality MyVow swag, branded mugs, a leather-bound notepad, and a durable backpack.</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-none shadow-lg hover:shadow-xl transition-shadow bg-gradient-to-b from-white to-green-50/50">
-              <CardContent className="pt-8 text-center">
-                <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <ShieldCheck className="h-8 w-8 text-green-700" />
-                </div>
-                <h3 className="text-xl font-bold mb-3 text-gray-900">Event Reimbursements</h3>
-                <p className="text-gray-600">Full financial backing for approved workshops, seminars, and community events you organize in your city to promote marriage restoration.</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-none shadow-lg hover:shadow-xl transition-shadow bg-gradient-to-b from-white to-green-50/50">
-              <CardContent className="pt-8 text-center">
-                <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <Laptop className="h-8 w-8 text-green-700" />
-                </div>
-                <h3 className="text-xl font-bold mb-3 text-gray-900">Tech & Marketing Support</h3>
-                <p className="text-gray-600">Qualifying top-tier Ambassadors are equipped with a brand new Laptop or iPad to aid in presentations, alongside unlimited access to professional marketing materials.</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-none shadow-lg hover:shadow-xl transition-shadow bg-gradient-to-b from-white to-green-50/50 md:col-start-2">
-              <CardContent className="pt-8 text-center">
-                <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <TrendingUp className="h-8 w-8 text-green-700" />
-                </div>
-                <h3 className="text-xl font-bold mb-3 text-gray-900">Affiliate Program Access</h3>
-                <p className="text-gray-600">Receive a unique Ambassador Affiliate Number. Earn commissions and benefits when you refer couples to our premium courses, retreats, and the Coach platform.</p>
-              </CardContent>
-            </Card>
+            {BENEFITS.map((benefit, i) => (
+              <Card
+                key={benefit.title}
+                className={`border-none shadow-lg hover:shadow-xl transition-shadow bg-gradient-to-b from-white to-green-50/50${
+                  i === BENEFITS.length - 1 && BENEFITS.length % 3 === 1 ? ' md:col-start-2' : ''
+                }`}
+              >
+                <CardContent className="pt-8 text-center">
+                  <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <benefit.icon className="h-8 w-8 text-green-700" />
+                  </div>
+                  <span
+                    className={`inline-block mb-3 rounded-full px-3 py-1 text-xs font-semibold ${
+                      benefit.available
+                        ? 'bg-green-700 text-white'
+                        : 'border border-amber-300 bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {benefit.available ? 'Available now' : 'Coming in a future phase'}
+                  </span>
+                  <h3 className="text-xl font-bold mb-3 text-gray-900">{benefit.title}</h3>
+                  <p className="text-gray-600">{benefit.body}</p>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </div>
       </section>

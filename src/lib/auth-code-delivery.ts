@@ -13,7 +13,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { getIdentity } from '@/lib/identity'
-import { sendVerificationCodeEmail } from '@/lib/email'
+import { type AuthBrand, sendAccountVerificationCodeEmail } from '@/lib/auth-brand'
 import { CODE_TTL_MS, redactCode } from '@/lib/auth-code'
 
 /**
@@ -61,6 +61,9 @@ export function smsConfigured(): boolean {
 function devEchoEnabled(): boolean {
   if (process.env.NODE_ENV === 'production') return false
   if (process.env.SMTP_HOST) return false
+  // Real mail through Mailtrap means real codes go by mail, never to a console.
+  // Not consulted under Jest, where src/lib/email.ts never uses Mailtrap either.
+  if (!process.env.JEST_WORKER_ID && process.env.MAILTRAP_API_TOKEN?.trim()) return false
   const flag = process.env.AUTH_CODE_DEV_ECHO?.trim().toLowerCase()
   return flag === '1' || flag === 'true'
 }
@@ -68,8 +71,8 @@ function devEchoEnabled(): boolean {
 /**
  * Send the code. Throws when nothing got through.
  *
- * Failing loudly is the point. sendEmail returns early when SMTP_HOST is
- * unset, so a delivery module that swallowed errors would write a code row,
+ * Failing loudly is the point. sendEmail returns early when no mail service
+ * is configured, so a delivery module that swallowed errors would write a code row,
  * report success, and leave the member watching a five-minute countdown for a
  * message that was never sent, typing a code they never received and burning
  * attempts doing it. The error message never carries the code.
@@ -78,16 +81,26 @@ function devEchoEnabled(): boolean {
  * and must not read as one. `expiresAt` is part of the caller's contract but
  * not used here; the lifetime shown to the member comes from CODE_TTL_MS, the
  * same constant the store expires by.
+ *
+ * `brand` chooses whose name it arrives under. The code gate is a shared page
+ * served on every host, so a member finishing a sign-in on chatrestore.<host>
+ * was reading "Your MyVow verification code" for a product they may never have
+ * heard of -- and the one sentence that stops a phishing attempt working ("we
+ * will never ask you for this code") named the wrong company to be useful.
+ * It defaults to MyVow so a caller that has no host to go on cannot
+ * accidentally send as ChatRestore. The SMS body is unbranded and unchanged.
  */
 export async function deliverCode({
   userId,
   code,
   purpose,
+  brand = 'MYVOW',
 }: {
   userId: string
   code: string
   purpose: 'LOGIN' | 'STEP_UP'
   expiresAt: Date
+  brand?: AuthBrand
 }): Promise<{ channels: string[] }> {
   const identity = await getIdentity(userId)
   if (!identity?.email) {
@@ -98,7 +111,7 @@ export async function deliverCode({
   const delivered: string[] = []
 
   try {
-    await sendVerificationCodeEmail({ to: identity.email, code, minutes, purpose })
+    await sendAccountVerificationCodeEmail({ brand, to: identity.email, code, minutes, purpose })
     delivered.push('email')
   } catch (err) {
     // Logged without the code and without the address. The provider's own

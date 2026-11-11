@@ -233,7 +233,7 @@ export function DecoyReadings() {
               <div className="mt-6 space-y-3 leading-relaxed font-serif text-slate-800 text-base md:text-lg">
                 {currentPassage.verses.map((v) => (
                   <p key={v.num} className="flex gap-2">
-                    <sup className="text-xs font-sans font-bold text-slate-400 select-none">
+                    <sup className="text-xs font-sans font-bold text-slate-500 select-none">
                       {v.num}
                     </sup>
                     <span>{v.text}</span>
@@ -267,7 +267,7 @@ export function DecoyReadings() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-emerald-800 text-sm">{evt.day}</span>
-                        <span className="text-xs text-slate-400">·</span>
+                        <span className="text-xs text-slate-500">·</span>
                         <span className="text-xs text-slate-500">{evt.time}</span>
                       </div>
                       <h3 className="text-base font-medium text-slate-800 mt-0.5">{evt.title}</h3>
@@ -296,7 +296,7 @@ export function DecoyReadings() {
               </p>
 
               <div className="mt-4">
-                <textarea
+                <textarea aria-label="Your thoughts on today's readings"
                   rows={8}
                   value={studyNote}
                   onChange={(e) => setStudyNote(e.target.value)}
@@ -315,7 +315,7 @@ export function DecoyReadings() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-400">
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
         Lectionary Companion · Daily Devotions &amp; Parish Announcements
       </footer>
     </div>

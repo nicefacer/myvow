@@ -111,7 +111,7 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
           >
             <FileUp className="w-4 h-4" /> Import course file
           </button>
-          <input
+          <input aria-label="Import course JSON file"
             ref={fileInput}
             type="file"
             accept="application/json,.json"
@@ -153,8 +153,10 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5" htmlFor="new-course-title">Course title</label>
+              {/* The form opens from "New course", so focus moves into its first field. */}
               <input
                 id="new-course-title"
+                // eslint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
                 required
                 minLength={3}
@@ -204,7 +206,7 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
           </div>
           <label className="relative block sm:w-64">
             <span className="sr-only">Search your courses</span>
-            <Search className="absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-500" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your courses" className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm" />
           </label>
         </div>
@@ -251,7 +253,7 @@ export function CoursesDashboard({ courses }: { courses: CourseSummary[] }) {
                 )}
                 <div className="mt-2 flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-700">{c.priceCents === 0 ? 'Free' : formatCurrency(c.priceCents / 100, c.currency)}</span>
-                  <span className="text-slate-400">Updated {new Date(c.updatedAt).toLocaleDateString()}</span>
+                  <span className="text-slate-500">Updated {new Date(c.updatedAt).toLocaleDateString()}</span>
                 </div>
               </div>
             </Link>

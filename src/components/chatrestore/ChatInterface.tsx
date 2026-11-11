@@ -1,5 +1,6 @@
 'use client'
 
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
 import React, { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -9,6 +10,9 @@ import { usePendingMessage } from '@/components/chatrestore/PendingMessageContex
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 import { CounselorOffer } from '@/components/chatrestore/CounselorOffer'
+import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
+import { WebSources } from '@/components/chatrestore/WebSources'
+import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 /**
  * Mirrors MAX_INPUT_LENGTH in src/lib/prompt-firewall.ts. The server is
@@ -49,6 +53,8 @@ export function ChatInterface({
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [volumeLimit, setVolumeLimit] = useState<{ resetAt: string | null; cap: number | null; plan: string | null }>({ resetAt: null, cap: null, plan: null })
   const [showReviewModal, setShowReviewModal] = useState(false)
+  const upgradeRef = useModalA11y<HTMLDivElement>(showUpgradeModal, { onClose: () => setShowUpgradeModal(false) })
+  const reviewRef = useModalA11y<HTMLDivElement>(showReviewModal, { onClose: () => setShowReviewModal(false) })
   const [reviewSummary, setReviewSummary] = useState('')
   const [reviewRequested, setReviewRequested] = useState(false)
   // Shown in the modal when the request did not go through. Without it the
@@ -217,14 +223,14 @@ export function ChatInterface({
       {crisisReason !== null && (
         <CrisisLock reason={crisisReason} />
       )}
-      <div className="flex flex-col h-[80vh] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
+      <div className="flex flex-col h-[80dvh] min-h-[420px] max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-lg">
         <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">
           <div>
             <h2 className="text-xl font-semibold text-slate-800">ChatRestore</h2>
             <div className="text-sm text-slate-500">24/7 Biblical Guidance</div>
           </div>
           <div className="flex items-center gap-2">
-            <select 
+            <select aria-label="Conversation mode" 
               value={mode} 
               onChange={(e) => setMode(e.target.value as any)}
               className="text-sm border-slate-200 rounded-md bg-slate-50 text-slate-700 py-1.5 px-3"
@@ -247,11 +253,12 @@ export function ChatInterface({
 
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {messages.length === 0 && (
-          <div className="text-center text-slate-400 mt-10">
+          <div className="text-center text-slate-500 mt-10">
             Tell me what is happening in your marriage right now. I am here to listen and guide you safely.
           </div>
         )}
         
+        <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
         {messages.map((msg, i) => (
           <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[85%] p-4 rounded-xl ${msg.role === 'user' ? 'bg-rose-600 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-sm'}`}>
@@ -333,12 +340,15 @@ export function ChatInterface({
                       &ldquo; {msg.structured.personalised_prayer} &rdquo;
                     </div>
                   )}
+
+                  <WebSources sources={msg.structured?.web_sources} />
                 </div>
               )}
 
             </div>
           </div>
         ))}
+        </div>
         {isLoading && (
           <div className="flex justify-start">
             <div className="bg-white border border-slate-200 text-slate-500 p-4 rounded-xl rounded-bl-none shadow-sm animate-pulse">
@@ -351,7 +361,7 @@ export function ChatInterface({
 
       <div className="p-4 bg-white border-t border-slate-200">
         <form onSubmit={(e) => { e.preventDefault(); handleSendMessage(input) }} className="relative flex items-end gap-2">
-          <Textarea
+          <Textarea aria-label="Your response"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -375,7 +385,7 @@ export function ChatInterface({
               variant="outline" 
               size="icon"
               onClick={toggleListen}
-              className={isListening ? "text-rose-500 border-rose-200 bg-rose-50 animate-pulse" : "text-slate-400"}
+              className={isListening ? "text-rose-500 border-rose-200 bg-rose-50 animate-pulse" : "text-slate-500"}
             >
               {isListening ? <Mic /> : <MicOff />}
             </Button>
@@ -384,6 +394,7 @@ export function ChatInterface({
             </Button>
           </div>
         </form>
+        <AiDisclosureNote />
       </div>
       </div>
 
@@ -398,10 +409,10 @@ export function ChatInterface({
           : null
         return (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
+            <div ref={upgradeRef} role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title" className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
               <div className="bg-gradient-to-r from-rose-500 to-rose-700 p-6 text-white text-center">
-                <HeartHandshake className="w-12 h-12 mx-auto mb-4 opacity-90" />
-                <h2 className="text-2xl font-bold">Deepen Your Journey</h2>
+                <HeartHandshake className="w-12 h-12 mx-auto mb-4 opacity-90" aria-hidden="true" />
+                <h2 id="upgrade-modal-title" className="text-2xl font-bold">Deepen Your Journey</h2>
                 <p className="opacity-90 mt-2">
                   {volumeLimit.cap
                     ? `You've used your ${volumeLimit.cap} messages for this 3-hour window.`
@@ -419,13 +430,13 @@ export function ChatInterface({
                   <ul className="space-y-2 text-slate-600 text-sm">
                     {targetTier === 'MIRACLE' ? (
                       <>
-                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Unlimited ChatRestore messaging</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> {chatAllowanceLabel('MIRACLE')}</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Custom AI prayer & fasting plans</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Prayer Circles and Retreats access</li>
                       </>
                     ) : (
                       <>
-                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> 80 messages every 3 hours</li>
+                        <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> {chatAllowanceLabel('STANDER')}</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Learning Path + gamified quizzes</li>
                         <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-500" /> Faster, priority support</li>
                       </>
@@ -467,12 +478,12 @@ export function ChatInterface({
 
       {showReviewModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
-            <h2 className="text-2xl font-bold text-slate-800 mb-2">Request A Human Help Now</h2>
+          <div ref={reviewRef} role="dialog" aria-modal="true" aria-labelledby="review-modal-title" className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
+            <h2 id="review-modal-title" className="text-2xl font-bold text-slate-800 mb-2">Request A Human Help Now</h2>
             <p className="text-slate-600 mb-4 text-sm">
               Our compassionate coaches will review your AI conversation summary and provide personalized, biblical feedback. (This is typically a paid feature).
             </p>
-            <Textarea
+            <Textarea aria-label="What should the reviewer focus on"
               value={reviewSummary}
               onChange={(e) => setReviewSummary(e.target.value)}
               placeholder="Briefly describe what you'd like the reviewer to focus on..."

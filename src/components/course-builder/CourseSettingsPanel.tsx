@@ -116,7 +116,7 @@ export function CourseSettingsPanel({
           <div>
             <label className={labelClass} htmlFor="course-description">Description</label>
             <textarea id="course-description" className={inputClass} rows={6} value={course.description} maxLength={20_000} disabled={readOnly} onChange={(e) => onChange({ description: e.target.value })} />
-            <p className="mt-1 text-xs text-slate-400">{course.description.trim().length} characters -- at least 80 are needed to submit.</p>
+            <p className="mt-1 text-xs text-slate-500">{course.description.trim().length} characters -- at least 80 are needed to submit.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -153,7 +153,7 @@ export function CourseSettingsPanel({
                   'Upload cover'
                 )}
               </button>
-              <input
+              <input aria-label="Upload cover image"
                 ref={thumbInput}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -174,7 +174,7 @@ export function CourseSettingsPanel({
         <div className="space-y-2">
           {course.learningOutcomes.map((o, i) => (
             <div key={i} className="flex items-center gap-2">
-              <input
+              <input aria-label={`Learning outcome ${i + 1}`}
                 className={inputClass}
                 value={o}
                 maxLength={300}
@@ -185,7 +185,7 @@ export function CourseSettingsPanel({
                 }}
               />
               {!readOnly && (
-                <button type="button" aria-label="Remove outcome" className="p-1 text-slate-400 hover:text-red-600" onClick={() => onChange({ learningOutcomes: course.learningOutcomes.filter((_, j) => j !== i) }, { immediate: true })}>
+                <button type="button" aria-label="Remove outcome" className="p-1 text-slate-500 hover:text-red-600" onClick={() => onChange({ learningOutcomes: course.learningOutcomes.filter((_, j) => j !== i) }, { immediate: true })}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
@@ -215,7 +215,7 @@ export function CourseSettingsPanel({
             onChange={(e) => setPriceText(e.target.value.replace(/[^0-9.]/g, ''))}
             onBlur={(e) => commitPrice(e.target.value)}
           />
-          <p className="mt-1 text-xs text-slate-400">0.00 makes the course free.</p>
+          <p className="mt-1 text-xs text-slate-500">0.00 makes the course free.</p>
         </div>
         <div>
           <label className={labelClass} htmlFor="course-currency">Currency</label>

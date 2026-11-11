@@ -48,7 +48,7 @@ function SetYourStoreCard({ isPublished }: { isPublished: boolean }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-xl">
           <h2 className="flex items-center gap-2 font-semibold text-lg text-mv-plum">
-            <Store className="h-5 w-5 text-mv-rose" />
+            <Store className="h-5 w-5 text-mv-rose-ink" />
             Set your store
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">

@@ -122,6 +122,47 @@ export const authOptions: NextAuthOptions = {
   // never signed out mid-conversation. The rationale is recorded in
   // docs/PRE-LAUNCH-CHECKLIST.md.
   session: { strategy: 'jwt', maxAge: 12 * 60 * 60, updateAge: 60 * 60 },
+  // Written down rather than inherited.
+  //
+  // These four options are what makes the session cookie a credential and not
+  // just a string the page can read: httpOnly keeps it out of reach of any
+  // script (so an XSS cannot exfiltrate a session), sameSite: 'lax' is the
+  // first line against cross-site requests that ride a member's cookie, and
+  // secure stops it ever crossing plain http off localhost.
+  //
+  // Every one of them was already NextAuth's default, which is exactly the
+  // problem: the whole of this app's CSRF protection rested on a default of a
+  // dependency, asserted nowhere, so a minor-version change to that default
+  // or anyone adding a `cookies:` block for an unrelated reason would have
+  // removed it silently. Stating them makes the policy ours, pins it against
+  // an upgrade, and gives __tests__/endpoint-authorization.test.ts something
+  // to assert. The Origin check in src/middleware.ts is the second line and
+  // does not depend on any of this.
+  //
+  // sameSite is 'lax' and not 'strict' on purpose: 'strict' withholds the
+  // cookie on a top-level navigation that arrives from another site, which
+  // would sign a member out of the page they land on from an email link --
+  // every verification, invite and password-reset mail this app sends. 'lax'
+  // withholds it on exactly the thing an attacker controls, a cross-site
+  // POST, and sends it on a plain GET the member clicked.
+  //
+  // The cookie NAME is NextAuth's own (`__Secure-` prefixed in production),
+  // and is left to NextAuth to choose so the prefix and the secure flag
+  // cannot disagree.
+  cookies: {
+    sessionToken: {
+      name:
+        process.env.NODE_ENV === 'production'
+          ? '__Secure-next-auth.session-token'
+          : 'next-auth.session-token',
+      options: {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        secure: process.env.NODE_ENV === 'production',
+      },
+    },
+  },
   pages: {
     signIn: '/auth/c/login',
     error: '/auth/c/login',

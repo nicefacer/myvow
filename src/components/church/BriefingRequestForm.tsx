@@ -155,7 +155,7 @@ export function BriefingRequestForm() {
         <Input id="weeklyAttendance" name="weeklyAttendance" type="number" inputMode="numeric" min={1} max={MAX_WEEKLY_ATTENDANCE} step={1} placeholder="e.g. 500" required aria-invalid={invalid('weeklyAttendance')} />
       </div>
 
-      <div className="space-y-1.5 rounded-lg bg-gray-50 p-4 text-sm text-gray-600" aria-label="How we use this information">
+      <div className="space-y-1.5 rounded-lg bg-gray-50 p-4 text-sm text-gray-600" role="note" aria-label="How we use this information">
         <p className="font-semibold text-gray-900">How we use this information</p>
         <p>{BRIEFING_PRIVACY_NOTICE.collected}</p>
         <p>{BRIEFING_PRIVACY_NOTICE.purpose}</p>

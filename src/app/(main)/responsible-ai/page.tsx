@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { EVAL_METHOD, HAS_PROVISIONAL_RESULTS, MODEL_CARD } from '@/lib/ai-model'
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * How we build and govern ChatRestore, stated as policy rather than as
@@ -25,6 +26,7 @@ import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
  * evaluations. All three are said here in those words.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/responsible-ai') },
   title: 'Responsible AI Policy · MyVow',
   description:
     'How ChatRestore is built, what its safety layer does, what it will never decide about you, what we do and do not train on, and how to report a safety problem.',
@@ -80,7 +82,7 @@ export default function ResponsibleAiPage() {
 
       <h2 id="how-built">3. How it is built, and what is not built yet</h2>
       <p>What is true of the model serving you today:</p>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Property</th>
@@ -98,7 +100,7 @@ export default function ResponsibleAiPage() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></TableScroll>
       <p>
         <strong>What is not shipped.</strong> We describe a training pipeline publicly, and part of
         it has not run. The following are <em>in development</em>, and the MVP serves the base

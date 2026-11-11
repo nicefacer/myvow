@@ -65,7 +65,7 @@ export default function AdminMediaPage() {
         <Button className="gap-2" onClick={() => fileRef.current?.click()} disabled={uploading}>
           <Upload className="h-4 w-4" />{uploading ? 'Uploading...' : 'Upload Files'}
         </Button>
-        <input ref={fileRef} type="file" multiple accept="image/*,.pdf" className="hidden" onChange={handleUpload} />
+        <input aria-label="Upload media file" ref={fileRef} type="file" multiple accept="image/*,.pdf" className="hidden" onChange={handleUpload} />
       </div>
 
       {loading ? (
@@ -91,7 +91,7 @@ export default function AdminMediaPage() {
                 {item.mimeType.startsWith('image/') ? (
                   <Image src={item.url} alt={item.filename} fill className="object-cover" />
                 ) : (
-                  <div className="flex items-center justify-center h-full"><File className="h-12 w-12 text-gray-400" /></div>
+                  <div className="flex items-center justify-center h-full"><File className="h-12 w-12 text-gray-500" /></div>
                 )}
                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                   <Button size="sm" variant="outline" className="text-white border-white hover:bg-white/20" onClick={() => copyUrl(item.url)}>
@@ -101,7 +101,7 @@ export default function AdminMediaPage() {
               </div>
               <CardContent className="p-2">
                 <p className="text-xs font-medium truncate">{item.filename}</p>
-                <p className="text-xs text-gray-400">{formatSize(item.size)}</p>
+                <p className="text-xs text-gray-500">{formatSize(item.size)}</p>
               </CardContent>
             </Card>
           ))}

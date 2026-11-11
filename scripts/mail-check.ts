@@ -20,8 +20,26 @@
  */
 import './load-env'
 
-/** Everything src/lib/email.ts reads, in the order it matters. */
-const SETTINGS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'EMAIL_FROM'] as const
+/**
+ * Everything src/lib/email.ts and src/lib/mailtrap.ts read. Mailtrap is used
+ * whenever MAILTRAP_API_TOKEN is set; SMTP is the fallback.
+ */
+const SETTINGS = [
+  'MAILTRAP_API_TOKEN',
+  'MAILTRAP_ACCOUNT_ID',
+  'MAILTRAP_NEWSLETTER_LIST_ID',
+  'MAILTRAP_USE_SANDBOX',
+  'MAILTRAP_INBOX_ID',
+  'EMAIL_FROM',
+  'MARKETING_EMAIL_FROM',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASS',
+] as const
+
+/** Not secrets, and the most commonly mistyped, so worth printing. */
+const SHOWN: readonly string[] = ['SMTP_HOST', 'SMTP_PORT', 'MAILTRAP_USE_SANDBOX', 'MAILTRAP_INBOX_ID', 'EMAIL_FROM', 'MARKETING_EMAIL_FROM']
 
 function reportSettings(): void {
   console.log('Mail settings:')
@@ -30,8 +48,7 @@ function reportSettings(): void {
     const present = typeof raw === 'string' && raw.trim() !== ''
     // SMTP_PORT and SMTP_HOST are not secrets and are the two most commonly
     // mistyped, so they are worth showing. The rest are reported as set only.
-    const shown =
-      present && (key === 'SMTP_HOST' || key === 'SMTP_PORT') ? ` (${raw!.trim()})` : ''
+    const shown = present && SHOWN.includes(key) ? ` (${raw!.trim()})` : ''
     console.log(`  ${present ? 'set    ' : 'MISSING'}  ${key}${shown}`)
   }
   console.log('')
@@ -50,8 +67,12 @@ async function main(): Promise<void> {
 
   reportSettings()
 
-  if (!process.env.SMTP_HOST?.trim()) {
-    console.error('SMTP_HOST is not set, so no mail can be sent.')
+  const viaMailtrap = Boolean(process.env.MAILTRAP_API_TOKEN?.trim())
+  console.log(viaMailtrap ? 'Sending through: Mailtrap (Email API)' : 'Sending through: SMTP')
+  console.log('')
+
+  if (!viaMailtrap && !process.env.SMTP_HOST?.trim()) {
+    console.error('Neither MAILTRAP_API_TOKEN nor SMTP_HOST is set, so no mail can be sent.')
     console.error('')
     console.error('Verification codes refuse to send rather than report a delivery that')
     console.error('never happened, which is why sign-in shows "We could not send your')
@@ -78,6 +99,15 @@ async function main(): Promise<void> {
     console.error('')
     console.error(err instanceof Error ? err.message : err)
     console.error('')
+    if (viaMailtrap) {
+      console.error('Mailtrap causes, in the order they usually turn out to be:')
+      console.error('  - EMAIL_FROM is not on a domain Mailtrap shows as Verified')
+      console.error('  - the domain is the demo domain, which only sends to the address')
+      console.error('    the Mailtrap account was registered with')
+      console.error('  - MAILTRAP_API_TOKEN is wrong, or lacks sending access to that domain')
+      console.error('  - MAILTRAP_USE_SANDBOX=true without a valid MAILTRAP_INBOX_ID')
+      console.error('')
+    }
     console.error('Common causes, in the order they usually turn out to be:')
     console.error('  - the From address is on a domain the provider has not verified')
     console.error('  - the username or password is wrong (Postmark wants its Server API')
@@ -95,6 +125,12 @@ async function main(): Promise<void> {
   console.log('spam folder too. A code that lands in spam is a sign-in nobody can')
   console.log('complete, and without SPF, DKIM and DMARC on the sending domain that is')
   console.log('where it goes.')
+  if (viaMailtrap) {
+    console.log('')
+    console.log('Every message Mailtrap accepted is in its sending logs, with the')
+    console.log('delivery, bounce or rejection that followed:')
+    console.log('  https://mailtrap.io/sending/email_logs')
+  }
 }
 
 main().catch((err) => {

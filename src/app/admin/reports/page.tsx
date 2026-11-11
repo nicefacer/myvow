@@ -69,7 +69,7 @@ export default function ReportsPage() {
               <div>
                 <p className="text-sm text-gray-500">ChatRestore Revenue</p>
                 <p className="text-2xl font-bold">{formatCurrency(overview?.subscriptions?.total ?? 0)}</p>
-                <p className="text-xs text-gray-400">{overview?.subscriptions?.count ?? 0} payments</p>
+                <p className="text-xs text-gray-500">{overview?.subscriptions?.count ?? 0} payments</p>
               </div>
             </CardContent>
           </Card>}
@@ -79,7 +79,7 @@ export default function ReportsPage() {
               <div>
                 <p className="text-sm text-gray-500">Shop Revenue</p>
                 <p className="text-2xl font-bold">{formatCurrency(overview?.orders?.total ?? 0)}</p>
-                <p className="text-xs text-gray-400">{overview?.orders?.count ?? 0} orders</p>
+                <p className="text-xs text-gray-500">{overview?.orders?.count ?? 0} orders</p>
               </div>
             </CardContent>
           </Card>}
@@ -117,11 +117,11 @@ export default function ReportsPage() {
                   <div key={i} className="flex-1 flex flex-col items-center gap-1">
                     <span className="text-xs text-gray-500">{formatCurrency(Number(m.total))}</span>
                     <div className="w-full bg-rose-400 rounded-t" style={{ height: `${height}%`, minHeight: '2px' }} />
-                    <span className="text-xs text-gray-400">{new Date(m.month).toLocaleDateString('en', { month: 'short' })}</span>
+                    <span className="text-xs text-gray-500">{new Date(m.month).toLocaleDateString('en', { month: 'short' })}</span>
                   </div>
                 )
               }) : (
-                <div className="flex items-center justify-center w-full h-full text-gray-400">
+                <div className="flex items-center justify-center w-full h-full text-gray-500">
                   <p>No revenue data yet</p>
                 </div>
               )}
@@ -151,7 +151,7 @@ export default function ReportsPage() {
                     <Badge variant="outline" className="text-xs">{p.paymentMethod}</Badge>
                   </div>
                 </div>
-              )) ?? <p className="text-gray-400 text-center py-6">No payments yet</p>}
+              )) ?? <p className="text-gray-500 text-center py-6">No payments yet</p>}
             </div>
           </CardContent>
         </Card>}

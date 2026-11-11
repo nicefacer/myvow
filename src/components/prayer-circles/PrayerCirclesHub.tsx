@@ -9,6 +9,7 @@ import { formatDate } from '@/lib/utils'
 import { FeatureLock } from '@/components/plans/FeatureLock'
 import type { Plan } from '@/lib/plans'
 import { ScheduleSession } from '@/components/prayer-circles/ScheduleSession'
+import { CaptionedVideo } from '@/components/media/CaptionedVideo'
 
 // The LiveKit client only loads when someone actually joins a live session.
 const LiveRoom = lazy(() => import('@/components/prayer-circles/LiveRoom'))
@@ -62,7 +63,7 @@ export function PrayerCirclesHub({ currentPlan, upgradeHref }: { currentPlan: Pl
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-mv-plum flex items-center gap-2">
-          <HeartHandshake className="w-6 h-6 text-mv-rose" />
+          <HeartHandshake className="w-6 h-6 text-mv-rose-ink" />
           Prayer Circles
         </h1>
         <p className="text-slate-500 mt-1">
@@ -175,13 +176,13 @@ function PrayerCirclesContent() {
           <CardContent className="p-5 space-y-2">
             <div className="flex items-center justify-between">
               <p className="font-semibold text-slate-900">{c.name}</p>
-              <span className="flex items-center gap-1 text-xs text-slate-400">
+              <span className="flex items-center gap-1 text-xs text-slate-500">
                 <Users className="w-3.5 h-3.5" /> {c.memberCount}
                 {c.memberCount >= MEMBER_CAP && <span> - Full ({MEMBER_CAP})</span>}
               </span>
             </div>
             <p className="text-sm text-slate-600">{c.description}</p>
-            <p className="text-xs text-slate-400">Led by {c.leaderName}</p>
+            <p className="text-xs text-slate-500">Led by {c.leaderName}</p>
             {c.isMember ? (
               <Button size="sm" variant="outline" onClick={() => openCircle(c)} disabled={loadingDetail}>
                 {loadingDetail ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Open circle'}
@@ -315,7 +316,7 @@ function CircleView({
           <Card>
             <CardContent className="p-5 space-y-2">
               <p className="text-sm font-medium text-slate-800 flex items-center gap-2">
-                <Video className="w-4 h-4 text-mv-rose" /> A live prayer session is happening now.
+                <Video className="w-4 h-4 text-mv-rose-ink" /> A live prayer session is happening now.
               </p>
               {live.phase === 'unconfigured' ? (
                 <Button size="sm" disabled>
@@ -376,15 +377,14 @@ function CircleView({
             <Card key={`rec-${x.id}`}>
               <CardContent className="p-4 space-y-2">
                 <p className="text-xs text-slate-500 flex items-center gap-1">
-                  <Video className="w-3.5 h-3.5 text-mv-rose" /> {formatDate(x.scheduledAt)}
+                  <Video className="w-3.5 h-3.5 text-mv-rose-ink" /> {formatDate(x.scheduledAt)}
                 </p>
-                {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                <video
+                <CaptionedVideo
                   controls
                   playsInline
                   preload="metadata"
                   aria-label={`Prayer session recording from ${formatDate(x.scheduledAt)}`}
-                  src={`/api/media/objects/${x.recordingMediaId}`}
+                  mediaId={x.recordingMediaId ?? ''}
                   className="w-full max-h-96 rounded-lg bg-black"
                 />
               </CardContent>
@@ -397,7 +397,7 @@ function CircleView({
 
       <Card>
         <CardContent className="p-5 space-y-3">
-          <Textarea
+          <Textarea aria-label="Prayer request"
             value={postContent}
             onChange={(e) => setPostContent(e.target.value)}
             placeholder="Share a prayer request with your circle..."
@@ -419,7 +419,7 @@ function CircleView({
               <Card key={`p-${item.id}`}>
                 <CardContent className="p-4">
                   <p className="text-sm text-slate-700 whitespace-pre-wrap">{item.post.content}</p>
-                  <p className="text-xs text-slate-400 mt-2">
+                  <p className="text-xs text-slate-500 mt-2">
                     {item.post.authorFirstName} - {formatDate(item.post.createdAt)}
                   </p>
                 </CardContent>
@@ -428,7 +428,7 @@ function CircleView({
               <Card key={`s-${item.id}`}>
                 <CardContent className="p-4">
                   <p className="text-sm text-slate-700 flex items-center gap-2">
-                    <Video className="w-4 h-4 text-mv-rose" />
+                    <Video className="w-4 h-4 text-mv-rose-ink" />
                     {sessionLabel(item.session.status)} - {formatDate(item.session.scheduledAt)}
                   </p>
                 </CardContent>

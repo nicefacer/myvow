@@ -120,7 +120,7 @@ export default function AdminProductsPage() {
 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {!products ? (
-        <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Loading products" />
+        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-label="Loading products" />
       ) : shown.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">No products.</p>
       ) : (

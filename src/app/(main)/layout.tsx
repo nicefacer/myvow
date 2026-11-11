@@ -46,7 +46,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
           <ThemeProvider attribute="class" defaultTheme="light" enableSystem nonce={nonce}>
             <div className="flex min-h-[100dvh] flex-col">
               <Header />
-              <main className="flex-1 pb-16 lg:pb-0">{children}</main>
+              <main id="main-content" tabIndex={-1} className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 focus:outline-none">{children}</main>
               <Footer />
               <MobileNav />
             </div>

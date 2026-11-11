@@ -18,7 +18,7 @@ export default async function RoadmapPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-12 text-slate-800">
-      <p className="text-xs uppercase tracking-widest text-slate-400">Confidential</p>
+      <p className="text-xs uppercase tracking-widest text-slate-500">Confidential</p>
       <h1 className="mt-2 font-serif text-3xl text-slate-900">
         MyVow — Version &amp; Milestone Roadmap
       </h1>

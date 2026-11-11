@@ -41,12 +41,13 @@ beforeEach(() => {
 })
 
 describe('POST /api/media/uploads egress-only purposes', () => {
-  it('marks exactly prayer-recording and testimonial-video as egress-only', () => {
-    expect([...EGRESS_ONLY_PURPOSES].sort()).toEqual(['prayer-recording', 'testimonial-video'])
+  it('marks exactly the server-written purposes as egress-only', () => {
+    // video-captions is written by the captions route after it parses the file.
+    expect([...EGRESS_ONLY_PURPOSES].sort()).toEqual(['prayer-recording', 'testimonial-video', 'video-captions'])
     for (const p of EGRESS_ONLY_PURPOSES) expect(MEDIA_PURPOSES[p]).toBeDefined()
   })
 
-  it.each(['prayer-recording', 'testimonial-video'])('rejects %s with 400 and creates no upload', async (purpose) => {
+  it.each(['prayer-recording', 'testimonial-video', 'video-captions'])('rejects %s with 400 and creates no upload', async (purpose) => {
     const res = await call(purpose)
     expect(res.status).toBe(400)
     expect(mockCreateUpload).not.toHaveBeenCalled()

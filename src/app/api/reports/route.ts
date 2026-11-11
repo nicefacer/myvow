@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { userFromSession, isAdminRole } from '@/lib/security/session-user'
 import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
 import { adminPageActorFrom } from '@/lib/admin-pages/access'
@@ -11,7 +12,9 @@ export async function GET(request: NextRequest) {
 
   // Beside the admin check, not in place of it: a staff member the Reports page
   // was granted to passes, a plain signed-in member still does not.
-  const user = session.user as any
+  // Role from the database, not the session token: see src/lib/security/session-user.ts.
+  const user = await userFromSession(session)
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
   if (!isAdmin && !(await adminPageActorFrom(session, 'reports'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

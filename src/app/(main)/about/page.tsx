@@ -3,6 +3,20 @@ import { Button } from '@/components/ui/button'
 import { Heart, BookOpen, Users, Target, Globe, Shield } from 'lucide-react'
 import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
+import { pageMetadata } from '@/lib/seo'
+
+export const metadata = pageMetadata({
+  title: 'About MyVow — Our Mission, Vision and Leadership',
+  description:
+    'MyVow is a Delaware public benefit corporation restoring broken homes through God’s Word. Read our mission, our vision, the values we hold and who leads the work.',
+  path: '/about',
+  keywords: [
+    'about myvow',
+    'christian marriage ministry',
+    'marriage restoration mission',
+    'faith-based nonprofit',
+  ],
+})
 
 const TEAM = [
   { name: 'Pastor & Mrs. Johnson', role: 'Founding Directors', desc: 'Over 25 years of marriage ministry experience.' },

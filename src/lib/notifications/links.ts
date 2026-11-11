@@ -147,7 +147,10 @@ const AREAS: Record<DashboardRole, Partial<Record<LinkArea, string>>> = {
     groups: '/admin/group-oversight',
     orders: '/admin/orders',
     promotions: '/admin/promotions',
-    boosting: '/admin/boosting',
+    // /admin/boosting does not exist; the admin boosting surface is the
+    // pricing editor. A platform role may boost its own content (see
+    // lib/boost/ownership.ts), so this link is one an admin really follows.
+    boosting: '/admin/boost-pricing',
     courses: '/admin/course-reviews',
     events: '/admin/events',
     settings: '/admin/settings',

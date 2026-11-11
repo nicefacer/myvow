@@ -167,7 +167,7 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
     <div className="space-y-4 mt-4">
       <Card>
         <CardContent className="p-5 space-y-3">
-          <Textarea
+          <Textarea aria-label="Share with your friends"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Share an encouragement, a win, or something educative with your friends…"
@@ -207,11 +207,11 @@ function FeedTab({ currentUserId }: { currentUserId: string }) {
                 <img src={post.mediaUrl} alt="" className="rounded-xl max-h-80 object-cover" />
               )}
               {post.taggedNames.length > 0 && (
-                <p className="text-xs text-slate-400">Tagged: {post.taggedNames.join(', ')}</p>
+                <p className="text-xs text-slate-500">Tagged: {post.taggedNames.join(', ')}</p>
               )}
-              <p className="text-xs text-slate-400">{post.author} · {formatDate(post.createdAt)}</p>
+              <p className="text-xs text-slate-500">{post.author} · {formatDate(post.createdAt)}</p>
               <div className="flex items-center gap-4 text-xs text-slate-500 pt-1 border-t border-slate-100">
-                <button onClick={() => toggleLike(post)} className={`flex items-center gap-1.5 pt-3 ${post.likedByMe ? 'text-mv-rose' : ''}`}>
+                <button onClick={() => toggleLike(post)} className={`flex items-center gap-1.5 pt-3 ${post.likedByMe ? 'text-mv-rose-ink' : ''}`}>
                   <Heart className={`w-4 h-4 ${post.likedByMe ? 'fill-mv-rose' : ''}`} /> {post.likeCount}
                 </button>
                 <button onClick={() => repost(post)} className="flex items-center gap-1.5 pt-3">
@@ -331,7 +331,7 @@ function InviteTab() {
             <Button size="sm" variant="outline" onClick={nativeShare}><Share2 className="w-3.5 h-3.5 mr-1.5" />More…</Button>
             <Button size="sm" variant="outline" onClick={pickContacts}><UserPlus className="w-3.5 h-3.5 mr-1.5" />From contacts</Button>
           </div>
-          <p className="text-xs text-slate-400">{link.clicks} clicks · {link.conversions} joined</p>
+          <p className="text-xs text-slate-500">{link.clicks} clicks · {link.conversions} joined</p>
         </CardContent>
       </Card>
 
@@ -464,7 +464,7 @@ function ChatTab({ currentUserId }: { currentUserId: string }) {
             <CardContent className="p-4">
               <p className="font-medium text-slate-900">{otherNames(c)}</p>
               <p className="text-sm text-slate-500 line-clamp-1">{c.messages[0]?.body ?? ''}</p>
-              <p className="text-xs text-slate-400 mt-1">{formatDate(c.lastMessageAt)}</p>
+              <p className="text-xs text-slate-500 mt-1">{formatDate(c.lastMessageAt)}</p>
             </CardContent>
           </Card>
         ))

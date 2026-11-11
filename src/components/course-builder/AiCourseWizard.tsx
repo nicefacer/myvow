@@ -15,6 +15,7 @@ import { aiBuildRequest, aiOutlineRequest } from './builder-api'
 import { GENERATABLE_TYPES, OUTLINE_LIMITS, type CourseOutline, type GeneratableType } from '@/lib/course-builder/ai-schemas'
 import { ACTIVITY_LABEL } from '@/lib/course-builder/schemas'
 import { toast } from '@/components/ui/use-toast'
+import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-mv-plum focus:outline-none focus:ring-2 focus:ring-mv-plum/15'
@@ -30,6 +31,7 @@ const TYPE_HINT: Record<GeneratableType, string> = {
 }
 
 export function AiCourseWizard({ onClose }: { onClose: () => void }) {
+  const panelRef = useModalA11y<HTMLDivElement>(true, { onClose })
   const router = useRouter()
   const [step, setStep] = useState<'describe' | 'outline'>('describe')
   const [prompt, setPrompt] = useState('')
@@ -72,13 +74,13 @@ export function AiCourseWizard({ onClose }: { onClose: () => void }) {
     outline && setOutline({ ...outline, sections: outline.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8" role="dialog" aria-modal="true" aria-labelledby="ai-wizard-title">
-      <div className="relative w-full max-w-3xl rounded-2xl bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-2 sm:p-8">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="ai-wizard-title" className="relative w-full max-w-3xl rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 id="ai-wizard-title" className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <Sparkles className="w-5 h-5 text-mv-rose" /> Generate a course with AI
+            <Sparkles className="w-5 h-5 text-mv-rose-ink" /> Generate a course with AI
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-slate-400 hover:text-slate-700">
+          <button type="button" onClick={onClose} aria-label="Close" className="p-2 -m-1 rounded-lg text-slate-500 hover:text-slate-700">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -155,10 +157,10 @@ export function AiCourseWizard({ onClose }: { onClose: () => void }) {
               {outline.sections.map((s, si) => (
                 <div key={si} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-slate-400">{si + 1}.</span>
+                    <span className="text-sm font-bold text-slate-500">{si + 1}.</span>
                     <input className={`${inputClass} font-semibold`} maxLength={150} value={s.title} aria-label={`Section ${si + 1} title`} onChange={(e) => setSection(si, { title: e.target.value })} />
                     {outline.sections.length > 1 && (
-                      <button type="button" aria-label={`Remove section ${si + 1}`} className="p-1 text-slate-400 hover:text-red-600" onClick={() => setOutline({ ...outline, sections: outline.sections.filter((_, j) => j !== si) })}>
+                      <button type="button" aria-label={`Remove section ${si + 1}`} className="p-1 text-slate-500 hover:text-red-600" onClick={() => setOutline({ ...outline, sections: outline.sections.filter((_, j) => j !== si) })}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -177,7 +179,7 @@ export function AiCourseWizard({ onClose }: { onClose: () => void }) {
                           <p className="text-xs text-slate-500">{l.summary}</p>
                         </div>
                         {s.lessons.length > 1 && (
-                          <button type="button" aria-label={`Remove lesson ${li + 1}`} className="mt-2 p-1 text-slate-400 hover:text-red-600" onClick={() => setSection(si, { lessons: s.lessons.filter((_, j) => j !== li) })}>
+                          <button type="button" aria-label={`Remove lesson ${li + 1}`} className="mt-2 p-1 text-slate-500 hover:text-red-600" onClick={() => setSection(si, { lessons: s.lessons.filter((_, j) => j !== li) })}>
                             <Trash2 className="w-4 h-4" />
                           </button>
                         )}

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
+import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
  * The index of everything we publish, and the one page a regulator, a
@@ -21,6 +22,7 @@ import { LEGAL } from '@/lib/legal'
  * be missing from either.
  */
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/legal') },
   title: 'Legal · MyVow',
   description:
     'Every MyVow policy in one place: the Site Terms, the Terms & Conditions, the consumer and commercial agreements, the US K-12 terms and data processing agreement, the License, the Usage Policy, the Responsible AI Policy, the Privacy Policy, the cookie inventory, the Notice of Privacy Practices, the Refund Policy and the Responsible Disclosure Policy.',
@@ -194,7 +196,7 @@ export default function LegalIndexPage() {
       ))}
 
       <h2 id="which-mailbox">Which mailbox to write to</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>What you need</th>
@@ -258,7 +260,7 @@ export default function LegalIndexPage() {
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="before-proceedings">Before you start proceedings</h2>
       <p>

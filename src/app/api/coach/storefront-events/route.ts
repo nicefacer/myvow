@@ -16,6 +16,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { rateLimit } from '@/lib/rate-limit'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { CLICK_TARGET, recordForHandle } from '@/lib/coach-storefront/events'
 
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,7 @@ const HANDLE = /^[a-z0-9][a-z0-9-]{0,99}$/
 
 export async function POST(req: Request) {
   const done = new Response(null, { status: 204 })
-  const ip = (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim()
+  const ip = rateLimitIp(req.headers)
   if (!rateLimit({ key: `storefront-click:${ip}`, limit: 60, windowMs: 60_000 }).success) return done
 
   const raw: unknown = await req.json().catch(() => null)

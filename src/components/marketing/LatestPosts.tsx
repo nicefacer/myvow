@@ -18,6 +18,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   Testimony: 'bg-leaf-100 text-leaf-700',
   Boundaries: 'bg-plum-100 text-plum-700',
   Prayer: 'bg-mv-mist text-mv-plum',
+  Video: 'bg-mv-plum text-white',
 }
 
 export async function LatestPosts({ limit = 3 }: { limit?: number }) {
@@ -64,7 +65,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
     <section id="blog" className="py-24 bg-white border-t border-mv-plum/10">
       <div className="container px-4">
         <div className="text-center max-w-3xl mx-auto mb-14">
-          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose font-semibold">
+          <span className="text-xs sm:text-sm uppercase tracking-[0.2em] text-mv-rose-ink font-semibold">
             From the blog
           </span>
           <h2 className="text-3xl md:text-5xl font-serif font-bold text-mv-plum mt-3 mb-4 leading-tight">
@@ -85,10 +86,13 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
               <Link href={`/blog/${post.slug}`} className="block">
                 <div className="h-44 bg-mv-blush relative overflow-hidden">
                   {post.featuredImage ? (
+                    // alt is the post title, not "": this image is its link's
+                    // only content, so an empty alt left the link unnamed for
+                    // a screen reader and unindexable for image search.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={post.featuredImage}
-                      alt=""
+                      alt={post.title}
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                     />
                   ) : (
@@ -98,7 +102,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
                   )}
                   {post.categories && (
                     <span
-                      className={`absolute top-3 left-3 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                      className={`absolute top-3 left-3 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
                         CATEGORY_STYLE[post.categories] ?? 'bg-gray-100 text-gray-700'
                       }`}
                     >
@@ -110,7 +114,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
 
               <div className="p-6 flex flex-col flex-1">
                 <Link href={`/blog/${post.slug}`}>
-                  <h3 className="font-semibold text-lg text-mv-plum leading-snug hover:text-mv-rose transition-colors line-clamp-2">
+                  <h3 className="font-semibold text-lg text-mv-plum leading-snug hover:text-mv-rose-ink transition-colors line-clamp-2">
                     {post.title}
                   </h3>
                 </Link>
@@ -119,7 +123,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
                   {post.excerpt}
                 </p>
 
-                <div className="flex items-center justify-between text-xs text-mv-ink/50 mt-5 pt-4 border-t border-mv-plum/10">
+                <div className="flex items-center justify-between text-xs text-mv-ink/65 mt-5 pt-4 border-t border-mv-plum/10">
                   <span className="flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5" />
                     {post.author?.displayName ?? 'MyVow Team'}
@@ -144,7 +148,7 @@ export async function LatestPosts({ limit = 3 }: { limit?: number }) {
           </Link>
 
           {usingSamples && (
-            <p className="text-xs text-mv-ink/45 mt-4">
+            <p className="text-xs text-mv-ink/65 mt-4">
               Showing sample posts until the first ones are published.
             </p>
           )}

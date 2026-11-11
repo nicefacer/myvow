@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { requireAdminSession } from '@/lib/security/admin-guard'
 
 
+// Knowledge-base articles feed the scripture context ChatRestore is allowed
+// to quote from, so editing one is an admin act. This used to admit STAFF,
+// which middleware never lets into /api/admin, and did not refuse a
+// suspended or deleted admin. Now the same guard as every other admin route.
 async function isAdmin() {
-  const session = await getServerSession(authOptions)
-  if (!session?.user) return false
-  const user = await prisma.user.findUnique({ where: { email: session.user.email! } })
-  return user && ['ADMIN', 'STAFF', 'SUPER_ADMIN'].includes(user.role)
+  return (await requireAdminSession()).ok
 }
 
 // Next 15: dynamic route params come in as a Promise.

@@ -95,7 +95,7 @@ export function PrayerCircleAdmin() {
                   <p className="font-medium text-slate-900">{c.name}</p>
                   <p className="text-xs text-slate-500">{c.leader?.displayName ?? 'MyVow team'} · {c.isPublished ? 'Published' : 'Unpublished'}</p>
                 </div>
-                <span className="flex items-center gap-1 text-xs text-slate-400">
+                <span className="flex items-center gap-1 text-xs text-slate-500">
                   <Users className="w-3.5 h-3.5" /> {c._count.memberships}
                 </span>
               </CardContent>

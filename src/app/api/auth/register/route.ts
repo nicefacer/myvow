@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { rateLimit } from '@/lib/rate-limit'
-import { sendVerificationEmail, sendWelcomeEmail } from '@/lib/email'
+import { brandForRequest, sendAccountVerificationEmail, sendAccountWelcomeEmail } from '@/lib/auth-brand'
 import { createToken } from '@/lib/tokens'
 import { verifyCapToken } from '@/lib/cap'
 import { logAudit } from '@/lib/audit'
@@ -63,14 +64,14 @@ export async function POST(request: NextRequest) {
 }
 
 async function register(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for') ?? 'unknown'
+  const ip = rateLimitIp(request.headers)
   const { success } = rateLimit({ key: `register:${ip}`, limit: 5, windowMs: 60_000 })
   if (!success) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
   }
 
   const body = await request.json()
-  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry } = body
+  const { firstName, lastName, email, password, captchaToken, referralCode, residencyCountry, acceptedTerms } = body
 
   // Captcha first — no account work happens for a failed challenge.
   const captcha = await verifyCapToken(captchaToken)
@@ -80,6 +81,17 @@ async function register(request: NextRequest) {
 
   if (!firstName || !lastName || !email || !password) {
     return NextResponse.json({ error: 'All fields are required' }, { status: 400 })
+  }
+
+  // The owner's rule (2026-11-06): nobody gets an account without ticking
+  // the Terms box, including section 4a (AI makes mistakes). Checked here and
+  // not only in the form, because the form is not the only thing that can
+  // POST to this route. Strictly `true`: a string "false" is truthy.
+  if (acceptedTerms !== true) {
+    return NextResponse.json(
+      { error: 'Please read and accept the Terms & Conditions to create an account.' },
+      { status: 400 }
+    )
   }
 
   // Optional, and only ever a two-letter code. Left null when not supplied:
@@ -148,6 +160,19 @@ async function register(request: NextRequest) {
     ipAddress: ip,
   })
 
+  // The record that this person ticked the box, and when. The Terms carry
+  // their own date line, so the version accepted is recoverable from the date.
+  await logAudit({
+    userId: user.id,
+    userEmail: normalizedEmail,
+    action: 'CREATE',
+    entity: 'TermsAcceptance',
+    entityId: user.id,
+    changes: { acceptedTerms: { new: true } },
+    ipAddress: ip,
+    userAgent: request.headers.get('user-agent') ?? undefined,
+  })
+
   // Attribute the referral, if the signup carried one -- both the aggregate
   // counter and (Slice 5) the specific member, for the affiliate payout.
   await recordReferralConversion(referralCode, user.id)
@@ -158,14 +183,23 @@ async function register(request: NextRequest) {
   await linkReferredFriend(user.id, referralCode)
 
   // Verification email is the gate; the welcome note is a nicety.
+  //
+  // Both are sent under the brand of the host this POST arrived on. This one
+  // endpoint serves every front door -- /register on the main site and /signup
+  // on chatrestore.<host> -- and it used to answer both as MyVow, so someone
+  // who signed up for the model was sent MyVow's mail and a confirmation link
+  // that landed them in the members area of the main site instead of the
+  // workspace they came for. The account created is the same either way; only
+  // the envelope and the link's host differ. See src/lib/auth-brand.ts.
+  const brand = brandForRequest(request)
   const token = await createToken('verify-email', normalizedEmail)
   try {
-    await sendVerificationEmail({ to: normalizedEmail, name: firstName, token })
+    await sendAccountVerificationEmail({ brand, to: normalizedEmail, name: firstName, token })
   } catch (err) {
     console.error('[register] verification email failed', err)
   }
   try {
-    await sendWelcomeEmail({ to: normalizedEmail, name: firstName })
+    await sendAccountWelcomeEmail({ brand, to: normalizedEmail, name: firstName })
   } catch {
     /* non-fatal */
   }

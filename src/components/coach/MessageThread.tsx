@@ -70,9 +70,9 @@ export function MessageThread({
         {subject && <p className="text-xs text-mv-plum mt-0.5">{subject}</p>}
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3" role="log" aria-label="Messages" aria-relevant="additions">
         {messages.length === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-8">No messages yet.</p>
+          <p className="text-sm text-slate-500 text-center py-8">No messages yet.</p>
         ) : (
           messages.map((message) => {
             const mine = message.senderId === currentUserId
@@ -103,7 +103,7 @@ export function MessageThread({
                     </p>
                   )}
                   <p className="text-sm whitespace-pre-wrap leading-relaxed">{message.body}</p>
-                  <p className={`text-[10px] mt-1 ${mine ? 'text-white/50' : 'text-mv-ink/40'}`}>
+                  <p className={`text-[10px] mt-1 ${mine ? 'text-white/70' : 'text-mv-ink/40'}`}>
                     {new Date(message.createdAt).toLocaleString('en', {
                       day: 'numeric',
                       month: 'short',
@@ -121,7 +121,7 @@ export function MessageThread({
       <form onSubmit={send} className="p-3 border-t border-slate-100 space-y-2">
         {error && <p className="text-xs text-red-600 px-1">{error}</p>}
         <div className="flex gap-2">
-          <textarea
+          <textarea aria-label="Message"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Write a message…"

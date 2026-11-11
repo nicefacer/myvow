@@ -29,13 +29,13 @@ export function AnonymousPostForm({ groupId }: { groupId: string }) {
     <div className="bg-mv-mist-soft rounded-2xl p-4 border border-mv-mist mb-8 transition-all">
       {isSuccess ? (
         <div className="flex flex-col items-center justify-center py-6 animate-in fade-in zoom-in duration-300 text-mv-plum">
-          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose" />
+          <CheckCircle2 className="w-10 h-10 mb-2 text-mv-rose-ink" />
           <p className="font-bold">Wisdom shared securely.</p>
           <p className="text-xs opacity-70">+15 XP earned</p>
         </div>
       ) : (
         <>
-          <textarea 
+          <textarea aria-label="Anonymous post" 
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting}
@@ -44,7 +44,7 @@ export function AnonymousPostForm({ groupId }: { groupId: string }) {
             rows={3}
           />
           <div className="flex justify-between items-center mt-4 pt-4 border-t border-mv-plum/5">
-            <span className="text-xs text-mv-ink/50 flex items-center gap-1">
+            <span className="text-xs text-mv-ink/65 flex items-center gap-1">
               <Lock className="w-3 h-3" /> 100% Anonymous
             </span>
             <Button 
