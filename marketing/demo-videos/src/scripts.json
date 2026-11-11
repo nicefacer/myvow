@@ -1,0 +1,37 @@
+{
+  "chatrestore": {
+    "title": "ChatRestore: 2 a.m.",
+    "scenes": [
+      { "id": "hook", "say": "It's two A M. He's not home. And you can't call anyone from church.", "caption": "It's 2 a.m. He's not home. And you can't call anyone from church." },
+      { "id": "type", "say": "So you type it.", "caption": "So you type it." },
+      { "id": "answer", "say": "Chat Restore answers, with Scripture checked word for word against the Bible, before you ever see it. No made-up verses.", "caption": "ChatRestore answers, with Scripture checked word for word against the Bible before you ever see it. No made-up verses." },
+      { "id": "crisis", "say": "If you're in danger, it stops, and shows you who to call.", "caption": "If you're in danger, it stops and shows you who to call." },
+      { "id": "handoff", "say": "And when you need a real person, it hands you to a vetted Christian counsellor.", "caption": "And when you need a real person, it hands you to a vetted Christian counsellor." },
+      { "id": "private", "say": "Private. Encrypted. Free to start.", "caption": "Private. Encrypted. Free to start." },
+      { "id": "cta", "say": "You don't have to carry tonight alone. Start free, on Chat Restore.", "caption": "You don't have to carry tonight alone. Start free on ChatRestore." }
+    ]
+  },
+  "coaches": {
+    "title": "Matrimony+: bring your practice home",
+    "scenes": [
+      { "id": "hook", "say": "You trained to restore marriages. Not to chase invoices, juggle five apps, and pay for a listing that sends you no one.", "caption": "You trained to restore marriages. Not to chase invoices, juggle five apps, and pay for a listing that sends you no one." },
+      { "id": "oneplace", "say": "Matrimony Plus puts your whole practice in one place.", "caption": "Matrimony+ puts your whole practice in one place." },
+      { "id": "yours", "say": "Your storefront. Your prices. Your courses.", "caption": "Your storefront. Your prices. Your courses." },
+      { "id": "escrow", "say": "Clients pay into escrow, and you are paid when the milestone is done.", "caption": "Clients pay into escrow, and you are paid when the milestone is done." },
+      { "id": "between", "say": "Between sessions, Chat Restore keeps your couples grounded in Scripture. And it's included.", "caption": "Between sessions, ChatRestore keeps your couples grounded in Scripture. And it's included." },
+      { "id": "fee", "say": "No listing fee. No monthly fee. Seventeen percent, plus card processing, only when you get paid.", "caption": "No listing fee. No monthly fee. 17% plus card processing, only when you get paid." },
+      { "id": "cta", "say": "Bring your practice home. Apply in fifteen minutes.", "caption": "Bring your practice home. Apply in fifteen minutes." }
+    ]
+  },
+  "plans": {
+    "title": "MyVow membership plans",
+    "scenes": [
+      { "id": "hook", "say": "One counselling session can cost over a hundred dollars. Standing for your marriage shouldn't cost that every week.", "caption": "One counselling session can cost over $100. Standing for your marriage shouldn't cost that every week." },
+      { "id": "basic", "say": "Start on Basic. It's free. The Village community, daily check-ins, and Chat Restore.", "caption": "Start on Basic. It's free. The Village community, daily check-ins, and ChatRestore." },
+      { "id": "stander", "say": "When you're ready, Covenant Stander gives you the Learning Path, and eighty messages every three hours, for about sixty-seven cents a day.", "caption": "When you're ready, Covenant Stander gives you the Learning Path and 80 messages every 3 hours, for about 67 cents a day." },
+      { "id": "miracle", "say": "Miracle Mirror adds unlimited Chat Restore, and prayer circles that stand with you.", "caption": "Miracle Mirror adds unlimited ChatRestore, and prayer circles that stand with you." },
+      { "id": "crisis", "say": "Crisis support is free on every plan. Always.", "caption": "Crisis support is free on every plan. Always." },
+      { "id": "cta", "say": "Start free today, at My Vow dot online.", "caption": "Start free today at myvow.online." }
+    ]
+  }
+}
