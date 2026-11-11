@@ -11,19 +11,19 @@ generator client {
 
 // === USER & AUTH ===
 model User {
-  id                String     @id @default(cuid())
+  id               String     @id @default(cuid())
   /// Pseudonymous proxy token. Every clinical/counseling record keys off this
   /// rather than off `id`, so those tables can be read, exported or handed to
   /// an auditor without carrying identity. Never expose it to the client and
   /// never log it next to an email address.
-  subjectId         String     @unique @default(uuid()) @db.Uuid
-  email             String     @unique
-  password          String? // hashed (null for OAuth users)
-  role              Role       @default(MEMBER)
-  firstName         String
-  lastName          String
-  phone             String?
-  address           String?
+  subjectId        String     @unique @default(uuid()) @db.Uuid
+  email            String     @unique
+  password         String? // hashed (null for OAuth users)
+  role             Role       @default(MEMBER)
+  firstName        String
+  lastName         String
+  phone            String?
+  address          String?
   /// Public pen name, shown wherever this person's name appears in public --
   /// blog post bylines and comment authorship. Deliberately NOT the sealed
   /// firstName/lastName: a public byline must not read PHI, and once the
@@ -31,31 +31,31 @@ model User {
   /// public page must never open. Nullable, with a safe fallback at the render
   /// site ("MyVow Team" / "Member"); set from the person's name at signup and
   /// seeded for existing authors by scripts/backfill-display-names.ts.
-  displayName       String?
+  displayName      String?
   /// Where this person is, as ISO-3166 alpha-2. The legal fact: data
   /// protection law attaches to where the data subject is.
   ///
   /// A string rather than an enum because countries are not a closed set worth
   /// a migration every time a market opens.
-  residencyCountry  String?    @db.VarChar(2)
+  residencyCountry String?    @db.VarChar(2)
   /// Which deployment holds their data. ALWAYS derived from residencyCountry
   /// via regionForCountry() -- users do not choose a datacenter.
   ///
   /// Separate from residencyCountry on purpose: storing a Kenyan user's data
   /// in Johannesburg is still a cross-border transfer under Kenya's DPA, and
   /// one column could not express that.
-  dataRegion        DataRegion @default(US_EAST)
-  avatar            String?
-  emailVerified     DateTime?
-  isStaff           Boolean    @default(false)
-  isActive          Boolean    @default(true)
-  status            String     @default("ACTIVE") // ACTIVE, SUSPENDED, BANNED
-  deletedAt         DateTime?
-  resetToken        String?
-  resetTokenExp     DateTime?
+  dataRegion       DataRegion @default(US_EAST)
+  avatar           String?
+  emailVerified    DateTime?
+  isStaff          Boolean    @default(false)
+  isActive         Boolean    @default(true)
+  status           String     @default("ACTIVE") // ACTIVE, SUSPENDED, BANNED
+  deletedAt        DateTime?
+  resetToken       String?
+  resetTokenExp    DateTime?
   // Admin-initiated password reset flow (see api/admin/users/action)
-  tempPassword      String?
-  isFirstLogin      Boolean    @default(false)
+  tempPassword     String?
+  isFirstLogin     Boolean    @default(false)
   // The second factor, in two parts, because one timestamp cannot do both
   // jobs. The JWT callback compares these against the session's login time,
   // so the client can never assert verification on its own.
@@ -65,146 +65,146 @@ model User {
   // safety lock closed, and is satisfied only by a fresh code -- never by a
   // device, or fleeing a screen would cost the member nothing on the browser
   // they fled it on.
-  loginVerifiedAt   DateTime?
-  stepUpVerifiedAt  DateTime?
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
+  loginVerifiedAt  DateTime?
+  stepUpVerifiedAt DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
   // Relations
-  staffProfile         Staff?
-  volunteer            Volunteer?
-  orders               Order[]
-  blogPosts            BlogPost[]
-  comments             Comment[]
-  covenantProfile      CovenantCaseProfile?
-  covenantSubscription CovenantSubscription?
-  humanReviews         HumanReview[]
+  staffProfile                   Staff?
+  volunteer                      Volunteer?
+  orders                         Order[]
+  blogPosts                      BlogPost[]
+  comments                       Comment[]
+  covenantProfile                CovenantCaseProfile?
+  covenantSubscription           CovenantSubscription?
+  humanReviews                   HumanReview[]
   /// Reveals this person performed as staff, not reveals performed about them.
-  caseAccessEvents     CaseAccessEvent[]
+  caseAccessEvents               CaseAccessEvent[]
   /// Identity reveals this person performed as staff from a general admin
   /// surface (not tied to a clinical case). Reveals performed BY them, not
   /// about them.
-  identityAccessEvents IdentityAccessEvent[]
+  identityAccessEvents           IdentityAccessEvent[]
   /// Queue moves this person made as staff: claims, answers, withdrawals and
   /// releases they performed.
-  claimMoves           ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
+  claimMoves                     ReviewClaimEvent[]         @relation("ReviewClaimEventActor")
   /// Releases that took a case away from this person. Kept apart from the
   /// relation above because the two answer different questions: what did this
   /// reviewer do, and what was undone to them.
-  claimsReleased       ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
+  claimsReleased                 ReviewClaimEvent[]         @relation("ReviewClaimEventPreviousHolder")
   /// Admin pages an administrator has handed to this person. Cascades with the
   /// user: a grant is only meaningful while its holder exists.
-  adminPageGrants      AdminPageGrant[]           @relation("AdminPageGrantHolder")
+  adminPageGrants                AdminPageGrant[]           @relation("AdminPageGrantHolder")
   /// Grants this person issued as an administrator. Restrict, so an admin who
   /// still has grants standing under their name cannot be deleted out from
   /// under the record of who authorised them.
-  adminGrantsIssued    AdminPageGrant[]           @relation("AdminPageGrantIssuer")
+  adminGrantsIssued              AdminPageGrant[]           @relation("AdminPageGrantIssuer")
   /// Grants and revocations that concerned this person as the holder.
-  adminGrantChanges    AdminPageGrantEvent[]      @relation("AdminPageGrantSubject")
+  adminGrantChanges              AdminPageGrantEvent[]      @relation("AdminPageGrantSubject")
   /// Grants and revocations this person made as an administrator.
-  adminGrantMoves      AdminPageGrantEvent[]      @relation("AdminPageGrantActor")
+  adminGrantMoves                AdminPageGrantEvent[]      @relation("AdminPageGrantActor")
   // Community + journal + payments + gamification
-  communityPosts       CovenantCommunityPost[]
-  communityComments    CovenantCommunityComment[]
-  journalEntries       JournalEntry[]
-  weeklyCheckIns       WeeklyCheckIn[]
-  marriageEvents       MarriageEvent[]
-  covenantPayments     CovenantPayment[]
-  chatFeedback         ChatFeedback[]
-  streak               Streak?
-  userBadges           UserBadge[]
-  xpEvents             XPEvent[]
-  authCodes            AuthCode[]
-  trustedDevices       TrustedDevice[]
-  referralLinks        ReferralLink[]
-  coachProfile         CoachProfile?
-  coachApplications    CoachApplication[]
-  conversations        ConversationParticipant[]
-  presence             UserPresence?
-  sentMessages         Message[]
-  aiConversations      AiConversation[]
+  communityPosts                 CovenantCommunityPost[]
+  communityComments              CovenantCommunityComment[]
+  journalEntries                 JournalEntry[]
+  weeklyCheckIns                 WeeklyCheckIn[]
+  marriageEvents                 MarriageEvent[]
+  covenantPayments               CovenantPayment[]
+  chatFeedback                   ChatFeedback[]
+  streak                         Streak?
+  userBadges                     UserBadge[]
+  xpEvents                       XPEvent[]
+  authCodes                      AuthCode[]
+  trustedDevices                 TrustedDevice[]
+  referralLinks                  ReferralLink[]
+  coachProfile                   CoachProfile?
+  coachApplications              CoachApplication[]
+  conversations                  ConversationParticipant[]
+  presence                       UserPresence?
+  sentMessages                   Message[]
+  aiConversations                AiConversation[]
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
-  churchMemberships    ChurchMembership[]
-  savedPrompts         SavedPrompt[]
+  churchMemberships              ChurchMembership[]
+  savedPrompts                   SavedPrompt[]
   // Identity/clinical separation (see the section at the foot of this file)
-  phi                  UserPhi?
-  counselorRecord      Counselor?
+  phi                            UserPhi?
+  counselorRecord                Counselor?
   // Slice 1 foundation: support tickets and the testimonials wall.
-  supportTickets       SupportTicket[]
-  supportMessagesSent  SupportMessage[]
-  testimonials         Testimonial[]
+  supportTickets                 SupportTicket[]
+  supportMessagesSent            SupportMessage[]
+  testimonials                   Testimonial[]
   // Slice 6: tickets this staff member has claimed from the queue.
-  supportTicketsClaimed SupportTicket[] @relation("SupportTicketClaimedBy")
+  supportTicketsClaimed          SupportTicket[]            @relation("SupportTicketClaimedBy")
   // Slice 2 commerce-content: user-submitted events/programs + promotions.
-  eventsSubmitted      Event[]           @relation("EventSubmittedBy")
-  promotionRequests    PromotionRequest[]
-  programListings      ProgramListing[]
+  eventsSubmitted                Event[]                    @relation("EventSubmittedBy")
+  promotionRequests              PromotionRequest[]
+  programListings                ProgramListing[]
   // Slice 3 ChatRestore volume: rolling 3h window usage events.
-  chatUsageEvents      ChatUsageEvent[]
+  chatUsageEvents                ChatUsageEvent[]
   // Slice 4 community: Village engagement, Groups, Prayer Circles.
-  communityPostLikes   CommunityPostLike[]
-  communityPostFollows CommunityPostFollow[]
+  communityPostLikes             CommunityPostLike[]
+  communityPostFollows           CommunityPostFollow[]
   // Slice 13 community forum v2: room managers and room-level bans.
-  communityRoomsManaged CovenantCommunityRoom[]    @relation("CommunityRoomManager")
-  communityRoomBans     CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
-  communityRoomBansIssued CovenantCommunityRoomBan[] @relation("CommunityRoomBanBy")
-  groupsCreated        Group[]
-  groupMemberships     GroupMembership[]
-  groupPosts           GroupPost[]
-  groupComments        GroupComment[]
+  communityRoomsManaged          CovenantCommunityRoom[]    @relation("CommunityRoomManager")
+  communityRoomBans              CovenantCommunityRoomBan[] @relation("CommunityRoomBanUser")
+  communityRoomBansIssued        CovenantCommunityRoomBan[] @relation("CommunityRoomBanBy")
+  groupsCreated                  Group[]
+  groupMemberships               GroupMembership[]
+  groupPosts                     GroupPost[]
+  groupComments                  GroupComment[]
   // Slice 15a: paid leader applications this member submitted / reviewed.
-  groupApplications GroupApplication[] @relation("GroupApplicationApplicant")
-  groupApplicationsReviewed GroupApplication[] @relation("GroupApplicationReviewedBy")
-  prayerCirclesLed     PrayerCircle[]
-  prayerCircleMemberships PrayerCircleMembership[]
-  testimonialSessionsHosted TestimonialLiveSession[] @relation("TestimonialSessionHost")
-  testimonialSessionInvites TestimonialSessionInvite[] @relation("TestimonialSessionInvitee")
-  prayerCirclePosts    PrayerCirclePost[]
+  groupApplications              GroupApplication[]         @relation("GroupApplicationApplicant")
+  groupApplicationsReviewed      GroupApplication[]         @relation("GroupApplicationReviewedBy")
+  prayerCirclesLed               PrayerCircle[]
+  prayerCircleMemberships        PrayerCircleMembership[]
+  testimonialSessionsHosted      TestimonialLiveSession[]   @relation("TestimonialSessionHost")
+  testimonialSessionInvites      TestimonialSessionInvite[] @relation("TestimonialSessionInvitee")
+  prayerCirclePosts              PrayerCirclePost[]
   // Slice 5 friends: affiliate attribution, social graph, private feed.
-  referralAttributionsAsReferrer ReferralAttribution[] @relation("ReferralAttributionReferrer")
-  referralAttributionAsReferred  ReferralAttribution?  @relation("ReferralAttributionReferred")
+  referralAttributionsAsReferrer ReferralAttribution[]      @relation("ReferralAttributionReferrer")
+  referralAttributionAsReferred  ReferralAttribution?       @relation("ReferralAttributionReferred")
   affiliateRewards               AffiliateReward[]
-  following            Follow[]              @relation("FollowFollower")
-  followers            Follow[]              @relation("FollowFollowing")
-  notificationPreferences NotificationPreference[]
-  pushSubscriptions       PushSubscription[]
-  blocksInitiated      Block[]               @relation("BlocksInitiated")
-  blocksReceived       Block[]               @relation("BlocksReceived")
-  friendPosts          FriendPost[]
-  friendPostLikes      FriendPostLike[]
-  friendPostComments   FriendPostComment[]
-  friendPostTags       FriendPostTag[]
-  ordersPaidForOthers  Order[]               @relation("OrderPaidBy")
+  following                      Follow[]                   @relation("FollowFollower")
+  followers                      Follow[]                   @relation("FollowFollowing")
+  notificationPreferences        NotificationPreference[]
+  pushSubscriptions              PushSubscription[]
+  blocksInitiated                Block[]                    @relation("BlocksInitiated")
+  blocksReceived                 Block[]                    @relation("BlocksReceived")
+  friendPosts                    FriendPost[]
+  friendPostLikes                FriendPostLike[]
+  friendPostComments             FriendPostComment[]
+  friendPostTags                 FriendPostTag[]
+  ordersPaidForOthers            Order[]                    @relation("OrderPaidBy")
   /// Slice 23: shop products this user sells.
-  shopProducts         Product[]             @relation("ShopProductSeller")
-  shopLedger           ShopSellerLedgerEntry[]
-  shopPayoutAccount    ShopPayoutAccount?
-  shopPayouts          ShopPayout[]
+  shopProducts                   Product[]                  @relation("ShopProductSeller")
+  shopLedger                     ShopSellerLedgerEntry[]
+  shopPayoutAccount              ShopPayoutAccount?
+  shopPayouts                    ShopPayout[]
   // Slice 9 course builder: courses this coach authors, and uploaded media.
-  coachCoursesOwned    CoachCourse[]
-  mediaObjects         MediaObject[]
+  coachCoursesOwned              CoachCourse[]
+  mediaObjects                   MediaObject[]
   // Slice 10: AI course actions this person requested (usage and audit).
-  coachCourseAiJobs    CoachCourseAiJob[]
+  coachCourseAiJobs              CoachCourseAiJob[]
   // Slice 11: courses this person is enrolled in, and course purchases.
-  coachCourseEnrollments CoachCourseEnrollment[]
-  coachCourseSales       CoachCourseSale[]
-  coachProductOrders     CoachProductOrder[]
+  coachCourseEnrollments         CoachCourseEnrollment[]
+  coachCourseSales               CoachCourseSale[]
+  coachProductOrders             CoachProductOrder[]
   // My Services: storefront product reviews this person has written.
-  coachProductReviews    CoachProductReview[]
+  coachProductReviews            CoachProductReview[]
   // My Forum: coach-forum participation.
-  coachForumMemberships  CoachForumMember[]
-  coachForumPosts        CoachForumPost[]
-  coachForumComments     CoachForumComment[]
-  coachForumPostLikes    CoachForumPostLike[]
+  coachForumMemberships          CoachForumMember[]
+  coachForumPosts                CoachForumPost[]
+  coachForumComments             CoachForumComment[]
+  coachForumPostLikes            CoachForumPostLike[]
   // Slice 20a coach schedule: availability, time off, and appointments.
-  coachAvailability      CoachAvailability[]
-  coachTimeOff           CoachTimeOff[]
-  coachAppointments      CoachAppointment[]  @relation("CoachAppointmentCoach")
-  clientAppointments     CoachAppointment[]  @relation("CoachAppointmentClient")
-  appointmentsCreated    CoachAppointment[]  @relation("CoachAppointmentCreatedBy")
-  bookingRequestsAsCoach  BookingRequest[]    @relation("BookingRequestCoach")
-  bookingRequestsAsClient BookingRequest[]    @relation("BookingRequestClient")
+  coachAvailability              CoachAvailability[]
+  coachTimeOff                   CoachTimeOff[]
+  coachAppointments              CoachAppointment[]         @relation("CoachAppointmentCoach")
+  clientAppointments             CoachAppointment[]         @relation("CoachAppointmentClient")
+  appointmentsCreated            CoachAppointment[]         @relation("CoachAppointmentCreatedBy")
+  bookingRequestsAsCoach         BookingRequest[]           @relation("BookingRequestCoach")
+  bookingRequestsAsClient        BookingRequest[]           @relation("BookingRequestClient")
 
   @@index([dataRegion])
 }
@@ -317,10 +317,10 @@ model Product {
   /// ministry's own goods, settled to the platform, as every product was
   /// before sellers existed). A seller lists digital products only; only
   /// MyVow sells physical goods.
-  sellerUserId String?
-  seller       User?   @relation("ShopProductSeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
+  sellerUserId   String?
+  seller         User?   @relation("ShopProductSeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
   /// Admin-set shipping charge per unit for a physical product, in cents.
-  shippingCents Int?
+  shippingCents  Int?
   /// The downloadable file of a digital product: a MediaObject of purpose
   /// shop-product-file, readable only by its seller, admins, and buyers with
   /// a paid, unrefunded order for this product. Never a public URL.
@@ -328,7 +328,7 @@ model Product {
   /// Stripe Tax product tax code (a verified txcd_ id from SHOP_TAX_CODES).
   /// Many US states tax digital goods, by category; NULL falls back to the
   /// default for the product's kind.
-  taxCode String? @db.VarChar(20)
+  taxCode        String? @db.VarChar(20)
 
   status   ProductStatus @default(DRAFT)
   featured Boolean       @default(false)
@@ -394,16 +394,16 @@ model Order {
   /// Slice 23 Model A, in integer cents, priced on the server at checkout.
   /// The Decimal columns above are kept, in dollars, for older readers.
   /// buyer pays = products + shipping + adminFee + processingFee + tax.
-  productsCents      Int?
-  shippingCents      Int?
-  adminFeeCents      Int?
-  processingFeeCents Int?
-  taxCents           Int?
-  totalCents         Int?
+  productsCents           Int?
+  shippingCents           Int?
+  adminFeeCents           Int?
+  processingFeeCents      Int?
+  taxCents                Int?
+  totalCents              Int?
   /// The actual Stripe fee once settled, for reporting. The buyer paid the
   /// published-rate estimate; any difference is MyVow's, never a seller's.
   actualProcessorFeeCents Int?
-  stripeCheckoutSessionId String? @unique @db.VarChar(255)
+  stripeCheckoutSessionId String?   @unique @db.VarChar(255)
   paidAt                  DateTime?
 
   createdAt DateTime @default(now())
@@ -700,25 +700,25 @@ model OrderItem {
 
   /// Slice 23: per-line settlement, because one cart can mix MyVow's goods and
   /// several sellers' products. NULL seller is MyVow.
-  sellerUserId       String?
+  sellerUserId   String?
   /// The product price per unit, frozen at checkout. The seller earns
   /// unitPriceCents * quantity -- nothing is deducted from it.
-  unitPriceCents     Int?
+  unitPriceCents Int?
   /// MyVow's admin fee for this line (all units), frozen at checkout.
-  adminFeeCents      Int     @default(0)
-  shippingCents      Int     @default(0)
+  adminFeeCents  Int       @default(0)
+  shippingCents  Int       @default(0)
   /// Sales tax Stripe Tax charged on THIS line, recorded at payment, so a
   /// refund can return the tax on the product as well as its price.
-  taxCents           Int     @default(0)
+  taxCents       Int       @default(0)
   /// Refunds return the product price only (owner decision); the transaction
   /// fees are kept.
-  refundedCents      Int     @default(0)
-  refundedAt         DateTime?
+  refundedCents  Int       @default(0)
+  refundedAt     DateTime?
   /// Set while a claim on this line is open (plan task B4). The money stops
   /// being withdrawable the moment a dispute opens -- decision D5 requires
   /// that freeze on every surface, and for the shop it is a hold against the
   /// seller's balance rather than a status, because the ledger is append-only.
-  disputedAt         DateTime?
+  disputedAt     DateTime?
 
   @@index([sellerUserId])
   @@map("order_items")
@@ -878,20 +878,20 @@ model PerformanceReview {
 
 // === NOTIFICATIONS ===
 model Notification {
-  id      String  @id @default(cuid())
-  userId  String
-  type    String // subscription, event, payroll, system
-  title   String
-  message String
-  link    String?
-  isRead  Boolean @default(false)
+  id       String  @id @default(cuid())
+  userId   String
+  type     String // subscription, event, payroll, system
+  title    String
+  message  String
+  link     String?
+  isRead   Boolean @default(false)
   /// Routing category (see src/lib/notifications/categories.ts); drives the
   /// per-user email/push preferences. `type` is the legacy free-form label.
-  category String @default("system")
+  category String  @default("system")
   /// INFO | ACTION | URGENT (src/lib/notifications/categories.ts SEVERITIES).
   /// ACTION/URGENT are alerts: something waits on the reader. A string rather
   /// than an enum, like `category`, so a new level is a code change only.
-  severity String @default("INFO")
+  severity String  @default("INFO")
 
   createdAt DateTime @default(now())
 
@@ -1101,19 +1101,19 @@ model PlanDay {
 }
 
 model CovenantSubscription {
-  id            String   @id @default(cuid())
-  userId        String   @unique
-  user          User     @relation(fields: [userId], references: [id])
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id])
   // Two vocabularies for the same thing — different callers use different names.
   // `tier` is the canonical enum (FREE/STANDER/MIRACLE) used by the chat rate limiter.
   // `planType` is the checkout label (7_DAY_PASS, MONTHLY, PREMIUM) used by the payment flow.
-  tier          String   @default("FREE") // GUEST, FREE, STANDER, MIRACLE
+  tier          String    @default("FREE") // GUEST, FREE, STANDER, MIRACLE
   planType      String? // 7_DAY_PASS, MONTHLY, PREMIUM (checkout-side label)
   stripeId      String?
   stripeSubId   String?
-  status        String   @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
-  messageCount  Int      @default(0)
-  lastResetDate DateTime @default(now())
+  status        String    @default("ACTIVE") // ACTIVE, CANCELED, PAST_DUE, PENDING
+  messageCount  Int       @default(0)
+  lastResetDate DateTime  @default(now())
   /// Slice 5 friends affiliate reward (owner-confirmed 2026-09-25): while in
   /// the future, floors the resolved plan at STANDER independently of `tier`/
   /// `status` -- see resolveCompPlan in src/lib/plans.ts. Set by
@@ -1125,8 +1125,8 @@ model CovenantSubscription {
   /// simply keeps it (resolvePlan takes the higher of the two -- "stack as
   /// credit, never downgrade"). Lapses on its own once passed; no expiry job.
   compUntil     DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@map("covenant_subscriptions")
 }
@@ -1508,11 +1508,11 @@ model CovenantCommunityRoom {
 
   // Slice 13 community forum v2: stable slug, ordering, icon, and an
   // optional manager (staff/coach) who moderates this room.
-  slug      String  @unique @default(cuid())
-  position  Int     @default(0)
+  slug      String                     @unique @default(cuid())
+  position  Int                        @default(0)
   iconKey   String?
   managerId String?
-  manager   User?   @relation("CommunityRoomManager", fields: [managerId], references: [id], onDelete: SetNull)
+  manager   User?                      @relation("CommunityRoomManager", fields: [managerId], references: [id], onDelete: SetNull)
   bans      CovenantCommunityRoomBan[]
 
   posts CovenantCommunityPost[]
@@ -1533,7 +1533,7 @@ model CovenantCommunityPost {
   /// Advisory note from moderateCommunityContent() (src/lib/ai/agents.ts) when
   /// the agent flagged this post for a human to look at (PENDING) rather than
   /// auto-removing it outright (REJECTED, moderationStatus alone says that).
-  moderationFlag  String? @db.Text
+  moderationFlag   String?               @db.Text
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
@@ -1544,13 +1544,13 @@ model CovenantCommunityPost {
 
   // Slice 4 community: like/repost/follow, and the engagement score that
   // orders the feed ("more-liked content is shown more").
-  likeCount       Int     @default(0)
-  repostCount     Int     @default(0)
-  engagementScore Int     @default(0)
+  likeCount       Int                     @default(0)
+  repostCount     Int                     @default(0)
+  engagementScore Int                     @default(0)
   /// Set when this row is itself a repost of another post.
-  repostOfId String?
-  repostOf   CovenantCommunityPost?  @relation("CommunityPostReposts", fields: [repostOfId], references: [id])
-  reposts    CovenantCommunityPost[] @relation("CommunityPostReposts")
+  repostOfId      String?
+  repostOf        CovenantCommunityPost?  @relation("CommunityPostReposts", fields: [repostOfId], references: [id])
+  reposts         CovenantCommunityPost[] @relation("CommunityPostReposts")
 
   comments CovenantCommunityComment[]
   likes    CommunityPostLike[]
@@ -1780,24 +1780,24 @@ model XPEvent {
 // on its own release cadence.
 
 model CoachUser {
-  id               String          @id @default(cuid())
-  email            String          @unique
-  firstName        String?
-  lastName         String?
-  name             String? // display name shortcut used by some UIs
-  avatar           String?
-  passwordHash     String?
+  id             String          @id @default(cuid())
+  email          String          @unique
+  firstName      String?
+  lastName       String?
+  name           String? // display name shortcut used by some UIs
+  avatar         String?
+  passwordHash   String?
   // Journey + gamification
-  xp               Int             @default(0)
-  currentStreak    Int             @default(0)
-  longestStreak    Int             @default(0)
-  currentStage     String? // e.g. "Discovery", "Grounding", "Healing", "Rebuilding"
-  online           Boolean         @default(false)
+  xp             Int             @default(0)
+  currentStreak  Int             @default(0)
+  longestStreak  Int             @default(0)
+  currentStage   String? // e.g. "Discovery", "Grounding", "Healing", "Rebuilding"
+  online         Boolean         @default(false)
   // Content
-  communityPosts   CommunityPost[]
-  moodLogs         MoodLog[]
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  communityPosts CommunityPost[]
+  moodLogs       MoodLog[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   @@map("coach_users")
 }
@@ -1920,10 +1920,10 @@ model SafetyEvent {
 /// directory can only sort by positions that exist. Adding one is an enum
 /// migration plus a BoostPricing row.
 enum BoostPlacement {
-  DIRECTORY_TOP      // top of /meet-your-coach (or the entity's own directory)
-  CATEGORY_TOP       // top of one specialty's / category's results
+  DIRECTORY_TOP // top of /meet-your-coach (or the entity's own directory)
+  CATEGORY_TOP // top of one specialty's / category's results
   SEARCH_RESULTS_TOP // top of keyword search results
-  HOMEPAGE_FEATURED  // a slot on the MyVow homepage
+  HOMEPAGE_FEATURED // a slot on the MyVow homepage
 }
 
 /// The ONE boost price table, for both rails: the Stripe promotion_fee checkout
@@ -2124,9 +2124,9 @@ model AffiliateReward {
 // can hold an account long before they are listed, and so the directory can be
 // curated (published, featured, accepting clients) independently of auth.
 model CoachProfile {
-  id     String @id @default(cuid())
-  userId String @unique
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String                   @id @default(cuid())
+  userId                  String                   @unique
+  user                    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   testimonialLiveSessions TestimonialLiveSession[]
 
   /// The registry row this listing represents. Nullable during the backfill;
@@ -2167,15 +2167,15 @@ model CoachProfile {
   ratingAverage Float @default(0)
   ratingCount   Int   @default(0)
 
-  services     CoachService[]
-  testimonials CoachTestimonial[]
-  products     CoachProduct[]
-  forum        CoachForum?
-  credentials  CoachCredential[]
-  sections     CoachStorefrontSection[]
+  services         CoachService[]
+  testimonials     CoachTestimonial[]
+  products         CoachProduct[]
+  forum            CoachForum?
+  credentials      CoachCredential[]
+  sections         CoachStorefrontSection[]
   /// Slice 22 (6.1): anonymous storefront counts for My Bookings.
   storefrontEvents CoachStorefrontEvent[]
-  theme        CoachStorefrontTheme     @default(PLUM)
+  theme            CoachStorefrontTheme     @default(PLUM)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2274,8 +2274,8 @@ model CoachService {
   /// False for a service created by accepting a custom offer in chat: a price
   /// agreed with one client must never appear on the public storefront.
   isListed        Boolean @default(true)
-  deliveryMode    String @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
-  sortOrder       Int    @default(0)
+  deliveryMode    String  @default("VIDEO") // VIDEO, IN_PERSON, ASYNC
+  sortOrder       Int     @default(0)
 
   scopeAgreements  ServiceScopeAgreement[]
   escrows          EscrowTransaction[]
@@ -2351,17 +2351,17 @@ model CoachProduct {
   profileId String
   profile   CoachProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
-  slug        String
-  productType CoachProductType
-  title       String
-  tagline     String?
-  category    String?
-  subcategory String?
-  language    String?
+  slug            String
+  productType     CoachProductType
+  title           String
+  tagline         String?
+  category        String?
+  subcategory     String?
+  language        String?
   /// Delivery channels, validated against the enum in
   /// src/lib/coach-products/enums.ts (ZOOM, GOOGLE_MEET, PHONE, WHATSAPP,
   /// TELEGRAM, IN_PERSON, RECORDED, DOWNLOAD).
-  deliveryMethods String[] @default([])
+  deliveryMethods String[]         @default([])
 
   description String @db.Text
 
@@ -2501,10 +2501,10 @@ model CoachProductReview {
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Dimension ratings, 1-5.
-  overall       Int
-  communication Int
-  knowledge     Int
-  helpfulness   Int
+  overall        Int
+  communication  Int
+  knowledge      Int
+  helpfulness    Int
   wouldRecommend Boolean
 
   comment String @db.Text
@@ -2569,7 +2569,7 @@ model CoachForumCategory {
   name        String
   slug        String
   description String?
-  sortOrder   Int    @default(0)
+  sortOrder   Int     @default(0)
 
   posts CoachForumPost[]
 
@@ -2607,7 +2607,7 @@ model CoachForumPost {
   title   String
   content String @db.Text
 
-  moderationStatus String @default("APPROVED") // APPROVED, PENDING, REJECTED
+  moderationStatus String  @default("APPROVED") // APPROVED, PENDING, REJECTED
   moderationFlag   String? @db.Text
 
   likeCount       Int     @default(0)
@@ -2730,11 +2730,11 @@ model CoachApplication {
   networks          String[] @default([]) // national networks in good standing
 
   // --- Section C: telehealth compliance & terms ---------------------------
-  privateOfficeCertified Boolean @default(false)
-  escrowAccepted         Boolean @default(false)
+  privateOfficeCertified  Boolean   @default(false)
+  escrowAccepted          Boolean   @default(false)
   /// The take-rate on screen when this applicant accepted, so later changes to
   /// the platform rate never rewrite what someone already agreed to.
-  acceptedTakeRate       Int?
+  acceptedTakeRate        Int?
   /// Which version of the fee terms (FEE_TERMS_VERSION in
   /// src/lib/coach-marketplace.ts) was accepted, and when. The rate alone
   /// does not say how the processor fee is treated; the version does, so a
@@ -2833,7 +2833,7 @@ model Message {
 
   /// Empty string for a pure media/voice message (kept NOT NULL so existing
   /// readers that treat body as a string keep working).
-  body   String      @default("")
+  body              String      @default("")
   /// Slice 15b: TEXT for plain messages; media kinds carry attachmentMediaId
   /// (a MediaObject id; validated by assertChatMedia, not an FK).
   kind              MessageKind @default(TEXT)
@@ -3152,8 +3152,9 @@ model Counselor {
   retainers             RetainerSubscription[]
   trainingRecords       CounselorTrainingRecord[]
   trainingSubscriptions TrainingSubscription[]
-  handoffsInitiated     CaseHandoff[]             @relation("HandoffFrom")
-  handoffsReceived      CaseHandoff[]             @relation("HandoffTo")
+  handoffsInitiated     CaseHandoff[]              @relation("HandoffFrom")
+  handoffsReceived      CaseHandoff[]              @relation("HandoffTo")
+  sessionNoteReads      CounselorSessionNoteRead[]
 
   businessAssociateAgreements BusinessAssociateAgreement[]
 
@@ -3282,8 +3283,9 @@ model CounselingSession {
   /// pastoral ones do not, which is why it is held per session.
   retentionExpiresAt DateTime? @db.Timestamptz(6)
 
-  messages CounselingMessage[]
-  handoffs CaseHandoff[]
+  messages     CounselingMessage[]
+  handoffs     CaseHandoff[]
+  sessionNotes CounselorSessionNote[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -3340,6 +3342,115 @@ enum CaseHandoffStatus {
   ACCEPTED
   DECLINED
   CANCELLED
+}
+
+/// A between-sessions note the member releases to the counselor they already
+/// hold an engagement with.
+///
+/// This is the ONE artefact that crosses the lane separation documented below,
+/// and the whole design is about the price of that crossing. A member's
+/// ChatRestore activity lives in the solo-AI lane and is deliberately not a
+/// clinical record; this note carries a summary of it into the human-counseling
+/// lane. So the member is the gate, not the counselor and not the platform: the
+/// row is born DRAFT, invisible to the counselor, and becomes readable only by
+/// an act of the person it describes. Revocation is a single column away and
+/// takes effect on the next read, because the counselor's access is derived
+/// from `status` on every read rather than granted once.
+///
+/// It hangs off the session rather than off the member, which is what scopes it
+/// to exactly one counselor -- the one the session's @unique consentId was given
+/// for. A note therefore cannot outlive the engagement it was shared inside, and
+/// cannot follow a case through a handoff: a new counselor means a new consent,
+/// a new session, and a fresh decision by the member about what to share.
+model CounselorSessionNote {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design --
+  /// the same choice as counseling_sessions. Resolved server-side only.
+  subjectId String @db.Uuid
+
+  /// The engagement this note was shared inside.
+  ///
+  /// Restrict, not Cascade, and the reason is worth stating because Cascade is
+  /// the intuitive choice here. A released note is clinical content a member
+  /// consented to share and a counselor may have relied on, and the read log
+  /// below is append-only; a cascade from the session would therefore either
+  /// destroy that evidence or, once it reached the immutable reads, fail
+  /// halfway through someone else's delete with a trigger exception. Engagements
+  /// are closed and aged out by `retentionExpiresAt`, not deleted, so this
+  /// blocks nothing a normal operation does.
+  counselingSessionId String            @db.Uuid
+  session             CounselingSession @relation(fields: [counselingSessionId], references: [id], onDelete: Restrict)
+
+  /// The window the note describes. Frozen at drafting, so a note read three
+  /// weeks later still says what it covered rather than implying it is current.
+  periodStart DateTime @db.Timestamptz(6)
+  periodEnd   DateTime @db.Timestamptz(6)
+
+  /// AES-256-GCM ciphertext of the note body. Sealed for the same reason
+  /// ai_chat_messages.encryptedContent is: the material is affairs, abuse and
+  /// finances, whoever happens to be reading it.
+  encryptedBody Bytes
+  keyVersion    Int   @default(1)
+
+  /// Risk tier at drafting, in clear. The one field a counselor must be able to
+  /// triage a list on without decrypting every row, and it names nobody.
+  riskLevel String @db.VarChar(16)
+
+  /// Which generator produced the body, so a note can be read in the terms it
+  /// was written in after the format changes.
+  generatorVersion String @db.VarChar(64)
+
+  status CounselorSessionNoteStatus @default(DRAFT)
+
+  /// When the member released it. Null means the counselor has never seen it.
+  releasedAt DateTime? @db.Timestamptz(6)
+  /// When the member took it back. Terminal: see session-note-state.ts.
+  revokedAt  DateTime? @db.Timestamptz(6)
+
+  reads CounselorSessionNoteRead[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([counselingSessionId, status])
+  @@index([subjectId, createdAt])
+  @@map("counselor_session_notes")
+}
+
+enum CounselorSessionNoteStatus {
+  DRAFT
+  RELEASED
+  REVOKED
+}
+
+/// A record that a counselor opened a released note.
+///
+/// Append-only by trigger, for the reason case_access_events is: there is no
+/// legitimate edit to "this person read that note at that time", and a log its
+/// own readers can rewrite is not a log. A member who releases clinical content
+/// about themselves is entitled to know it was actually read, and by whom, and
+/// that entitlement is worth nothing if the row can be amended afterwards.
+model CounselorSessionNoteRead {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Restrict, because the row the log accounts for must outlive the log entry.
+  /// A read of a note that no longer exists documents nothing, and the trigger
+  /// below would refuse the cascade anyway.
+  noteId String               @db.Uuid
+  note   CounselorSessionNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
+
+  /// The counselor who read it. Not nullable, and Restrict for the same reason
+  /// case_access_events restricts its actor: an audit row whose actor has been
+  /// deleted accounts for nobody.
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  readAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([noteId, readAt])
+  @@index([counselorId, readAt])
+  @@map("counselor_session_note_reads")
 }
 
 /// Encrypted row storage for the human-counseling channel only.
@@ -3677,14 +3788,14 @@ model EscrowTransaction {
   /// the charge's balance transaction). Null until then. Never estimated:
   /// release refuses to pay while this is null, because the counselor's
   /// payout is net of it.
-  processorFeeCents      Int?
+  processorFeeCents          Int?
   /// The currency the processor charged its fee in. Recorded so a fee in a
   /// different currency from the payout can never be subtracted as if it
   /// were the same unit.
-  processorFeeCurrency   String?   @db.VarChar(3)
+  processorFeeCurrency       String?   @db.VarChar(3)
   /// The gateway's own record of the fee (Stripe: txn_...), for reconciliation.
-  processorFeeRef        String?   @db.VarChar(100)
-  processorFeeRecordedAt DateTime? @db.Timestamptz(6)
+  processorFeeRef            String?   @db.VarChar(100)
+  processorFeeRecordedAt     DateTime? @db.Timestamptz(6)
   /// How much of processorFeeCents was deducted from the counselor, settled
   /// at release or partial refund. The rest was borne by the platform.
   counselorProcessorFeeCents Int?
@@ -3872,16 +3983,16 @@ model DisputeClaim {
   /// made it. One counter-offer only: a second is refused, because an open
   /// negotiation is a pressure tactic against whichever party needs the money
   /// more (amendment M4).
-  counterOfferBps Int?
-  counterOfferAt  DateTime? @db.Timestamptz(6)
+  counterOfferBps     Int?
+  counterOfferAt      DateTime?         @db.Timestamptz(6)
   /// The buyer's own deadline to accept or reject, the same 48 hours the seller
   /// gets. Symmetric on purpose: two different numbers are harder to publish
   /// and give one side longer to apply pressure.
-  clientDecisionDueAt DateTime? @db.Timestamptz(6)
+  clientDecisionDueAt DateTime?         @db.Timestamptz(6)
   /// Who ended it: the two parties agreeing, or a named administrator. A
   /// settlement weighs less than a decision in the ranking (resolution R6) and
   /// this is what tells them apart.
-  settledBy DisputeSettledBy?
+  settledBy           DisputeSettledBy?
 
   status DisputeStatus @default(AWAITING_COUNSELOR)
 
@@ -3949,14 +4060,14 @@ model DisputeMessage {
   claimId String       @db.Uuid
   claim   DisputeClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
 
-  authorRole DisputeMessageAuthor
+  authorRole   DisputeMessageAuthor
   /// A real user id, deliberately and with no relation, as
   /// DisputeClaim.resolvedByUserId: a message in a money dispute has to name
   /// the person who wrote it.
-  authorUserId String @db.VarChar(64)
+  authorUserId String               @db.VarChar(64)
 
   encryptedBody Bytes
-  keyVersion    Int    @default(1)
+  keyVersion    Int   @default(1)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
@@ -4114,10 +4225,10 @@ model AddOnRequest {
   encryptedReply   Bytes?
   keyVersion       Int    @default(1)
 
-  status AddOnRequestStatus @default(ASKED)
+  status     AddOnRequestStatus @default(ASKED)
   /// Set when the seller agrees to do it for nothing. A free add-on moves no
   /// money and needs no quote, so this is the whole record of it.
-  freeAgreed Boolean @default(false)
+  freeAgreed Boolean            @default(false)
 
   /// The priced answer, when there is one.
   quote ServiceQuote?
@@ -4180,10 +4291,10 @@ model ConductReport {
   encryptedDetail Bytes
   keyVersion      Int   @default(1)
 
-  status ConductReportStatus @default(OPEN)
+  status           ConductReportStatus @default(OPEN)
   /// The person who decided it, by name. Nothing here is automatic.
-  reviewedByUserId String?   @db.VarChar(64)
-  reviewedAt       DateTime? @db.Timestamptz(6)
+  reviewedByUserId String?             @db.VarChar(64)
+  reviewedAt       DateTime?           @db.Timestamptz(6)
   encryptedOutcome Bytes?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -4214,12 +4325,12 @@ model ConductAction {
   report   ConductReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
 
   encryptedReason Bytes
-  keyVersion      Int    @default(1)
+  keyVersion      Int   @default(1)
 
   /// A real user id: accountability for taking somebody's account away has to
   /// name a person, exactly as a money decision does.
-  appliedByUserId String   @db.VarChar(64)
-  appliedAt       DateTime @default(now()) @db.Timestamptz(6)
+  appliedByUserId String    @db.VarChar(64)
+  appliedAt       DateTime  @default(now()) @db.Timestamptz(6)
   /// When a restriction ends. Null on a warning or a removal.
   expiresAt       DateTime? @db.Timestamptz(6)
   /// Set when the action was lifted early, by whom.
@@ -4355,15 +4466,15 @@ model ServiceQuote {
   /// ADD_ON only: the buyer's request this answers (plan task C1). An add-on
   /// is the one quote a BUYER starts, so the price is a reply rather than an
   /// opening.
-  addOnRequestId String? @unique @db.Uuid
+  addOnRequestId String?       @unique @db.Uuid
   addOnRequest   AddOnRequest? @relation(fields: [addOnRequestId], references: [id], onDelete: SetNull)
 
   /// PRODUCT_LINK only: the coach's own listed product and package the offer
   /// points at, sold at amountCents through the ordinary product checkout.
   /// Not foreign keys: acceptance re-resolves both through resolvePurchasable,
   /// so an offer pointing at a product since archived simply cannot be bought.
-  productId String? @db.VarChar(40)
-  packageId String? @db.VarChar(40)
+  productId       String? @db.VarChar(40)
+  packageId       String? @db.VarChar(40)
   /// PRODUCT_LINK only: the CoachProductOrder its acceptance started. Cleared
   /// (and the offer reopened) if that checkout is abandoned.
   acceptedOrderId String? @unique @db.Uuid
@@ -4878,13 +4989,13 @@ model ScimToken {
   /// SHA-256 hex of the bearer token. The plaintext is never stored.
   tokenHash String @unique @db.VarChar(64)
   /// A human label, e.g. "Entra ID production".
-  label String @db.VarChar(100)
+  label     String @db.VarChar(100)
 
   createdByUserId String?
   createdAt       DateTime  @default(now()) @db.Timestamptz(6)
   lastUsedAt      DateTime? @db.Timestamptz(6)
   /// Set when revoked; a revoked token authenticates nothing.
-  revokedAt DateTime? @db.Timestamptz(6)
+  revokedAt       DateTime? @db.Timestamptz(6)
 
   @@index([churchId, revokedAt])
   @@map("scim_tokens")
@@ -4943,10 +5054,10 @@ model ChurchDoctrinalProfile {
   tradition String? @db.VarChar(120)
   /// The emphasis text. Bounded at the write path so it cannot crowd out the
   /// rest of the prompt.
-  guidance String @db.Text
+  guidance  String  @db.Text
   /// Off by default until a church admin turns it on, so an empty draft never
   /// reaches a member.
-  active Boolean @default(false)
+  active    Boolean @default(false)
 
   updatedByUserId String?
   createdAt       DateTime @default(now()) @db.Timestamptz(6)
@@ -4971,7 +5082,7 @@ model ChurchCrisisContact {
   church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
 
   /// e.g. "Grace Church after-hours pastoral care".
-  label String @db.VarChar(120)
+  label  String  @db.VarChar(120)
   /// A phone number, a URL, or both -- at least one, enforced at the write path.
   phone  String? @db.VarChar(40)
   url    String? @db.VarChar(300)
@@ -5591,11 +5702,11 @@ enum SupportTicketPriority {
 }
 
 model SupportTicket {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   userId   String
-  user     User   @relation(fields: [userId], references: [id])
-  subject  String @db.VarChar(200)
-  body     String @db.Text
+  user     User    @relation(fields: [userId], references: [id])
+  subject  String  @db.VarChar(200)
+  body     String  @db.Text
   /// Free-text category chosen by the member, e.g. "Billing", "Account".
   category String? @db.VarChar(60)
 
@@ -5607,10 +5718,10 @@ model SupportTicket {
   /// DISPUTE links a complaint to the money claim it concerns; CONDUCT is a
   /// report about how somebody behaved, which routes to moderation and NEVER
   /// to the money path (amendment M3).
-  kind SupportTicketKind @default(GENERAL)
+  kind           SupportTicketKind @default(GENERAL)
   /// The claim a DISPUTE ticket is about. No relation: a ticket outlives the
   /// claim in the queue and must not be deleted with it.
-  disputeClaimId String? @db.Uuid
+  disputeClaimId String?           @db.Uuid
 
   /// Slice 6: which staff member has this ticket in the queue. Null means
   /// unclaimed. Staff claim before replying so two staff do not collide on
@@ -5666,12 +5777,12 @@ enum TestimonialStatus {
 }
 
 model Testimonial {
-  id                String @id @default(cuid())
+  id                String  @id @default(cuid())
   userId            String
-  user              User   @relation(fields: [userId], references: [id])
-  authorDisplayName String @db.VarChar(120)
+  user              User    @relation(fields: [userId], references: [id])
+  authorDisplayName String  @db.VarChar(120)
   title             String? @db.VarChar(160)
-  body              String @db.Text
+  body              String  @db.Text
   imageUrl          String?
   /// Optional testimonial video (MediaObject id, purpose testimonial-video).
   videoMediaId      String?
@@ -5733,7 +5844,7 @@ model PromotionRequest {
   /// The inquiry form's answers -- whatever the entity type asked for.
   details Json
 
-  status   PromotionStatus @default(PENDING)
+  status         PromotionStatus @default(PENDING)
   /// Set by the moderation agent (src/lib/ai/agents.ts
   /// moderatePromotionRequest()) when the submission looks off-policy.
   /// Advisory only; an admin still makes the call.
@@ -5745,14 +5856,14 @@ model PromotionRequest {
 
   /// Frozen at checkout from BoostPricing, so an admin's later price change
   /// never rewrites what this boost cost or how long it lasts.
-  placement   BoostPlacement?
-  amountCents Int?
-  boostDays   Int?
+  placement          BoostPlacement?
+  amountCents        Int?
+  boostDays          Int?
   /// Slice 25c: the listing fee for a PAID event/program, frozen here when the
   /// checkout is created so a later admin price change never rewrites what
   /// this listing cost. Null for free listings, which pay nothing.
   listingFeeCents    Int?
-  listingFeeCurrency String?   @db.VarChar(3)
+  listingFeeCurrency String?         @db.VarChar(3)
   listingPaidAt      DateTime?
 
   createdAt DateTime @default(now())
@@ -5798,9 +5909,9 @@ enum ProgramListingStatus {
 }
 
 model ProgramListing {
-  id          String @id @default(cuid())
+  id                String @id @default(cuid())
   submittedByUserId String
-  submittedBy User   @relation(fields: [submittedByUserId], references: [id])
+  submittedBy       User   @relation(fields: [submittedByUserId], references: [id])
 
   title       String
   slug        String  @unique
@@ -5873,10 +5984,10 @@ model Group {
 
   /// Private by default -- the norm for this feature. A group only becomes
   /// discoverable outside its own invite code once promoted (below).
-  isPrivate Boolean @default(true)
+  isPrivate  Boolean @default(true)
   /// A short, shareable code -- the WhatsApp-style "join via link" flow.
   /// Regenerable by the owner; never guessable-short.
-  inviteCode String @unique
+  inviteCode String  @unique
 
   /// Set true once a paid PromotionRequest (entityType GROUP) completes --
   /// the group then appears in the public groups directory. Distinct from
@@ -5893,7 +6004,7 @@ model Group {
   contactInfo       String?
   meetingSchedule   String?
   mode              GroupMode?
-  programActivities String[] @default([])
+  programActivities String[]   @default([])
 
   memberships      GroupMembership[]
   posts            GroupPost[]
@@ -6035,13 +6146,13 @@ model GroupComment {
 // directory lists every published circle for a Miracle member to browse and
 // join. canAccess(plan, 'prayer_circles') gates the whole surface.
 model PrayerCircle {
-  id            String  @id @default(cuid())
-  name          String
-  description   String
-  leaderUserId  String?
-  leader        User?   @relation(fields: [leaderUserId], references: [id])
+  id           String  @id @default(cuid())
+  name         String
+  description  String
+  leaderUserId String?
+  leader       User?   @relation(fields: [leaderUserId], references: [id])
   /// Unpublished circles are being set up and are not yet in the directory.
-  isPublished   Boolean @default(true)
+  isPublished  Boolean @default(true)
 
   memberships PrayerCircleMembership[]
   posts       PrayerCirclePost[]
@@ -6198,12 +6309,12 @@ model FriendPostComment {
 /// Tag/recommend a friend on a post -- e.g. "this reminded me of you" or
 /// recommending a product/testimony to them.
 model FriendPostTag {
-  id            String     @id @default(cuid())
-  postId        String
-  post          FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  taggedUserId  String
-  taggedUser    User       @relation(fields: [taggedUserId], references: [id], onDelete: Cascade)
-  createdAt     DateTime   @default(now())
+  id           String     @id @default(cuid())
+  postId       String
+  post         FriendPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  taggedUserId String
+  taggedUser   User       @relation(fields: [taggedUserId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
 
   @@unique([postId, taggedUserId])
   @@map("friend_post_tags")
@@ -6293,16 +6404,16 @@ model CoachCourse {
   /// Slice 11. The release students see. Independent of `status`, which is the
   /// state of the coach's working draft: a published course can be back in
   /// DRAFT (being edited) while its last approved release stays live.
-  liveReleaseId String?   @unique @db.Uuid
-  liveRelease   CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
+  liveReleaseId    String?             @unique @db.Uuid
+  liveRelease      CoachCourseRelease? @relation("CoachCourseLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
   /// Shown to the coach when a reviewer asks for changes.
   reviewNote       String?
   reviewedByUserId String?
-  reviewedAt       DateTime? @db.Timestamptz(6)
+  reviewedAt       DateTime?           @db.Timestamptz(6)
 
   sections    CoachCourseSection[]
   aiJobs      CoachCourseAiJob[]
-  releases    CoachCourseRelease[] @relation("CoachCourseReleases")
+  releases    CoachCourseRelease[]    @relation("CoachCourseReleases")
   enrollments CoachCourseEnrollment[]
   sales       CoachCourseSale[]
 
@@ -6493,15 +6604,15 @@ model CoachCourseAiJob {
 /// the snapshot are the builder's ids, so progress carries across releases
 /// for every activity that still exists.
 model CoachCourseRelease {
-  id       String      @id @default(uuid()) @db.Uuid
-  courseId String      @db.Uuid
-  course   CoachCourse @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
+  id       String       @id @default(uuid()) @db.Uuid
+  courseId String       @db.Uuid
+  course   CoachCourse  @relation("CoachCourseReleases", fields: [courseId], references: [id], onDelete: Cascade)
   liveFor  CoachCourse? @relation("CoachCourseLiveRelease")
 
   /// 1, 2, 3... per course.
-  number   Int
+  number        Int
   /// src/lib/course-builder/releases.ts ReleaseSnapshot, validated on write.
-  snapshot Json
+  snapshot      Json
   activityCount Int
 
   approvedByUserId String
@@ -6608,15 +6719,15 @@ enum CoachCourseSaleStatus {
 /// leaves room for a refund before any money has moved to the coach.
 /// Amounts are integer minor units; the take rate is fixed at purchase.
 model CoachCourseSale {
-  id           String                 @id @default(uuid()) @db.Uuid
-  courseId     String                 @db.Uuid
-  course       CoachCourse            @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  enrollmentId String                 @db.Uuid
-  enrollment   CoachCourseEnrollment  @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  id           String                @id @default(uuid()) @db.Uuid
+  courseId     String                @db.Uuid
+  course       CoachCourse           @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollmentId String                @db.Uuid
+  enrollment   CoachCourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
   buyerUserId  String
-  buyer        User                   @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  buyer        User                  @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
   /// The selling coach's registry row, whose connected account is paid.
-  counselorId  String                 @db.Uuid
+  counselorId  String                @db.Uuid
 
   grossCents        Int
   currency          String @db.VarChar(3)
@@ -6632,16 +6743,16 @@ model CoachCourseSale {
   stripeTransferId        String? @unique @db.VarChar(255)
   stripeRefundId          String? @unique @db.VarChar(255)
 
-  paidAt        DateTime? @db.Timestamptz(6)
-  transferAfter DateTime? @db.Timestamptz(6)
-  transferredAt DateTime? @db.Timestamptz(6)
-  refundedAt    DateTime? @db.Timestamptz(6)
+  paidAt            DateTime? @db.Timestamptz(6)
+  transferAfter     DateTime? @db.Timestamptz(6)
+  transferredAt     DateTime? @db.Timestamptz(6)
+  refundedAt        DateTime? @db.Timestamptz(6)
   /// Set while a claim on this sale is open (plan task B4): the settlement
   /// sweep skips it, so a disputed sale is not credited to the coach while the
   /// two of them are still settling it.
-  disputedAt    DateTime? @db.Timestamptz(6)
+  disputedAt        DateTime? @db.Timestamptz(6)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
-  lastTransferError String? @db.VarChar(300)
+  lastTransferError String?   @db.VarChar(300)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -6678,7 +6789,6 @@ model WeeklyCheckIn {
   @@unique([userId, weekStart])
   @@map("weekly_check_ins")
 }
-
 
 // ---------------------------------------------------------------------------
 // Slice 20a: coach schedule. A coach's recurring weekly availability, one-off
@@ -6807,22 +6917,22 @@ enum TestimonialSessionStatus {
 /// A live (audio/video) testimonial session hosted by a member, run over
 /// LiveKit. The room name is derived from the id; no media is stored here.
 model TestimonialLiveSession {
-  id             String                   @id @default(cuid())
-  hostUserId     String
-  host           User                     @relation("TestimonialSessionHost", fields: [hostUserId], references: [id], onDelete: Cascade)
-  coachProfileId String?
-  coachProfile   CoachProfile?            @relation(fields: [coachProfileId], references: [id], onDelete: SetNull)
-  title          String?
-  status         TestimonialSessionStatus @default(SCHEDULED)
-  scheduledAt    DateTime?
-  startedAt      DateTime?
-  endedAt        DateTime?
-  recordRequested  Boolean                @default(false)
+  id               String                     @id @default(cuid())
+  hostUserId       String
+  host             User                       @relation("TestimonialSessionHost", fields: [hostUserId], references: [id], onDelete: Cascade)
+  coachProfileId   String?
+  coachProfile     CoachProfile?              @relation(fields: [coachProfileId], references: [id], onDelete: SetNull)
+  title            String?
+  status           TestimonialSessionStatus   @default(SCHEDULED)
+  scheduledAt      DateTime?
+  startedAt        DateTime?
+  endedAt          DateTime?
+  recordRequested  Boolean                    @default(false)
   egressId         String?
   recordingMediaId String?
-  createdAt      DateTime                 @default(now())
-  updatedAt      DateTime                 @updatedAt
-  invites        TestimonialSessionInvite[]
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  invites          TestimonialSessionInvite[]
 
   @@index([hostUserId, status])
   @@map("testimonial_live_sessions")
@@ -6851,11 +6961,11 @@ model TestimonialSessionInvite {
 // ===========================================================================
 
 enum CoachProductOrderStatus {
-  PENDING    // checkout started, not paid
-  PAID       // just landed
+  PENDING // checkout started, not paid
+  PAID // just landed
   DELIVERING // coach has started
-  DELIVERED  // coach says done, awaiting buyer
-  ACCEPTED   // buyer accepted, or the acceptance window lapsed
+  DELIVERED // coach says done, awaiting buyer
+  ACCEPTED // buyer accepted, or the acceptance window lapsed
   REFUNDED
   CANCELLED
 }
@@ -6863,17 +6973,17 @@ enum CoachProductOrderStatus {
 model CoachProductOrder {
   id String @id @default(uuid()) @db.Uuid
 
-  productId String
-  product   CoachProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productId   String
+  product     CoachProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
   /// A soft reference, deliberately not a foreign key: packageSnapshot is the
   /// record of what was bought, and a coach editing her packages later must
   /// not be blocked by a past sale.
   packageId   String
   buyerUserId String
-  buyer       User      @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  buyer       User         @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
   /// The selling coach's registry row, whose connected account is paid.
-  counselorId String    @db.Uuid
-  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+  counselorId String       @db.Uuid
+  counselor   Counselor    @relation(fields: [counselorId], references: [id], onDelete: Restrict)
 
   /// Snapshotted at purchase so later edits to the product cannot move what
   /// was bought or what it cost.
@@ -6900,26 +7010,26 @@ model CoachProductOrder {
   stripeTransferId        String? @unique @db.VarChar(255)
   stripeRefundId          String? @unique @db.VarChar(255)
 
-  paidAt        DateTime? @db.Timestamptz(6)
-  startedAt     DateTime? @db.Timestamptz(6)
-  deliveredAt   DateTime? @db.Timestamptz(6)
+  paidAt            DateTime? @db.Timestamptz(6)
+  startedAt         DateTime? @db.Timestamptz(6)
+  deliveredAt       DateTime? @db.Timestamptz(6)
   /// Set when the buyer sent a delivery back. A buyer may do that once.
-  sentBackAt    DateTime? @db.Timestamptz(6)
-  acceptedAt    DateTime? @db.Timestamptz(6)
-  transferAfter DateTime? @db.Timestamptz(6)
-  transferredAt DateTime? @db.Timestamptz(6)
-  refundedAt    DateTime? @db.Timestamptz(6)
+  sentBackAt        DateTime? @db.Timestamptz(6)
+  acceptedAt        DateTime? @db.Timestamptz(6)
+  transferAfter     DateTime? @db.Timestamptz(6)
+  transferredAt     DateTime? @db.Timestamptz(6)
+  refundedAt        DateTime? @db.Timestamptz(6)
   /// Set while a claim on this order is open (plan task B4): the hourly sweep
   /// neither auto-accepts it nor pays it out, so the money stays MyVow's to
   /// refund while the buyer and the coach settle.
-  disputedAt    DateTime? @db.Timestamptz(6)
+  disputedAt        DateTime? @db.Timestamptz(6)
   /// How much of this order has been refunded, in basis points (plan task B4).
   /// The band settles attended work at 30-80%, and a gig is attended work, so
   /// a coach order has to be refundable in part. The release pays the coach
   /// the share this leaves: productPayoutCents reads it.
-  refundedBps   Int       @default(0)
+  refundedBps       Int       @default(0)
   /// Why the last transfer attempt did not happen, for the payouts cron log.
-  lastTransferError String? @db.VarChar(300)
+  lastTransferError String?   @db.VarChar(300)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -6992,7 +7102,7 @@ model CoachStorefrontEvent {
 
 enum ShopFeeKind {
   PERCENT // amount is basis points of the product price
-  FLAT    // amount is cents per unit
+  FLAT // amount is cents per unit
 }
 
 model ShopFeeSetting {
@@ -7066,33 +7176,33 @@ enum WalletKind {
 }
 
 model ShopSellerLedgerEntry {
-  id           String         @id @default(uuid()) @db.Uuid
-  sellerUserId String
-  seller       User           @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
-  kind         ShopLedgerKind
+  id              String         @id @default(uuid()) @db.Uuid
+  sellerUserId    String
+  seller          User           @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  kind            ShopLedgerKind
   /// Signed cents: positive credits the seller, negative debits.
-  amountCents  Int
+  amountCents     Int
   /// The order line a SALE or REFUND is for. One of each per line, so a
   /// redelivered webhook or a repeated refund cannot credit or debit twice.
-  orderItemId  String?
+  orderItemId     String?
   /// The withdrawal a WITHDRAWAL or WITHDRAWAL_RETURN belongs to.
-  payoutId     String?        @db.Uuid
-  walletKind   WalletKind     @default(FIAT)
+  payoutId        String?        @db.Uuid
+  walletKind      WalletKind     @default(FIAT)
   /// Why an admin debited or credited the wallet, or what a PAYMENT bought.
-  note         String?        @db.VarChar(300)
+  note            String?        @db.VarChar(300)
   /// The admin who made an ADMIN_DEBIT or ADMIN_CREDIT.
   createdByUserId String?
   /// What an earning or its reversal is for ("escrow:<id>", "course-sale:<id>",
   /// "coach-order:<id>"). One of each kind per source, so a retried release
   /// cannot credit twice.
-  sourceRef    String?        @db.VarChar(100)
+  sourceRef       String?        @db.VarChar(100)
   /// The sale a CHARGEBACK or CHARGEBACK_REVERSAL is against ("course-sale:<id>",
   /// "coach-order:<id>", "shop-item:<orderItemId>"). Lets a refund of that sale
   /// see the dispute that already took the money back, and the other way round,
   /// so one transaction is never debited twice.
-  disputedSaleRef String?     @db.VarChar(100)
-  availableAt  DateTime       @db.Timestamptz(6)
-  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+  disputedSaleRef String?        @db.VarChar(100)
+  availableAt     DateTime       @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
 
   @@unique([orderItemId, kind])
   @@unique([sourceRef, kind])
@@ -7125,12 +7235,12 @@ model ShopPayoutAccount {
 }
 
 enum ShopPayoutStatus {
-  REQUESTED  // ledger debited, transfer not yet confirmed
-  VERIFIED   // Stripe confirmed the destination account can receive the transfer
+  REQUESTED // ledger debited, transfer not yet confirmed
+  VERIFIED // Stripe confirmed the destination account can receive the transfer
   AUTHORISED // a named administrator approved it for the next Friday run
-  PAID       // transfer created
-  FAILED     // transfer refused; the amount was returned to the balance
-  REJECTED   // an administrator refused it; the amount was returned to the balance
+  PAID // transfer created
+  FAILED // transfer refused; the amount was returned to the balance
+  REJECTED // an administrator refused it; the amount was returned to the balance
 }
 
 model ShopPayout {
@@ -7176,10 +7286,10 @@ enum RefundSurface {
 }
 
 enum RefundRequestStatus {
-  AGREED    // the parties agreed, or a named human decided; waiting for a run
-  QUEUED    // dated for a Friday run
-  SENT      // the gateway refunded the buyer
-  FAILED    // the gateway refused; the next run tries again
+  AGREED // the parties agreed, or a named human decided; waiting for a run
+  QUEUED // dated for a Friday run
+  SENT // the gateway refunded the buyer
+  FAILED // the gateway refused; the next run tries again
   CANCELLED // an administrator stopped it, with a reason
 }
 
@@ -7195,13 +7305,13 @@ enum RefundRequestStatus {
 /// It is NOT the ledger. The seller's side of a refund is a ledger entry
 /// written when the money actually moves, never here.
 model RefundRequest {
-  id      String        @id @default(uuid()) @db.Uuid
-  surface RefundSurface
+  id        String        @id @default(uuid()) @db.Uuid
+  surface   RefundSurface
   /// The id of the row on that surface: an EscrowTransaction, an OrderItem, a
   /// CoachCourseSale or a CoachProductOrder. No relation, because a relation
   /// per surface would mean four nullable columns and four indexes to keep in
   /// step; the adapter in src/lib/disputes/surfaces.ts resolves it.
-  surfaceId String      @db.VarChar(64)
+  surfaceId String        @db.VarChar(64)
 
   /// Real user ids with no relation, as DisputeClaim.resolvedByUserId: who
   /// gets the money back and who bears it. The seller is null on a MyVow sale.
@@ -7217,27 +7327,27 @@ model RefundRequest {
   refundCents      Int
   /// The transaction fee the buyer does not get back (decision D6), kept so a
   /// receipt can say which part was retained and why.
-  retainedFeeCents Int @default(0)
+  retainedFeeCents Int    @default(0)
   currency         String @default("USD") @db.VarChar(3)
 
-  status RefundRequestStatus @default(AGREED)
+  status   RefundRequestStatus @default(AGREED)
   /// When the figure became owed, which is what decides its run.
-  agreedAt DateTime @default(now()) @db.Timestamptz(6)
+  agreedAt DateTime            @default(now()) @db.Timestamptz(6)
   /// The Friday run this is for, from refundRunFor(agreedAt). Stored rather
   /// than recomputed so that a change to the window cannot silently move money
   /// that was already promised for a date.
-  dueRunAt DateTime @db.Timestamptz(6)
+  dueRunAt DateTime            @db.Timestamptz(6)
 
   /// The claim it came out of, where there was one. A 7-hour digital refund
   /// has none.
   disputeClaimId String? @db.Uuid
 
-  gatewayRefundRef String?   @db.VarChar(255)
-  failureReason    String?   @db.VarChar(300)
-  attempts         Int       @default(0)
-  sentAt           DateTime? @db.Timestamptz(6)
+  gatewayRefundRef  String?   @db.VarChar(255)
+  failureReason     String?   @db.VarChar(300)
+  attempts          Int       @default(0)
+  sentAt            DateTime? @db.Timestamptz(6)
   /// A named person, for the one move that is not the system's.
-  cancelledByUserId String?  @db.VarChar(64)
+  cancelledByUserId String?   @db.VarChar(64)
   cancelledAt       DateTime? @db.Timestamptz(6)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)

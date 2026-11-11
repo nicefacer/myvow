@@ -142,9 +142,10 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
     icon: ShieldCheck,
     // Was: 'Encrypted video and chat, session records held to a clinical
     // standard, and a safety pipeline that escalates danger before it reaches
-    // your inbox unannounced.' There is no video anywhere in the codebase, and
-    // no session-record model at all. The safety pipeline is the one part that
-    // exists, so it is the only part still claimed.
+    // your inbox unannounced.' There is no video anywhere in the codebase. Nor
+    // is there a record of YOUR sessions: CounselorSessionNote is the client's
+    // summary of their own ChatRestore period, released to you, and is not a
+    // place to keep your own clinical notes. The safety pipeline is real.
     title: 'A safety pipeline that reaches you first',
     body: 'Danger is screened before a message reaches your inbox unannounced: the safety layer freezes the conversation, shows crisis numbers, and routes the case for human review. Video sessions and in-platform clinical session records are not built yet -- you run sessions and keep records on your own tools for now.',
     status: 'planned',
@@ -180,11 +181,19 @@ export const MARKETPLACE_BENEFITS: MarketplaceBenefit[] = [
   },
   {
     icon: Sparkles,
-    // 'Handoff-ready notes' do not exist: there is no session-note or handoff
-    // model anywhere in the schema. The between-sessions guidance does.
+    // Both halves ship now. The note is CounselorSessionNote
+    // (src/lib/counselor/session-notes.ts) and the handoff is
+    // src/lib/counselor/case-handoff.ts.
+    //
+    // The client, not the platform, is named as the actor on the note, because
+    // that is exactly how it is built: a note is drafted invisible, released
+    // only by the client, and withdrawable by them at any point. A counsellor
+    // who read this as "MyVow forwards me my clients' case files" would plan a
+    // caseload around notes that may never arrive, so the gate is stated in the
+    // benefit rather than discovered later.
     title: 'ChatRestore holds clients between sessions',
-    body: 'Structured, scripture-checked guidance while you are with someone else, so a fortnightly cadence stops feeling like a fortnight of silence. Handoff notes written back to you are on the roadmap and are not built yet.',
-    status: 'planned',
+    body: 'Structured, scripture-checked guidance while you are with someone else, so a fortnightly cadence stops feeling like a fortnight of silence. Your client can release a summary of that period to you before you next meet -- their decision, never ours, and they can withdraw it again. Cases can also be handed to another approved counsellor, with the client accepting before anything moves.',
+    status: 'available',
   },
 ]
 
