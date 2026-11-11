@@ -70,16 +70,13 @@ const STATIC_PAGES: { path: string; priority: number; changeFrequency: Entry['ch
     // Trust and reference material. Worth indexing -- people search for a
     // company's refund policy and its AI stance by name -- but these are not
     // the pages the site is trying to rank.
-    { path: '/legal', priority: 0.4, changeFrequency: 'monthly' },
     { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
-    { path: '/site-terms', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/consumer-terms', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/commercial-terms', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/k12-terms', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/k12-dpa', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/privacy', priority: 0.4, changeFrequency: 'yearly' },
     { path: '/privacy-notice', priority: 0.4, changeFrequency: 'yearly' },
-    { path: '/npp', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/license', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/usage-policy', priority: 0.3, changeFrequency: 'yearly' },
     { path: '/responsible-ai', priority: 0.4, changeFrequency: 'yearly' },

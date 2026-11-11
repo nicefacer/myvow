@@ -2,9 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
-import { COMPANY } from '@/lib/company'
-import { LEGAL } from '@/lib/legal'
 import { COMPANY, companyUrl } from '@/lib/company'
+import { LEGAL } from '@/lib/legal'
 
 /**
  * One terms document: the account agreement, the website terms, and the index
