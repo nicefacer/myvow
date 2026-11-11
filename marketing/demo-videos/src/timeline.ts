@@ -36,7 +36,9 @@ export function buildTimeline(video: VideoId): Timeline {
   const scenes: Scene[] = list.map((s, i) => {
     const voice = secs[s.id] ?? 3
     const last = i === list.length - 1
-    const frames = Math.ceil((voice + (last ? TAIL_SECONDS : GAP_SECONDS)) * FPS)
+    // `hold` keeps a scene on screen longer than its line, for action that needs the time.
+    const hold = (s as { hold?: number }).hold ?? 0
+    const frames = Math.ceil(Math.max(voice + (last ? TAIL_SECONDS : GAP_SECONDS), hold) * FPS)
     const scene: Scene = {
       id: s.id,
       caption: s.caption,

@@ -3,7 +3,7 @@
     "title": "ChatRestore: 2 a.m.",
     "scenes": [
       { "id": "hook", "say": "It's two A M. He's not home. And you can't call anyone from church.", "caption": "It's 2 a.m. He's not home. And you can't call anyone from church." },
-      { "id": "type", "say": "So you type it.", "caption": "So you type it." },
+      { "id": "type", "say": "So you type it.", "caption": "So you type it.", "hold": 2.2 },
       { "id": "answer", "say": "Chat Restore answers, with Scripture checked word for word against the Bible, before you ever see it. No made-up verses.", "caption": "ChatRestore answers, with Scripture checked word for word against the Bible before you ever see it. No made-up verses." },
       { "id": "crisis", "say": "If you're in danger, it stops, and shows you who to call.", "caption": "If you're in danger, it stops and shows you who to call." },
       { "id": "handoff", "say": "And when you need a real person, it hands you to a vetted Christian counsellor.", "caption": "And when you need a real person, it hands you to a vetted Christian counsellor." },
