@@ -112,6 +112,10 @@ const GATES = [
  * repeatedly, is.
  */
 const PUBLIC_ENDPOINTS: Record<string, { methods: string[]; why: string }> = {
+  'api/health': {
+    methods: ['GET'],
+    why: 'Liveness, and readiness with ?deep=1. The Dockerfile HEALTHCHECK, the deploy post-release check and the pipeline monitor-and-rollback stage all call it with no session. Answers status, the release SHA (public already -- it is the image tag) and database ok/unreachable: no hostnames, no error text, no dependency versions.',
+  },
   'api/auth/[...nextauth]': {
     methods: ['GET', 'POST'],
     why: 'NextAuth itself -- the thing that issues the session. Carries its own double-submit CSRF token.',
