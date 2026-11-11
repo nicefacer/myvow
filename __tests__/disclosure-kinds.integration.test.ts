@@ -130,6 +130,59 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
+/**
+ * REGRESSION: the ledger could not be edited, but it could be emptied.
+ *
+ * Every comment in this file leans on engagement_consents being append-only by
+ * trigger -- it is the reason nothing here is torn down. That guard is declared
+ * FOR EACH ROW, and Postgres never offers a TRUNCATE to a row-level trigger, so
+ * the table that answers a subpoena could be emptied by one statement.
+ * 20261027214040_remaining_append_only_logs_refuse_truncate refuses it.
+ *
+ * CASCADE is required, not incidental: counseling_sessions references this
+ * table, so without it the statement is refused by the foreign key before the
+ * guard is reached and the test would prove nothing. With it, the refusal has
+ * to come from the guard -- and it takes the whole statement down, so the
+ * tables the cascade named keep their rows too.
+ *
+ * The attempt runs in a transaction that always rolls back. TRUNCATE is
+ * transactional in Postgres, so if the guard ever goes missing this reports as
+ * a failing test rather than as a myvow_test emptied of consents, sessions and
+ * messages for every suite that follows.
+ */
+describe('engagement_consents append-only trigger', () => {
+  it('refuses a TRUNCATE of the ledger', async () => {
+    const doc = await prisma.disclosureDocument.findFirstOrThrow({
+      where: {
+        providerType: NOTICE_FIXTURE.providerType,
+        kind: NOTICE_FIXTURE.kind,
+        version: NOTICE_FIXTURE.version,
+      },
+    })
+    await prisma.engagementConsent.create({
+      data: {
+        subjectId: crypto.randomUUID(),
+        counselorId: null,
+        disclosureDocumentId: doc.id,
+        disclosureContentHash: doc.contentHash,
+        providerTypeAtConsent: 'CLINICAL_THERAPIST',
+        disclosureKind: 'NOTICE_OF_PRIVACY_PRACTICES',
+      },
+    })
+    const before = await prisma.engagementConsent.count()
+    expect(before).toBeGreaterThan(0)
+
+    await expect(
+      prisma.$transaction(async (tx: { $executeRawUnsafe(sql: string): Promise<number> }) => {
+        await tx.$executeRawUnsafe('TRUNCATE "engagement_consents" CASCADE')
+        throw new Error('TRUNCATE was not refused')
+      })
+    ).rejects.toThrow(/engagement_consents is append-only \(attempted TRUNCATE\)/)
+
+    expect(await prisma.engagementConsent.count()).toBe(before)
+  })
+})
+
 describe('engagement_consents counselor constraint', () => {
   it('refuses a clinical engagement with no counselor', async () => {
     const doc = await prisma.disclosureDocument.findFirst({

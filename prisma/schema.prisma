@@ -1225,10 +1225,12 @@ model HumanReview {
 /// every performance leaves a row saying who looked, whose case, why, from
 /// where, and when.
 ///
-/// Append-only by trigger, with no exception whatsoever -- not even the
+/// Append-only by trigger: no permitted mutation whatsoever -- not even the
 /// revocation that business_associate_agreements admits. There is no
 /// legitimate edit to "this person read that name at that time", and a log its
-/// own readers can rewrite is not a log.
+/// own readers can rewrite is not a log. UPDATE, DELETE and TRUNCATE are all
+/// refused in the database; what no trigger can stop is a role that owns the
+/// table dropping the guards first, which is DDL rather than a statement.
 model CaseAccessEvent {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1283,7 +1285,10 @@ model CaseAccessEvent {
 /// and holds no name itself -- only who asked, whose identity, from which
 /// surface, why, from where, and when.
 ///
-/// Append-only by trigger, with no exception, exactly like CaseAccessEvent.
+/// Append-only by trigger, exactly like CaseAccessEvent -- UPDATE, DELETE and
+/// TRUNCATE all refused, with no permitted mutation. As with that table, what
+/// no trigger can stop is a role that owns this one dropping the guards first,
+/// which is DDL rather than a statement.
 model IdentityAccessEvent {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1306,7 +1311,10 @@ model IdentityAccessEvent {
   surface String @db.VarChar(64)
 
   /// Why, in the staff member's own words. A CHECK enforces the same
-  /// ten-character floor the route and UI do.
+  /// ten-character floor the route and UI do, counted after trimming the
+  /// whitespace String.prototype.trim removes -- so ten tabs or ten no-break
+  /// spaces are not a stated reason, in the database and not only in the
+  /// route. See 20261027221822_identity_access_reason_floor.
   reason String @db.VarChar(500)
 
   ipAddress String? @db.VarChar(45)
@@ -1359,9 +1367,10 @@ enum ReviewClaimEventActor {
 /// UPDATE it describes, and the transition fails if the row cannot be written.
 /// A move that cannot be accounted for does not happen.
 ///
-/// Append-only by trigger with no exception, the same as CaseAccessEvent:
-/// "this person released that reviewer's claim at that time" has no later
-/// revision, and the people able to reach the table are the people it records.
+/// Append-only by trigger, the same as CaseAccessEvent -- UPDATE, DELETE and
+/// TRUNCATE all refused, with no permitted mutation: "this person released
+/// that reviewer's claim at that time" has no later revision, and the people
+/// able to reach the table are the people it records.
 model ReviewClaimEvent {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1469,9 +1478,10 @@ enum AdminPageGrantAction {
 /// and the thing a person with a database session and a reason to hide a
 /// grant would reach for first.
 ///
-/// Append-only by trigger with no exception, the same as CaseAccessEvent: "this
-/// admin revoked that page at that time" has no later revision, and the people
-/// able to reach the table are the people it records.
+/// Append-only by trigger, the same as CaseAccessEvent -- UPDATE, DELETE and
+/// TRUNCATE all refused, with no permitted mutation: "this admin revoked that
+/// page at that time" has no later revision, and the people able to reach the
+/// table are the people it records.
 ///
 /// Both users are Restrict, for the reason CaseAccessEvent gives: an audit row
 /// whose actor has been deleted accounts for nobody. Unlike the grant itself,
