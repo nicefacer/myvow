@@ -3,6 +3,7 @@
  * exposes only slot start/end times, never any client identity.
  */
 import { NextResponse } from 'next/server'
+import { rateLimitIp } from '@/lib/security/client-ip'
 import { prisma } from '@/lib/prisma'
 import { rateLimit } from '@/lib/rate-limit'
 import { openSlots } from '@/lib/coach/slots'
@@ -15,7 +16,7 @@ const MAX_RANGE_MS = 60 * 86_400_000
 export async function GET(req: Request, ctx: { params: Promise<{ handle: string }> }) {
   return handle(async () => {
     const { handle: coachHandle } = await ctx.params
-    const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
+    const ip = rateLimitIp(req.headers)
     const { success } = rateLimit({ key: `coach-slots:${ip}`, limit: 120, windowMs: 60_000 })
     if (!success) throw new HttpError(429, 'Slow down a moment.')
 

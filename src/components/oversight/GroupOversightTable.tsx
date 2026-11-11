@@ -107,7 +107,7 @@ export function GroupOversightTable() {
                 <td className="px-4 py-3">
                   {flaggingId === g.id ? (
                     <div className="space-y-2">
-                      <textarea
+                      <textarea aria-label="Reason for admin review"
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
                         maxLength={500}

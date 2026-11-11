@@ -208,7 +208,7 @@ export function NotificationCenter({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-slate-900">{n.title}</p>
                     <p className="mt-0.5 text-sm text-slate-600">{n.message}</p>
-                    <p className="mt-1.5 text-xs text-slate-400">
+                    <p className="mt-1.5 text-xs text-slate-500">
                       {categoryLabel(n.category)} · {timeAgo(n.createdAt)}
                     </p>
                   </div>

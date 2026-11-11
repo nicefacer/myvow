@@ -1,0 +1,57 @@
+name: Release over SSH
+description: >
+  Copies deploy/release/remote-deploy.sh to the host and runs it for one
+  environment: verify signature, pull by digest, migrate, swap, health-check,
+  roll back on failure. With rollback "true", restores the previous release.
+
+inputs:
+  environment: { description: staging or production, required: true }
+  image: { description: app image reference by digest, required: false, default: '' }
+  migrator: { description: migrator image reference by digest, required: false, default: '' }
+  rollback: { description: '"true" to restore the previous release', required: false, default: 'false' }
+  host: { required: true }
+  user: { required: true }
+  ssh-key: { required: true }
+  known-hosts: { description: the host's line(s) from ssh-keyscan, pinned, required: true }
+  registry-token: { description: short-lived token for ghcr.io, required: false, default: '' }
+
+runs:
+  using: composite
+  steps:
+    - name: Configure SSH (pinned host key, no TOFU)
+      shell: bash
+      env:
+        SSH_KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        install -m 700 -d ~/.ssh
+        printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+        printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+
+    - name: Release
+      shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+        USER_: ${{ inputs.user }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE: ${{ inputs.image }}
+        MIGRATOR: ${{ inputs.migrator }}
+        ROLLBACK: ${{ inputs.rollback }}
+        REGISTRY_TOKEN: ${{ inputs.registry-token }}
+      run: |
+        ssh_opts=(-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes)
+        # The script lives on the host so a person can also run it there for a
+        # manual rollback without GitHub.
+        scp "${ssh_opts[@]}" deploy/release/remote-deploy.sh "$USER_@$HOST:/opt/myvow/remote-deploy.sh"
+        if [ "$ROLLBACK" = "true" ]; then
+          ssh "${ssh_opts[@]}" "$USER_@$HOST" "bash /opt/myvow/remote-deploy.sh '$ENVIRONMENT' --rollback" < /dev/null
+        else
+          # The registry token travels on stdin, never in argv or a file.
+          printf '%s\n' "$REGISTRY_TOKEN" | ssh "${ssh_opts[@]}" "$USER_@$HOST" \
+            "bash /opt/myvow/remote-deploy.sh '$ENVIRONMENT' '$IMAGE' '$MIGRATOR'"
+        fi
+
+    - name: Remove the key
+      if: always()
+      shell: bash
+      run: rm -f ~/.ssh/deploy_key

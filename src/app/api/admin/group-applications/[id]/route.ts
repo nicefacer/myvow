@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { approveApplication, rejectApplication } from '@/lib/groups/applications'
 import { notifyUser } from '@/lib/notifications/emit'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 
 async function requireAdmin() {
   const session = await getServerSession(authOptions)
@@ -31,6 +32,10 @@ type Params = { params: Promise<{ id: string }> }
 export async function PATCH(req: Request, { params }: Params) {
   const admin = await requireAdmin()
   if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  // Each decision emails the applicant (notifyUser below).
+  const limited = emailRateLimit('admin-group-decision', admin.id, EMAIL_LIMITS.staffDecision)
+  if (limited) return limited
 
   const { id } = await params
   const existing = await prisma.groupApplication.findUnique({ where: { id }, select: { id: true } })

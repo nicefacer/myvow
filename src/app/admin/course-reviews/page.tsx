@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import { requireUser } from '@/lib/session'
 import { reviewQueue } from '@/lib/course-builder/publishing'
 import { formatCurrency } from '@/lib/utils'
+import { TableScroll } from '@/components/ui/table-scroll'
 
 export const metadata = { title: 'Course Reviews | MyVow Admin' }
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,7 @@ export default async function CourseReviewsPage() {
         <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nothing is waiting for review.</p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm">
+          <TableScroll label="Table"><table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Course</th>
@@ -52,7 +53,7 @@ export default async function CourseReviewsPage() {
                     <td className="px-4 py-3 text-slate-700">{c.submittedAt ? format(c.submittedAt, 'd MMM yyyy HH:mm') : '--'}</td>
                     <td className="px-4 py-3">
                       {!job ? (
-                        <span className="text-slate-400">Not run</span>
+                        <span className="text-slate-500">Not run</span>
                       ) : job.status === 'SUCCEEDED' ? (
                         <span className={high > 0 ? 'font-semibold text-red-700' : 'text-emerald-700'}>
                           {issues.length} finding{issues.length === 1 ? '' : 's'}
@@ -66,7 +67,7 @@ export default async function CourseReviewsPage() {
                 )
               })}
             </tbody>
-          </table>
+          </table></TableScroll>
         </div>
       )}
     </div>

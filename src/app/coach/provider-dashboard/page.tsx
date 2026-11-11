@@ -237,7 +237,7 @@ export default async function ProviderDashboardPage() {
           {coachProfile && (
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
               <h3 className="font-bold text-slate-900 mb-1 flex items-center gap-2">
-                <Star className="w-4 h-4 text-mv-rose" /> Live testimonial
+                <Star className="w-4 h-4 text-mv-rose-ink" /> Live testimonial
               </h3>
               <p className="text-sm text-slate-500 mb-4">
                 Go live to capture a client testimony for your storefront. Opt in to record and it
@@ -330,7 +330,7 @@ export default async function ProviderDashboardPage() {
                     <span className={`px-2 py-0.5 rounded-full font-medium ${riskPillClass(escalation.riskLevel)}`}>
                       {escalation.riskLevel?.toUpperCase() ?? 'NOT ASSESSED'}
                     </span>
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       {new Date(escalation.updatedAt).toLocaleDateString()}
                     </span>
                   </div>

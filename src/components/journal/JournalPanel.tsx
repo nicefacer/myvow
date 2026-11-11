@@ -66,8 +66,8 @@ export async function JournalPanel({
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <Lock className="w-5 h-5 text-mv-rose" />
-                <span className="text-sm uppercase tracking-widest text-mv-rose font-semibold">Private & Secure</span>
+                <Lock className="w-5 h-5 text-mv-rose-soft" />
+                <span className="text-sm uppercase tracking-widest text-mv-rose-soft font-semibold">Private & Secure</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-serif font-bold text-mv-mist mb-4">Your Private Journal.</h1>
               <p className="text-mv-mist/80 max-w-xl text-lg leading-relaxed">
@@ -93,13 +93,13 @@ export async function JournalPanel({
               
               {entries.length === 0 ? (
                 <div className="text-center py-10 bg-white/50 rounded-3xl border border-mv-plum/5 border-dashed">
-                  <p className="text-mv-ink/40 text-sm">Your journal is empty. Write your first entry above.</p>
+                  <p className="text-mv-ink/65 text-sm">Your journal is empty. Write your first entry above.</p>
                 </div>
               ) : (
                 entries.map(entry => (
                   <div key={entry.id} className="bg-white rounded-3xl p-6 border border-mv-plum/10 shadow-sm">
                     <div className="flex items-center justify-between mb-4">
-                      <span className="text-sm font-semibold text-mv-ink/50 uppercase tracking-wider">
+                      <span className="text-sm font-semibold text-mv-ink/65 uppercase tracking-wider">
                         {new Date(entry.createdAt).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                       </span>
                       {entry.mood && (

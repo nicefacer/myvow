@@ -6,6 +6,7 @@ import { getProductRecommendations } from '@/lib/ai/agents'
 import { formatCurrency } from '@/lib/utils'
 import { activeShopFee } from '@/lib/shop/orders'
 import { priceDisplay } from '@/lib/shop/display'
+import { parseProductList } from '@/lib/shop/serialize'
 
 /**
  * "Recommended for you" -- server component, fed by
@@ -45,14 +46,11 @@ export async function RecommendedForYou({ userId, basePath }: { userId: string; 
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {products.map((product) => {
-          const image = (() => {
-            try {
-              const parsed = JSON.parse(product.images as unknown as string)
-              return Array.isArray(parsed) ? parsed[0] : undefined
-            } catch {
-              return undefined
-            }
-          })()
+          // This is a server component reading the row directly, so the
+          // `images` JSON column arrives undecoded and has to be parsed here.
+          // Uses the shared parser rather than its own try/catch so it handles
+          // the same edge cases as every other shop surface.
+          const image = parseProductList(product.images)[0]
           return (
             <Link
               key={product.id}
@@ -63,7 +61,7 @@ export async function RecommendedForYou({ userId, basePath }: { userId: string; 
                 {image ? (
                   <Image src={image} alt={product.name} fill className="object-cover" />
                 ) : (
-                  <div className="flex items-center justify-center h-full text-gray-400">
+                  <div className="flex items-center justify-center h-full text-gray-500">
                     <ShoppingCart className="h-8 w-8" />
                   </div>
                 )}

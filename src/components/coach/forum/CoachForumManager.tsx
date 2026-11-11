@@ -98,7 +98,7 @@ function MembersTab({ members, onChange }: { members: ForumMember[]; onChange: (
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
         <p className="text-sm font-medium text-slate-700 mb-2">Add a client by email</p>
         <div className="flex gap-2">
-          <input
+          <input aria-label="Client email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()}
@@ -129,9 +129,9 @@ function MembersTab({ members, onChange }: { members: ForumMember[]; onChange: (
               </div>
               <div className="flex items-center gap-2">
                 {m.status === 'BANNED' ? (
-                  <span className="text-[10px] font-bold uppercase text-rose-700 bg-rose-50 px-2 py-0.5 rounded">Banned</span>
+                  <span className="text-[11px] font-bold uppercase text-rose-700 bg-rose-50 px-2 py-0.5 rounded">Banned</span>
                 ) : (
-                  <span className="text-[10px] font-bold uppercase text-green-700 bg-green-50 px-2 py-0.5 rounded">Active</span>
+                  <span className="text-[11px] font-bold uppercase text-green-700 bg-green-50 px-2 py-0.5 rounded">Active</span>
                 )}
                 <button
                   onClick={async () => {
@@ -139,7 +139,7 @@ function MembersTab({ members, onChange }: { members: ForumMember[]; onChange: (
                     await api.setMemberStatus(m.user.id, status)
                     onChange(members.map((x) => (x.id === m.id ? { ...x, status } : x)))
                   }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-slate-100"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-slate-100"
                   title={m.status === 'BANNED' ? 'Unban' : 'Ban'}
                 >
                   {m.status === 'BANNED' ? <RotateCcw className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
@@ -151,7 +151,7 @@ function MembersTab({ members, onChange }: { members: ForumMember[]; onChange: (
                       onChange(members.filter((x) => x.id !== m.id))
                     }
                   }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100"
                   title="Remove"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -186,7 +186,7 @@ function CategoriesTab({ categories, onChange }: { categories: ForumCategory[]; 
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
         <p className="text-sm font-medium text-slate-700 mb-2">Add a category</p>
         <div className="flex gap-2">
-          <input
+          <input aria-label="Topic name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()}
@@ -216,7 +216,7 @@ function CategoriesTab({ categories, onChange }: { categories: ForumCategory[]; 
                     onChange(categories.filter((x) => x.id !== c.id))
                   }
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100"
                 title="Delete"
               >
                 <Trash2 className="w-4 h-4" />
@@ -249,22 +249,22 @@ function SettingsTab({ forum }: { forum: InitialForum }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4 max-w-xl">
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1.5">Forum name</label>
+      <label className="block">
+        <span className="block text-sm font-medium text-slate-700 mb-1.5">Forum name</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-plum-500 focus:ring-2 focus:ring-plum-200 outline-none"
         />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1.5">Community guidelines</label>
+      </label>
+      <label className="block">
+        <span className="block text-sm font-medium text-slate-700 mb-1.5">Community guidelines</span>
         <textarea
           value={guidelines}
           onChange={(e) => setGuidelines(e.target.value)}
           className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm min-h-[100px] focus:border-plum-500 focus:ring-2 focus:ring-plum-200 outline-none"
         />
-      </div>
+      </label>
       <label className="flex items-center gap-2 text-sm text-slate-700">
         <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
         Review member posts before they appear

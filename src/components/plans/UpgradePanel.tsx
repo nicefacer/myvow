@@ -7,31 +7,30 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { cn } from '@/lib/utils'
 import { PLAN_LABEL, type Plan } from '@/lib/plans'
 import { FeatureLock } from '@/components/plans/FeatureLock'
+import { PLAN_PRICE_MONTHLY } from '@/lib/pricing'
+import { chatAllowanceLabel } from '@/lib/chatrestore/caps'
 
-const PLAN_PRICE: Record<Plan, string> = {
-  FREE: '$0',
-  STANDER: '$19/mo',
-  MIRACLE: '$49/mo',
-}
+// The shared display price; see src/lib/pricing.ts.
+const PLAN_PRICE: Record<Plan, string> = PLAN_PRICE_MONTHLY
 
 const PLAN_FEATURES: Record<Plan, string[]> = {
   FREE: [
     'Community / The Village',
     'Daily check-ins & mood tracker',
-    'ChatRestore — very limited volume',
+    chatAllowanceLabel('FREE'),
     'Support: ticket + email + AI agent',
     'Shop, Blog, Events, Friends, Community Groups',
     'Testimonials — post & read',
   ],
   STANDER: [
     'Everything in Free',
-    'ChatRestore — limited (higher) volume',
+    chatAllowanceLabel('STANDER'),
     'Learning Path + gamified quizzes & homework',
     'Support: live chat + faster responses',
   ],
   MIRACLE: [
     'Everything in Covenant Stander',
-    'ChatRestore — unlimited (fair-use guarded)',
+    chatAllowanceLabel('MIRACLE'),
     'Custom AI prayer & fasting plans',
     'Couples-linked account progress',
     'Retreats access',

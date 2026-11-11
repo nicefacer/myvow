@@ -42,6 +42,53 @@ export const extractedFactsSchema = z.object({
   existing_professional_support: assessmentFieldSchema,
 })
 
+/**
+ * The kinds of person a member can be handed to. `medical_doctor` covers
+ * psychiatrists too; there is no doctors marketplace yet, so the server never
+ * turns that answer into a marketplace offer (src/lib/chatrestore/handoff.ts).
+ */
+export const HANDOFF_KINDS = ['pastor', 'licensed_counselor', 'certified_coach', 'medical_doctor'] as const
+
+/**
+ * What the assistant knows about a possible handoff, rebuilt every turn from
+ * the member's own words. The server reads it to decide whether the counselor
+ * offer may be shown at all -- see gateCounselorOffer.
+ */
+export const handoffSchema = z.object({
+  member_requested: z
+    .boolean()
+    .describe('True only if the member has said, in their own words, that they want to see a person'),
+  kind: z.enum(HANDOFF_KINDS).nullable().describe('What kind of person fits, or null if not yet known'),
+  budget: z
+    .string()
+    .nullable()
+    .describe('What the member said they can afford, in their words, or null if not yet known'),
+  gender_preference: z
+    .enum(['man', 'woman', 'no_preference'])
+    .nullable()
+    .describe('Who the member would prefer to see, or null if not yet known'),
+  emergency: z.boolean().describe('True if anyone may be in danger -- that is rule 5, not a handoff'),
+})
+
+/** What a member can agree to in conversation. Each one is filed with a reference the member never sees. */
+export const AGREEMENT_KINDS = [
+  'next_step',
+  'assignment',
+  'fact_confirmed',
+  'handoff_consent',
+  'guidance_helped',
+] as const
+
+export const agreementSchema = z.object({
+  kind: z.enum(AGREEMENT_KINDS),
+  summary: z.string().describe('One sentence, in your words, saying what the member agreed to'),
+})
+
+export const webSourceSchema = z.object({
+  title: z.string(),
+  url: z.string(),
+})
+
 export const covenantResponseSchema = z.object({
   acknowledgement: z.string(),
   situation_summary: z.string(),
@@ -76,6 +123,10 @@ export const covenantResponseSchema = z.object({
     .describe(
       'True when the member is asking for human help and has been offered a counsellor. The client turns this into an opt-in button; the marketplace selection itself happens server-side.'
     ),
+  /** Optional here: scripted turns are authored by us and carry none of these. */
+  handoff: handoffSchema.optional(),
+  agreements: z.array(agreementSchema).optional(),
+  web_sources: z.array(webSourceSchema).optional(),
 })
 
 export type CovenantResponse = z.infer<typeof covenantResponseSchema>
@@ -94,7 +145,14 @@ export type CovenantResponse = z.infer<typeof covenantResponseSchema>
  * crisis and firewall turns are authored by us, not generated, and are not
  * subject to this check.
  */
-export function covenantResponseSchemaFor(allowlist: string[]) {
+export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[] = []) {
+  // The web sources get the scripture treatment: the only URLs that can be
+  // generated are the ones this turn's search actually fetched.
+  const sources =
+    webUrls.length === 0
+      ? z.array(webSourceSchema).max(0)
+      : z.array(z.object({ title: z.string(), url: z.enum(webUrls as [string, ...string[]]) }))
+
   // z.enum needs a non-empty tuple. An empty allowlist is a normal turn -- it
   // means retrieval found nothing -- and the right shape for it is a field
   // that can only ever be the empty array.
@@ -133,6 +191,15 @@ export function covenantResponseSchemaFor(allowlist: string[]) {
     recommend_counselors: z
       .boolean()
       .nullable()
-      .describe('True when the member is asking for human help, otherwise false or null.'),
+      .describe(
+        'True only when the member asked for a person and every handoff field is known (rule 6), otherwise false or null.'
+      ),
+    handoff: handoffSchema.describe('What you know so far about a possible handoff, from the member\'s own words.'),
+    agreements: z
+      .array(agreementSchema)
+      .describe('What the member clearly agreed to in their latest message. Usually empty.'),
+    web_sources: sources.describe(
+      'The pages from the web_context block that you relied on. Empty when there is no block or you used none.'
+    ),
   })
 }

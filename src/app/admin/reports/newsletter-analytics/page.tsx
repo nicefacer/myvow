@@ -31,7 +31,7 @@ export default function NewsletterAnalyticsGathering() {
             </div>
             <div>
               <p className="text-gray-500 text-sm font-medium">Financial Stress Mentions</p>
-              <p className="text-2xl font-bold">+42% <span className="text-sm font-normal text-gray-400">(Last 30 days)</span></p>
+              <p className="text-2xl font-bold">+42% <span className="text-sm font-normal text-gray-500">(Last 30 days)</span></p>
             </div>
           </CardContent>
         </Card>
@@ -42,7 +42,7 @@ export default function NewsletterAnalyticsGathering() {
             </div>
             <div>
               <p className="text-gray-500 text-sm font-medium">Couples in Pre-Marital</p>
-              <p className="text-2xl font-bold">1,248 <span className="text-sm font-normal text-gray-400">Active</span></p>
+              <p className="text-2xl font-bold">1,248 <span className="text-sm font-normal text-gray-500">Active</span></p>
             </div>
           </CardContent>
         </Card>
@@ -53,7 +53,7 @@ export default function NewsletterAnalyticsGathering() {
             </div>
             <div>
               <p className="text-gray-500 text-sm font-medium">Top Regional Issue</p>
-              <p className="text-2xl font-bold">Isolation <span className="text-sm font-normal text-gray-400">(South East)</span></p>
+              <p className="text-2xl font-bold">Isolation <span className="text-sm font-normal text-gray-500">(South East)</span></p>
             </div>
           </CardContent>
         </Card>
@@ -66,7 +66,7 @@ export default function NewsletterAnalyticsGathering() {
             <CardDescription>Aggregate AI triage categorization (HIPAA-Compliant)</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-64 bg-gray-50 border border-dashed rounded-lg flex items-center justify-center text-gray-400">
+            <div className="h-64 bg-gray-50 border border-dashed rounded-lg flex items-center justify-center text-gray-500">
               [ Macro Trend Chart Visualization Placeholder ]
             </div>
           </CardContent>
@@ -77,7 +77,7 @@ export default function NewsletterAnalyticsGathering() {
             <CardDescription>Pacing of curriculum completion vs crisis relapse</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-64 bg-gray-50 border border-dashed rounded-lg flex items-center justify-center text-gray-400">
+            <div className="h-64 bg-gray-50 border border-dashed rounded-lg flex items-center justify-center text-gray-500">
               [ Geographic Heatmap Visualization Placeholder ]
             </div>
           </CardContent>

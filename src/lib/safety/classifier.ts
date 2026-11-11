@@ -9,7 +9,7 @@
  * NOTE: the model implementation below is unverified against the live API. What
  * is tested is the orchestration around it -- timeout, tier ordering, safe
  * fallback -- which is where a wrong result would otherwise surface as a missed
- * crisis. The concrete classifier runs Llama 3.1 8B on Together AI (the triage
+ * crisis. The concrete classifier runs Qwen3.6-35B-A3B on Together AI (the triage
  * SKU): classification is exactly what the small model is for.
  */
 import { SYSTEM_PROMPT_CONFIG } from '@/lib/ai-prompt-config'
@@ -38,7 +38,7 @@ export interface CrisisAssessment {
 
 const CLASSIFIER_PROMPT = SYSTEM_PROMPT_CONFIG.safety_classifier_instruction
 
-export const llamaCrisisClassifier: CrisisClassifier = {
+export const modelCrisisClassifier: CrisisClassifier = {
   async classify(message: string) {
     const res = await togetherClient().chat.completions.create({
       model: togetherModelFor(RESTORE_8B),

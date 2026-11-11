@@ -107,7 +107,7 @@ export function Cart() {
           
           <div className="space-y-3">
             <div className="flex gap-2">
-              <Input 
+              <Input aria-label="Promo code" 
                 placeholder="Promo code" 
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}

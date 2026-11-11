@@ -1,0 +1,28 @@
+# SearXNG for ChatRestore's web search (src/lib/chatrestore/web-search.ts).
+#
+# A private instance: only the app talks to it, so the public-instance limiter
+# and image proxy are off, and the JSON format -- which the app needs and
+# public instances usually refuse -- is on. Everything else inherits SearXNG's
+# defaults (use_default_settings), so an upgrade picks up engine fixes without
+# this file going stale.
+
+use_default_settings: true
+
+server:
+  # Overridden at runtime by the SEARXNG_SECRET environment variable; this
+  # placeholder only exists so the file parses. Never commit a real value.
+  secret_key: "set-SEARXNG_SECRET-in-the-environment"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  # 2 = strict. The app also asks for safesearch=2 on every query.
+  safe_search: 2
+  default_lang: "en"
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 3.0

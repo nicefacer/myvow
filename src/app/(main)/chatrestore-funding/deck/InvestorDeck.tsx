@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { PLAN_PRICE } from '@/lib/pricing'
 import Link from 'next/link'
 import { ArrowLeft, Check, Copy, Printer } from 'lucide-react'
 
-const LINKEDIN_POST = `Faith should shape how we build technology\u2014not just how we market it.\n\nMyVow is building ChatRestore: a Scripture-anchored AI companion for people navigating marital strain, with safety boundaries and pathways to human support. The goal is practical and humble: make thoughtful support easier to reach between the moments when help is available.\n\nWe have built the product foundations: a working web application, AI chat and safety workflows, privacy controls, learning/community features, and counselor-marketplace foundations. The current AI runs on base Meta Llama 3.1 models through Together AI. We are developing custom LoRA fine-tuning and preference alignment on rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings; a thumbs-up/down feedback flow with opt-in, anonymized examples and human curation before training; and NVIDIA NeMo guardrails. These capabilities are in development, not yet represented as shipped or evaluated.\n\nOur operating model targets 82%+ gross margin, subject to real-usage validation. Illustrative scenarios model 300,000 Year-1 downloads and a five-year path from 5,000 paid subscribers / $1.2M ARR to 150,000 / $36M ARR. These are projections, not traction or guarantees; conversion, retention, and acquisition costs remain to be proven.\n\nWe are raising $350,000 in pre-seed capital, targeting a valuation cap below $4 million. This round is designed to build and evaluate the roadmap, launch the focused MVP, and measure real-world activation, retention, paid conversion, and trusted-channel distribution.\n\nI would value introductions to faith-aligned angels and impact investors who believe vulnerable people deserve technology built with both conviction and care.\n\nIf that is you\u2014or someone you know\u2014please message me.\n\n[Founder name] | [Contact / deck link]`
+const LINKEDIN_POST = `Faith should shape how we build technology\u2014not just how we market it.\n\nMyVow is building ChatRestore: a Scripture-anchored AI companion for people navigating marital strain, with safety boundaries and pathways to human support. The goal is practical and humble: make thoughtful support easier to reach between the moments when help is available.\n\nWe have built the product foundations: a working web application, AI chat and safety workflows, privacy controls, learning/community features, and counselor-marketplace foundations. The current AI runs on the base Qwen3.6-35B-A3B model (Apache 2.0) through Together AI. We are developing custom LoRA fine-tuning, a humanization pass and preference alignment on the open-source Bible first, then rights-cleared proprietary counseling transcripts, counselor-authored examples, and expert rankings; a thumbs-up/down feedback flow with opt-in, anonymized examples and human curation before training; and NVIDIA NeMo guardrails. These capabilities are in development, not yet represented as shipped or evaluated.\n\nOur operating model targets 82%+ gross margin, subject to real-usage validation. Illustrative scenarios model 300,000 Year-1 downloads and a five-year path from 5,000 paid subscribers / $1.2M ARR to 150,000 / $36M ARR. These are projections, not traction or guarantees; conversion, retention, and acquisition costs remain to be proven.\n\nWe are raising $350,000 in pre-seed capital, targeting a valuation cap below $4 million. This round is designed to build and evaluate the roadmap, launch the focused MVP, and measure real-world activation, retention, paid conversion, and trusted-channel distribution.\n\nI would value introductions to faith-aligned angels and impact investors who believe vulnerable people deserve technology built with both conviction and care.\n\nIf that is you\u2014or someone you know\u2014please message me.\n\n[Founder name] | [Contact / deck link]`
 
 function Slide({
   number,
@@ -39,7 +40,7 @@ export default function InvestorDeck() {
   }
 
   return (
-    <main className="investor-deck">
+    <div className="investor-deck">
       <style jsx global>{`
         .investor-deck { --plum: #24152f; --rose: #d9a2a0; --cream: #fbf8f2; --ink: #28232b; --muted: #746b76; }
         .deck-toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem max(1rem, calc((100vw - 1100px) / 2)); background: var(--plum); color: white; }
@@ -131,7 +132,7 @@ export default function InvestorDeck() {
         <h2 className="deck-title">A simple consumer offer. Trusted communities can lower the path to discovery.</h2>
         <div className="deck-grid">
           <div className="deck-card"><h3>Free entry</h3><p>Build access and learn what users value, with usage limits and safety workflows.</p></div>
-          <div className="deck-card"><h3>Paid subscriptions</h3><p>Published ChatRestore tiers: $19.99 and $49.99 per month. Conversion, retention, and margins are validation goals&mdash;not claimed traction.</p></div>
+          <div className="deck-card"><h3>Paid subscriptions</h3><p>Published ChatRestore tiers: {PLAN_PRICE.STANDER} and {PLAN_PRICE.MIRACLE} per month. Conversion, retention, and margins are validation goals&mdash;not claimed traction.</p></div>
           <div className="deck-card"><h3>Distribution to test</h3><p>Church and counselor referrals, faith-oriented content, and direct discovery. Church billing and partner acquisition are not yet proven.</p></div>
         </div>
         <div className="deck-card mt-5"><h3>Illustrative operating model &mdash; projections, not actuals</h3><p>82%+ gross-margin target, subject to usage validation. Scenarios model 300,000 Year-1 downloads; a five-year path from 5,000 paid subscribers / $1.2M ARR to 150,000 / $36M ARR. Acquisition, conversion, retention, and serving costs remain unproven; no forecast is guaranteed.</p></div>
@@ -170,8 +171,8 @@ export default function InvestorDeck() {
           <button onClick={copyLinkedInPost}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'Copied' : 'Copy post'}</button>
         </div>
         <pre className="mt-5">{LINKEDIN_POST}</pre>
-        <p className="mb-0 text-sm text-mv-ink/60">Before posting: replace bracketed contact details and verify that the financing instrument and cap language match your counsel-approved terms.</p>
+        <p className="mb-0 text-sm text-mv-ink/65">Before posting: replace bracketed contact details and verify that the financing instrument and cap language match your counsel-approved terms.</p>
       </section>
-    </main>
+    </div>
   )
 }

@@ -76,8 +76,8 @@ export default function AdminUsersPage() {
       </div>
 
       <div className="mb-4 relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-        <Input placeholder="Search users..." className="pl-10" value={search} onChange={e => setSearch(e.target.value)} />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+        <Input aria-label="Search users" placeholder="Search users..." className="pl-10" value={search} onChange={e => setSearch(e.target.value)} />
       </div>
 
       <Card>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { rollupChurchDashboardMetrics } from '@/lib/church/analytics'
+import { isCronAuthorized } from '@/lib/course-builder/http'
 
 /**
  * Writes yesterday's ChurchDashboardMetric row for every active church.
@@ -13,8 +14,10 @@ import { rollupChurchDashboardMetrics } from '@/lib/church/analytics'
  * on `failed` without the log becoming a list of congregations.
  */
 export async function POST(req: Request) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+  // Constant-time, via the shared helper. A plain `!==` on a bearer secret
+  // compares byte by byte and returns early, which leaks the secret's prefix
+  // through response timing; the other cron routes already compare this way.
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

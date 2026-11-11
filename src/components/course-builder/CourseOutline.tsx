@@ -181,12 +181,24 @@ export function CourseOutline({
             e.stopPropagation()
             setMenu(open ? null : id)
           }}
-          className="p-1 rounded text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+          className="p-1 rounded text-slate-500 hover:bg-slate-200 hover:text-slate-700"
         >
           <MoreHorizontal className="w-4 h-4" />
         </button>
         {open && (
-          <div className="absolute right-0 top-7 z-20 w-40 rounded-lg border border-slate-200 bg-white py-1 shadow-lg" onMouseLeave={() => setMenu(null)}>
+          <div
+            role="menu"
+            tabIndex={-1}
+            aria-label={`Actions for ${title}`}
+            className="absolute right-0 top-7 z-20 w-40 rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+            onMouseLeave={() => setMenu(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                setMenu(null)
+              }
+            }}
+          >
             {onUp && (
               <MenuItem icon={ArrowUp} label="Move up" onClick={() => { setMenu(null); onUp() }} />
             )}
@@ -202,19 +214,26 @@ export function CourseOutline({
   }
 
   const rowBase = 'group flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm cursor-pointer'
+  // Selecting a row: the button's click bubbles to the row's onClick, so it needs no handler of its own.
+  const titleButton = 'truncate flex-1 min-w-0 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mv-plum'
   const rowState = (active: boolean) => (active ? 'bg-mv-mist text-mv-plum font-semibold' : 'text-slate-700 hover:bg-slate-100')
 
   return (
     <nav aria-label="Course outline" className="space-y-1">
+      {/* The whole row is clickable for the mouse; the title button is the keyboard/AT path. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div className={`${rowBase} ${rowState(isSelected(selection, 'course'))}`} onClick={() => onIntent({ type: 'select', selection: { kind: 'course' } })}>
-        <Settings2 className="w-4 h-4 shrink-0" />
-        <span className="truncate">Course details</span>
+        <Settings2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <button type="button" className={titleButton} aria-current={isSelected(selection, 'course') ? 'true' : undefined}>
+          Course details
+        </button>
       </div>
 
       {course.sections.map((section, si) => {
         const open = !collapsed.has(section.id)
         return (
           <div key={section.id} className={`rounded-xl ${dropTarget === `s:${section.id}` ? 'ring-2 ring-mv-rose/60' : ''}`} {...dropProps(`s:${section.id}`, ['section', 'lesson'], () => dropOnSection(section.id, section.lessons.length))}>
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
             <div
               className={`${rowBase} ${rowState(isSelected(selection, 'section', section.id))}`}
               onClick={() => onIntent({ type: 'select', selection: { kind: 'section', id: section.id } })}
@@ -229,15 +248,15 @@ export function CourseOutline({
                   e.stopPropagation()
                   toggle(section.id)
                 }}
-                className="shrink-0 text-slate-400"
+                className="shrink-0 text-slate-500"
               >
                 {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
               </button>
-              <Layers className="w-4 h-4 shrink-0 text-slate-400" />
-              <span className="truncate flex-1">
-                <span className="text-slate-400 mr-1">{si + 1}.</span>
+              <Layers className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" />
+              <button type="button" className={titleButton} aria-current={isSelected(selection, 'section', section.id) ? 'true' : undefined}>
+                <span className="text-slate-500 mr-1">{si + 1}.</span>
                 {section.title}
-              </span>
+              </button>
               <RowMenu
                 id={section.id}
                 level="section"
@@ -259,6 +278,7 @@ export function CourseOutline({
                         drag?.level === 'lesson' ? dropOnSection(section.id, li) : dropOnLesson(lesson.id, lesson.activities.length)
                       )}
                     >
+                      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
                       <div className={`${rowBase} ${rowState(isSelected(selection, 'lesson', lesson.id))}`} onClick={() => onIntent({ type: 'select', selection: { kind: 'lesson', id: lesson.id } })} {...dragProps('lesson', lesson.id)}>
                         {!readOnly && <GripVertical className="w-3.5 h-3.5 text-slate-300 shrink-0" aria-hidden />}
                         <button
@@ -269,12 +289,14 @@ export function CourseOutline({
                             e.stopPropagation()
                             toggle(lesson.id)
                           }}
-                          className="shrink-0 text-slate-400"
+                          className="shrink-0 text-slate-500"
                         >
                           {lessonOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </button>
-                        <BookOpen className="w-4 h-4 shrink-0 text-slate-400" />
-                        <span className="truncate flex-1">{lesson.title}</span>
+                        <BookOpen className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" />
+                        <button type="button" className={titleButton} aria-current={isSelected(selection, 'lesson', lesson.id) ? 'true' : undefined}>
+                          {lesson.title}
+                        </button>
                         <RowMenu
                           id={lesson.id}
                           level="lesson"
@@ -289,6 +311,7 @@ export function CourseOutline({
                           {lesson.activities.map((activity, ai) => {
                             const Icon = ACTIVITY_ICON[activity.type]
                             return (
+                              // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                               <div
                                 key={activity.id}
                                 className={`${rowBase} ${rowState(isSelected(selection, 'activity', activity.id))} ${dropTarget === `a:${activity.id}` ? 'ring-2 ring-mv-rose/60' : ''}`}
@@ -297,9 +320,11 @@ export function CourseOutline({
                                 {...dropProps(`a:${activity.id}`, ['activity'], () => dropOnLesson(lesson.id, ai))}
                               >
                                 {!readOnly && <GripVertical className="w-3.5 h-3.5 text-slate-300 shrink-0" aria-hidden />}
-                                <Icon className="w-4 h-4 shrink-0 text-slate-400" />
-                                <span className="truncate flex-1">{activity.title}</span>
-                                {activity.aiDraft && <Sparkles className="w-3.5 h-3.5 text-mv-rose shrink-0" aria-label="Unreviewed AI draft" />}
+                                <Icon className="w-4 h-4 shrink-0 text-slate-500" aria-hidden="true" />
+                                <button type="button" className={titleButton} aria-current={isSelected(selection, 'activity', activity.id) ? 'true' : undefined}>
+                                  {activity.title}
+                                </button>
+                                {activity.aiDraft && <Sparkles className="w-3.5 h-3.5 text-mv-rose-ink shrink-0" aria-label="Unreviewed AI draft" />}
                                 <RowMenu
                                   id={activity.id}
                                   level="activity"
@@ -371,13 +396,14 @@ function MenuItem({ icon: Icon, label, onClick, danger }: { icon: typeof Copy; l
   return (
     <button
       type="button"
+      role="menuitem"
       onClick={(e) => {
         e.stopPropagation()
         onClick()
       }}
-      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${danger ? 'text-red-600 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-50'}`}
+      className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${danger ? 'text-red-600 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-50'}`}
     >
-      <Icon className="w-4 h-4" /> {label}
+      <Icon className="w-4 h-4" aria-hidden="true" /> {label}
     </button>
   )
 }

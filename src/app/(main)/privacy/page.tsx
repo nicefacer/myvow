@@ -1,17 +1,86 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import ReactMarkdown from 'react-markdown'
 import { LegalPage } from '@/components/legal/LegalPage'
+import { activeDisclosureFor } from '@/lib/consent'
+import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
+import { SCOPE_COOKIES } from '@/lib/access-grants'
+import { TRUSTED_DEVICE_COOKIE } from '@/lib/trusted-device'
+import { companyUrl } from '@/lib/company'
+import { TableScroll } from '@/components/ui/table-scroll'
+
+/**
+ * One privacy document, covering both the platform and the clinical lane.
+ *
+ * The Notice of Privacy Practices used to be its own page at /npp. Folding it
+ * in was asked for, and it is NOT done by retyping the notice here. There is
+ * exactly one notice: the sealed, clinical-only document in the disclosure
+ * ledger, the same row /privacy-notice renders and binds an acknowledgement
+ * to. Section 16 renders that row. A hand-written copy would be a second
+ * notice -- which is the defect the old /npp page was rebuilt to remove, and a
+ * posted notice that differs from the one members acknowledge is worse than
+ * none.
+ *
+ * Three consequences follow, and all three are deliberate:
+ *
+ * - The page is `force-dynamic`. The ledger, not the build, decides which
+ *   version is in force; a statically rendered page would keep posting v1
+ *   after v2 was seeded.
+ * - The sealed notice carries its OWN effective date and version, printed
+ *   inside section 16 rather than in the page's date line. The page's date line
+ *   still dates the hand-written sections. Two disagreeing dates in one header
+ *   is exactly what LegalPage's `dateLine` prop exists to prevent.
+ * - Section 16 states its scope -- the clinical-therapist lane only -- before
+ *   the notice itself. The whole hazard of putting a HIPAA notice inside a
+ *   general privacy policy is a reader concluding that HIPAA governs their
+ *   journal and their ChatRestore conversations. It does not.
+ *
+ * 45 CFR 164.520(c)(3) requires the notice to be posted on the website. It
+ * still is: here, linked from every footer, and /npp redirects to section 16
+ * so the address that was published for it keeps working.
+ */
+export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
+  alternates: { canonical: companyUrl('/privacy') },
   title: 'Privacy Policy · MyVow',
   description:
-    'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore.',
+    'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore, and the HIPAA Notice of Privacy Practices for care with a licensed clinical therapist.',
 }
 
-export default function PrivacyPolicyPage() {
+/**
+ * Formatted in UTC because effectiveFrom is stored as midnight UTC; a local
+ * time zone west of Greenwich would print the day before the date the sealed
+ * body itself states.
+ */
+function formatEffective(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/** The sealed clinical notice, or null when the ledger cannot be read. */
+async function clinicalNotice() {
+  try {
+    return await activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')
+  } catch (err) {
+    // Nothing seeded, or the ledger could not be read. Saying so is the only
+    // honest option: any text rendered from here instead would be a notice
+    // nobody sealed.
+    console.error('[privacy] clinical notice unavailable', err)
+    return null
+  }
+}
+
+export default async function PrivacyPolicyPage() {
+  const notice = await clinicalNotice()
   return (
     <LegalPage
+      selfHref="/privacy"
       title="Privacy Policy"
       subtitle="What we collect, why we collect it, who can see it, and the control you keep over it. Written plainly, because you are trusting us with the hardest parts of your life."
     >
@@ -27,6 +96,13 @@ export default function PrivacyPolicyPage() {
         For any privacy question, or to exercise a right described in section 8, contact us at{' '}
         <strong>{LEGAL.privacyContact}</strong>. Our data protection contact is{' '}
         <strong>{LEGAL.dpoContact}</strong>.
+      </p>
+      <p>
+        <strong>If you are here about clinical care</strong> &mdash; sessions with a licensed
+        clinical therapist engaged through MyVow &mdash; the document you want is the{' '}
+        <a href="#clinical-npp">Notice of Privacy Practices</a> in section 16. It is the sealed
+        HIPAA notice, with its own effective date, and it governs that care. Sections 1 to 15 govern
+        everything else, and HIPAA does not apply to them.
       </p>
 
       <h2 id="sensitive-data">2. A note on sensitive data</h2>
@@ -86,7 +162,12 @@ export default function PrivacyPolicyPage() {
         <li>IP address and approximate location derived from it, for security and rate limiting.</li>
         <li>Browser and device information, for compatibility and abuse prevention.</li>
         <li>Audit records of privileged actions taken on your account.</li>
-        <li>Strictly necessary cookies for your session, and captcha cookies set by reCAPTCHA.</li>
+        <li>
+          Strictly necessary cookies for your session and for cross-site request forgery
+          protection. Our captcha is self-hosted and proof-of-work based, so it sets no
+          third-party cookie and reports nothing to an outside company. Every cookie we set is
+          listed on the <Link href="/cookie-preferences">Cookie Preferences</Link> page.
+        </li>
       </ul>
 
       <h3>3.3 What we do not collect</h3>
@@ -96,7 +177,7 @@ export default function PrivacyPolicyPage() {
       </p>
 
       <h3>3.4 Data we hold, at a glance</h3>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Category</th>
@@ -146,7 +227,7 @@ export default function PrivacyPolicyPage() {
             <td>No</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h3>3.5 Sub-processors</h3>
       <p>
@@ -173,7 +254,7 @@ export default function PrivacyPolicyPage() {
       </p>
 
       <h2 id="why-we-use-it">4. Why we use your data, and our legal basis</h2>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Purpose</th>
@@ -210,7 +291,7 @@ export default function PrivacyPolicyPage() {
             <td>Consent (see section 5)</td>
           </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
 
       <h2 id="ai-and-training">5. ChatRestore, and how your conversations are used</h2>
       <p>
@@ -235,6 +316,11 @@ export default function PrivacyPolicyPage() {
         prescribe, or provide legal advice, and it is not a substitute for emergency services. If
         you are in immediate danger, contact your local emergency number.
       </p>
+      <p>
+        How the model is built, what its safety layer does, what it is never allowed to decide, and
+        how to report a harmful response are set out in our{' '}
+        <Link href="/responsible-ai">Responsible AI Policy</Link>.
+      </p>
 
       <h2 id="sharing">6. Who we share data with</h2>
       <p>We share personal data only with:</p>
@@ -242,7 +328,9 @@ export default function PrivacyPolicyPage() {
         <li>
           <strong>Service providers</strong> acting on our instructions — hosting, database,
           email delivery, payment processing, AI model inference and captcha services. Each is bound
-          by a written data processing agreement.
+          by a written data processing agreement. When ChatRestore searches the web it uses a search
+          service we run ourselves, which passes public search engines only a short generic query
+          written for the purpose — never your message, your name or the details of your situation.
         </li>
         <li>
           <strong>Coaches and counsellors</strong> you are matched with, and only the information
@@ -300,9 +388,39 @@ export default function PrivacyPolicyPage() {
           <strong>Complain</strong> to your data protection supervisory authority.
         </li>
       </ul>
+      <h3>8.1 How quickly we answer</h3>
       <p>
-        We respond to rights requests within one month. Where a request is complex we may extend
-        this by a further two months and will tell you why.
+        The deadline depends on the law you are relying on, so both are stated rather than averaged
+        into one promise:
+      </p>
+      <TableScroll label="Table"><table>
+        <thead>
+          <tr>
+            <th>If you are relying on</th>
+            <th>We acknowledge</th>
+            <th>We answer substantively</th>
+            <th>Extension</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>GDPR / UK GDPR</td>
+            <td>Promptly</td>
+            <td>Within one month</td>
+            <td>Up to two further months where the request is complex, with reasons</td>
+          </tr>
+          <tr>
+            <td>CCPA / CPRA (California)</td>
+            <td>Within 10 business days</td>
+            <td>Within 45 calendar days</td>
+            <td>A further 45 days where necessary, with notice</td>
+          </tr>
+        </tbody>
+      </table></TableScroll>
+      <p>
+        We verify who you are before acting on a request, proportionately to what is being asked
+        for — a deletion needs more confidence than a question. We will not demand documents we do
+        not need, and we do not charge for a request or make you create an account to send one.
       </p>
       <p>
         <strong>A limit worth stating plainly.</strong> Some records — completed orders, payment
@@ -387,11 +505,14 @@ export default function PrivacyPolicyPage() {
 
       <h2 id="cookies">12. Cookies</h2>
       <p>
-        We use only cookies that are strictly necessary to run the service. Because we set no
-        analytics, advertising or cross-site tracking cookies, no consent banner is required — there
-        is nothing optional to consent to.
+        We use only cookies that are strictly necessary to run the service, plus one you choose
+        yourself at sign-in. Because we set no analytics, advertising or cross-site tracking
+        cookies, no consent banner is required — there is nothing optional to consent to. The full
+        inventory, with the controls you have over each one, is on the{' '}
+        <Link href="/cookie-preferences">Cookie Preferences</Link> page; the table below is the
+        summary.
       </p>
-      <table>
+      <TableScroll label="Table"><table>
         <thead>
           <tr>
             <th>Cookie</th>
@@ -415,8 +536,32 @@ export default function PrivacyPolicyPage() {
             <td>Returns you to the page you were heading for after sign-in</td>
             <td>Session</td>
           </tr>
+          <tr>
+            <td>
+              Trusted device (<code>{TRUSTED_DEVICE_COOKIE}</code>)
+            </td>
+            <td>
+              Set <strong>only if you tick &ldquo;remember this device&rdquo;</strong> when you enter
+              a sign-in code, so that this browser is not asked for a code again. Stored as a hash,
+              rotated on every use, and it satisfies the sign-in factor and nothing else — it never
+              reopens a screen a panic control or safety lock closed. Resetting your password
+              revokes it on every device.
+            </td>
+            <td>30 days by default; never set if you leave the box unticked</td>
+          </tr>
+          <tr>
+            <td>
+              Access grant (<code>{SCOPE_COOKIES.ROADMAP.name}</code>,{' '}
+              <code>{SCOPE_COOKIES.MILESTONES.name}</code>)
+            </td>
+            <td>
+              Remembers that you unlocked an access-gated page, so the code is not asked for on
+              every visit. Set only if you unlock one, and signed so it cannot be forged.
+            </td>
+            <td>Until the grant behind it expires</td>
+          </tr>
         </tbody>
-      </table>
+      </table></TableScroll>
       <p>
         Our CAPTCHA is self-hosted and proof-of-work based. It sets no tracking cookie and reports
         nothing to a third party.
@@ -429,9 +574,42 @@ export default function PrivacyPolicyPage() {
       <h2 id="regional">13. Regional rights</h2>
       <h3>13.1 California residents</h3>
       <p>
-        Under the CCPA/CPRA you have the right to know, delete, correct, and to opt out of sale or
-        sharing of personal information. We do not sell or share personal information as those terms
-        are defined, and we do not discriminate against you for exercising a right.
+        Under the CCPA and CPRA you have the right to know what we collect and why, to a copy of
+        it, to correct it, to delete it, to opt out of the sale or sharing of personal information,
+        and to limit our use of sensitive personal information.
+      </p>
+      <ul>
+        <li>
+          <strong>We do not sell or share personal information</strong> as those terms are defined,
+          and we have not in the preceding twelve months. There is accordingly no opt-out link to
+          give you, and <em>Global Privacy Control</em> and <em>Do Not Track</em> signals have
+          nothing here to act on.
+        </li>
+        <li>
+          <strong>Sensitive personal information.</strong> By its nature this service collects
+          information revealing religious belief and information concerning health, which the CPRA
+          treats as sensitive. We use it only to deliver the service you asked for and to meet our
+          safety obligations — never to infer characteristics about you, and never for advertising.
+          Those are the purposes the CPRA permits without a limitation right attaching, which is
+          why there is no toggle: the use is already limited to them.
+        </li>
+        <li>
+          <strong>No discrimination.</strong> Exercising a right does not change your price, your
+          plan or the service you receive.
+        </li>
+        <li>
+          <strong>An authorised agent</strong> may make a request on your behalf, with proof that
+          you authorised them.
+        </li>
+        <li>
+          <strong>No financial incentive.</strong> We offer no reward, discount or loyalty benefit
+          in exchange for personal information.
+        </li>
+      </ul>
+      <p>
+        The categories we collect, the purposes, and who we disclose them to are in sections 3, 4
+        and 6 above; that is the notice at collection required of us, and the timescales in section
+        8.1 are the ones we answer a California request in.
       </p>
       <h3>13.2 UK and EEA residents</h3>
       <p>
@@ -454,9 +632,82 @@ export default function PrivacyPolicyPage() {
         Post: {LEGAL.legalName}, {LEGAL.address}
       </p>
       <p>
-        See also our <Link href="/terms">Terms &amp; Conditions</Link> and{' '}
-        <Link href="/refund">Refund Policy</Link>.
+        See also our <Link href="/terms">Terms &amp; Conditions</Link>, the{' '}
+        <Link href="/license">License</Link> covering what you may do with what we sell, the{' '}
+        <Link href="/responsible-ai">Responsible AI Policy</Link> covering how ChatRestore is built
+        and governed, the <Link href="/cookie-preferences">Cookie Preferences</Link> inventory, and
+        our <Link href="/refund">Refund Policy</Link>. The Terms &amp; Conditions close with an
+        index of everything we publish and the mailbox for each kind of request.
       </p>
+
+      <h2 id="clinical-npp">16. Annexe: Notice of Privacy Practices (clinical care only)</h2>
+      <p>
+        <strong>What this annexe covers, and what it does not.</strong> MyVow has one lane in which
+        it handles protected health information as a HIPAA covered entity: care you receive from a{' '}
+        <strong>licensed clinical therapist</strong> engaged through MyVow. The notice below governs
+        that care and nothing else.
+      </p>
+      <p>
+        It does <strong>not</strong> govern your ChatRestore conversations, your journal, the
+        community, coaching with a non-clinical practitioner, or anything else described in sections
+        1 to 15 above. Those are not clinical care, HIPAA does not apply to them, and this annexe
+        does not extend it to them. Sections 1 to 15 are what govern them.
+      </p>
+      <p>
+        It is printed here as an annexe rather than as a clause because it is a separate legal
+        instrument: a sealed, versioned document with its own effective date, rendered from the
+        record a member acknowledges. Nothing in sections 1 to 15 amends it, and it does not amend
+        them.
+      </p>
+      <p>
+        Two things above therefore do not apply to this annexe. The{' '}
+        <strong>&ldquo;Last updated&rdquo;</strong> date at the top of this page dates the
+        hand-written sections; the notice carries its own effective date, printed below. And where
+        this page warns that operating-entity details are still unset, that warning is about those
+        same hand-written sections &mdash; the notice below is sealed, and its text is whatever the
+        disclosure record holds, placeholders or none.
+      </p>
+      {notice ? (
+        <>
+          <p>
+            <strong>
+              Effective {formatEffective(notice.effectiveFrom)} &middot; Version {notice.version}
+            </strong>
+            <br />
+            <span className="text-sm">
+              This is the notice in force. It is read from the disclosure record, which is the same
+              text a member acknowledges &mdash; not a copy of it.
+            </span>
+          </p>
+          <div data-testid="npp-body">
+            {/*
+              The sealed body opens with its own level-one heading. This page's
+              h1 is the policy title and sections are h2, so the notice's
+              headings step down to h3 and below -- otherwise the annexe would
+              outrank the section that introduces it.
+            */}
+            <ReactMarkdown
+              components={{
+                h1: 'h3',
+                h2: 'h4',
+                h3: 'h5',
+              }}
+            >
+              {notice.bodyMarkdown}
+            </ReactMarkdown>
+          </div>
+          <p>
+            Seeing a licensed therapist through MyVow? You can record that you have received this
+            notice on the <Link href="/privacy-notice">acknowledgement page</Link>.
+          </p>
+        </>
+      ) : (
+        <p role="alert" data-testid="npp-unavailable">
+          This notice is temporarily unavailable. To get a copy, please write to{' '}
+          <a href={`mailto:${COMPANY.privacyEmail}`}>{COMPANY.privacyEmail}</a>. If you are about to
+          start a session with a licensed therapist, please do not begin until you have read it.
+        </p>
+      )}
     </LegalPage>
   )
 }

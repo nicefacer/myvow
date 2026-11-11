@@ -163,7 +163,7 @@ export function AddOnPanel({
             <label htmlFor={`addon-${surfaceId}`} className="block text-sm font-medium text-slate-700">
               What would you like added?
             </label>
-            <textarea
+            <textarea aria-label="Describe the add-on you want"
               id={`addon-${surfaceId}`}
               rows={3}
               minLength={10}
@@ -271,7 +271,7 @@ function SellerAnswerAddOn({ addOnId, onDone }: { addOnId: string; onDone: () =>
       </div>
 
       {mode === 'priced' && (
-        <input
+        <input aria-label="Price"
           type="text"
           inputMode="decimal"
           value={price}
@@ -281,7 +281,7 @@ function SellerAnswerAddOn({ addOnId, onDone }: { addOnId: string; onDone: () =>
         />
       )}
 
-      <textarea
+      <textarea aria-label="Note to the client"
         rows={2}
         minLength={10}
         maxLength={2000}

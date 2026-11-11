@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { userFromSession, isAdminRole } from '@/lib/security/session-user'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 import { notify } from '@/lib/notifications/notify'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions)
-  const userRole = session ? (session.user as any).role : null
+  // Role from the database, not the session token: see src/lib/security/session-user.ts.
+  const userRole = (await userFromSession(session))?.role ?? null
   
   if (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -31,11 +34,17 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   const session = await getServerSession(authOptions)
-  const userRole = session ? (session.user as any).role : null
-  
+  // Role from the database, not the session token: see src/lib/security/session-user.ts.
+  const reviewer = await userFromSession(session)
+  const userRole = reviewer?.role ?? null
+
   if (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+
+  // Each decision emails the author (notify below).
+  const limited = emailRateLimit('admin-content-decision', reviewer!.id, EMAIL_LIMITS.staffDecision)
+  if (limited) return limited
 
   const { entityId, entityType, action } = await request.json()
 

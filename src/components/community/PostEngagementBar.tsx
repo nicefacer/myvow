@@ -60,12 +60,12 @@ export function PostEngagementBar({
 
   return (
     <div className="mt-3">
-      <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/60">
+      <div className="flex items-center gap-4 text-xs font-medium text-mv-ink/65">
         <button
           type="button"
           onClick={onLike}
           disabled={pending}
-          className={`flex items-center gap-1.5 transition-colors ${liked ? 'text-mv-rose' : 'hover:text-mv-rose'}`}
+          className={`flex items-center gap-1.5 transition-colors ${liked ? 'text-mv-rose-ink' : 'hover:text-mv-rose-ink'}`}
         >
           <Heart className={`w-4 h-4 ${liked ? 'fill-mv-rose' : ''}`} />
           {likeCount}
@@ -91,7 +91,7 @@ export function PostEngagementBar({
       </div>
       {showRepost && (
         <div className="mt-2 flex gap-2">
-          <input
+          <input aria-label="Repost note"
             value={repostComment}
             onChange={(e) => setRepostComment(e.target.value)}
             placeholder="Add a note (optional)…"

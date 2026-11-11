@@ -12,8 +12,14 @@
  * rewrite it -- and the people able to reach it with a database session are the
  * admins who made the grants. Application code is no defence against that, so
  * the guarantee is a trigger, and a trigger can only be proved against a real
- * database. A row-level trigger never fires on an empty table, so each refusal
- * below inserts the row it then tries to change.
+ * database. A row-level trigger never fires on an empty table, so each UPDATE
+ * and DELETE refusal below inserts the row it then tries to change.
+ *
+ * It never fires on a TRUNCATE either, whatever the table holds, which is why
+ * 20261027154735_append_only_logs_refuse_truncate added a second,
+ * statement-level guard: until then one line emptied the only trace that a
+ * page was ever granted or taken back. That refusal is asserted below as
+ * well, and needs no row of its own.
  *
  * Every rejection is matched against the message that should have produced it,
  * so a broken fixture cannot keep a test green by failing for some unrelated
@@ -72,6 +78,24 @@ function grantEvent(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** The narrowest shape of the raw-SQL escape hatch the TRUNCATE tests need. */
+type RawClient = { $executeRawUnsafe(sql: string): Promise<number> }
+
+/**
+ * Runs statements in a transaction that never commits.
+ *
+ * Each caller asserts one of them is refused; the throw at the end is what
+ * fails the test if none was. The rollback matters either way: TRUNCATE is
+ * transactional in Postgres, so a missing guard shows up as a failing test
+ * here rather than as an emptied myvow_test for every suite that follows.
+ */
+async function truncateAttempt(...statements: string[]): Promise<void> {
+  await prisma.$transaction(async (tx: RawClient) => {
+    for (const statement of statements) await tx.$executeRawUnsafe(statement)
+    throw new Error(`Not refused: ${statements.join('; ')}`)
+  })
+}
+
 beforeAll(async () => {
   adminId = await createUser('admin', 'ADMIN')
   holderId = await createUser('holder', 'STAFF')
@@ -124,6 +148,51 @@ describe('admin_page_grant_events append-only trigger', () => {
         `DELETE FROM admin_page_grant_events WHERE id = '${event.id}'::uuid`
       )
     ).rejects.toThrow(/append-only \(attempted DELETE\)/)
+  })
+
+  /**
+   * REGRESSION: the statement the trigger above never sees.
+   *
+   * Postgres offers a TRUNCATE only to statement-level triggers, so the
+   * FOR EACH ROW guard let it through, and a revocation leaves no row anywhere
+   * else -- emptying this table was enough to make every grant and every
+   * revocation never have happened.
+   */
+  it('refuses a TRUNCATE of the table', async () => {
+    await prisma.adminPageGrantEvent.create({ data: grantEvent() })
+    const before = await prisma.adminPageGrantEvent.count()
+    expect(before).toBeGreaterThan(0)
+
+    await expect(truncateAttempt('TRUNCATE "admin_page_grant_events"')).rejects.toThrow(
+      /admin_page_grant_events is append-only \(attempted TRUNCATE\)/
+    )
+
+    expect(await prisma.adminPageGrantEvent.count()).toBe(before)
+  })
+
+  /**
+   * The counterpart to the two Restrict tests below. Restrict stops a user's
+   * DELETE from taking event rows with it; it says nothing about TRUNCATE,
+   * which ignores foreign keys and asks for CASCADE instead. The guard fires
+   * for a cascaded truncation too, and refusing it leaves "User" intact as
+   * well.
+   *
+   * The refusal is matched without a table name, unlike the ones above. A
+   * cascade from "User" sweeps up every guarded log, Postgres fires their
+   * triggers in name order, and the first refusal ends the statement -- so
+   * which table reports it is an accident of alphabet. The counts are the
+   * claim.
+   */
+  it('refuses a TRUNCATE that reaches the table by cascade from "User"', async () => {
+    await prisma.adminPageGrantEvent.create({ data: grantEvent() })
+    const before = await prisma.adminPageGrantEvent.count()
+
+    await expect(truncateAttempt('TRUNCATE "User" CASCADE')).rejects.toThrow(
+      /is append-only \(attempted TRUNCATE\)/
+    )
+
+    expect(await prisma.adminPageGrantEvent.count()).toBe(before)
+    expect(await prisma.user.count()).toBeGreaterThan(0)
   })
 
   // Restrict is what stops a user's deletion from reaching around the trigger:

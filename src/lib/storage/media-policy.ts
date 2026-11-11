@@ -33,6 +33,7 @@ export type MediaPurpose =
   | 'prayer-recording'
   | 'shop-product-image'
   | 'shop-product-file'
+  | 'video-captions'
 
 type PurposeRule = {
   /** Storage prefix, following the bucket layout in the Phase 2 roadmap. */
@@ -215,6 +216,17 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
     envVar: 'MEDIA_MAX_SHOP_PRODUCT_FILE_BYTES',
     scope: 'shop-product',
   },
+  // A caption track for a video (WCAG 1.2.2). Always stored as WebVTT, after
+  // the server has parsed and cleaned it (SRT is converted). scopeId is the
+  // uploader's own userId. Never read directly: it is served through the
+  // video's /captions route under the VIDEO's read rule (src/lib/storage/captions.ts).
+  'video-captions': {
+    prefix: 'video-captions',
+    types: { 'text/vtt': 'vtt' },
+    defaultMaxBytes: 512 * 1024,
+    envVar: 'MEDIA_MAX_VIDEO_CAPTIONS_BYTES',
+    scope: 'author',
+  },
 }
 
 /**
@@ -226,6 +238,8 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, PurposeRule> = {
 export const EGRESS_ONLY_PURPOSES: ReadonlySet<MediaPurpose> = new Set<MediaPurpose>([
   'prayer-recording',
   'testimonial-video',
+  // Written by the captions route after parsing; a raw browser upload would skip that.
+  'video-captions',
 ])
 
 export function isMediaPurpose(value: unknown): value is MediaPurpose {

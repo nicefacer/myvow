@@ -14,10 +14,16 @@
  * to be a trigger, and a trigger can only be proved against a real database.
  *
  * Unlike business_associate_agreements, which admits a revocation because a
- * relationship genuinely can end, this table admits nothing at all. "This
+ * relationship genuinely can end, this table admits no mutation at all. "This
  * person read that name at that time" either happened or it did not, and no
- * later fact revises it. Both refusals are asserted below, and so is the insert
- * they must not break.
+ * later fact revises it. All three refusals are asserted below -- UPDATE,
+ * DELETE and TRUNCATE -- and so is the insert they must not break.
+ *
+ * TRUNCATE is here because it was the hole: the UPDATE and DELETE guard is
+ * declared FOR EACH ROW, and a row-level trigger never fires on a TRUNCATE, so
+ * one statement emptied the whole log past a table whose comment claimed no
+ * exception at all. 20261027154735_append_only_logs_refuse_truncate added the
+ * statement-level guard these tests hold in place.
  *
  * The other thing only a real transaction can show is at the bottom: a reveal
  * whose log write fails returns no identity AND leaves no half-written row. A
@@ -136,6 +142,27 @@ function accessEvent(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** The narrowest shape of the raw-SQL escape hatch these tests need. */
+type RawClient = { $executeRawUnsafe(sql: string): Promise<number> }
+
+/**
+ * Runs statements in a transaction that never commits.
+ *
+ * Every caller asserts that one of the statements is refused, and the throw at
+ * the end is what fails the test if none was. Either way the transaction rolls
+ * back, which is the point of doing it this way: TRUNCATE is transactional in
+ * Postgres, so if one of these guards ever goes missing the statement below
+ * puts every row back instead of emptying the shared myvow_test out from under
+ * the suites that run after this one. A regression here reports as a test
+ * failure and nothing worse.
+ */
+async function truncateAttempt(...statements: string[]): Promise<void> {
+  await prisma.$transaction(async (tx: RawClient) => {
+    for (const statement of statements) await tx.$executeRawUnsafe(statement)
+    throw new Error(`Not refused: ${statements.join('; ')}`)
+  })
+}
+
 beforeAll(async () => {
   const seeded = await disposableCase()
   memberId = seeded.memberId
@@ -189,6 +216,85 @@ describe('case_access_events append-only trigger', () => {
     await expect(
       prisma.caseAccessEvent.delete({ where: { id: event.id } })
     ).rejects.toThrow(/append-only \(attempted DELETE\)/)
+  })
+
+  /**
+   * REGRESSION: the wipe that the row-level guard could not see.
+   *
+   * The refusals above are declared FOR EACH ROW, and a row-level trigger is
+   * never offered a TRUNCATE -- Postgres fires only statement-level triggers
+   * for it. So the one statement that removes every row at once was the one
+   * the table did not refuse, and the whole record of who was told which
+   * member's name could be dropped in a single line by any session that could
+   * write to it.
+   *
+   * Unlike those refusals, this one needs no row to exist: the guard is
+   * statement-level, so an empty table is refused too. A row is inserted
+   * anyway, so the count below has something to prove.
+   */
+  it('refuses a TRUNCATE of the table', async () => {
+    await prisma.caseAccessEvent.create({ data: accessEvent() })
+    const before = await prisma.caseAccessEvent.count()
+    expect(before).toBeGreaterThan(0)
+
+    await expect(truncateAttempt('TRUNCATE "case_access_events"')).rejects.toThrow(
+      /append-only \(attempted TRUNCATE\)/
+    )
+
+    expect(await prisma.caseAccessEvent.count()).toBe(before)
+  })
+
+  /**
+   * The sideways route. "User" is truncatable, and the log's staffUserId
+   * foreign key means a CASCADE from there reaches this table -- so a wipe
+   * never has to name the log it is destroying. Postgres fires the guard for a
+   * cascaded truncation as well, and refusing it takes the whole statement
+   * down, so "User" keeps its rows too.
+   *
+   * The message is matched without naming a table, unlike every other
+   * assertion in this file. A cascade from "User" sweeps up all three guarded
+   * logs, Postgres fires their triggers in name order, and the first refusal
+   * ends the statement -- so which table reports it is an accident of
+   * alphabet, and pinning it here would make this test fail the day a fourth
+   * log is guarded. What the test is actually about is the two counts below.
+   */
+  it('refuses a TRUNCATE that reaches the log by cascade from "User"', async () => {
+    await prisma.caseAccessEvent.create({ data: accessEvent() })
+    const before = await prisma.caseAccessEvent.count()
+
+    await expect(truncateAttempt('TRUNCATE "User" CASCADE')).rejects.toThrow(
+      /is append-only \(attempted TRUNCATE\)/
+    )
+
+    expect(await prisma.caseAccessEvent.count()).toBe(before)
+    expect(await prisma.user.count()).toBeGreaterThan(0)
+  })
+
+  /**
+   * Why the guard is ENABLE ALWAYS and not merely enabled.
+   *
+   * session_replication_role = 'replica' tells Postgres to skip every
+   * origin-only trigger, which made one extra line enough to walk past a
+   * plain TRUNCATE guard without any DDL and without an error. An
+   * ENABLE ALWAYS trigger fires in replica mode too, so the line buys nothing.
+   *
+   * set_config with its third argument true is SET LOCAL, so the setting
+   * leaves with the transaction -- the same thing src/lib/rls.ts does for
+   * app.user_id, and the reason it has to happen inside the transaction that
+   * runs the statement.
+   */
+  it('refuses a TRUNCATE from a session that has asked for origin triggers to be skipped', async () => {
+    await prisma.caseAccessEvent.create({ data: accessEvent() })
+    const before = await prisma.caseAccessEvent.count()
+
+    await expect(
+      truncateAttempt(
+        "SELECT set_config('session_replication_role', 'replica', true)",
+        'TRUNCATE "case_access_events"'
+      )
+    ).rejects.toThrow(/append-only \(attempted TRUNCATE\)/)
+
+    expect(await prisma.caseAccessEvent.count()).toBe(before)
   })
 })
 

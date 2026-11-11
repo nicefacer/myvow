@@ -80,13 +80,13 @@ export function Logo({
               onDark ? 'text-white' : 'text-mv-plum'
             )}
           >
-            My<span className="text-mv-rose">Vow</span>
+            My<span className={onDark ? 'text-mv-rose' : 'text-mv-rose-ink'}>Vow</span>
           </span>
           {tagline && (
             <span
               className={cn(
                 'block text-[10px] mt-0.5',
-                onDark ? 'text-white/50' : 'text-mv-ink/45'
+                onDark ? 'text-white/70' : 'text-mv-ink/65'
               )}
             >
               {tagline}

@@ -35,7 +35,7 @@ const JOURNEY_STAGES = [
 
 export default function JourneyMapPage() {
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] pb-24">
+    <div className="min-h-[calc(100dvh-4rem)] bg-[#F8FAFC] pb-24">
       {/* Sticky Header with Stats */}
       <div className="sticky top-16 z-40 bg-white/80 backdrop-blur-md border-b border-mv-plum/10 px-4 py-3 flex justify-center shadow-sm">
         <div className="flex items-center gap-6">
@@ -59,7 +59,7 @@ export default function JourneyMapPage() {
             {/* Stage Header */}
             <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 mb-8 flex items-center justify-between sticky top-32 z-30">
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">Stage {stage.stage}</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-1">Stage {stage.stage}</p>
                 <h2 className="text-xl font-bold text-slate-800">{stage.title}</h2>
               </div>
               <Map className={`w-8 h-8 ${stage.stage === 2 ? 'text-blue-500' : 'text-slate-300'}`} />
@@ -75,7 +75,7 @@ export default function JourneyMapPage() {
                   ? 'bg-blue-500 hover:bg-blue-600 text-white shadow-blue-500/30' 
                   : mod.current 
                     ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-500/40 animate-pulse-soft ring-4 ring-emerald-500/20' 
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
 
                 return (
                   <div key={mod.id} className="relative flex justify-center">

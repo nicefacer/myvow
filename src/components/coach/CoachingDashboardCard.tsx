@@ -37,7 +37,7 @@ export async function CoachingDashboardCard({ userId }: { userId: string }) {
           </p>
         </div>
       </div>
-      <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-mv-rose shrink-0" />
+      <ArrowRight className="w-5 h-5 text-slate-500 group-hover:text-mv-rose-ink shrink-0" />
     </Link>
   )
 }

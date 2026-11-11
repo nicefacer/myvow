@@ -6,26 +6,81 @@ import {
   AlertTriangle,
   ArrowUp,
   BookOpenText,
+  CalendarClock,
   Check,
   ChevronDown,
   Compass,
+  FolderOpen,
+  Image as ImageIcon,
+  Library,
   LifeBuoy,
   Loader2,
-  LogOut,
   MessageSquarePlus,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
+  Plug,
+  Search,
   Shield,
   Sparkles,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react'
-import { API_PRICING } from '@/lib/pricing'
+import Link from 'next/link'
+import { API_PRICING, type ApiPrice } from '@/lib/pricing'
+import { WORKSPACE_NAV, type WorkspaceIcon } from '@/lib/chatrestore/workspace'
+import { WorkspaceAccountMenu } from '@/components/ai/WorkspaceAccountMenu'
 import { shouldLockForCrisis } from '@/lib/crisis-lock'
 import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
+import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
+import { WebSources, type WebSource } from '@/components/chatrestore/WebSources'
+
+/**
+ * The six sidebar surfaces, now real.
+ *
+ * They used to render disabled with a "Soon" pill and link nowhere, because
+ * nothing served them and a nav item that 404s costs more trust than one
+ * admitting it is not ready. All six are pages now, so the nav links to them.
+ *
+ * The definition lives in src/lib/chatrestore/workspace.ts, shared with
+ * WorkspaceShell -- the frame those pages wear -- so the chat sidebar and the
+ * pages cannot disagree about what the workspace contains. `status` carries
+ * the remaining honesty: Collections, Projects and Connectors serve real data,
+ * while Images, Vibe Koda and Plan are built and readable but wait on a weight
+ * that is still training, and keep the pill to say so.
+ */
+const NAV_ICONS: Record<WorkspaceIcon, typeof ImageIcon> = {
+  ImageIcon,
+  Library,
+  FolderOpen,
+  Plug,
+  Wand2,
+  CalendarClock,
+}
+
+/**
+ * The weights the picker offers: the ones meant to be chosen, plus whatever
+ * this conversation is already on.
+ *
+ * The triage weight is internal routing, so a member must not be able to pick
+ * it. But a conversation started before a weight was withdrawn still carries
+ * its id, and a <select> whose value matches no <option> renders blank -- so
+ * the current one is appended when it is not otherwise on the list.
+ */
+function modelOptions(current: string): ApiPrice[] {
+  const selectable = API_PRICING.filter((m) => m.userFacing)
+  if (selectable.some((m) => m.model === current)) return selectable
+  return [...selectable, ...API_PRICING.filter((m) => m.model === current)]
+}
+
+/** The chat list, narrowed by the sidebar search box. */
+function matching(conversations: ConversationSummary[], query: string): ConversationSummary[] {
+  const q = query.trim().toLowerCase()
+  return q ? conversations.filter((c) => c.title.toLowerCase().includes(q)) : conversations
+}
 
 /* ===========================================================================
    Types
@@ -37,6 +92,14 @@ export interface WorkspaceUser {
   lastName: string
   email: string
   tier: string
+  /**
+   * The account's role, used only to decide whether the way back to the admin
+   * back office is offered. Read from the database by the page, never from a
+   * token: this is a link, so a wrong value here offers a door that answers
+   * 403 rather than opening one, but offering it at all is a claim about who
+   * someone is and should come from the same place every other such claim does.
+   */
+  role: string
 }
 
 interface ConversationSummary {
@@ -66,6 +129,7 @@ interface StructuredResponse {
   follow_up_questions?: string[]
   human_escalation?: { required?: boolean; category?: string | null; reason?: string | null }
   upgrade_required?: boolean
+  web_sources?: WebSource[]
 }
 
 interface ChatMessage {
@@ -128,7 +192,9 @@ export function Workspace({
   const [loadingThread, setLoadingThread] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [model, setModel] = useState(API_PRICING[1].model)
+  const [model, setModel] = useState(modelOptions('')[0].model)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const [mode, setMode] = useState<string>('NORMAL')
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // The safety lock. On this surface the app IS the chat, so locking the
@@ -367,7 +433,6 @@ export function Workspace({
     }
   }
 
-  const initials = `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'M'
 
   /* ================================================================ Render */
 
@@ -389,7 +454,7 @@ export function Workspace({
         } shrink-0 overflow-hidden bg-[#171717] transition-[width] duration-200`}
       >
         <div className="flex h-full w-64 flex-col">
-          <div className="flex items-center justify-between p-2.5">
+          <div className="flex items-center gap-1 p-2.5">
             <button
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
@@ -397,6 +462,9 @@ export function Workspace({
             >
               <PanelLeftClose className="h-5 w-5" />
             </button>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-white">
+              Chat<span className="text-mv-rose">Restore</span>
+            </span>
             <button
               onClick={newThread}
               aria-label="New chat"
@@ -416,6 +484,66 @@ export function Workspace({
             New chat
           </button>
 
+          {/* Search is real -- it narrows the chat list below. Everything
+              under it is in COMING_SOON_NAV and admits as much. */}
+          <button
+            onClick={() => {
+              setSearchOpen((open) => !open)
+              setSearch('')
+            }}
+            aria-expanded={searchOpen}
+            className="mx-2.5 mt-0.5 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#ececec] hover:bg-[#2f2f2f]"
+          >
+            <span className="flex h-6 w-6 items-center justify-center">
+              <Search className="h-4 w-4" />
+            </span>
+            Search
+          </button>
+
+          {searchOpen && (
+            <div className="mx-2.5 mt-1">
+              <label className="sr-only" htmlFor="chat-search">
+                Search your chats
+              </label>
+              {/* Revealed by the user's own click on "Search", so focus follows them into it. */}
+              <input
+                id="chat-search"
+                // eslint-disable-next-line jsx-a11y/no-autofocus
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search your chats"
+                className="w-full rounded-lg bg-[#2f2f2f] px-2.5 py-2 text-sm text-white placeholder:text-[#8f8f8f] focus:outline-none focus:ring-1 focus:ring-mv-rose"
+              />
+            </div>
+          )}
+
+          <ul className="mt-0.5 space-y-0.5 px-2.5">
+            {WORKSPACE_NAV.map((item) => {
+              const Icon = NAV_ICONS[item.icon]
+              return (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#ececec] hover:bg-[#2f2f2f]"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {/* The page is real; the pill now means the model behind it
+                      is not answering yet, which the page itself explains. */}
+                  {item.status === 'preview' && (
+                    <span className="shrink-0 rounded-full border border-white/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[#8f8f8f]">
+                      Soon
+                    </span>
+                  )}
+                </Link>
+              </li>
+              )
+            })}
+          </ul>
+
           <nav className="mt-4 flex-1 overflow-y-auto px-2.5">
             <p className="px-2.5 pb-2 text-xs font-medium text-[#8f8f8f]">Chats</p>
             {paused ? (
@@ -423,12 +551,14 @@ export function Workspace({
                 Your conversations are paused. Enter a verification code to see them.
               </p>
             ) : (
-              conversations.length === 0 && (
-                <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">Nothing here yet.</p>
+              matching(conversations, search).length === 0 && (
+                <p className="px-2.5 py-3 text-xs text-[#8f8f8f]">
+                  {search.trim() ? 'No chats match that.' : 'Nothing here yet.'}
+                </p>
               )
             )}
             <ul className="space-y-0.5">
-              {conversations.map((conversation) => (
+              {matching(conversations, search).map((conversation) => (
                 <li key={conversation.id} className="group relative">
                   <button
                     onClick={() => openThread(conversation.id)}
@@ -470,32 +600,7 @@ export function Workspace({
             </ul>
           </nav>
 
-          {/* Account */}
-          <div className="border-t border-white/10 p-2.5">
-            <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mv-rose text-xs font-semibold text-plum-950">
-                {initials}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">
-                  {user.firstName} {user.lastName}
-                </span>
-                <span className="block text-xs capitalize text-[#8f8f8f]">
-                  {user.tier.toLowerCase()} plan
-                </span>
-              </span>
-            </div>
-            {/* NextAuth's sign-out endpoint is an API route, not a page, so it
-                needs a real navigation -- <Link> would client-route and never
-                hit it. */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a
-              href="/api/auth/signout"
-              className="mt-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b4b4b4] hover:bg-[#2f2f2f]"
-            >
-              <LogOut className="h-4 w-4" /> Sign out
-            </a>
-          </div>
+          <WorkspaceAccountMenu user={user} />
         </div>
       </aside>
 
@@ -521,9 +626,9 @@ export function Workspace({
               onChange={(e) => setModel(e.target.value)}
               className="appearance-none rounded-lg bg-transparent py-1.5 pl-2.5 pr-8 text-sm font-medium text-[#ececec] hover:bg-[#2f2f2f] focus:outline-none"
             >
-              {API_PRICING.map((option) => (
+              {modelOptions(model).map((option) => (
                 <option key={option.model} value={option.model} className="bg-[#2f2f2f]">
-                  {option.model}
+                  {option.label}
                 </option>
               ))}
             </select>
@@ -558,7 +663,9 @@ export function Workspace({
             ) : messages.length === 0 ? (
               <EmptyState firstName={user.firstName} onPick={send} />
             ) : (
-              <div className="space-y-7 py-6">
+              // A log: new replies are announced, and aria-busy holds the announcement
+              // until a streamed reply has finished instead of reading it token by token.
+              <div className="space-y-7 py-6" role="log" aria-label="Conversation" aria-busy={sending}>
                 {messages.map((message) =>
                   message.role === 'user' ? (
                     <div key={message.id} className="flex justify-end">
@@ -637,6 +744,7 @@ export function Workspace({
               ChatRestore offers pastoral guidance, not legal, medical or clinical advice. In immediate
               danger, contact your local emergency number.
             </p>
+            <AiDisclosureNote tone="dark" />
           </div>
         </div>
       </div>
@@ -760,7 +868,7 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
               {s.scripture_references.map((ref) => (
                 <span
                   key={ref}
-                  className="rounded-full bg-mv-rose/15 px-2.5 py-1 text-xs font-medium text-mv-rose"
+                  className="rounded-full bg-mv-rose/15 px-2.5 py-1 text-xs font-medium text-mv-rose-ink"
                 >
                   {ref}
                 </span>
@@ -784,6 +892,8 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
           <p className="italic text-[#b4b4b4]">{s.personalised_prayer}</p>
         </Block>
       )}
+
+      <WebSources sources={s.web_sources} tone="dark" />
 
       {!!s.confirmed_facts?.length && (
         <Block title="What I have understood">

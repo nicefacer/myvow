@@ -37,7 +37,7 @@ export default async function ClientClaimsPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <Scale className="mx-auto h-10 w-10 text-slate-300" />
           <p className="mt-3 text-sm text-slate-500">You have not raised a claim.</p>
-          <p className="mx-auto mt-2 max-w-md text-xs text-slate-400">
+          <p className="mx-auto mt-2 max-w-md text-xs text-slate-500">
             If something you bought was not delivered, or fell short of what you agreed, you can raise a
             claim from the order itself. Your coach answers first; MyVow only steps in if the two of you
             cannot agree.

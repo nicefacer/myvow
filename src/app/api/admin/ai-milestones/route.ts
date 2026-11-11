@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+import { requireAdminSession } from '@/lib/security/admin-guard'
 
 /**
  * Milestone CRUD for the back office.
  *
- * Authorisation is handled in middleware: everything under /api/admin requires
- * an authenticated ADMIN or SUPER_ADMIN that has cleared the code step-up.
+ * Middleware gates everything under /api/admin to an authenticated ADMIN or
+ * SUPER_ADMIN that has cleared the code step-up. Each handler below checks
+ * again against the database, so middleware is not the only gate on an admin
+ * write path -- the same second layer the shop admin routes have.
  */
 
 const milestoneSchema = z.object({
@@ -24,6 +27,9 @@ const milestoneSchema = z.object({
 
 /** Every milestone, drafts included. */
 export async function GET() {
+  const guard = await requireAdminSession()
+  if (!guard.ok) return guard.response
+
   const milestones = await prisma.aiMilestone.findMany({
     orderBy: [{ targetDate: 'asc' }, { sortOrder: 'asc' }],
   })
@@ -32,6 +38,9 @@ export async function GET() {
 
 /** Create a milestone. */
 export async function POST(request: NextRequest) {
+  const guard = await requireAdminSession()
+  if (!guard.ok) return guard.response
+
   const parsed = milestoneSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     return NextResponse.json(

@@ -42,7 +42,7 @@ export function RoleSwitcher() {
     <div className="w-full">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="w-full flex items-center justify-between p-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl transition-colors border border-slate-700 focus:outline-none">
+          <button type="button" aria-label={`Current view: ${currentRole}. Switch view`} className="w-full flex items-center justify-between p-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl transition-colors border border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
             <div className="flex items-center gap-3">
               <div className={`w-8 h-8 rounded-lg ${swatch} flex items-center justify-center`}>
                 <CurrentIcon className="w-4 h-4" />

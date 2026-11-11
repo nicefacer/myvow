@@ -48,22 +48,91 @@ beforeAll(async () => {
   // integration suite they are sensitive to rows any earlier suite left in the
   // shared myvow_test -- a stray cohort can push a bucket over or under the
   // k-anonymity floor and flake the assertions below. Truncating here makes the
-  // suite hermetic regardless of jest's file order. TRUNCATE fires only
-  // statement-level TRUNCATE triggers, so it does not trip the BEFORE-DELETE
-  // append-only guards on escrow_audit_trail / engagement_consents. The
-  // current_database check above is what makes this safe to run.
+  // suite hermetic regardless of jest's file order. The current_database check
+  // above is what makes it safe to run.
+  //
+  // A TRUNCATE is not offered to a row-level trigger, so this used to walk past
+  // every append-only guard in the schema without noticing them. Three of those
+  // tables now also carry a statement-level BEFORE TRUNCATE guard
+  // (20261027154735_append_only_logs_refuse_truncate), which refuses exactly
+  // this, cascades included -- and because case_access_events and
+  // admin_page_grant_events hold Restrict foreign keys on "User", there is no
+  // DELETE that would empty the database instead.
+  //
+  // So the guards are stood down by name for the length of one statement and
+  // put back as they were. Found through pg_trigger rather than listed here, so
+  // a guard added to a fourth table does not quietly stop this working; 32 is
+  // TRIGGER_TYPE_TRUNCATE in Postgres' tgtype bitmask. The whole block is one
+  // statement and therefore one transaction: if the truncation fails partway,
+  // the DISABLE rolls back with it rather than leaving the guards down.
+  //
+  // tgenabled is recorded before anything is disabled and replayed afterwards,
+  // because these guards are ENABLE ALWAYS ('A') and a plain ENABLE would put
+  // them back weaker than they were -- origin-only, and so skipped by any
+  // session that sets session_replication_role.
   await prisma.$executeRawUnsafe(`
     DO $$
-    DECLARE r RECORD;
+    DECLARE
+      g RECORD;
+      r RECORD;
+      stmt TEXT;
+      stand_down TEXT[] := '{}';
+      put_back TEXT[] := '{}';
     BEGIN
+      FOR g IN
+        SELECT c.relname AS table_name, t.tgname AS trigger_name, t.tgenabled AS state
+        FROM pg_trigger t
+        JOIN pg_class c ON c.oid = t.tgrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND NOT t.tgisinternal
+          AND (t.tgtype & 32) <> 0
+      LOOP
+        stand_down := stand_down ||
+          format('ALTER TABLE %I DISABLE TRIGGER %I', g.table_name, g.trigger_name);
+        put_back := put_back || format(
+          'ALTER TABLE %I %s TRIGGER %I',
+          g.table_name,
+          CASE g.state
+            WHEN 'A' THEN 'ENABLE ALWAYS'
+            WHEN 'R' THEN 'ENABLE REPLICA'
+            WHEN 'D' THEN 'DISABLE'
+            ELSE 'ENABLE'
+          END,
+          g.trigger_name
+        );
+      END LOOP;
+
+      FOREACH stmt IN ARRAY stand_down LOOP
+        EXECUTE stmt;
+      END LOOP;
+
       FOR r IN
         SELECT tablename FROM pg_tables
         WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
       LOOP
         EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
       END LOOP;
+
+      FOREACH stmt IN ARRAY put_back LOOP
+        EXECUTE stmt;
+      END LOOP;
     END $$;
   `)
+
+  // The guards are only useful if they came back, and this suite is the one
+  // place in the tree that takes them down.
+  const guards = (await prisma.$queryRawUnsafe(`
+    SELECT c.relname AS table_name, t.tgenabled AS state
+    FROM pg_trigger t
+    JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND NOT t.tgisinternal AND (t.tgtype & 32) <> 0
+  `)) as { table_name: string; state: string }[]
+  const down = guards.filter((g) => g.state === 'D')
+  if (down.length > 0) {
+    throw new Error(`TRUNCATE guards left disabled after the reset: ${down.map((g) => g.table_name).join(', ')}`)
+  }
 
   // Seed above the suppression floor.
   //

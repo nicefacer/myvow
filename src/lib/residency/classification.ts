@@ -112,6 +112,21 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   AiConversation: 'REGIONAL',
   AiChatMessage: 'REGIONAL',
   AiMilestone: 'REGIONAL',
+  // The ChatRestore workspace. All four belong to one identifiable person and
+  // move with them. The folder and the switch hold no counseling material
+  // themselves, but the rule here is whether a row BELONGS to a data subject,
+  // not whether it is sensitive -- a list of the projects somebody opened
+  // describes what they are working through, and a connector row says what
+  // they let the model reach.
+  ChatRestoreProject: 'REGIONAL',
+  ChatRestoreCollection: 'REGIONAL',
+  // Its sealed body is lifted straight out of a counseling conversation, so
+  // this is REGIONAL for the same reason AiChatMessage is.
+  ChatRestoreCollectionItem: 'REGIONAL',
+  ChatRestoreConnector: 'REGIONAL',
+  // What a member agreed to in conversation, sealed from the same material as
+  // AiChatMessage, so it moves with them for the same reason.
+  ConversationAgreement: 'REGIONAL',
   ChatFeedback: 'REGIONAL',
   JournalEntry: 'REGIONAL',
   WeeklyCheckIn: 'REGIONAL',
@@ -234,6 +249,12 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   DiscountRedemption: 'REGIONAL',
   // Platform configuration, identical everywhere.
   PlatformFeeSetting: 'GLOBAL',
+  // The company's own books: expected monthly spend and the bank balance on a
+  // date. Nobody's personal data -- the staff id on each row is who keyed it
+  // in, the same audit metadata PlatformFeeSetting carries -- so one copy
+  // serves every region.
+  FinanceInputSet: 'GLOBAL',
+  CashPositionSnapshot: 'GLOBAL',
   BoostPricing: 'GLOBAL',
   // Roadmap and milestones access. Arguable, so REGIONAL per the rule above: `label` is free
   // text an admin writes to identify the recipient and will in practice hold

@@ -1,0 +1,185 @@
+name: Promote to production
+
+# FINAL APPROVAL -> PRODUCTION -> MONITOR & ROLLBACK
+#
+# Started by a person: Actions -> Promote to production -> Run workflow. Only
+# people with write access to the repository can start it, and they must type
+# the release they are approving. That is the final-approval gate. It works on
+# GitHub Free; on Pro or Team, also add a required reviewer to a "production"
+# environment for a second pair of eyes (docs/ci-cd.md).
+#
+# It refuses any release that did not pass the full pipeline AND reach
+# staging: it promotes exactly the signed image staging is running, never a
+# rebuild.
+#
+# Rollback by hand: run this workflow with "rollback" ticked.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Commit SHA to release (blank = whatever staging is running now)
+        required: false
+        default: ''
+      confirm:
+        description: Type PRODUCTION to confirm
+        required: true
+      rollback:
+        description: Instead of releasing, restore the previous production release
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # move the production branch, push the release tag
+  packages: read
+  checks: read
+  actions: read
+
+jobs:
+  approve:
+    name: Final approval
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      image: ${{ steps.pick.outputs.image }}
+      migrator: ${{ steps.pick.outputs.migrator }}
+    steps:
+      - name: Confirmation
+        if: inputs.confirm != 'PRODUCTION'
+        run: |
+          echo "::error::Type PRODUCTION in the confirm box to release."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - name: Pick the release
+        id: pick
+        if: ${{ !inputs.rollback }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REQUESTED: ${{ inputs.release }}
+        run: |
+          git fetch origin staging main
+          sha="${REQUESTED:-$(git rev-parse origin/staging)}"
+          sha="$(git rev-parse --verify "$sha^{commit}")"
+
+          # It must be on main...
+          git merge-base --is-ancestor "$sha" origin/main \
+            || { echo "::error::$sha is not on main"; exit 1; }
+
+          # ...and its pipeline run must have passed every stage through staging.
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=Deploy%20to%20staging" \
+            --jq '[.check_runs[] | select(.conclusion=="success")] | length')
+          [ "$conclusion" -ge 1 ] \
+            || { echo "::error::$sha has no successful 'Deploy to staging' run -- it never passed the pipeline to staging"; exit 1; }
+
+          image="ghcr.io/${GITHUB_REPOSITORY}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null
+          app_digest=$(docker buildx imagetools inspect "$image:$sha" --format '{{json .Manifest}}' | jq -r .digest)
+          mig_digest=$(docker buildx imagetools inspect "$image-migrator:$sha" --format '{{json .Manifest}}' | jq -r .digest)
+          {
+            echo "sha=$sha"
+            echo "image=$image@$app_digest"
+            echo "migrator=$image-migrator@$mig_digest"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Releasing \`${sha::7}\` to production" >> "$GITHUB_STEP_SUMMARY"
+          echo "Approved by @$ACTOR" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Deploy to production
+    needs: approve
+    if: ${{ !inputs.rollback }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ needs.approve.outputs.sha }}' }
+
+      - uses: ./.github/actions/ssh-deploy
+        with:
+          environment: production
+          image: ${{ needs.approve.outputs.image }}
+          migrator: ${{ needs.approve.outputs.migrator }}
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.DEPLOY_USER }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known-hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Move the production branch and tag the release
+        run: |
+          git push --force origin "HEAD:refs/heads/production"
+          tag="release-$(date -u +%Y%m%d-%H%M)-$(git rev-parse --short HEAD)"
+          git tag "$tag" && git push origin "$tag"
+
+      - uses: actions/setup-node@v4
+        if: env.INDEXNOW_KEY != ''
+        with: { node-version: 20, cache: npm }
+      - name: Tell search engines (IndexNow)
+        if: env.INDEXNOW_KEY != ''
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run seo:indexnow -- --origin="${{ vars.PRODUCTION_URL }}"
+
+  monitor:
+    name: Monitor & roll back
+    needs: [approve, production]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Ten minutes of deep health checks every 20 seconds. Three failures, or
+      # the wrong release answering, rolls production back and turns the run red.
+      - name: Watch production
+        id: watch
+        env:
+          APP_URL: ${{ vars.PRODUCTION_URL }}
+          SHA: ${{ needs.approve.outputs.sha }}
+        run: |
+          failures=0
+          for i in $(seq 1 30); do
+            body=$(curl -fsS --max-time 10 "$APP_URL/api/health?deep=1" || true)
+            if echo "$body" | grep -q "\"release\":\"$SHA\"" && echo "$body" | grep -q '"status":"ok"'; then
+              echo "check $i ok"
+            else
+              failures=$((failures + 1))
+              echo "::warning::check $i failed: ${body:-no response}"
+            fi
+            if [ "$failures" -ge 3 ]; then echo "rollback=true" >> "$GITHUB_OUTPUT"; exit 1; fi
+            sleep 20
+          done
+
+      - name: Roll back
+        if: failure() && steps.watch.outputs.rollback == 'true'
+        uses: ./.github/actions/ssh-deploy
+        with:
+          environment: production
+          rollback: 'true'
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.DEPLOY_USER }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known-hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+
+  manual-rollback:
+    name: Roll back production
+    needs: approve
+    if: ${{ inputs.rollback }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ssh-deploy
+        with:
+          environment: production
+          rollback: 'true'
+          host: ${{ secrets.DEPLOY_HOST }}
+          user: ${{ secrets.DEPLOY_USER }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known-hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}

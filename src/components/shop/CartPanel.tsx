@@ -24,7 +24,7 @@ export function CartPanel({ basePath }: { basePath: string }) {
   if (items.length === 0) {
     return (
       <div className="text-center py-16">
-        <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-gray-400" />
+        <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-gray-500" />
         <h2 className="text-2xl font-bold mb-2">Your cart is empty</h2>
         <p className="text-gray-500 mb-6">Browse the shop to find something you love.</p>
         <Link href={`${basePath}/shop`}><Button>Continue Shopping</Button></Link>
@@ -86,7 +86,7 @@ export function CartPanel({ basePath }: { basePath: string }) {
                   {item.image ? (
                     <Image src={item.image} alt={item.name} fill className="object-cover" />
                   ) : (
-                    <div className="flex items-center justify-center h-full text-gray-400">
+                    <div className="flex items-center justify-center h-full text-gray-500">
                       <ShoppingBag className="h-8 w-8" />
                     </div>
                   )}
@@ -135,7 +135,7 @@ export function CartPanel({ basePath }: { basePath: string }) {
                 Pay for a friend
               </label>
               {isGift && (
-                <Input
+                <Input aria-label="Friend's MyVow account email"
                   type="email"
                   value={beneficiaryEmail}
                   onChange={(e) => setBeneficiaryEmail(e.target.value)}

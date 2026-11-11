@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { moderateTestimonial } from '@/lib/ai/agents'
 import { stripLinks } from '@/lib/text/strip-links'
 import { notifyAdmins } from '@/lib/notifications/emit'
+import { EMAIL_LIMITS, emailRateLimit } from '@/lib/security/email-rate-limit'
 
 const bodySchema = z.object({
   title: z.string().max(160).optional(),
@@ -94,6 +95,10 @@ export async function POST(req: NextRequest) {
     select: { id: true, displayName: true },
   })
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // Each submission emails the admins (notifyAdmins below).
+  const limited = emailRateLimit('testimonial', user.id, EMAIL_LIMITS.memberToStaff)
+  if (limited) return limited
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {

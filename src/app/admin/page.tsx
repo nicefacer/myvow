@@ -11,6 +11,7 @@ import {
   Sparkles,
   ShieldCheck,
   Landmark,
+  ListTodo,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { prismaElevated } from '@/lib/db-elevated'
@@ -162,7 +163,7 @@ export default async function AdminDashboard() {
           </CardHeader>
           <CardContent>
             {recentActivity.length === 0 ? (
-              <p className="text-sm text-gray-400 py-6 text-center">
+              <p className="text-sm text-gray-500 py-6 text-center">
                 No recorded activity yet.
               </p>
             ) : (
@@ -181,7 +182,7 @@ export default async function AdminDashboard() {
                         <p className="text-sm text-gray-500 truncate">
                           {entry.userEmail ?? 'System'}
                         </p>
-                        <p className="text-xs text-gray-400 mt-1">
+                        <p className="text-xs text-gray-500 mt-1">
                           {relativeTime(entry.createdAt)}
                         </p>
                       </div>
@@ -200,6 +201,10 @@ export default async function AdminDashboard() {
           </CardHeader>
           <CardContent className="grid gap-3">
             {[
+              // First row: the planning documents behind what gets built next.
+              // It is the page an administrator looks for when deciding what to
+              // work on, which is the question this dashboard is open to answer.
+              { label: 'To Do NEXT', href: '/admin/to-do-next', icon: ListTodo },
               { label: 'Mission-Critical Metrics', href: '/admin/mission-critical', icon: TrendingUp },
               { label: 'FinanceReport', href: '/admin/finance-report', icon: Landmark },
               { label: 'ChatRestore Revenue', href: '/admin/chatrestore-revenue', icon: Sparkles },

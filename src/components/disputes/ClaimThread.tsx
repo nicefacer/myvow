@@ -135,7 +135,7 @@ export function ClaimThread({
             placeholder="Say what you mean plainly. This is read by the other person, and by MyVow if it comes to us."
           />
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400">{body.trim().length}/4000</span>
+            <span className="text-xs text-slate-500">{body.trim().length}/4000</span>
             <button
               type="button"
               onClick={send}

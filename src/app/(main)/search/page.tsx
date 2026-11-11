@@ -39,7 +39,7 @@ export default function SearchPage() {
           <h1 className="text-4xl font-bold font-serif mb-6">Search MyVow</h1>
           <div className="max-w-2xl mx-auto relative">
             <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-            <Input
+            <Input aria-label="Search the site"
               placeholder="Search products, blog posts, events, programs..."
               className="pl-12 pr-10 py-6 text-lg bg-white text-gray-900 border-0"
               value={query}
@@ -118,7 +118,7 @@ export default function SearchPage() {
                             <span className="font-medium">{e.title}</span>
                             {e.location && <p className="text-xs text-gray-500">{e.location}</p>}
                           </div>
-                          <span className="text-sm text-gray-400">{new Date(e.startDate).toLocaleDateString()}</span>
+                          <span className="text-sm text-gray-500">{new Date(e.startDate).toLocaleDateString()}</span>
                         </CardContent>
                       </Card>
                     </Link>

@@ -103,7 +103,7 @@ export default async function ClientDashboardOverview() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 bg-mv-mist border border-mv-rose/30 px-4 py-2 rounded-xl shadow-sm">
-            <Sparkles className="w-5 h-5 text-mv-rose" />
+            <Sparkles className="w-5 h-5 text-mv-rose-ink" />
             <span className="font-bold text-plum-950 tracking-wide text-sm">{plan} PLAN</span>
           </div>
           {plan !== 'MIRACLE' && (
@@ -169,7 +169,7 @@ export default async function ClientDashboardOverview() {
                 <span className="text-sm font-medium text-slate-700 group-hover:text-mv-plum">
                   {item.label}
                 </span>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-mv-rose" />
+                <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-mv-rose-ink" />
               </Link>
             ))}
           </div>
