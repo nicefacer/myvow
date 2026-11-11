@@ -133,6 +133,51 @@ export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
     downloadName: 'MyVow-First-Paid-Customers-Playbook.md',
   },
   {
+    slug: 'myvow-launch-sales-and-pricing',
+    title: 'Launch Sales Templates, Pricing Review and Break-Even',
+    kicker: 'Go-to-market · Launch',
+    status: 'PROPOSAL',
+    dated: '11 November 2026',
+    summary:
+      'The exact words to turn a free member into a paying one and to move a coach’s practice onto Matrimony+, set against what competitors charge and where the market is heading to 2027. It reviews every price against what the code enforces, works out break-even, and gives the route to the first paying customer.',
+    decides:
+      'Whether to change the price list before launch. It recommends removing or building the paid features the code does not enforce, adding annual plans, a trial and promotion codes, a daily ceiling on free messages, and a lower fee for clients a coach brings with them. Each of those is an owner decision; nothing has been changed.',
+    nextStep:
+      'Decide the seven findings in section 2 before launch day, starting with the paid features that are advertised but not enforced, then run the three first-customer routes in section 4 in the week after launch.',
+    contents: [
+      'Competitors and their prices, and the market to 2027, with sources to re-check',
+      'Pricing review: what each plan promises against what the code enforces, and seven findings',
+      'Break-even: what one customer leaves each month, how many cover $500 to $2,000, and a month-by-month projection',
+      'Three routes to the first paying customer',
+      'Free-to-paid templates: the cap screen, a five-email sequence, a WhatsApp founding offer and objections',
+      'Coach templates: first email, 20-minute demo, migration offer, client message, follow-ups and objections',
+    ],
+    file: 'myvow-launch-sales-and-pricing.md',
+    downloadName: 'MyVow-Launch-Sales-and-Pricing.md',
+  },
+  {
+    slug: 'chatrestore-app-300k-growth-plan',
+    title: 'ChatRestore App: 300,000 Downloads Without Paid Ads',
+    kicker: 'Growth · Mobile app',
+    status: 'PROPOSAL',
+    dated: '11 November 2026',
+    summary:
+      'A twelve-month plan for the ChatRestore mobile app to reach 300,000 combined App Store and Google Play downloads with no paid advertising, and to turn 2.5% to 4% of them into subscribers. It says plainly where the target is a stretch and what has to be true for it to hold.',
+    decides:
+      'How the app is built for growth before it ships: an onboarding quiz, a seven-day trial, an annual plan shown first, regional prices and built-in sharing. It also commits a daily short-video routine and a church roll-out, and widens the audience beyond the US for volume.',
+    nextStep:
+      'Agree the five app requirements in the "what the app must do" section with whoever builds the app, then start the short-video routine now on the web product so the formats are proven before the app launches.',
+    contents: [
+      'The honest starting point: what makes 300,000 hard and where the volume has to come from',
+      'Downloads by quarter and by channel, and subscribers by region',
+      'Six channels with templates: short video, store search, churches, in-app sharing, web and ambassadors',
+      'The conversion funnel to hit, the paywall wording and the messages that bring people back',
+      'A weekly routine, milestones, and when to change course',
+    ],
+    file: 'chatrestore-app-300k-growth-plan.md',
+    downloadName: 'ChatRestore-App-300k-Growth-Plan.md',
+  },
+  {
     slug: 'myvow-directory-submissions',
     title: '150 Directories to Submit MyVow To',
     kicker: 'Growth · Get found',

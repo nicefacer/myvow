@@ -1,0 +1,28 @@
+{
+  "chatrestore": {
+    "hook": 5.644,
+    "type": 0.815,
+    "answer": 10.412,
+    "crisis": 4.501,
+    "handoff": 6.11,
+    "private": 2.696,
+    "cta": 5.666
+  },
+  "coaches": {
+    "hook": 10.893,
+    "oneplace": 4.035,
+    "yours": 3.638,
+    "escrow": 5.257,
+    "between": 7.757,
+    "fee": 8.992,
+    "cta": 4.09
+  },
+  "plans": {
+    "hook": 10.03,
+    "basic": 7.774,
+    "stander": 12.111,
+    "miracle": 6.566,
+    "crisis": 3.814,
+    "cta": 3.049
+  }
+}
