@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/components/ui/use-toast'
 import { Loader2, Building2 } from 'lucide-react'
+import { useCookieChoice } from '@/components/legal/useCookieChoice'
 import { resolveDestination } from '@/lib/portal-home'
 import { encodeNext } from '@/lib/callback-url'
 import { CapCaptcha, resetCap } from '@/components/auth/CapCaptcha'
@@ -57,6 +58,24 @@ interface LoginFormProps {
   trustDays?: number
 }
 
+/**
+ * Whether to offer the "remember this device" box.
+ *
+ * Two gates, and both have to pass. `trustDays > 0` is server policy
+ * (AUTH_TRUSTED_DEVICE_DAYS); the cookie choice is the viewer's, recorded by
+ * the cookie dialog. An undecided viewer counts as a decline -- they are being
+ * asked right now, and offering the box while the dialog is still up would
+ * make the dialog decorative.
+ *
+ * `ready` keeps it off until the client has read localStorage, which the
+ * server cannot see. The box therefore appears a beat after hydration rather
+ * than being rendered on the server and then withdrawn.
+ */
+function useOfferRememberDevice(trustDays: number): boolean {
+  const { choice, ready } = useCookieChoice()
+  return trustDays > 0 && ready && choice === 'accepted'
+}
+
 export function LoginForm({
   title,
   callbackUrl,
@@ -75,6 +94,8 @@ export function LoginForm({
   // Opt-in: a first sign-in on a shared or library machine must not trust that
   // browser unless the member chose it.
   const [remember, setRemember] = useState(false)
+  // Server policy AND the viewer's cookie choice. See useOfferRememberDevice.
+  const offerRemember = useOfferRememberDevice(trustDays)
   const router = useRouter()
   const searchParams = useSearchParams()
   const { toast } = useToast()
@@ -173,7 +194,7 @@ export function LoginForm({
       // only an opaque deep-link token rides along, never the readable path.
       const handoff = new URLSearchParams()
       if (nextToken) handoff.set('next', nextToken)
-      handoff.set('remember', trustDays > 0 && remember ? '1' : '0')
+      handoff.set('remember', offerRemember && remember ? '1' : '0')
       router.push(`/auth/verify?${handoff.toString()}`)
     } catch {
       toast({
@@ -234,7 +255,7 @@ export function LoginForm({
         </div>
 
         <div className="flex items-center justify-between">
-          {trustDays > 0 ? (
+          {offerRemember ? (
             <label htmlFor="remember-me" className="flex items-center gap-2 text-sm text-mv-ink/70">
               <input
                 id="remember-me"

@@ -152,6 +152,13 @@ function registryPageFor(pathname: string, routePath: string, isAdminApi: boolea
  * src/lib/footer-links.ts -- a policy in one and not the other is a footer
  * link that 404s on the product subdomains, which is the failure
  * `__tests__/legal-footer-links.test.ts` fails the build on.
+ *
+ * The three retired addresses (/site-terms, /legal, /npp) stay in the list
+ * even though no footer links them. Each is a published URL whose page now
+ * redirects into the document that absorbed it, and a path missing from here
+ * is rewritten into the subdomain's own tree -- so dropping them would turn
+ * the redirects into 404s on exactly the two hosts nobody tests on. /npp
+ * matters most: the HIPAA posting requirement is why that address exists.
  */
 const SHARED_PATHS = [
   '/api',
@@ -162,8 +169,7 @@ const SHARED_PATHS = [
   '/forgot-password',
   '/unauthorized',
   '/contact',
-  '/legal',
-  '/site-terms',
+  // The six published policies.
   '/terms',
   '/consumer-terms',
   '/commercial-terms',
@@ -174,9 +180,12 @@ const SHARED_PATHS = [
   '/responsible-ai',
   '/privacy',
   '/cookie-preferences',
-  '/npp',
   '/refund',
   '/responsible-disclosure',
+  // Retired addresses whose pages redirect into the above.
+  '/site-terms',
+  '/legal',
+  '/npp',
 ]
 
 function isSharedPath(pathname: string): boolean {

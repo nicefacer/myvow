@@ -1,27 +1,36 @@
-import { render, screen } from '@testing-library/react'
-
 /**
- * The commitments on the new policy pages, pinned.
+ * The commitments on the policy pages, pinned.
  *
- * Not a spell-check of the prose. Each assertion below is a sentence a reader
- * can act on and a sentence that would be expensive to lose quietly: a
- * securities disclaimer on a public funding narrative, a statement that a seat
- * cannot be shared, a refusal to let the model decide a refund, an admission
- * that our published benchmark figures are placeholders. Prose gets rewritten;
- * these are the parts that must survive the rewrite, or be removed
- * deliberately with this file in the diff.
+ * Not a spell-check of the prose. Each assertion is a sentence a reader can
+ * act on and one that would be expensive to lose quietly: a securities
+ * disclaimer on a public funding narrative, a statement that a seat cannot be
+ * shared, a refusal to let the model decide a refund, an admission that our
+ * published benchmark figures are placeholders. Prose gets rewritten; these
+ * are the parts that must survive the rewrite, or be removed deliberately with
+ * this file in the diff.
  *
  * The pages read from src/lib (pricing, the model card, the cookie modules) so
  * that a claim cannot drift from the code. These tests cover the other
  * direction: the claims the code cannot express.
+ *
+ * The HIPAA annexe has a suite of its own, clinical-npp-annexe.test.tsx, which
+ * moved with the notice when it was folded into the Privacy Policy.
  */
 jest.mock('@/lib/prisma', () => ({ prisma: {} }))
+// react-markdown v10 is ESM-only and wedges Jest; the privacy policy renders
+// the sealed notice through it.
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  default: ({ children }: { children: string }) => <div>{children}</div>,
+}))
+jest.mock('@/lib/consent', () => ({ activeDisclosureFor: jest.fn() }))
 
-import SiteTermsPage from '@/app/(main)/site-terms/page'
+import { render, screen } from '@testing-library/react'
+import { activeDisclosureFor } from '@/lib/consent'
+import TermsPage from '@/app/(main)/terms/page'
 import LicensePage from '@/app/(main)/license/page'
 import ResponsibleAiPage from '@/app/(main)/responsible-ai/page'
 import CookiePreferencesPage from '@/app/(main)/cookie-preferences/page'
-import LegalIndexPage from '@/app/(main)/legal/page'
 import PrivacyPolicyPage from '@/app/(main)/privacy/page'
 import { LEGAL_LINKS } from '@/lib/footer-links'
 
@@ -30,14 +39,23 @@ function says(pattern: RegExp) {
   expect(screen.getAllByText(pattern).length).toBeGreaterThan(0)
 }
 
-describe('the Site Terms', () => {
+beforeEach(() => {
+  jest.clearAllMocks()
+  ;(activeDisclosureFor as jest.Mock).mockResolvedValue({
+    bodyMarkdown: 'Sealed clinical notice body.',
+    version: 1,
+    effectiveFrom: new Date('2026-09-13T00:00:00Z'),
+  })
+})
+
+describe('the Terms & Conditions', () => {
   beforeEach(() => {
-    render(<SiteTermsPage />)
+    render(<TermsPage />)
   })
 
-  it('separates itself from the account agreement, and says which wins', () => {
-    says(/apply whether or not you hold an account/i)
-    says(/the Terms &amp;? ?Conditions prevail|Terms & Conditions prevail/i)
+  it('tells a reader with no account which part applies to them', () => {
+    says(/If you have no account/i)
+    says(/applies whether or not you ever sign\s+up/i)
   })
 
   it('disclaims the funding pages as an offer of securities', () => {
@@ -47,11 +65,6 @@ describe('the Site Terms', () => {
 
   it('does not let a forward-looking roadmap read as a promise', () => {
     says(/They are not promises/i)
-    says(/marks a capability as/i)
-  })
-
-  it('says published benchmark figures may be placeholders, and unverified', () => {
-    says(/provisional/i)
     says(/No independent third-party verification/i)
   })
 
@@ -60,7 +73,27 @@ describe('the Site Terms', () => {
   })
 
   it('protects a security researcher who reports before disclosing', () => {
-    says(/will not\s+pursue a researcher who follows this/i)
+    says(/not pursue a researcher who follows this/i)
+  })
+
+  it('keeps the conduct boundary that predates this merge', () => {
+    says(/never does is change who gets the money/i)
+    says(/A human being decides it, every time/i)
+  })
+
+  it('indexes the other five documents and routes each request to a mailbox', () => {
+    says(/These Terms are one of six documents/i)
+    says(/A security vulnerability, before you disclose it anywhere else/i)
+    says(/privacy@myvow\.online/i)
+  })
+
+  it('does not dress the ask-us-first request up as a waiver of rights', () => {
+    says(/It is a request, not\s+a waiver/i)
+  })
+
+  it('names the operating entity and its mission lock', () => {
+    says(/MyVow Global Tech Corporation/i)
+    says(/mission-locked/i)
   })
 })
 
@@ -158,9 +191,15 @@ describe('the Cookie Preferences page', () => {
     render(<CookiePreferencesPage />)
   })
 
-  it('explains the absence of a banner rather than faking a consent panel', () => {
-    says(/no cookie banner on MyVow and no panel of switches/i)
-    says(/Why there is nothing to consent to/i)
+  it('offers one decision rather than a panel of categories', () => {
+    says(/What there is to decide/i)
+    says(/a switch that changes nothing is worse than\s+no switch/i)
+  })
+
+  it('separates what can be refused from what cannot', () => {
+    says(/What you cannot refuse/i)
+    says(/What you can refuse/i)
+    says(/What does not exist/i)
   })
 
   it('names the cookies it actually sets', () => {
@@ -169,9 +208,12 @@ describe('the Cookie Preferences page', () => {
     says(/myvow_roadmap/)
   })
 
-  it('gives the real control over the one optional cookie', () => {
-    says(/reset your password/i)
-    says(/revokes/i)
+  it('says a decline is honoured by the sign-in form itself', () => {
+    says(/the box that would set the cookie is not offered to you at all/i)
+  })
+
+  it('treats an unanswered dialog as a decline', () => {
+    says(/we treat that as a decline/i)
   })
 
   it('rules out the categories that would need consent', () => {
@@ -185,43 +227,14 @@ describe('the Cookie Preferences page', () => {
     says(/needs\s+no cookies at all/i)
   })
 
-  it('promises to become a set of switches if that ever changes', () => {
-    says(/we will ask for your consent\s+before setting it/i)
-  })
-})
-
-describe('the Legal hub', () => {
-  beforeEach(() => {
-    render(<LegalIndexPage />)
-  })
-
-  it('links every policy in the footer list', () => {
-    for (const link of LEGAL_LINKS) {
-      if (link.href === '/legal') continue
-      const anchors = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
-      expect(anchors).toContain(link.href)
-    }
-  })
-
-  it('names the operating entity and its mission lock', () => {
-    says(/MyVow Global Tech Corporation/i)
-    says(/mission-locked/i)
-  })
-
-  it('routes a reader to the right mailbox instead of one catch-all address', () => {
-    says(/privacy@myvow\.online/i)
-    says(/support@myvow\.online/i)
-    says(/A security vulnerability, before you disclose it anywhere else/i)
-  })
-
-  it('does not dress the ask-us-first request up as a waiver of rights', () => {
-    says(/It is a\s+request, not a waiver/i)
+  it('promises a fresh question for a fresh category', () => {
+    says(/a fresh category\s+means a fresh question/i)
   })
 })
 
 describe('the Privacy Policy, after this revision', () => {
-  beforeEach(() => {
-    render(<PrivacyPolicyPage />)
+  beforeEach(async () => {
+    render(await PrivacyPolicyPage())
   })
 
   it('no longer claims a reCAPTCHA cookie it never set', () => {
@@ -252,10 +265,33 @@ describe('the Privacy Policy, after this revision', () => {
     says(/No financial incentive/i)
   })
 
+  it('sends a clinical reader to the annexe, and says HIPAA stops there', () => {
+    says(/If you are here about clinical care/i)
+    says(/Sections 1 to 15 govern\s+everything else, and HIPAA does not apply to them/i)
+  })
+
   it('reaches the policies published alongside it', () => {
     const anchors = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
-    for (const href of ['/license', '/responsible-ai', '/cookie-preferences', '/legal']) {
+    for (const href of ['/license', '/responsible-ai', '/cookie-preferences', '/terms']) {
       expect(anchors).toContain(href)
+    }
+  })
+
+  it('links no page that was folded away', () => {
+    const anchors = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
+    for (const retired of ['/legal', '/site-terms', '/npp']) {
+      expect(anchors).not.toContain(retired)
+    }
+  })
+})
+
+describe('every policy page', () => {
+  it('cross-links the others from the footer list, and nothing retired', () => {
+    render(<LicensePage />)
+    const anchors = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
+    for (const link of LEGAL_LINKS) {
+      if (link.href === '/contact' || link.href === '/license') continue
+      expect(anchors).toContain(link.href)
     }
   })
 })

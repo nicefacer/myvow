@@ -1,6 +1,7 @@
 import { Inter, Playfair_Display } from 'next/font/google'
 import './globals.css'
 import { headers } from 'next/headers'
+import { CookieConsent } from '@/components/legal/CookieConsent'
 import { COMPANY } from '@/lib/company'
 import { DEFAULT_SHARE_IMAGE, DEFAULT_SHARE_IMAGE_SIZE } from '@/lib/seo'
 
@@ -80,6 +81,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Skip to main content
         </a>
         {children}
+        {/*
+          Mounted on the ROOT layout, not on (main): cookies are set at
+          sign-in, which happens under /auth, and the product subdomains have
+          layouts of their own. One mount here covers all of them, and the
+          dialog renders nothing once the viewer has answered.
+        */}
+        <CookieConsent />
       </body>
     </html>
   )

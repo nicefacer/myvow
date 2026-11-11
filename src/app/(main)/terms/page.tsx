@@ -2,15 +2,63 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { chatrestoreSiteHref } from '@/lib/site-urls'
 import { LegalPage } from '@/components/legal/LegalPage'
+import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { COMPANY, companyUrl } from '@/lib/company'
 
+/**
+ * One terms document: the account agreement, the website terms, and the index
+ * of everything else we publish.
+ *
+ * It was three pages for a day -- /terms, /site-terms and a /legal hub -- and
+ * consolidating them was asked for. Both of the others are folded in whole:
+ * the website terms as section 18, the directory and the mailbox table as
+ * sections 19 and 20. Their old addresses redirect here.
+ *
+ * Sections 1 to 17 are UNCHANGED, including the lettered ones (5a, 8.3a, 16a,
+ * 16b, 16c). That is the point of appending rather than reorganising: this
+ * repository cites terms sections by number from the Refund Policy, the
+ * License, the Responsible AI Policy and the Privacy Policy, the lettering
+ * itself is the trace of earlier amendments, and a section number is the kind
+ * of thing that gets quoted in an email or a dispute. Renumbering would have
+ * silently repointed every one of those citations.
+ */
 export const metadata: Metadata = {
   alternates: { canonical: companyUrl('/terms') },
   title: 'Terms & Conditions · MyVow',
   description:
-    'The agreement between you and MyVow: what the service is, what it is not, what you may do with it, and how subscriptions work.',
+    'The agreement between you and MyVow: what the service is, what it is not, what you may do with it, how subscriptions work, the terms for using this website, and where to write about each kind of request.',
 }
+
+/**
+ * The contents list. Long documents need one, and this one is now long enough
+ * that a reader looking for the crisis section or the billing section should
+ * not have to scroll for it. Each entry matches an `id` on the heading below.
+ */
+const CONTENTS: { href: string; label: string }[] = [
+  { href: '#agreement', label: '1. This agreement' },
+  { href: '#eligibility', label: '2. Eligibility' },
+  { href: '#accounts', label: '3. Your account' },
+  { href: '#not-professional-advice', label: '4. What ChatRestore is, and is not' },
+  { href: '#acceptable-use', label: '5. Acceptable use' },
+  { href: '#conduct', label: '5a. How you treat other people' },
+  { href: '#your-content', label: '6. Your content' },
+  { href: '#our-content', label: '7. Our content' },
+  { href: '#subscriptions', label: '8. Subscriptions and payment' },
+  { href: '#coaches', label: '9. Coaches and third-party practitioners' },
+  { href: '#availability', label: '10. Availability' },
+  { href: '#warranties', label: '11. Disclaimer of warranties' },
+  { href: '#liability', label: '12. Limitation of liability' },
+  { href: '#indemnity', label: '13. Indemnity' },
+  { href: '#termination', label: '14. Suspension and termination' },
+  { href: '#changes', label: '15. Changes to these Terms' },
+  { href: '#law', label: '16. Governing law and disputes' },
+  { href: '#general', label: '17. General' },
+  { href: '#website', label: '18. Using this website' },
+  { href: '#directory', label: '19. The other policies' },
+  { href: '#mailboxes', label: '20. Which mailbox to write to' },
+  { href: '#contact', label: '21. Contact' },
+]
 
 export default function TermsPage() {
   return (
@@ -18,8 +66,24 @@ export default function TermsPage() {
       selfHref="/terms"
       dateLine="Last updated: 6 November 2026 (section 4a added)"
       title="Terms & Conditions"
-      subtitle="The agreement between you and MyVow. Please read section 4 carefully — it explains what ChatRestore is not, and when you must seek help elsewhere."
+      subtitle="The agreement between you and MyVow, the terms for using this website, and where to write about each kind of request. Please read section 4 carefully — it explains what ChatRestore is not, and when you must seek help elsewhere."
     >
+      <nav aria-label="Contents" className="not-prose mb-12 rounded-2xl border border-mv-plum/15 bg-white/60 p-5 sm:p-6">
+        <p className="mb-3 text-sm font-semibold text-mv-plum">Contents</p>
+        <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+          {CONTENTS.map((item) => (
+            <li key={item.href}>
+              <a
+                href={item.href}
+                className="text-sm text-mv-ink/70 underline decoration-mv-plum/25 hover:text-mv-plum"
+              >
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
       <h2 id="agreement">1. This agreement</h2>
       <p>
         These Terms form a binding agreement between you and <strong>{LEGAL.legalName}</strong>
@@ -30,6 +94,13 @@ export default function TermsPage() {
       <p>
         By creating an account or using the Service you accept these Terms. If you do not accept
         them, do not use the Service.
+      </p>
+      <p>
+        <strong>If you have no account</strong>, most of what follows does not apply to you: you
+        have agreed to no subscription and opened no account. What governs your reading of this
+        website is <a href="#website">section 18</a>, and it applies whether or not you ever sign
+        up. Section 19 indexes our other policies, and section 20 says where to write about each
+        kind of request.
       </p>
 
       <h2 id="eligibility">2. Eligibility</h2>
@@ -408,18 +479,299 @@ export default function TermsPage() {
         <li>Our failure to enforce a right is not a waiver of it.</li>
         <li>You may not assign this agreement; we may assign it as part of a business transfer.</li>
         <li>
-          These Terms, together with the <Link href="/privacy">Privacy Policy</Link> and{' '}
+          These Terms, together with the <Link href="/privacy">Privacy Policy</Link>, the{' '}
+          <Link href="/license">License</Link>, the{' '}
+          <Link href="/responsible-ai">Responsible AI Policy</Link> and the{' '}
           <Link href="/refund">Refund Policy</Link>, are the entire agreement between us.
         </li>
       </ul>
 
-      <h2 id="contact">18. Contact</h2>
+      <h2 id="website">18. Using this website</h2>
+      <p>
+        This section governs the {LEGAL.product} website and its product sites, including the
+        ChatRestore and Matrimony+ sites on our subdomains (the &ldquo;Site&rdquo;). It applies
+        whether or not you hold an account, and you accept it by using the Site. Where you do hold
+        an account and this section overlaps with sections 1 to 17, those sections prevail.
+      </p>
+
+      <h3>18.1 What you may do</h3>
+      <p>
+        You may read the Site, print or save pages for your own reference, and share links to it.
+        You may quote short extracts with attribution to {LEGAL.product} and a link to the page you
+        took them from. That is a courtesy you need no permission for; everything beyond it does.
+      </p>
+
+      <h3>18.2 What you may not do</h3>
+      <ul>
+        <li>
+          Copy, republish, mirror, frame or redistribute substantial parts of the Site, or present
+          it as your own.
+        </li>
+        <li>
+          Scrape or crawl the Site, or use automated means to collect its content, beyond the
+          ordinary reading a browser does. This includes collecting it to train or evaluate a
+          machine-learning model, which we do not permit and which no robots file on this Site
+          should be read as allowing.
+        </li>
+        <li>
+          Probe, scan or test the security of the Site, bypass a rate limit, a captcha or an access
+          gate, or attempt to reach a page you have not been given access to. Responsible
+          disclosure is welcome and is covered by 18.7.
+        </li>
+        <li>Interfere with the Site&apos;s operation, or place an unreasonable load on it.</li>
+        <li>
+          Use the Site, or anything taken from it, to build a competing product, or to represent an
+          affiliation with us that does not exist.
+        </li>
+      </ul>
+
+      <h3>18.3 Our content and our marks</h3>
+      <p>
+        The Site, its design, text, images and the structure of its published material are owned by
+        us or our licensors and protected by copyright. &ldquo;{LEGAL.product}&rdquo;,
+        &ldquo;ChatRestore&rdquo; and &ldquo;Matrimony+&rdquo; are our marks. Nothing on the Site
+        grants you a licence to use them, and 18.1 is the full extent of what you may do without
+        asking. What a paying customer may do is set out in the{' '}
+        <Link href="/license">License</Link>.
+      </p>
+      <p>
+        Scripture quoted across the Site and inside ChatRestore is the{' '}
+        <strong>World English Bible</strong>, which is in the public domain. We quote no
+        copyright-restricted translation. Third-party names and marks that appear on the Site belong
+        to their owners and are used to identify them, not to imply a relationship.
+      </p>
+
+      <h3>18.4 The Site is not advice</h3>
+      <p>
+        Everything published here &mdash; articles, programme descriptions, the model card, teaching
+        material &mdash; is general information. It is not therapy, medical advice, legal advice or
+        financial advice, and reading it creates no professional relationship between us.
+      </p>
+      <p>
+        <strong>
+          If you are in immediate danger, or you are considering harming yourself or someone else,
+          contact your local emergency number or a crisis line now.
+        </strong>{' '}
+        The Site is not monitored in real time and must never be relied on as a route to emergency
+        help.
+      </p>
+
+      <h3>18.5 Funding material and forward-looking statements</h3>
+      <p>
+        Parts of this Site describe what we intend to build, what we are raising to build it, and
+        how we expect the product to perform. Those pages &mdash; including the ChatRestore funding
+        pages and the investor deck &mdash; are published for information only.
+      </p>
+      <p>
+        <strong>
+          Nothing on this Site is an offer to sell, or a solicitation of an offer to buy, any
+          security.
+        </strong>{' '}
+        No offer will be made except through documents delivered directly to an eligible investor,
+        and any such offer is governed by those documents and not by anything published here.
+      </p>
+      <p>
+        Forward-looking statements &mdash; roadmaps, projections, timelines, planned capabilities
+        &mdash; describe what we currently intend. They are not promises, they rest on assumptions
+        that may prove wrong, and we are under no obligation to update them. Where a page marks a
+        capability as <em>planned</em> or <em>in development</em>, it is not available and you must
+        not buy on the strength of it.
+      </p>
+      <p>
+        <strong>Published measurements.</strong> The ChatRestore model card publishes benchmark and
+        safety-evaluation figures. Where a figure is marked provisional, it is a placeholder
+        describing the shape of the evaluation rather than a result we have measured, and the page
+        says so on its face. No independent third-party verification of our evaluations has been
+        carried out. Our <Link href="/responsible-ai">Responsible AI Policy</Link> explains how we
+        report them.
+      </p>
+
+      <h3>18.6 Links, third-party material, availability and accuracy</h3>
+      <p>
+        The Site links to pages we do not control &mdash; a coach&apos;s own site, a payment
+        provider, a crisis line, a third party we have cited. We link them because they are useful,
+        not because we have audited them, and we are not responsible for their content or their
+        privacy practices. Material submitted by someone other than us &mdash; a coach&apos;s
+        profile, a community post, a review &mdash; is that person&apos;s, not ours. We moderate,
+        but we do not endorse it.
+      </p>
+      <p>
+        We try to keep the Site accurate and available, and we do not guarantee either. Pages may be
+        out of date, a price shown here may have changed, and we may alter or withdraw any page
+        without notice. Where a price matters, the price that applies is the one shown at checkout.
+        To the fullest extent permitted by law the Site is provided{' '}
+        <strong>&ldquo;as is&rdquo;</strong>, on the same basis and subject to the same limits as
+        sections 11 and 12.
+      </p>
+
+      <h3>18.7 Reporting a problem with the Site</h3>
+      <ul>
+        <li>
+          <strong>Copyright:</strong> as set out in 16b.
+        </li>
+        <li>
+          <strong>Security.</strong> If you find a vulnerability, report it to{' '}
+          <strong>{LEGAL.supportContact}</strong> before disclosing it anywhere else, and give us a
+          reasonable chance to fix it. Do not access another person&apos;s data, degrade the
+          service, or run a test that could harm a member in order to demonstrate a finding. We will
+          not pursue a researcher who follows this.
+        </li>
+        <li>
+          <strong>Anything else:</strong> mistakes, broken pages and complaints,{' '}
+          <Link href="/contact">contact us</Link>.
+        </li>
+      </ul>
+
+      <h2 id="directory">19. The other policies</h2>
+      <p>
+        These Terms are one of six documents. Each of the others decides something this one does
+        not, so here is which answers what:
+      </p>
+      <dl>
+        <div>
+          <dt>
+            <Link href="/license">
+              <strong>License</strong>
+            </Link>
+          </dt>
+          <dd>
+            What you may do with what we sell: the grant on individual plans, how seats and church
+            plans work, what no plan includes, who owns the model output, and the third-party
+            licences underneath. Section 7 above grants the licence; this is the detail of it.
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <Link href="/privacy">
+              <strong>Privacy Policy</strong>
+            </Link>
+          </dt>
+          <dd>
+            Everything we collect and why, our legal basis for each purpose, our sub-processors,
+            international transfers, retention, security, automated decision-making, and your rights
+            with the timescales we answer in. Its annexe is the HIPAA Notice of Privacy Practices
+            for care with a licensed clinical therapist.
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <Link href="/cookie-preferences">
+              <strong>Cookie Preferences</strong>
+            </Link>
+          </dt>
+          <dd>
+            Every cookie we set, which of them you can refuse, and the control that does it. We run
+            no analytics, advertising or cross-site tracking cookies.
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <Link href="/responsible-ai">
+              <strong>Responsible AI Policy</strong>
+            </Link>
+          </dt>
+          <dd>
+            How ChatRestore is built and what is not built yet, what the safety layer does, what the
+            model is never allowed to decide, what we do and do not train on, how we report
+            evaluations, and how to report a harmful response.
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <Link href="/refund">
+              <strong>Refund Policy</strong>
+            </Link>
+          </dt>
+          <dd>
+            When money comes back, how a dispute between a buyer and a seller is decided, and the
+            evidence it is decided on.
+          </dd>
+        </div>
+      </dl>
+
+      <h2 id="mailboxes">20. Which mailbox to write to</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>What you need</th>
+            <th>Where to write</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              A privacy request &mdash; access, correction, deletion, a copy of your data, or human
+              review of an automated classification
+            </td>
+            <td>
+              <strong>{COMPANY.privacyEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>A HIPAA privacy complaint about clinical care on MyVow</td>
+            <td>
+              <strong>{COMPANY.privacyEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>A copyright or takedown notice</td>
+            <td>
+              <strong>{COMPANY.supportEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>A security vulnerability, before you disclose it anywhere else</td>
+            <td>
+              <strong>{COMPANY.supportEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>A harmful or unsafe ChatRestore response</td>
+            <td>
+              <strong>{COMPANY.supportEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>Licensing &mdash; seats, a church plan, or permission beyond the License</td>
+            <td>
+              <strong>{COMPANY.supportEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>A refund, or a dispute about work delivered</td>
+            <td>
+              <strong>{COMPANY.supportEmail}</strong>
+            </td>
+          </tr>
+          <tr>
+            <td>Anything else</td>
+            <td>
+              <Link href="/contact">The contact form</Link>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Before starting formal proceedings, please write to <strong>{COMPANY.supportEmail}</strong>.
+        Most disputes are resolved that way, and section 16 asks for it first. It is a request, not
+        a waiver: nothing here takes away a right you have under the law where you live, including
+        the right to complain to your data protection supervisory authority or to bring proceedings
+        in your own country.
+      </p>
+
+      <h2 id="contact">21. Contact</h2>
       <p>
         {LEGAL.legalName}
         <br />
         {LEGAL.address}
         <br />
         {LEGAL.supportContact}
+      </p>
+      <p>
+        {COMPANY.legalName} is a {COMPANY.entityType}, registered at {COMPANY.address.formatted}.
+        Telephone: {COMPANY.phone.display}. A Delaware public benefit corporation is
+        mission-locked: the board is required by statute to weigh the stated public benefit
+        alongside shareholder return.
       </p>
     </LegalPage>
   )

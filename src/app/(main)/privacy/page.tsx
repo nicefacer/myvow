@@ -1,20 +1,83 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import ReactMarkdown from 'react-markdown'
 import { LegalPage } from '@/components/legal/LegalPage'
+import { activeDisclosureFor } from '@/lib/consent'
+import { COMPANY } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
 import { TRUSTED_DEVICE_COOKIE } from '@/lib/trusted-device'
 import { companyUrl } from '@/lib/company'
 import { TableScroll } from '@/components/ui/table-scroll'
 
+/**
+ * One privacy document, covering both the platform and the clinical lane.
+ *
+ * The Notice of Privacy Practices used to be its own page at /npp. Folding it
+ * in was asked for, and it is NOT done by retyping the notice here. There is
+ * exactly one notice: the sealed, clinical-only document in the disclosure
+ * ledger, the same row /privacy-notice renders and binds an acknowledgement
+ * to. Section 16 renders that row. A hand-written copy would be a second
+ * notice -- which is the defect the old /npp page was rebuilt to remove, and a
+ * posted notice that differs from the one members acknowledge is worse than
+ * none.
+ *
+ * Three consequences follow, and all three are deliberate:
+ *
+ * - The page is `force-dynamic`. The ledger, not the build, decides which
+ *   version is in force; a statically rendered page would keep posting v1
+ *   after v2 was seeded.
+ * - The sealed notice carries its OWN effective date and version, printed
+ *   inside section 16 rather than in the page's date line. The page's date line
+ *   still dates the hand-written sections. Two disagreeing dates in one header
+ *   is exactly what LegalPage's `dateLine` prop exists to prevent.
+ * - Section 16 states its scope -- the clinical-therapist lane only -- before
+ *   the notice itself. The whole hazard of putting a HIPAA notice inside a
+ *   general privacy policy is a reader concluding that HIPAA governs their
+ *   journal and their ChatRestore conversations. It does not.
+ *
+ * 45 CFR 164.520(c)(3) requires the notice to be posted on the website. It
+ * still is: here, linked from every footer, and /npp redirects to section 16
+ * so the address that was published for it keeps working.
+ */
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   alternates: { canonical: companyUrl('/privacy') },
   title: 'Privacy Policy · MyVow',
   description:
-    'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore.',
+    'How MyVow collects, uses, stores and protects your personal data — including the sensitive information you share with ChatRestore, and the HIPAA Notice of Privacy Practices for care with a licensed clinical therapist.',
 }
 
-export default function PrivacyPolicyPage() {
+/**
+ * Formatted in UTC because effectiveFrom is stored as midnight UTC; a local
+ * time zone west of Greenwich would print the day before the date the sealed
+ * body itself states.
+ */
+function formatEffective(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/** The sealed clinical notice, or null when the ledger cannot be read. */
+async function clinicalNotice() {
+  try {
+    return await activeDisclosureFor('CLINICAL_THERAPIST', 'NOTICE_OF_PRIVACY_PRACTICES')
+  } catch (err) {
+    // Nothing seeded, or the ledger could not be read. Saying so is the only
+    // honest option: any text rendered from here instead would be a notice
+    // nobody sealed.
+    console.error('[privacy] clinical notice unavailable', err)
+    return null
+  }
+}
+
+export default async function PrivacyPolicyPage() {
+  const notice = await clinicalNotice()
   return (
     <LegalPage
       selfHref="/privacy"
@@ -33,6 +96,13 @@ export default function PrivacyPolicyPage() {
         For any privacy question, or to exercise a right described in section 8, contact us at{' '}
         <strong>{LEGAL.privacyContact}</strong>. Our data protection contact is{' '}
         <strong>{LEGAL.dpoContact}</strong>.
+      </p>
+      <p>
+        <strong>If you are here about clinical care</strong> &mdash; sessions with a licensed
+        clinical therapist engaged through MyVow &mdash; the document you want is the{' '}
+        <a href="#clinical-npp">Notice of Privacy Practices</a> in section 16. It is the sealed
+        HIPAA notice, with its own effective date, and it governs that care. Sections 1 to 15 govern
+        everything else, and HIPAA does not apply to them.
       </p>
 
       <h2 id="sensitive-data">2. A note on sensitive data</h2>
@@ -566,9 +636,78 @@ export default function PrivacyPolicyPage() {
         <Link href="/license">License</Link> covering what you may do with what we sell, the{' '}
         <Link href="/responsible-ai">Responsible AI Policy</Link> covering how ChatRestore is built
         and governed, the <Link href="/cookie-preferences">Cookie Preferences</Link> inventory, and
-        our <Link href="/refund">Refund Policy</Link>. Everything we publish is indexed on the{' '}
-        <Link href="/legal">Legal</Link> page.
+        our <Link href="/refund">Refund Policy</Link>. The Terms &amp; Conditions close with an
+        index of everything we publish and the mailbox for each kind of request.
       </p>
+
+      <h2 id="clinical-npp">16. Annexe: Notice of Privacy Practices (clinical care only)</h2>
+      <p>
+        <strong>What this annexe covers, and what it does not.</strong> MyVow has one lane in which
+        it handles protected health information as a HIPAA covered entity: care you receive from a{' '}
+        <strong>licensed clinical therapist</strong> engaged through MyVow. The notice below governs
+        that care and nothing else.
+      </p>
+      <p>
+        It does <strong>not</strong> govern your ChatRestore conversations, your journal, the
+        community, coaching with a non-clinical practitioner, or anything else described in sections
+        1 to 15 above. Those are not clinical care, HIPAA does not apply to them, and this annexe
+        does not extend it to them. Sections 1 to 15 are what govern them.
+      </p>
+      <p>
+        It is printed here as an annexe rather than as a clause because it is a separate legal
+        instrument: a sealed, versioned document with its own effective date, rendered from the
+        record a member acknowledges. Nothing in sections 1 to 15 amends it, and it does not amend
+        them.
+      </p>
+      <p>
+        Two things above therefore do not apply to this annexe. The{' '}
+        <strong>&ldquo;Last updated&rdquo;</strong> date at the top of this page dates the
+        hand-written sections; the notice carries its own effective date, printed below. And where
+        this page warns that operating-entity details are still unset, that warning is about those
+        same hand-written sections &mdash; the notice below is sealed, and its text is whatever the
+        disclosure record holds, placeholders or none.
+      </p>
+      {notice ? (
+        <>
+          <p>
+            <strong>
+              Effective {formatEffective(notice.effectiveFrom)} &middot; Version {notice.version}
+            </strong>
+            <br />
+            <span className="text-sm">
+              This is the notice in force. It is read from the disclosure record, which is the same
+              text a member acknowledges &mdash; not a copy of it.
+            </span>
+          </p>
+          <div data-testid="npp-body">
+            {/*
+              The sealed body opens with its own level-one heading. This page's
+              h1 is the policy title and sections are h2, so the notice's
+              headings step down to h3 and below -- otherwise the annexe would
+              outrank the section that introduces it.
+            */}
+            <ReactMarkdown
+              components={{
+                h1: 'h3',
+                h2: 'h4',
+                h3: 'h5',
+              }}
+            >
+              {notice.bodyMarkdown}
+            </ReactMarkdown>
+          </div>
+          <p>
+            Seeing a licensed therapist through MyVow? You can record that you have received this
+            notice on the <Link href="/privacy-notice">acknowledgement page</Link>.
+          </p>
+        </>
+      ) : (
+        <p role="alert" data-testid="npp-unavailable">
+          This notice is temporarily unavailable. To get a copy, please write to{' '}
+          <a href={`mailto:${COMPANY.privacyEmail}`}>{COMPANY.privacyEmail}</a>. If you are about to
+          start a session with a licensed therapist, please do not begin until you have read it.
+        </p>
+      )}
     </LegalPage>
   )
 }

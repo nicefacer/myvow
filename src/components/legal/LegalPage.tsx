@@ -30,12 +30,9 @@ interface LegalPageProps {
 /**
  * The cross-links at the foot of every policy. Read from the footer's own list
  * so a policy published into the footer cannot be missing from the related
- * links on its siblings; the hub is dropped because the hub's whole job is to
- * list these, and /contact because it is not a policy.
+ * links on its siblings. /contact is dropped because it is not a policy.
  */
-const OTHER_POLICIES = LEGAL_LINKS.filter(
-  (link) => link.href !== '/legal' && link.href !== '/contact'
-)
+const OTHER_POLICIES = LEGAL_LINKS.filter((link) => link.href !== '/contact')
 
 /**
  * Shared chrome for the policy documents: title block, completeness

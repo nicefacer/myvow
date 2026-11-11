@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPage } from '@/components/legal/LegalPage'
+import { CookieChoiceControls } from '@/components/legal/CookieChoiceControls'
 import { COMPANY, companyUrl } from '@/lib/company'
 import { LEGAL } from '@/lib/legal'
 import { SCOPE_COOKIES } from '@/lib/access-grants'
@@ -8,19 +9,24 @@ import { TRUSTED_DEVICE_COOKIE, trustEnabled, trustWindowDays } from '@/lib/trus
 import { TableScroll } from '@/components/ui/table-scroll'
 
 /**
- * The cookie page, with no switches on it.
+ * The cookie page, with exactly one switch on it.
  *
- * A "Cookie Preferences" page normally means a consent manager, and building
- * one here would have meant building a lie: this application sets no
- * analytics, advertising or cross-site tracking cookie, so a panel of toggles
- * would have had nothing real behind it. A toggle that does nothing is worse
- * than no toggle, because the reader believes they have exercised a choice.
+ * A "Cookie Preferences" page normally means a consent manager with a panel of
+ * categories. Building that here would have meant building a lie: this
+ * application sets no analytics, advertising or cross-site tracking cookie, so
+ * most of those toggles would have had nothing behind them, and a toggle that
+ * does nothing is worse than no toggle -- the reader believes they have
+ * exercised a choice.
  *
- * So the page does the two honest things instead. It names every cookie the
- * application actually sets -- read from the modules that set them, so the
- * inventory cannot drift from the code the way the Privacy Policy's old
- * reCAPTCHA line had -- and it points at the controls that genuinely exist:
- * the sign-in tick box, a password reset, and the browser.
+ * There is, however, one genuinely optional cookie: the trusted-device cookie
+ * that lets sign-in skip the emailed code. So the control here governs that
+ * one, and it is wired rather than decorative -- declining makes LoginForm stop
+ * offering the box that mints it (src/lib/cookie-consent.ts). The same question
+ * is asked by the dialog on first visit.
+ *
+ * The rest of the page is the inventory: every cookie the application actually
+ * sets, read from the modules that set them, so it cannot drift from the code
+ * the way the Privacy Policy's old reCAPTCHA line had.
  *
  * Dynamic because the trusted-device window is an environment variable
  * (AUTH_TRUSTED_DEVICE_DAYS, and `0` switches device trust off entirely). A
@@ -45,25 +51,40 @@ export default function CookiePreferencesPage() {
       selfHref="/cookie-preferences"
       usesEntityDetails={false}
       title="Cookie Preferences"
-      subtitle="There is no cookie banner on MyVow and no panel of switches on this page, for one reason: we set nothing optional to switch off. Here is the full list, and the controls you do have."
+      subtitle="One cookie here is optional, and this page is where you accept or decline it. Everything else we set is required to sign you in. There is no third category, because we run no trackers at all."
     >
-      <h2 id="why-no-banner">1. Why there is nothing to consent to</h2>
+      <h2 id="what-you-can-choose">1. What there is to decide</h2>
       <p>
-        A consent banner exists to ask permission for cookies that are not needed to deliver what
-        you asked for &mdash; analytics, advertising, cross-site tracking. {LEGAL.product} sets none
-        of those. We run no advertising trackers, we build no advertising profiles, and we do not
-        share anything for cross-context behavioural advertising.
+        A consent dialog normally offers you three or four categories to sort through. This one
+        offers a single decision, because that is all that honestly exists here.
       </p>
       <p>
-        What is left is the handful of cookies without which the site cannot sign you in or protect
-        the form you are submitting. Those are <strong>strictly necessary</strong>, they are exempt
-        from consent requirements, and refusing them does not leave you with a degraded site &mdash;
-        it leaves you unable to sign in at all. Saying so plainly is more useful to you than a
-        banner with one button.
+        <strong>What you cannot refuse.</strong> A handful of cookies without which the site cannot
+        sign you in or protect the form you are submitting. Those are{' '}
+        <strong>strictly necessary</strong>, they are exempt from consent requirements, and
+        refusing them does not leave you with a degraded site &mdash; it leaves you unable to sign
+        in at all. Section 2 names every one of them.
       </p>
       <p>
-        One cookie is genuinely optional, and you choose it yourself at sign-in rather than here:
-        section 3.
+        <strong>What you can refuse.</strong> One cookie, which remembers this device so that
+        signing in does not email you a code every time. Section 3 explains exactly what it is and
+        how it is built. The control below is the decision, and declining is honoured by the sign-in
+        form itself: the box that would set the cookie is not offered to you at all.
+      </p>
+      <p>
+        <strong>What does not exist.</strong> Analytics, advertising and cross-site tracking
+        cookies. Not a reduced set &mdash; none. We run no advertising trackers, we build no
+        advertising profiles, and we do not share anything for cross-context behavioural
+        advertising. That is why this page has one control rather than a panel of them: the other
+        switches would have had nothing behind them, and a switch that changes nothing is worse than
+        no switch, because you would believe you had exercised a choice.
+      </p>
+
+      <CookieChoiceControls />
+
+      <p>
+        The same question is put to you in a dialog the first time you arrive, and your answer is
+        recorded per browser. If you have not answered it, we treat that as a decline.
       </p>
 
       <h2 id="necessary">2. Strictly necessary cookies</h2>
@@ -126,11 +147,12 @@ export default function CookiePreferencesPage() {
       {deviceTrustOn ? (
         <>
           <p>
-            Signing in requires a code emailed to you. If you tick{' '}
-            <strong>remember this device</strong> on the code screen, we set{' '}
+            Signing in requires a code emailed to you. If you have accepted above <em>and</em> you
+            tick <strong>remember this device</strong> at sign-in, we set{' '}
             <code>{TRUSTED_DEVICE_COOKIE}</code> so that this browser is not asked for a code again
-            for <strong>{deviceDays} days</strong>. Leave the box unticked and the cookie is never
-            set; nothing else about your account changes.
+            for <strong>{deviceDays} days</strong>. Both steps are required: accepting the category
+            is not the same as asking for the cookie, so the box arrives unticked. Decline above and
+            the box is not offered at all, so the cookie cannot be set by accident.
           </p>
           <p>How it is built, since it is the one cookie that trades convenience for security:</p>
           <ul>
@@ -220,18 +242,16 @@ export default function CookiePreferencesPage() {
         for California residents.
       </p>
 
-      <h2 id="real-choices">7. The privacy choices that do exist</h2>
+      <h2 id="real-choices">7. The other privacy choices you have</h2>
       <p>
-        If you came here looking for a switch, these are the ones worth your time &mdash; none of
-        them a cookie:
+        The control in section 1 is the only cookie decision there is. These are the rest of the
+        privacy choices worth your time, and none of them is a cookie:
       </p>
       <ul>
         <li>
           <strong>Whether we may learn from your conversations.</strong> Off unless you opt in,
           anonymised first, and withdrawing it never affects your access. In your account settings.
-        </li>
-        <li>
-          <strong>Remembering this device</strong> &mdash; the tick box at sign-in, section 3.
+          This is the consequential one, and it has nothing to do with cookies.
         </li>
         <li>
           <strong>Exporting everything we hold</strong> about you, as a download, from your account
@@ -245,9 +265,10 @@ export default function CookiePreferencesPage() {
 
       <h2 id="changes">8. Changes, and how to ask</h2>
       <p>
-        If we ever introduce a cookie that is not strictly necessary, we will ask for your consent
-        before setting it, and this page will stop being a list and start being a set of switches.
-        Until then it is a list, dated at the top.
+        If we ever introduce another cookie that is not strictly necessary, we will ask for your
+        consent before setting it, and the control in section 1 will grow a switch for it. We will
+        not quietly fold a new category into an answer you gave about this one: a fresh category
+        means a fresh question.
       </p>
       <p>
         Questions about anything here, or a cookie in your browser you think we set and cannot

@@ -22,10 +22,18 @@ export interface FooterLink {
 }
 
 /**
- * Every published policy, in the order a reader meets them: the hub first,
- * then the agreements -- general, then the two audience-specific ones, then
- * the school pair -- then the licence, then conduct, then the AI policy, then
- * privacy, then security, then how to complain.
+ * Every published policy, plus the contact form.
+ *
+ * Three addresses were folded into others: /site-terms into the Terms as
+ * section 18, the /legal hub into sections 19 and 20, and the Notice of
+ * Privacy Practices into the Privacy Policy as its annexe. All three
+ * redirect, none appears below any more, and all three stay in
+ * `SHARED_PATHS` so the redirect resolves on the product subdomains instead
+ * of 404ing there. They are listed in `RETIRED_LEGAL_PATHS`.
+ *
+ * Contact Us is not a policy and was in this group before any of that work.
+ * It stays, because removing it would quietly cost the footer a navigation
+ * link nobody asked to lose.
  *
  * This is the one list. The main footer, the Matrimony+ footer and the
  * ChatRestore footer all render it, and `SHARED_PATHS` in src/middleware.ts
@@ -33,15 +41,8 @@ export interface FooterLink {
  * than rewriting it into its own tree. A policy added here without a
  * SHARED_PATHS entry is a footer link that 404s on two of the three hosts,
  * which is what `__tests__/legal-footer-links.test.ts` exists to catch.
- *
- * The list is now long enough that the footer renders it as a full-width row
- * rather than a column, and long enough that /legal -- which says what each
- * document decides -- is the page to send a reader to rather than this row.
- * Every entry must also be described there; the same test asserts it.
  */
 export const LEGAL_LINKS: readonly FooterLink[] = [
-  { href: '/legal', label: 'Legal' },
-  { href: '/site-terms', label: 'Site Terms' },
   { href: '/terms', label: 'Terms & Conditions' },
   { href: '/consumer-terms', label: 'Terms of Service: Consumer' },
   { href: '/commercial-terms', label: 'Terms of Service: Commercial' },
@@ -52,11 +53,19 @@ export const LEGAL_LINKS: readonly FooterLink[] = [
   { href: '/responsible-ai', label: 'Responsible AI Policy' },
   { href: '/privacy', label: 'Privacy Policy' },
   { href: '/cookie-preferences', label: 'Cookie Preferences' },
-  { href: '/npp', label: 'Notice of Privacy Practices' },
   { href: '/refund', label: 'Refund Policy' },
   { href: '/responsible-disclosure', label: 'Responsible Disclosure Policy' },
   { href: '/contact', label: 'Contact Us' },
 ]
+
+/**
+ * Addresses that were published and are now folded into another document.
+ *
+ * Listed so the middleware and the tests can both see them: each one has a
+ * page that redirects, each one must stay served as-is on every host, and none
+ * of them belongs in the footer any more.
+ */
+export const RETIRED_LEGAL_PATHS: readonly string[] = ['/site-terms', '/legal', '/npp']
 
 export const FOOTER_LINKS: Readonly<
   Record<'ministry' | 'resources' | 'legal', readonly FooterLink[]>

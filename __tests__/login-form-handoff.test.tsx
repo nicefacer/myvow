@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LoginForm } from '@/components/auth/LoginForm'
+import { writeCookieChoice } from '@/lib/cookie-consent'
 
 const push = jest.fn()
 let mockSearch = ''
@@ -22,8 +23,22 @@ jest.mock('@/components/auth/CapCaptcha', () => ({
   },
 }))
 
+/**
+ * The remember-device box now needs TWO permissions: server policy
+ * (`trustDays > 0`) and the viewer's cookie choice. `myvow_device` is not
+ * strictly necessary -- the site signs you in without it -- so it may not be
+ * set before consent. Tests about the box therefore have to grant consent
+ * first, which is what this does.
+ */
+function acceptCookies() {
+  writeCookieChoice('accepted')
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
+  // No leaked consent between cases: undecided is the default state a real
+  // first-time visitor arrives in.
+  window.localStorage.clear()
   mockSearch = ''
   global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }) as Response) as unknown as typeof fetch
 })
@@ -38,12 +53,14 @@ async function signIn() {
 
 describe('LoginForm: the hand-off to the code page', () => {
   it('goes to /auth/verify and does NOT remember this device unless asked', async () => {
+    acceptCookies()
     render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
     expect(screen.getByLabelText(/remember this device/i)).not.toBeChecked()
     expect(await signIn()).toBe('/auth/verify?remember=0')
   })
 
   it('remembers the device only when the member ticks the box', async () => {
+    acceptCookies()
     render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
     fireEvent.click(screen.getByLabelText(/remember this device/i))
     expect(await signIn()).toBe('/auth/verify?remember=1')
@@ -52,6 +69,7 @@ describe('LoginForm: the hand-off to the code page', () => {
   // The window is server policy (AUTH_TRUSTED_DEVICE_DAYS); the label is derived
   // from what the server reports and cannot promise a number it does not use.
   it('states the configured window, not a hardcoded one', () => {
+    acceptCookies()
     const { unmount } = render(<LoginForm title="Member Portal" callbackUrl="/x" trustDays={7} />)
     expect(screen.getByLabelText('Remember this device for 7 days')).toBeInTheDocument()
     unmount()
@@ -59,7 +77,34 @@ describe('LoginForm: the hand-off to the code page', () => {
     expect(screen.getByLabelText('Remember this device for 1 day')).toBeInTheDocument()
   })
 
+  it('offers no checkbox until the viewer has answered the cookie dialog', async () => {
+    // Undecided is not consent. Offering the box while the dialog is still up
+    // asking would make the dialog decorative.
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
+    expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument()
+    expect(await signIn()).toBe('/auth/verify?remember=0')
+  })
+
+  it('offers no checkbox when the viewer declined, and never asks to remember', async () => {
+    writeCookieChoice('declined')
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
+    expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument()
+    // The decline has to reach the server too: a stale tick must not survive it.
+    expect(await signIn()).toBe('/auth/verify?remember=0')
+  })
+
+  it('stops offering it if the viewer declines after accepting', async () => {
+    acceptCookies()
+    render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={30} />)
+    expect(screen.getByLabelText(/remember this device/i)).toBeInTheDocument()
+    writeCookieChoice('declined')
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument()
+    )
+  })
+
   it('offers no checkbox at all when device trust is off, and never asks to remember', async () => {
+    acceptCookies()
     render(<LoginForm title="Member Portal" callbackUrl="/client/dashboard" trustDays={0} />)
     expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument()
     expect(await signIn()).toBe('/auth/verify?remember=0')
