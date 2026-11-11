@@ -212,6 +212,86 @@
   50% { box-shadow: 0 0 40px rgba(230, 115, 172, 0.6); }
 }
 
+/* Cross-fading photo collage (homepage impact section).
+   Four frames share one 24s cycle, each offset by 6s, so a frame is visible
+   for ~7s with a one-second overlap on either side. The Ken Burns zoom is
+   confined to the visible window; the tail just resets it out of sight. */
+@keyframes family-fade {
+  0%   { opacity: 0; transform: scale(1); }
+  4%   { opacity: 1; transform: scale(1.02); }
+  25%  { opacity: 1; transform: scale(1.12); }
+  29%  { opacity: 0; transform: scale(1.14); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+/* Progress ticks under the collage: the same timing, opacity only, so a 1px
+   bar is not caught by the Ken Burns zoom. */
+@keyframes family-dot {
+  0%   { opacity: 0.25; }
+  4%   { opacity: 1; }
+  25%  { opacity: 1; }
+  29%  { opacity: 0.25; }
+  100% { opacity: 0.25; }
+}
+
+/* Testimonial marquee. The track holds the cards twice over, so shifting it
+   by half its width lands exactly on the duplicate and the loop is seamless.
+   Cards carry their own right margin rather than a flex gap -- a gap would
+   add one extra unit between the two halves and the seam would jump. */
+@keyframes marquee-left {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+@keyframes marquee-right {
+  from { transform: translateX(-50%); }
+  to   { transform: translateX(0); }
+}
+
+.marquee-viewport {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6rem, #000 calc(100% - 6rem), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 6rem, #000 calc(100% - 6rem), transparent);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-left 60s linear infinite;
+}
+
+.marquee-track-reverse {
+  animation-name: marquee-right;
+}
+
+.marquee-viewport:hover .marquee-track,
+.marquee-viewport:focus-within .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No drifting, no slideshow: the marquee becomes a plain scroller and the
+     collage settles on its first frame. */
+  .marquee-viewport {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .marquee-track {
+    animation: none;
+  }
+
+  .family-frame {
+    animation: none !important;
+    opacity: 0;
+  }
+
+  .family-frame:first-child {
+    opacity: 1;
+  }
+}
+
 /* ============================================
    MyVow — print styles for the funding deck
    ============================================ */
