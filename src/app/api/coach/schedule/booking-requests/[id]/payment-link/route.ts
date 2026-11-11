@@ -8,14 +8,37 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { getOrCreateDirectConversation } from '@/lib/chat/direct'
-import { handle, requireCoach, limitWrites, parseBody, optionalHttpUrl, HttpError } from '@/lib/coach/booking-http'
+import { handle, requireCoach, limitWrites, parseBody, HttpError } from '@/lib/coach/booking-http'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * The link is REQUIRED, and has to be written as a required schema rather than
+ * as `optionalHttpUrl` plus a refinement that demands a non-empty string.
+ *
+ * Under zod 4 an ABSENT key skips the outer `.refine()` altogether, so a body
+ * of `{}` parsed clean and the booker was sent a chat message reading
+ * "Payment link: undefined". `{ url: undefined }` was rejected, which is what
+ * made it look like it worked. Keeps the protocol check that `optionalHttpUrl`
+ * applies, so javascript: and data: are still 400.
+ */
 const bodySchema = z.object({
-  url: optionalHttpUrl.refine((v): v is string => typeof v === 'string' && v.length > 0, {
-    message: 'A payment link is required.',
-  }),
+  url: z
+    .string({ message: 'A payment link is required.' })
+    .trim()
+    .min(1, 'A payment link is required.')
+    .max(500)
+    .refine(
+      (v) => {
+        try {
+          const u = new URL(v)
+          return u.protocol === 'http:' || u.protocol === 'https:'
+        } catch {
+          return false
+        }
+      },
+      { message: 'Must be an http(s) URL.' }
+    ),
 })
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {

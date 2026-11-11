@@ -39,6 +39,8 @@ const { prisma } = require('@/lib/prisma')
 const analytics = require('@/lib/church/analytics')
 const ChurchDashboardPage = require('@/app/church/dashboard/page').default
 const { POST: cronPost } = require('@/app/api/cron/church-metrics/route')
+const { CHURCH_TIERS } = require('@/lib/pricing')
+const { SELLABLE_CHURCH_TIERS } = require('@/lib/church/billing-plans')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const DAY = 24 * 60 * 60 * 1000
@@ -165,7 +167,10 @@ async function congregation(churchId: string, n: number, tag: string) {
 
 async function renderAs(email: string): Promise<string> {
   ;(getServerSession as jest.Mock).mockResolvedValue({ user: { email } })
-  const element = await ChurchDashboardPage()
+  // The page takes Next's searchParams promise (it reads ?billing= for the
+  // checkout notice). Called with nothing it fails destructuring before a
+  // single assertion runs, which reads as seven broken dashboards.
+  const element = await ChurchDashboardPage({ searchParams: Promise.resolve({}) })
   return renderToStaticMarkup(element)
 }
 
@@ -307,17 +312,34 @@ describe('the rendered dashboard', () => {
     expect(html).toContain('fewer than 11 members is withheld')
   })
 
-  it('shows the stored plan and licences, says billing is not connected, and invents nothing', async () => {
+  it('shows the stored plan and licences, says there is no paid plan, and invents nothing', async () => {
     const html = await renderAs(adminB)
-    expect(html).toContain('Billing is not connected yet')
+    // Neither church has a Stripe subscription, so the panel says so and
+    // offers the plans. (It used to read 'Billing is not connected yet',
+    // before Stripe Checkout existed.)
+    expect(billing(html, 'status')).toBe('No paid plan yet')
     expect(billing(html, 'plan')).toBe('Ministry')
     expect(billing(html, 'licences')).toBe('120')
     const a = await renderAs(adminA)
+    expect(billing(a, 'status')).toBe('No paid plan yet')
     expect(billing(a, 'plan')).toBe('Standard')
     expect(billing(a, 'licences')).toBe('50')
+
+    // "Invents nothing" is the point of this test, and the subscribe panel now
+    // legitimately prints the published prices -- so rather than banning every
+    // dollar figure, every figure on the page must BE one of the configured
+    // tier prices. A made-up amount, or a real one that drifted from
+    // src/lib/pricing.ts, still fails here.
+    const allowedPrices = SELLABLE_CHURCH_TIERS.map(
+      (id: string) => CHURCH_TIERS.find((t: { id: string; price: string }) => t.id === id)!.price
+    )
     for (const s of [a, html]) {
       expect(s).not.toContain('4242')
-      expect(s).not.toMatch(/\$\s?\d/)
+      for (const amount of s.match(/\$\s?[\d,]+/g) ?? []) {
+        expect(allowedPrices).toContain(amount)
+      }
+      // No invented account state: no next-billing date, no card on file, and
+      // no portal button while there is no plan to manage.
       expect(s).not.toMatch(/Oct 1|Next Billing|Manage Billing/)
       expect(s).not.toMatch(/<button[^>]*>\s*Manage/)
     }

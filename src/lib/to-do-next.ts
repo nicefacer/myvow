@@ -57,9 +57,10 @@ export const TO_DO_NEXT_DIR = path.join(process.cwd(), 'docs', 'to-do-next')
 /**
  * Nearest action first: the training-data research and its runbook are what
  * the model work needs now, the playbook is work for this month, the content
- * research is the quarter, the doctors marketplace waits on counsel, and
- * Phase 3 is the year and is not approved. The page renders in this
- * order, so the row at the top is the one being worked.
+ * research is the quarter, the reels playbook is deliberately for later, the
+ * doctors marketplace waits on counsel, and Phase 3 is the year and is not
+ * approved. The page renders in this order, so the row at the top is the one
+ * being worked.
  */
 export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
   {
@@ -153,6 +154,28 @@ export const PLANNED_WORK: readonly PlannedWorkDoc[] = [
     ],
     file: 'myvow-pillar-content.md',
     downloadName: 'MyVow-Pillar-Content-Research.md',
+  },
+  {
+    slug: 'restore-viral-reels-playbook',
+    title: 'Restore Viral Reels Playbook',
+    kicker: 'Growth · Social and reels',
+    status: 'PROPOSAL',
+    dated: '7 November 2026',
+    summary:
+      'The hundred most-documented viral counselling and marriage videos, grouped by the six formats they collapse into, each row carrying the reach its press report gave it and the MyVow reel it could become. It ends in a repackaging map and the first twelve reels to shoot.',
+    decides:
+      'Nothing yet, and nothing starts this month. It proposes which product owns which format — Restore takes tests and named patterns, the marketplace takes expert lists and hope payoffs, the community takes storytime and healing — and that every format is rebuilt with our own hosts rather than reposted. It also proposes a ceiling of one hot take a week, always answered by a counsellor.',
+    nextStep:
+      'Nothing until the organic hooks are worth paying for; this is work for later. When it starts: pick the two marketplace counsellors who would host reels 2, 5, 9 and 12, and confirm Restore’s crisis routing is live before reel 10 ships, because that one sells the AI-as-therapist angle.',
+    contents: [
+      'The hundred videos in six groups, each row linking the press report its reach figure comes from',
+      'Why they travelled: tests and reveals, named patterns, storytime from pain, expert lists, hope payoffs, hot takes',
+      'The repackaging map — two formats per product, one call to action per reel',
+      'The first twelve reels to shoot, with the opening line, the source video and the lead platform',
+      'Guardrails: recreate rather than repost, written consent for real stories, crisis-safe captions, never the words “AI therapy”',
+    ],
+    file: 'restore-viral-reels-playbook.md',
+    downloadName: 'Restore-Viral-Reels-Playbook.md',
   },
   {
     slug: 'doctors-marketplace',
