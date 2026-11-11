@@ -3375,6 +3375,7 @@ model Counselor {
   @@unique([id, providerType])
   @@index([providerType, isApproved])
   @@map("counselors")
+  sessionNoteReads      CounselorSessionNoteRead[]
 }
 
 /// Clinical therapists. Bound to HIPAA, state boards and malpractice mandates.
@@ -3490,6 +3491,7 @@ model CounselingSession {
   @@index([counselorId, status])
   @@index([status, openedAt])
   @@map("counseling_sessions")
+  sessionNotes CounselorSessionNote[]
 }
 
 /// A counselor's proposal to hand a client's case to another counselor.
@@ -7577,4 +7579,88 @@ model CashPositionSnapshot {
   @@unique([observedOn])
   @@index([observedOn])
   @@map("cash_position_snapshots")
+}
+
+model CounselorSessionNote {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous proxy token, matching User.subjectId. No FK, by design --
+  /// the same choice as counseling_sessions. Resolved server-side only.
+  subjectId String @db.Uuid
+
+  /// The engagement this note was shared inside.
+  ///
+  /// Restrict, not Cascade, and the reason is worth stating because Cascade is
+  /// the intuitive choice here. A released note is clinical content a member
+  /// consented to share and a counselor may have relied on, and the read log
+  /// below is append-only; a cascade from the session would therefore either
+  /// destroy that evidence or, once it reached the immutable reads, fail
+  /// halfway through someone else's delete with a trigger exception. Engagements
+  /// are closed and aged out by `retentionExpiresAt`, not deleted, so this
+  /// blocks nothing a normal operation does.
+  counselingSessionId String            @db.Uuid
+  session             CounselingSession @relation(fields: [counselingSessionId], references: [id], onDelete: Restrict)
+
+  /// The window the note describes. Frozen at drafting, so a note read three
+  /// weeks later still says what it covered rather than implying it is current.
+  periodStart DateTime @db.Timestamptz(6)
+  periodEnd   DateTime @db.Timestamptz(6)
+
+  /// AES-256-GCM ciphertext of the note body. Sealed for the same reason
+  /// ai_chat_messages.encryptedContent is: the material is affairs, abuse and
+  /// finances, whoever happens to be reading it.
+  encryptedBody Bytes
+  keyVersion    Int   @default(1)
+
+  /// Risk tier at drafting, in clear. The one field a counselor must be able to
+  /// triage a list on without decrypting every row, and it names nobody.
+  riskLevel String @db.VarChar(16)
+
+  /// Which generator produced the body, so a note can be read in the terms it
+  /// was written in after the format changes.
+  generatorVersion String @db.VarChar(64)
+
+  status CounselorSessionNoteStatus @default(DRAFT)
+
+  /// When the member released it. Null means the counselor has never seen it.
+  releasedAt DateTime? @db.Timestamptz(6)
+  /// When the member took it back. Terminal: see session-note-state.ts.
+  revokedAt  DateTime? @db.Timestamptz(6)
+
+  reads CounselorSessionNoteRead[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([counselingSessionId, status])
+  @@index([subjectId, createdAt])
+  @@map("counselor_session_notes")
+}
+
+enum CounselorSessionNoteStatus {
+  DRAFT
+  RELEASED
+  REVOKED
+}
+
+model CounselorSessionNoteRead {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Restrict, because the row the log accounts for must outlive the log entry.
+  /// A read of a note that no longer exists documents nothing, and the trigger
+  /// below would refuse the cascade anyway.
+  noteId String               @db.Uuid
+  note   CounselorSessionNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
+
+  /// The counselor who read it. Not nullable, and Restrict for the same reason
+  /// case_access_events restricts its actor: an audit row whose actor has been
+  /// deleted accounts for nobody.
+  counselorId String    @db.Uuid
+  counselor   Counselor @relation(fields: [counselorId], references: [id], onDelete: Restrict)
+
+  readAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([noteId, readAt])
+  @@index([counselorId, readAt])
+  @@map("counselor_session_note_reads")
 }

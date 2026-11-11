@@ -45,6 +45,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   CounselingMessage: 'REGIONAL',
   SessionFeedback: 'REGIONAL',
   CaseNote: 'REGIONAL',
+  // A sealed summary of one member's own case, released to their counselor.
+  CounselorSessionNote: 'REGIONAL',
+  // Which counselor read which member's note, and when. Describes both of
+  // them, so it moves with them.
+  CounselorSessionNoteRead: 'REGIONAL',
   EngagementConsent: 'REGIONAL',
   ServiceScopeAgreement: 'REGIONAL',
   ServiceQuote: 'REGIONAL',
