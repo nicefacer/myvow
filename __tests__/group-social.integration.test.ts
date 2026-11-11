@@ -40,9 +40,14 @@ function uniq() {
 function req(body?: unknown, url = 'http://localhost/api/x') {
   return new Request(url, body ? { method: 'POST', body: JSON.stringify(body) } : undefined) as any
 }
-async function makeUser() {
+async function makeUser(role?: string) {
   return prisma.user.create({
-    data: { email: `gs-${uniq()}@test.invalid`, firstName: 'Gs', lastName: 'Test' },
+    // `role` only when asked for, so the default in the schema stays the
+    // default here. Pass 'ADMIN' for an author who must publish an article
+    // without the approval step: POST /api/blog decides that from the role in
+    // the DATABASE (userFromSession), not from the one in the session token,
+    // so as(author, 'ADMIN') alone leaves the article PENDING_APPROVAL.
+    data: { email: `gs-${uniq()}@test.invalid`, firstName: 'Gs', lastName: 'Test', ...(role ? { role } : {}) },
     select: { id: true, email: true },
   })
 }
@@ -173,7 +178,7 @@ describe('blog articles: group tag + visibility', () => {
   })
 
   it('a groupOnly article is hidden from public + non-member and shown to a member (list + single)', async () => {
-    const author = await makeUser()
+    const author = await makeUser('ADMIN')
     const member = await makeUser()
     const outsider = await makeUser()
     const group = await makeGroup(author.id)
@@ -203,7 +208,7 @@ describe('blog articles: group tag + visibility', () => {
   })
 
   it('a tagged-but-not-groupOnly article stays public', async () => {
-    const author = await makeUser()
+    const author = await makeUser('ADMIN')
     const group = await makeGroup(author.id)
     const { res } = await publishBlog(author, { groupId: group.id })
     const { post } = await res.json()
@@ -215,7 +220,7 @@ describe('blog articles: group tag + visibility', () => {
 
 describe('GET /api/groups/[id]/posts-tagged', () => {
   it('is member-only (404 for non-members) and lists the tagged posts', async () => {
-    const author = await makeUser()
+    const author = await makeUser('ADMIN')
     const member = await makeUser()
     const outsider = await makeUser()
     const group = await makeGroup(author.id)
