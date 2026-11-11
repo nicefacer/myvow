@@ -1,11 +1,13 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Calendar, Heart, BookOpen, Users, ArrowRight, Play, ChevronRight, Sparkles } from 'lucide-react'
+import { Calendar, Heart, BookOpen, Users, ArrowRight, Play, ChevronRight, Sparkles, HeartHandshake, ShoppingBag } from 'lucide-react'
+import Image from 'next/image'
 import Link from 'next/link'
-import { chatrestoreSiteHref } from '@/lib/site-urls'
+import { chatrestoreSiteHref, coachSiteHref } from '@/lib/site-urls'
 import { MembershipPricing } from '@/components/marketing/MembershipPricing'
 import { UpcomingEvents } from '@/components/marketing/UpcomingEvents'
 import { LatestPosts } from '@/components/marketing/LatestPosts'
+import { FamilyCollage } from '@/components/marketing/FamilyCollage'
 import { HomeTestimonials } from '@/components/marketing/HomeTestimonials'
 import { AnchorLink } from '@/components/ui/anchor-link'
 import { LogoMark } from '@/components/brand/Logo'
@@ -109,13 +111,13 @@ export default async function Home() {
             {/* Stats */}
             <div className="flex flex-wrap justify-center gap-8 md:gap-16">
               {[
-                { value: '2,500+', label: 'Couples Counseled' },
+                { value: '2,500+', label: 'Combined Couples Counseled from our network' },
                 { value: '15+', label: 'Years of Ministry' },
                 { value: '95%', label: 'Success Rate' },
               ].map((stat, i) => (
                 <div key={i} className="text-center">
                   <div className="text-3xl md:text-4xl font-bold gradient-text">{stat.value}</div>
-                  <div className="text-gray-500 text-sm mt-1">{stat.label}</div>
+                  <div className="text-gray-500 text-sm mt-1 max-w-[12rem] mx-auto text-balance">{stat.label}</div>
                 </div>
               ))}
             </div>
@@ -143,24 +145,104 @@ export default async function Home() {
             </p>
           </div>
           
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+          {/* Five programs on a three-column grid: Marriage & Family Restoration
+              leads as a full-bleed photo card spanning two columns, and the
+              remaining four fill the rows beneath it.
+
+              Swatches are spelled out in full -- Tailwind cannot generate
+              class names built by interpolation. */}
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+            {/* Featured: the merged Marriage Principles + Family Restoration card. */}
+            <Card className="group relative overflow-hidden border-0 shadow-xl hover:shadow-2xl transition-all duration-300 card-hover md:col-span-2 min-h-[420px]">
+              <Image
+                src="/family/khan.jpg"
+                alt="A couple and their children together outdoors"
+                fill
+                sizes="(min-width: 1024px) 66vw, 100vw"
+                className="object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-tr from-plum-950/90 via-plum-900/70 to-plum-800/30" />
+              <CardContent className="relative z-10 flex h-full flex-col justify-end p-8 md:p-12 text-white">
+                <div className="w-24 h-24 mb-6 rounded-3xl bg-white/15 backdrop-blur-sm ring-1 ring-white/25 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                  <HeartHandshake className="w-12 h-12 text-rose-200" />
+                </div>
+                <span className="inline-flex self-start items-center rounded-full bg-rose-400/25 px-3 py-1 text-xs font-semibold text-rose-100 mb-4">
+                  Our Flagship Programme
+                </span>
+                <h3 className="font-serif text-3xl md:text-4xl font-bold mb-4">
+                  Marriage Principles &amp; Family Restoration
+                </h3>
+                <p className="text-white/85 text-lg leading-relaxed max-w-2xl mb-6">
+                  Biblical foundations for lasting unions through scripture-based teaching, joined to
+                  the healing of broken relationships through faith and professional counselling.
+                </p>
+                <Link
+                  href="/programs"
+                  className="inline-flex items-center font-semibold text-rose-200 group-hover:gap-2 transition-all"
+                >
+                  Learn More <ChevronRight className="w-5 h-5 ml-1" />
+                </Link>
+              </CardContent>
+            </Card>
+
             {[
-              // Swatches are spelled out in full — Tailwind cannot generate
-              // class names built by interpolation.
-              { icon: BookOpen, title: 'Marriage Principles', desc: 'Biblical foundations for lasting unions through scripture-based teaching', tile: 'from-plum-100 to-plum-200', icon_color: 'text-plum-700' },
-              { icon: Users, title: 'Family Restoration', desc: 'Healing broken relationships through faith and professional counseling', tile: 'from-rose-100 to-rose-200', icon_color: 'text-rose-600' },
-              { icon: Calendar, title: 'Workshops & Events', desc: 'Interactive learning experiences and couples retreats', tile: 'from-leaf-100 to-leaf-200', icon_color: 'text-leaf-700' },
-              { icon: Sparkles, title: 'ChatRestore', desc: 'A scripture-anchored AI companion available to you around the clock', tile: 'from-rose-200 to-plum-200', icon_color: 'text-plum-700' },
+              {
+                icon: Calendar,
+                title: 'Workshops & Events',
+                desc: 'Interactive learning experiences and couples retreats that bring you face to face with people walking the same road.',
+                href: '/events',
+                tile: 'from-leaf-100 to-leaf-200',
+                icon_color: 'text-leaf-700',
+                wash: 'from-leaf-50',
+              },
+              {
+                icon: Users,
+                title: 'Experienced Counselling Coaches',
+                desc: 'Find experienced coaches who help you navigate your pain and find lasting solutions.',
+                href: coachSiteHref('/meet-your-coach'),
+                tile: 'from-plum-100 to-plum-200',
+                icon_color: 'text-plum-700',
+                wash: 'from-plum-50',
+              },
+              {
+                icon: Sparkles,
+                title: 'ChatRestore',
+                desc: 'A scripture-anchored AI companion available to you around the clock, and never more than a step from a real counsellor.',
+                href: '/chatrestore',
+                tile: 'from-rose-200 to-plum-200',
+                icon_color: 'text-plum-700',
+                wash: 'from-rose-50',
+              },
+              {
+                icon: ShoppingBag,
+                title: 'Shop',
+                desc: 'Courses, books and materials developed by experts to empower you to win.',
+                href: '/shop',
+                tile: 'from-rose-100 to-rose-200',
+                icon_color: 'text-rose-600',
+                wash: 'from-rose-50',
+              },
             ].map((item, i) => (
-              <Card key={i} className="border-0 shadow-xl hover:shadow-2xl transition-all duration-300 group cursor-pointer overflow-hidden card-hover">
-                <CardContent className="p-8 text-center relative">
-                  <div className={`w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br ${item.tile} flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                    <item.icon className={`w-10 h-10 ${item.icon_color}`} />
+              <Card
+                key={i}
+                className="group relative overflow-hidden border-0 shadow-xl hover:shadow-2xl transition-all duration-300 card-hover min-h-[360px]"
+              >
+                <div className={`absolute inset-0 bg-gradient-to-b ${item.wash} to-white`} />
+                <CardContent className="relative z-10 flex h-full flex-col p-8 md:p-10">
+                  <div
+                    className={`w-24 h-24 mb-7 rounded-3xl bg-gradient-to-br ${item.tile} flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:-rotate-3 transition-transform`}
+                  >
+                    <item.icon className={`w-12 h-12 ${item.icon_color}`} />
                   </div>
-                  <h3 className="font-semibold text-xl mb-3 group-hover:text-plum-800 transition-colors">{item.title}</h3>
-                  <p className="text-gray-600 mb-4 leading-relaxed">{item.desc}</p>
-                  <Link href={`/programs`} className="inline-flex items-center text-plum-800 font-semibold group-hover:gap-2 transition-all">
-                    Learn More <ChevronRight className="w-4 h-4 ml-1" />
+                  <h3 className="font-semibold text-2xl mb-3 group-hover:text-plum-800 transition-colors">
+                    {item.title}
+                  </h3>
+                  <p className="text-gray-600 text-lg leading-relaxed mb-6 flex-1">{item.desc}</p>
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center text-plum-800 font-semibold group-hover:gap-2 transition-all"
+                  >
+                    Learn More <ChevronRight className="w-5 h-5 ml-1" />
                   </Link>
                 </CardContent>
               </Card>
@@ -193,7 +275,7 @@ export default async function Home() {
                   { value: '98%', label: 'Program Completion Rate' },
                   { value: '2500+', label: 'Marriages Restored' },
                   { value: '50+', label: 'Trained Counselors' },
-                  { value: '12', label: 'Countries Reached' },
+                  { value: '5', label: 'Countries Reached' },
                 ].map((s, i) => (
                   <div key={i} className="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10">
                     <div className="text-3xl font-bold gradient-text-gold">{s.value}</div>
@@ -208,11 +290,7 @@ export default async function Home() {
             </div>
             
             <div className="relative">
-              <div className="aspect-square rounded-3xl overflow-hidden shadow-2xl glow-plum">
-                <div className="w-full h-full mv-gradient-hero flex items-center justify-center">
-                  <LogoMark tone="light" size={256} className="w-56 h-56 drop-shadow-2xl" />
-                </div>
-              </div>
+              <FamilyCollage />
             </div>
           </div>
         </div>
