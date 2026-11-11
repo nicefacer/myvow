@@ -102,7 +102,7 @@ export function CoachesVideo() {
             key={c.label}
             width={560}
             x={c.x * (1 - collapse) + wobble * (1 - collapse)}
-            y={(c.y + 260) * (1 - collapse) + 120 * collapse + Math.cos(frame / 18 + i) * 10}
+            y={(c.y * 0.82 + 130) * (1 - collapse) + 120 * collapse + Math.cos(frame / 18 + i) * 10}
             z={(1 - a) * -900 - collapse * 500}
             rotZ={c.rot * (1 - collapse)}
             rotY={Math.sin(frame / 22 + i) * 16}
@@ -250,8 +250,8 @@ export function CoachesVideo() {
       <Phone
         rotY={interpolate(betweenIn, [0, 1], [60, -6]) + Math.sin(frame / 44) * 9}
         rotX={5}
-        y={230 + (1 - betweenIn) * 1500}
-        scale={0.8}
+        y={130 + (1 - betweenIn) * 1500}
+        scale={0.74}
         opacity={betweenVis}
       >
         <AbsoluteFill style={{ background: '#171717', fontFamily: SANS, padding: '80px 24px 30px' }}>
@@ -277,7 +277,7 @@ export function CoachesVideo() {
       {betweenVis > 0.01 && (
         <Card3D
           width={620}
-          y={-170}
+          y={-250}
           x={170}
           rotZ={6}
           rotY={-14}
