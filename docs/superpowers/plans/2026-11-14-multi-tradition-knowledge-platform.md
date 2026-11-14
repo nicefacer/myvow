@@ -51,7 +51,7 @@ stated reason stops holding.
 | Qdrant | pgvector 0.8.6 in the app's PostgreSQL | One database to back up, one transaction around a chunk and its row. The tenancy filter and the row it protects cannot drift apart across two systems. A separate vector store is where "the document was deleted but the vectors weren't" comes from. |
 | n8n | `sermon_jobs`, claimed atomically, driven by `POST /api/cron/sermon-jobs` | Already proven under contention, already survives a process restart, already tested. n8n would add a second place where ingestion state lives. |
 | MinIO | Azure Blob Storage via `src/lib/storage/blob.ts` | One credential, key-layout validation, SAS URLs, no public container. Already written and tested. |
-| FastAPI service | TypeScript in-app + the existing Azure Function for audio | `rag_backend/README.md`: Python only where Python is genuinely needed. Two guardrail implementations is the drift risk the conformance table exists to contain; a third would be worse. |
+| FastAPI service | TypeScript in-app + the existing Azure Function for audio | `rag_prototype/README.md`: Python only where Python is genuinely needed. Two guardrail implementations is the drift risk the conformance table exists to contain; a third would be worse. |
 | BGE-M3, 1024 dim | `bge-small-en-v1.5`, 384 dim | Changing width means a pgvector column migration **and re-embedding every passage in every library**. Worth doing only for a reason we have: multilingual retrieval. Defer to Task 14, where it is costed honestly rather than assumed. |
 | Docling for every format | TS extractors for the common path, Python/Docling only for OCR | See Task 8. Extraction sits behind one interface, so this is a swap, not a rewrite. |
 
@@ -97,7 +97,7 @@ and a measured acceptance bar (Task 15).
 - Plain ASCII only in source files; non-ASCII is transliterated in this
   repository.
 - **Both languages or neither.** Any change to quote or citation rules lands in
-  `src/lib/scripture/` *and* `rag_backend/`, kept honest by
+  `src/lib/scripture/` *and* `rag_prototype/`, kept honest by
   `__tests__/fixtures/scripture-quote-conformance.json`. Where a change is
   deliberately TypeScript-only (canon selection is, see Task 7), the table says
   so in a `tsOnly` field and the pytest side skips it. An untracked divergence
@@ -546,8 +546,8 @@ model OwnerTraditionProfile {
 - [ ] **Step 4: Conformance.** Canon selection has no Python port.
       Add `"tsOnly": true` to the new cases in
       `__tests__/fixtures/scripture-quote-conformance.json`, teach
-      `rag_backend/tests/test_conformance.py` to skip those, and note in
-      `rag_backend/README.md` that the Python scanner knows the Protestant canon
+      `rag_prototype/tests/test_conformance.py` to skip those, and note in
+      `rag_prototype/README.md` that the Python scanner knows the Protestant canon
       only. Unported is acceptable; undocumented is not.
 
 ---
@@ -1006,14 +1006,15 @@ model KnowledgeArticleChunk {
 3. **Who may create an institution?** Self-serve registration invites a
    plausible-looking "seminary" that is one person. Staff-approved creation is
    the safer default and is what this plan assumes.
-4. **Where the RAG code lives.** `rag_backend/` is named as though it is this
-   product's retrieval backend. It is not: nothing in the app calls it, it seeds
-   eight verses, it is required to use a different database from the app, and
-   its own README says the TypeScript is authoritative. The working RAG is
-   `src/lib/sermons/` + `src/lib/scripture/` + pgvector, which Phase C
-   consolidates under `src/lib/knowledge/`. The directory name is the problem,
-   not the location of the code -- see the conversation of 2026-11-14 for the
-   options (rename it to what it is, or retire it).
+4. **Where the RAG code lives -- settled 2026-11-14.** `rag_backend/` was named
+   as though it were this product's retrieval backend. It is not: nothing in the
+   app calls it, it seeds eight verses, it is required to use a different
+   database from the app, and its own README says the TypeScript is
+   authoritative. It is now `rag_prototype/`, with a README banner naming where
+   the real pipeline lives. The working RAG stays in TypeScript and Phase C
+   consolidates it under `src/lib/knowledge/`, so there is one obvious home for
+   it. Nothing about the prototype's behaviour changed; it remains unwired, and
+   the six preconditions in its README still stand.
 5. **The DMCA agent is still unregistered** (`docs/sermon-ingestion.md`). It
    costs about $6 and blocks nothing technically, and the safe harbour does not
    attach without it. Widening uploads without it widens the exposure.

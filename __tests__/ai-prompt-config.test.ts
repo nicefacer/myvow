@@ -141,7 +141,7 @@ describe('system_instruction keeps the assistant out of medicine', () => {
   })
 
   // The faith-specific failure mode: telling someone prayer is enough, or that
-  // getting help is faithless. rag_backend/services/guardrails.py screens its
+  // getting help is faithless. rag_prototype/services/guardrails.py screens its
   // output for exactly this, but that service is not wired into the product.
   it('forbids offering faith as a substitute for care, or calling care sinful', () => {
     expect(prompt).toMatch(/substitute for professional care/)

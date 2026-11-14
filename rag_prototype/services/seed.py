@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from services.db import TRANSLATION, Verse
 
-logger = logging.getLogger("rag_backend.seed")
+logger = logging.getLogger("rag_prototype.seed")
 
 RSQUO = chr(0x2019)
 

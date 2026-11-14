@@ -6,7 +6,7 @@ authoritative versions. Same approach: find every chapter:verse anchor, walk
 back for the book phrase, and let one resolver decide what a book is called,
 so the scanner and the normaliser can never disagree.
 
-What this port does NOT cover is listed in rag_backend/README.md. In short: it
+What this port does NOT cover is listed in rag_prototype/README.md. In short: it
 only sees references written as chapter:verse, as the TypeScript does. A shared
 case table (__tests__/fixtures/scripture-quote-conformance.json, "citations"
 and "normalise") is run through both scanners, by Jest and by pytest, so the

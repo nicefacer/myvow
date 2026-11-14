@@ -1,4 +1,25 @@
-# rag_backend
+# rag_prototype
+
+> **This is not MyVow's RAG system.** It is a standalone Python prototype that
+> nothing in the product calls. It was called `rag_backend` until 2026-11-14,
+> and that name kept suggesting it was the retrieval backend the app runs on.
+> It is not, and never has been.
+>
+> **MyVow's actual RAG lives in TypeScript**, inside the Next.js app:
+>
+> | Stage | Where |
+> | --- | --- |
+> | Ingestion, transcription, chunking | `src/lib/sermons/ingest.ts`, `jobs.ts`, `chunking.ts` |
+> | Embedding | `src/lib/sermons/ai.ts`, `embedding-config.ts` (`bge-small-en-v1.5`, 384 dim) |
+> | Vector store | `sermon_chunks.embedding`, pgvector, in the app's own PostgreSQL |
+> | Retrieval | `src/lib/sermons/search.ts` (`searchSermons`, per-tenant filtered) |
+> | Grounding | `src/lib/sermons/grounding.ts` |
+> | Scripture verification | `src/lib/scripture/` -- **authoritative** |
+> | Answer path | `src/app/api/chatrestore/chat/route.ts` |
+>
+> `docs/superpowers/plans/2026-11-14-multi-tradition-knowledge-platform.md`
+> plans that subsystem's next phases. Section 0 of it records why the product
+> keeps retrieval in TypeScript on pgvector rather than moving it here.
 
 A standalone FastAPI service that answers a marriage-counseling question with
 advice grounded in retrieved Bible verses, and refuses to return any verse it
@@ -73,7 +94,7 @@ naming the variable.
 ## Running
 
 ```
-cd rag_backend
+cd rag_prototype
 py -3.13 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
 # set the RAG_ variables above, then:
@@ -92,7 +113,7 @@ corpus text. Interactive API docs are disabled.
 ## Tests
 
 ```
-cd rag_backend
+cd rag_prototype
 .venv/Scripts/python -m pip install -r requirements-dev.txt
 .venv/Scripts/python -m pytest -q
 ```

@@ -152,8 +152,8 @@ def test_the_apps_database_is_refused_however_it_is_spelt(rag_env, rag_url):
 
 def test_a_different_database_on_the_same_server_is_allowed(rag_env):
     rag_env.setenv("DATABASE_URL", "postgresql://app:app@localhost:5433/byhigm")
-    rag_env.setenv("RAG_DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag_backend")
-    assert get_settings().database_url.endswith("/rag_backend")
+    rag_env.setenv("RAG_DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag_prototype")
+    assert get_settings().database_url.endswith("/rag_prototype")
 
 
 def test_the_sermon_database_is_refused_as_this_services_own(rag_env):

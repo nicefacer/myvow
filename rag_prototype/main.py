@@ -34,7 +34,7 @@ from services.llm import generate_counseling_response
 from services.retriever import close_sermon_pool, get_hybrid_context
 from services.seed import seed_verses
 
-logger = logging.getLogger("rag_backend")
+logger = logging.getLogger("rag_prototype")
 
 API_KEY_HEADER = "X-API-Key"
 

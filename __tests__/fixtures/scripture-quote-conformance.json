@@ -1,5 +1,5 @@
 {
-  "description": "One case table, run by __tests__/scripture-quote-conformance.test.ts through the TypeScript quoteMatchesVerse/extractQuotes/scanCitations/normaliseCitation and by rag_backend/tests/test_conformance.py through the Python port. Both must reach every expected verdict.",
+  "description": "One case table, run by __tests__/scripture-quote-conformance.test.ts through the TypeScript quoteMatchesVerse/extractQuotes/scanCitations/normaliseCitation and by rag_prototype/tests/test_conformance.py through the Python port. Both must reach every expected verdict.",
   "encoding": "Plain ASCII, because non-ASCII characters and backslash-u escapes are transliterated when files are written in this repository. In verse text, ' stands for U+2019 (the corpus apostrophe; the corpus has no U+0027). In a quote, ' stands for the apostrophe of the form being run (see forms), and each case runs once per listed form. {U+XXXX} anywhere stands for that code point, applied after the apostrophe substitution. Verse text is checked against prisma/data/scripture/web-protestant.txt.gz by both runners.",
   "forms": {
     "straight": 39,

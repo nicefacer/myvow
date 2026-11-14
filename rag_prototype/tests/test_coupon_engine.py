@@ -1,8 +1,8 @@
 """
 The coupon scenarios, run against the real discount engine.
 
-What this file is. It was added to rag_backend/tests by another writer. It
-does not test anything in this service -- rag_backend has no coupons -- and as
+What this file is. It was added to rag_prototype/tests by another writer. It
+does not test anything in this service -- rag_prototype has no coupons -- and as
 first written it did not test anything in MyVow either: it defined its own
 validate_and_apply_coupon inside the test file and asserted against that, so
 it could only ever fail if it disagreed with itself. Its copy of the rules was
@@ -25,7 +25,7 @@ states the verdict each scenario must get.
 The engine's own unit tests are __tests__/pricing-discounts.test.ts, which is
 where coupon tests belong. These run only where the repository's node_modules
 are installed, and are skipped -- saying why -- in a standalone copy of
-rag_backend.
+rag_prototype.
 """
 from __future__ import annotations
 

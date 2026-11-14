@@ -243,7 +243,7 @@ def get_settings() -> Settings:
         return Settings()
     except ValidationError as error:
         raise ConfigError(
-            "rag_backend refuses to start: its configuration is incomplete or unsafe.\n"
+            "rag_prototype refuses to start: its configuration is incomplete or unsafe.\n"
             + _describe(error)
-            + "\nSee rag_backend/README.md for every variable."
+            + "\nSee rag_prototype/README.md for every variable."
         ) from None

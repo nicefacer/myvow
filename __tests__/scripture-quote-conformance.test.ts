@@ -8,12 +8,12 @@ import { APOSTROPHE_CODEPOINTS, extractQuotes, quoteMatchesVerse } from '@/lib/s
 import { formatCitation, normaliseCitation, scanCitations } from '@/lib/scripture/citations'
 
 /**
- * The TypeScript guardrail and rag_backend's Python port reach the same verdicts.
+ * The TypeScript guardrail and rag_prototype's Python port reach the same verdicts.
  *
  * The port drifted once: after Task 13 hardened quotes.ts, the Python still
  * accepted "Love is not patient" as 1 Corinthians 13:4 and a 1 Corinthians
  * 13:5 missing one of its two "doesn't"s. Both now run this one case table --
- * this file through src/lib/scripture/, rag_backend/tests/test_conformance.py
+ * this file through src/lib/scripture/, rag_prototype/tests/test_conformance.py
  * through the Python -- and both assert its expected verdicts, so a rule
  * changed on one side alone turns that side red.
  *

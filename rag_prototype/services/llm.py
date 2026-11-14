@@ -19,7 +19,7 @@ from openai import AsyncOpenAI
 from core.config import Settings
 from core.models import CounselingResponse
 
-logger = logging.getLogger("rag_backend.llm")
+logger = logging.getLogger("rag_prototype.llm")
 
 # Bounded so a hung provider turns into a 503 rather than a held connection.
 REQUEST_TIMEOUT_SECONDS = 30.0

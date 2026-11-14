@@ -21,7 +21,7 @@ from services.citations import normalise_citation
 from services.db import TRANSLATION, Verse
 from services.seed import SEED_VERSES
 
-logger = logging.getLogger("rag_backend.retriever")
+logger = logging.getLogger("rag_prototype.retriever")
 
 EMBEDDING_MODEL_NAME = "BAAI/bge-small-en-v1.5"
 
