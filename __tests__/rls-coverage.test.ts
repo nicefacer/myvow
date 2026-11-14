@@ -136,8 +136,12 @@ describe('RLS coverage contract', () => {
     expect(unexpected).toEqual([])
   })
 
-  it('covers all 212 application tables', () => {
-    expect(RLS_COVERED_TABLES.length).toBe(212)
+  it('covers all 221 application tables', () => {
+    // A hard number on purpose. A new table reaching the database without a
+    // decision about row security fails here, which is the only thing that
+    // catches it -- 20261114120000_theological_source_comparison added nine and
+    // this is the line that noticed.
+    expect(RLS_COVERED_TABLES.length).toBe(221)
   })
 })
 

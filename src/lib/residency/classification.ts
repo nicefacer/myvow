@@ -437,6 +437,36 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   SupportMessage: 'REGIONAL',
   // A member's personal testimony, plus their chosen byline.
   Testimonial: 'REGIONAL',
+
+  // --- Theological Source Comparison Engine --------------------------------
+  // A tradition is a label: "Churches of Christ", "Reformed Baptist". Reference
+  // data, identical in every deployment, naming and describing nobody.
+  TheologicalTradition: 'GLOBAL',
+  // An institution rather than a person -- but the row records which named
+  // staff member added it, which is one person's activity. REGIONAL on the
+  // rule this file states: where the answer is arguable, REGIONAL is the safe
+  // side.
+  SourceOrganisation: 'REGIONAL',
+  // Names an author and carries who attested the rights, and in the
+  // sermon-backed case belongs to one congregation. Same reasoning as Sermon.
+  TheologicalSource: 'REGIONAL',
+  // An author's own words, chunked. Moves with the author's work.
+  SourcePassage: 'REGIONAL',
+  // A research subject plus the curator who wrote it. The subject itself names
+  // nobody; the curator does.
+  TheologicalQuestion: 'REGIONAL',
+  // The position names no person -- its holders are separate rows -- but it is
+  // curated content hanging off a question that moves, and splitting a question
+  // from its positions across regions would leave a brief with no views in it.
+  TheologicalPosition: 'REGIONAL',
+  // Exists precisely to name a preacher or author and say what they hold.
+  PositionHolder: 'REGIONAL',
+  // A named person's argument, attributed to them.
+  PositionEvidence: 'REGIONAL',
+  // Carries a subjectId: which person researched which subject, and under
+  // whose tenancy. The query itself is only ever stored as a hash, but the
+  // subject token still makes the row about somebody.
+  ComparisonBriefRun: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {

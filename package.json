@@ -37,6 +37,7 @@
     "courses:seed": "npx ts-node --project scripts/tsconfig.json scripts/seed-courses.ts",
     "milestones:seed": "npx ts-node --project scripts/tsconfig.json -r ./scripts/load-env.ts scripts/seed-ai-milestones.ts",
     "scripture:seed": "npx ts-node --project scripts/tsconfig.json scripts/seed-scripture.ts",
+    "theology:seed": "npx ts-node --project scripts/tsconfig.json -r ./scripts/load-env.ts scripts/seed-theology.ts",
     "residency:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-residency.ts",
     "displaynames:backfill": "npx ts-node --project scripts/tsconfig.json scripts/backfill-display-names.ts",
     "coaches:backfill-profiles": "npx ts-node --project scripts/tsconfig.json -r ./scripts/load-env.ts scripts/backfill-coach-profiles.ts",

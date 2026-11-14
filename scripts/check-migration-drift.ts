@@ -39,6 +39,15 @@ const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
       'migration but not in schema.prisma.',
   },
   {
+    statement: 'DROP INDEX "source_passages_embedding_idx";',
+    reason:
+      "pgvector's ivfflat index on the comparison corpus, for the same reason " +
+      'as sermon_chunks_embedding_idx above. The two must stay the same ' +
+      'method, opclass and list count: src/lib/theology/search.ts reads both ' +
+      'tables in one UNION, and a difference between them would show up as ' +
+      'one half of a comparison ranking worse than the other.',
+  },
+  {
     statement: 'DROP INDEX "finance_input_sets_one_live";',
     reason:
       'A partial unique index: at most one finance_input_sets row may have ' +

@@ -128,6 +128,16 @@ export const RLS_POLICY_PARENT = [
  * The consequence, so nobody debugs it twice: point a withRls() path at one of
  * these and it returns NOTHING until a migration gives it a policy. Move the
  * table into the right list above when that happens.
+ *
+ * The Theological Source Comparison Engine's nine tables are here for a reason
+ * worth stating, because they look like the exception. They DO have a
+ * record-level access rule -- SourceVisibility -- and it is enforced in the
+ * application, in one place (src/lib/theology/visibility.ts), on the elevated
+ * connection. A database policy for them would have to re-express that rule in
+ * SQL against a GUC nothing sets, which is two implementations of a security
+ * boundary rather than one. Denying the restricted role outright is the
+ * fail-closed position and keeps the boundary in the file whose tests walk
+ * every band and owner across it.
  */
 export const RLS_ELEVATED_ONLY = [
   '_BeneficiaryToProgram',
@@ -190,6 +200,7 @@ export const RLS_ELEVATED_ONLY = [
   'coach_users',
   'community_groups',
   'community_posts',
+  'comparison_brief_runs',
   'conduct_reports',
   'contact_messages',
   'content_access_grants',
@@ -239,6 +250,8 @@ export const RLS_ELEVATED_ONLY = [
   'performance_reviews',
   'platform_fee_settings',
   'platform_goodwill_payments',
+  'position_evidence',
+  'position_holders',
   'prayer_circle_posts',
   'prayer_circle_sessions',
   'prayer_circles',
@@ -265,8 +278,14 @@ export const RLS_ELEVATED_ONLY = [
   'shop_fee_settings',
   'shop_payouts',
   'shop_seller_ledger',
+  'source_organisations',
+  'source_passages',
   'support_messages',
   'testimonial_live_sessions',
+  'theological_positions',
+  'theological_questions',
+  'theological_sources',
+  'theological_traditions',
   'training_subscriptions',
   'verification_tokens',
   'webhook_nonces',] as const
