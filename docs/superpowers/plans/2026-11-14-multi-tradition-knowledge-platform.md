@@ -802,189 +802,319 @@ reviewed, and they are not guarantees about anyone's production corpus.
 
 ---
 
-## Phase F -- Retrieval first (Tasks 16-20)
+## Phase F -- Retrieval before memory (Tasks 16-22)
 
 Requested 2026-11-14: *"Models will search the RAG system first before looking
-at their memory. ChatRestore checks RAG before making a decision."*
+at their memory. ChatRestore checks RAG before making a decision."* Scope
+decisions taken the same day are recorded at the end of this phase.
 
-### What is true today
+### Verified state, not assumed
 
-Retrieval already runs **before** generation, and it already runs **after** the
-safety perimeter -- both correct, and neither should change. The comment in
-`src/app/api/chatrestore/chat/route.ts` says why the second one matters: a
-crisis message must be recognised as a crisis before anything answers it from a
-sermon. Phase F must not reorder that.
+Every claim below was checked against the code and the corpus file. Nothing
+here is inferred from naming.
 
-What is not true is that the assistant searches a knowledge base. Reading the
-route end to end, a turn is grounded by four things:
+1. **Retrieval already runs before generation, and after the safety
+   perimeter.** Both are correct. The comment in the chat route explains the
+   second: a crisis message must be recognised as a crisis before a sermon
+   answers it. Phase F preserves that order and adds a test that fails if it
+   moves.
+2. **`sermon_chunks.embedding` is the only vector column in the schema.**
+   Nothing else in the product is semantically searchable.
+3. **The corpus is complete and already loaded.**
+   `prisma/data/scripture/web-protestant.txt.gz` holds **31,103 verses**, seeded
+   into `scripture_verses` by `scripts/seed-scripture.ts` under translation
+   `WEB`.
+4. **The corpus can only be read by exact citation.** `lookupVerses` and
+   `filterToCorpus` in `src/lib/scripture/corpus.ts` both take citations the
+   caller already holds. There is no function anywhere that finds a passage by
+   meaning. The assistant is not *denied* the Bible -- the verifier reads it on
+   every turn -- it simply has no way to look anything up it cannot already
+   name.
+5. **The article corpus is empty in the repository.**
+   `getBiblicalContext` queries `knowledge_base_articles` for category
+   `General Crisis`, `Betrayal`, `Separation` or `Withdrawal`. The only seed
+   file, `prisma/seed-pathways.ts`, writes **5 rows, every one under
+   `PATHWAY_DAY`** -- a category that lookup never asks for. That file is
+   referenced by nothing: not `package.json`, not `prisma/seed.ts`. Admins can
+   add rows through `/api/admin/content`, so a deployed database may hold some;
+   nothing in the repository puts any there.
+6. **So the fallback fires, and the fallback is NIV.** With the lookup missing,
+   `getBiblicalContext` returns its hardcoded block, which goes into the prompt
+   under *"Use only the principles and scripture below"* and into
+   `allowlistSources`. Its text is "If any of you lacks wisdom, you should ask
+   God, who gives generously to all without finding fault, and it will be given
+   to you" -- the NIV rendering. WEB reads "But if any of you lacks wisdom, let
+   him ask of God, who gives to all liberally and without reproach, and it will
+   be given to him."
 
-| Source | When it fires | How it selects |
-| --- | --- | --- |
-| `buildBiblicalContextBlock` | every turn | `lowerMessage.includes('cheat' / 'affair' / 'another woman' / 'divorce' / 'separat' / 'withdraw' / 'ignore')` -> one of 4 categories, else a fixed James 1:5 block |
-| `searchSermons` | **only if the member belongs to a church** with READY sermons | vector similarity (real retrieval) |
-| `KnowledgeBaseArticle` | **only if the member is on a pathway** | `title contains "<Pathway>: Day <n>"` |
-| Web search | when a provider key is set | de-identified planner query |
+   The consequence is precise: **for a member who belongs to no church, the
+   assistant may cite exactly one verse, in a translation its own verifier
+   rejects.** `James 1:5` reaches the allowlist (the citation is in the corpus),
+   but a quotation beside that citation is judged against WEB, so if the model
+   quotes the words it was handed, `verifyResponse` cuts the sentence. The
+   guardrail is working; it is being fed text that cannot pass it.
 
-So for a member who belongs to no church -- which is every individual user, and
-every user of the ChatRestore app -- the only scripture the model is shown comes
-from a four-keyword lookup table, and the only semantic retrieval in the product
-never runs. `sermon_chunks.embedding` is the **one** vector column in the whole
-schema; `knowledge_base_articles` has no embedding, no chunking and no search
-path. A member writing "my husband gambles away our savings" matches no keyword
-and receives the generic fallback.
+   NIV is under active copyright. That is a second reason the string cannot
+   stay, independent of the retrieval work.
 
-That is the gap. The model is not ignoring the library; for most members there
-is no library to consult, so it answers from its own parametric knowledge inside
-a fence that merely tells it not to cite scripture beyond the block.
+### The shape of the fix
 
-### What "retrieval first" must and must not mean
-
-**Must:** every turn attempts retrieval over every corpus the member is entitled
-to, before the prompt is assembled; everything retrieved enters the citation
-allowlist, as it already does; and where retrieval returns nothing relevant, the
-model says the library does not cover it rather than reaching into memory.
-
-**Must not:** hard-fail a member because retrieval failed. The existing
-`try/catch` around sermon grounding carries a comment that is a safety decision,
-not an oversight -- *"A member in distress must still get an answer if embedding
-fails, the corpus is empty, or they belong to no church."* A strict
-retrieve-or-refuse rule would, on a corpus outage, refuse the person in the worst
-state. Phase F therefore degrades to a pastoral answer **carrying no scripture
-and no claim of grounding**, and records that it did. Silence about scripture is
-an acceptable degraded mode; silence about the member is not.
+The allowlist rule -- *the model may cite only what retrieval actually showed
+it this turn* -- is correct and does not change. It is the reason a verse
+recalled from training and misapplied cannot pass. The failure is not that the
+rule is too strict; it is that **nothing is filling the allowlist**. Widening
+the rule to "any verse in the Bible is citable" would destroy the invariant.
+Making retrieval populate the allowlist preserves it exactly and gives the
+model real scripture. That is the whole of Phase F.
 
 ---
 
-### Task 16: Make the knowledge base an actual corpus
+### Task 16: Repair the grounding path that already exists
 
-`knowledge_base_articles` is curated first-party content written by MyVow
-admins. It is **not** a tenant's material, so making it searchable by every
-member does not touch Phase A's isolation promise -- but it must be physically
-unable to return a tenant's passage, which is why it gets its own table and its
-own function rather than a nullable `ownerId` on `document_chunks`.
+Do this first. Until it is done, every measurement of the rest is taken against
+a broken baseline.
 
-**Files:**
-- Modify: `prisma/schema.prisma`, `src/app/api/admin/content/route.ts`, `src/app/api/admin/content/[id]/route.ts`
-- Create: `src/lib/knowledge/platform-search.ts`, `src/lib/knowledge/platform-index.ts`
-- Test: `__tests__/platform-knowledge.integration.test.ts`
+**Files:** `prisma/seed-pathways.ts`, `package.json`, `src/lib/biblical.ts`, tests.
+
+- [ ] **Step 1:** Decide the pathway seed's fate -- wire it into the seed
+      command or delete it. A seed file no script runs is a claim about content
+      that does not exist.
+- [ ] **Step 2:** Reconcile the categories. The writer emits `PATHWAY_DAY`; the
+      reader asks for `General Crisis`, `Betrayal`, `Separation`, `Withdrawal`.
+      One of the two is wrong. Add a test that every category
+      `getBiblicalContext` can be called with is a category some row can carry.
+- [ ] **Step 3: Remove the NIV string.** Replace the hardcoded fallback with a
+      corpus lookup of the same citation, so the words shown are the words the
+      verifier checks against. Covered by Task 17's regression test.
+- [ ] **Step 4:** Test the empty-corpus case directly: with no matching article,
+      assert the block carries no scripture text at all rather than a verse in
+      an unverifiable translation.
+
+---
+
+### Task 17: No scripture text in source
+
+**Decision taken 2026-11-14: runtime lookup, plus a regression test. KJV
+occurrences convert to WEB now; other translations arrive properly under Phase
+B's `ScriptureTranslation` table.**
+
+An audit of every string literal of 40 characters or more in `src/`, `prisma/`
+and `scripts/`, matched against the corpus by six-word runs, found **40
+literals reproducing corpus text**. Some are false positives (a code comment in
+`quotes.ts`, unrelated prose in `escrow/stripe-gateway.ts`). The real ones fall
+into two groups.
+
+**Group A -- WEB text duplicated.** Correct today, with nothing keeping it
+correct: about 18 verses in `src/lib/covenant-plan.ts`, `Psalm 46:1` in
+`src/lib/chat-guard.ts`, and an accurate WEB quotation in a comment in
+`src/lib/firewall-responses.ts`.
+
+**Group B -- a different translation entirely.** These cannot be verified
+against the corpus at all:
+
+| File | Citation | In source | WEB |
+| --- | --- | --- | --- |
+| `components/chatrestore/DecoyReadings.tsx` | Psalm 23:2 | "He maketh me to lie down in green pastures" | "He makes me lie down in green pastures." |
+| same | Psalm 23:3 | "He restoreth my soul: he leadeth me" | "He restores my soul. He guides me" |
+| same | Psalm 23:6 | "goodness and mercy ... house of the Lord" | "goodness and loving kindness ... Yahweh's house" |
+| `lib/blog-articles.ts` | Lam 3:22 | "It is of the Lord's mercies ... compassions fail not" | "It is because of Yahweh's loving kindnesses ... his mercies don't fail" |
+| `lib/blog-articles.ts` | Prov 4:23 | "Keep thy heart ... the issues of life" | "Keep your heart ... the wellspring of life." |
+| `app/auth/o/login/page.tsx` | Gal 6:2 | "fulfil the law" | "fulfill the law" |
+| `app/auth/c/login/page.tsx` | Eccl 4:9 | "their labour" | "their labor" |
+| `lib/biblical.ts` | James 1:5 | NIV wording (Task 16) | see above |
+
+- [ ] **Step 1:** Source holds citations only. Text comes from `lookupVerses` at
+      runtime, so the corpus is the single source of the words. Where a page is
+      static, fetch at build or request time rather than copying the text back
+      into the file.
+- [ ] **Step 2:** Convert every Group B occurrence to WEB. Member-visible
+      wording changes on those pages; that is the point, since what is there now
+      cannot be verified and in one case is copyrighted.
+- [ ] **Step 3: Make it unrepeatable.** Promote the audit to
+      `__tests__/no-hardcoded-scripture.test.ts`: fail if any literal in `src/`,
+      `prisma/` or `scripts/` reproduces a six-word run of the corpus. Keep an
+      explicit allow-list of reviewed exceptions -- `books.ts`, the conformance
+      fixture, quoted examples inside comments -- each with a reason, so an
+      exception is a decision rather than a silence.
+- [ ] **Step 4:** Run it against `main` first and record the starting count, so
+      the test lands green on a repaired tree rather than red on an unrepaired
+      one.
+
+---
+
+### Task 18: Make the corpus searchable
+
+The highest-leverage change in the subsystem, and the smallest. The corpus is
+already licensed, already seeded, and already the exact text the verifier
+compares against -- so **anything retrieved from it is verified by
+construction**, and the allowlist stops being a bottleneck and becomes a
+by-product of retrieval.
+
+**Files:** `prisma/schema.prisma`, migration, `scripts/embed-scripture.ts`, `src/lib/scripture/search.ts`, tests.
 
 ```prisma
-/// Chunks of MyVow's own curated articles. Platform content, not tenant
-/// content: deliberately a separate table from document_chunks so that no
-/// query, and no later refactor, can make a tenant's passage reachable from
-/// the platform corpus by forgetting a filter.
-model KnowledgeArticleChunk {
-  id        String @id @default(uuid()) @db.Uuid
-  articleId String
-  article   KnowledgeBaseArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+/// A window of consecutive verses, embedded for semantic search.
+///
+/// Windows, not single verses: "GEN 1:2 The earth was formless and empty" is
+/// too short and too context-free to match a member's question, and verse-level
+/// embedding is the usual reason Bible retrieval returns noise. The window is
+/// what gets embedded and ranked; the citation range is what gets shown.
+model ScripturePassage {
+  id          String @id @default(uuid()) @db.Uuid
+  translation String @db.VarChar(16)
+  book        String @db.VarChar(32)
+  chapter     Int
+  verseStart  Int
+  verseEnd    Int
 
-  ordinal Int
-  content String
-  /// Must equal EMBEDDING_DIMENSIONS, like sermon_chunks.
+  /// Joined verse text of the window, exactly as stored in scripture_verses.
+  /// Never edited: it must stay byte-identical to what the verifier checks.
+  text      String
   embedding Unsupported("vector(384)")?
 
-  /// Same scripture screening as a sermon passage: curated is not proofread.
-  scriptureFindings      Json?
-  scriptureFindingCount  Int       @default(0)
-  scriptureCheckRevision Int?
-  scriptureCheckedAt     DateTime? @db.Timestamptz(6)
-
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
-
-  @@unique([articleId, ordinal])
-  @@map("knowledge_article_chunks")
+  @@unique([translation, book, chapter, verseStart, verseEnd])
+  @@index([translation, book, chapter])
+  @@map("scripture_passages")
 }
 ```
 
-- [ ] **Step 1:** Chunk and embed on article create and update, reusing
-      `chunking.ts` and `sermonAiAdapter.embed`. An edited article re-embeds;
-      stale chunks are deleted in the same transaction as the write, or an
-      article's old wording stays retrievable after it was corrected.
-- [ ] **Step 2:** A sweep in the existing cron for articles with no chunks or an
-      older `SCRIPTURE_CHECK_REVISION`, so the corpus heals without a backfill
-      script.
-- [ ] **Step 3:** `searchPlatformKnowledge({ queryEmbedding, limit })`. It takes
-      no owner and queries only `knowledge_article_chunks`.
-- [ ] **Step 4: Screen it like any other retrieved text.** Route the hits
-      through `screenSermonPassages`. The existing comment is right that
-      curation is not proofreading, and a verse mistyped in an admin article
-      must not become quotable.
-- [ ] **Step 5: The isolation test runs here too.** Seed a tenant document chunk
-      that is the *nearer* vector match and assert `searchPlatformKnowledge`
-      never returns it. A second retrieval function is a second chance to leak,
-      and this one has no owner filter by design -- so prove it cannot reach
-      owner data at all.
+- [ ] **Step 1:** Build windows of 3-7 verses with a one-verse stride, not
+      crossing a chapter boundary. Record the exact window size chosen and why;
+      it is the main retrieval-quality lever and the next person will want to
+      tune it.
+- [ ] **Step 2:** `scripts/embed-scripture.ts` embeds every window with
+      `sermonAiAdapter` at `EMBEDDING_DIMENSIONS`. Idempotent and resumable: it
+      runs over roughly 31,000 verses and must survive being interrupted.
+- [ ] **Step 3: Assert the text is the corpus text.** A test that every stored
+      window re-joins to exactly the `scripture_verses` rows it names. If this
+      ever drifts, retrieval starts supplying text the verifier will cut, which
+      is the failure mode Task 16 just removed.
+- [ ] **Step 4:** `searchScripture({ queryEmbedding, translation, limit, within })`
+      where `within` optionally restricts to a set of citation ranges -- the hook
+      Task 19 uses to bound pastoral retrieval.
+- [ ] **Step 5:** Because every hit is corpus text under a known translation, it
+      enters `allowlistSources` by the existing mechanism with no new trust
+      assumption.
 
 ---
 
-### Task 17: Retire keyword category routing
+### Task 19: Bounded in pastoral, open in study
 
-**Files:** `src/lib/biblical.ts`, the chat route.
+**Decision taken 2026-11-14.** Similarity alone will rank an imprecatory psalm
+highest for someone writing in anger at a spouse, and will hand Malachi 2:16 to
+someone asking about divorce, stripped of context and carrying the authority of
+Scripture. The curated allowlist that exists today is crude, but it exists for
+this reason. Retrieval is therefore bounded where the member is in distress and
+open where they are studying.
 
-- [ ] **Step 1:** Keep `category` for telemetry and for the counselling
-      framework's framing. Stop using it to choose scripture.
-- [ ] **Step 2:** `buildBiblicalContextBlock(category)` becomes
-      `buildKnowledgeGrounding({ queryEmbedding, category })`, selecting by
-      similarity over `knowledge_article_chunks` and falling back to the
-      category block only when retrieval returns nothing.
-- [ ] **Step 3: Keep the fallback, and make it honest.** The James 1:5 block
-      stays as the floor, but its fence changes from "use only the scripture
-      below" to naming that the library had nothing for this question. The
-      model must not present a default block as a retrieved answer.
-- [ ] **Step 4:** Everything retrieved goes into `allowlistSources` at the point
-      of injection, exactly as the existing code does. The invariant that the
-      allowlist can only hold what the model was actually shown is the reason
-      that pattern exists; do not break it for the new arm.
+**Files:** `prisma/schema.prisma`, `src/lib/scripture/pastoral-map.ts`, the chat route, tests.
+
+```prisma
+/// Which passages may be offered pastorally for a given topic.
+///
+/// Authored and versioned by the pastoral and clinical leads, not inferred.
+/// A few hundred rows, auditable, reviewable as a unit.
+model PastoralPassageMap {
+  id    String @id @default(uuid()) @db.Uuid
+  topic String @db.VarChar(80)
+
+  book       String @db.VarChar(32)
+  chapter    Int
+  verseStart Int
+  verseEnd   Int
+
+  /// Why this passage belongs to this topic, and any caution about using it.
+  /// Read by reviewers, never sent to the model as instruction.
+  rationale String @db.Text
+  /// Passages that must never be offered for this topic even if similar.
+  excluded  Boolean @default(false)
+
+  version   Int      @default(1)
+  updatedByUserId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([topic, book, chapter, verseStart, verseEnd])
+  @@map("pastoral_passage_map")
+}
+```
+
+- [ ] **Step 1: Classify the turn before retrieving.** `PASTORAL` is the
+      default and covers anything crisis-adjacent; `STUDY` is an explicit
+      question about what scripture teaches. **When classification is uncertain,
+      the turn is `PASTORAL`** -- the bounded path is the safe default, so an
+      ambiguous turn must fall to it rather than to open search.
+- [ ] **Step 2: Pastoral turns** retrieve with `within` set to the mapped
+      passages for the matched topics, ranked by similarity inside that
+      boundary. `excluded` rows are removed after ranking, so an exclusion
+      cannot be outvoted by a score.
+- [ ] **Step 3: Study turns** search the full corpus.
+- [ ] **Step 4:** The safety screen, the fence and the "do not present a verse
+      as a directive" framing apply to both. Bounding retrieval narrows what can
+      be surfaced; it does not replace any existing check.
+- [ ] **Step 5:** The map must exist before this ships. It is a few hundred rows
+      written by people with the standing to write them, not a content
+      programme -- but it is the gating dependency for Task 19, and if it is not
+      written, say so rather than falling back to open search.
+- [ ] **Step 6:** Test that a `PASTORAL` turn can never return a passage outside
+      the map, including when an unmapped passage is the nearer vector match --
+      the same construction the tenancy leak test uses.
 
 ---
 
-### Task 18: The retrieval-first contract
+### Task 20: The retrieval-first contract
 
-**Files:** `src/app/api/chatrestore/chat/route.ts`, `src/lib/prompts/*`, `src/lib/knowledge/grounding.ts`
+**Files:** the chat route, `src/lib/knowledge/grounding.ts`, tests.
 
-- [ ] **Step 1:** One `gatherGrounding()` that runs both arms together --
-      platform knowledge for every member, the owner library for members who
-      have one -- and returns passages, allowlist sources and a
-      `groundingPresent` boolean. One embedding call serves both arms.
-- [ ] **Step 2: Order is load-bearing and does not change.** Retrieval stays
-      after `guardChatRequest`. Add a test that fails if it moves: a crisis
-      message must reach the guard before any retrieval runs.
-- [ ] **Step 3: Prompt rule.** Answer from the retrieved blocks. Where they do
-      not address the question, say so and answer pastorally without scripture.
-      Never present general knowledge as though it came from the library. This
-      is the existing fence wording, extended to cover claims as well as
-      citations.
-- [ ] **Step 4: The degraded path is explicit, not incidental.** On retrieval
-      failure or an empty corpus the turn proceeds with `groundingPresent =
-      false`, no scripture, and no grounding claim. Test the outage: stub the
-      embedder to throw and assert the member still receives an answer, that it
-      carries no citation, and that the turn is recorded as ungrounded.
-- [ ] **Step 5:** Record `groundingPresent`, passage count and corpus per turn.
-      Until that is recorded, "the model answered from memory" is an
-      impression; after it, it is a number someone can watch.
+Three corpora, in this order of precedence, all feeding one allowlist:
 
----
+1. **Scripture** (Task 18/19) -- every member, every turn.
+2. **The member's owner library** (Phase A) -- sermons and documents, where they
+   have one.
+3. **Curated articles** -- embed them as Phase F originally proposed, but with
+   the honest caveat that the table holds 5 unwired rows today. This tier is a
+   content problem; retrieval over an empty table is answering from memory with
+   extra steps.
 
-### Task 19: Decision support must cite
-
-- [ ] **Step 1:** In `DECISION`, `BOUNDARY` and `PREPARATION` modes the decision
-      framework is built from retrieved passages, each attributed.
-- [ ] **Step 2:** Where retrieval returned nothing, the mode says plainly that
-      the library does not cover this decision and directs the member to a human
-      -- the one place where answering from parametric memory is least
-      acceptable, because the member is about to act on it.
-- [ ] **Step 3:** Test each mode with an empty corpus and assert no scripture
-      and no invented framework reaches the member.
+- [ ] **Step 1:** One `gatherGrounding()` running all available arms from a
+      single embedding call, returning passages, allowlist sources and
+      `groundingPresent`.
+- [ ] **Step 2:** Order is load-bearing. Retrieval stays after
+      `guardChatRequest`; a test fails if it moves.
+- [ ] **Step 3:** Prompt rule: answer from the retrieved blocks; where they do
+      not address the question, say so and answer pastorally without scripture;
+      never present general knowledge as though it came from the library.
+- [ ] **Step 4: The degraded path is explicit.** On retrieval failure or an
+      empty corpus the turn proceeds with `groundingPresent = false`, no
+      scripture, and no claim of grounding. The existing `try/catch` carries a
+      safety decision, not an oversight -- *a member in distress must still get
+      an answer* -- and a strict retrieve-or-refuse rule would refuse the person
+      in the worst state during an outage. Test it: stub the embedder to throw,
+      assert the member still receives an answer, that it carries no citation,
+      and that the turn is recorded ungrounded.
+- [ ] **Step 5:** Record `groundingPresent`, passage count and corpus per turn,
+      so "answered from memory" becomes a number rather than an impression.
 
 ---
 
-### Task 20: Make it measurable
+### Task 21: Decision support must cite
+
+- [ ] `DECISION`, `BOUNDARY` and `PREPARATION` build their framework from
+      retrieved passages, each attributed; where retrieval returned nothing they
+      say the library does not cover this decision and point to a human. This is
+      the least acceptable place to answer from parametric memory, because the
+      member is about to act on it. Test each mode against an empty corpus.
+
+---
+
+### Task 22: Make it measurable
 
 - [ ] Add to the Task 15 harness: share of turns with at least one retrieved
-      passage; share of answers whose claims trace to a retrieved passage;
-      share of turns that fell back to the default block. Gate: **zero** turns
-      presenting ungrounded content as retrieved. The rest are reported trends,
-      watched after launch rather than asserted before it.
+      passage; share of answers whose claims trace to a retrieved passage; share
+      of pastoral turns whose passages all came from the map; share falling back
+      to no-scripture. Gates: **zero** turns presenting ungrounded content as
+      retrieved, **zero** pastoral turns citing outside the map, **zero** source
+      literals reproducing corpus text. The rest are reported trends.
 
 ---
 
