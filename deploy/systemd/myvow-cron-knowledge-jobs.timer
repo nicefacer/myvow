@@ -1,0 +1,21 @@
+[Unit]
+Description=MyVow cron: knowledge corpus jobs, every two minutes
+
+[Timer]
+# The same cadence as sermon-jobs, and a separate timer for the same reason
+# the queues are separate: one runner reaching both corpora would be one bug
+# away from writing a church's private sermon into a denomination-wide index.
+# Each run takes at most 10 jobs. If a run is still going when the next is
+# due, systemd does not start a second copy; the jobs are claimed atomically
+# either way.
+#
+# Offset by a minute from sermon-jobs so the two do not transcribe at the same
+# instant. Both call the same speech-to-text endpoint, and nothing about this
+# work is urgent to the second.
+OnCalendar=*:1/2
+Persistent=true
+AccuracySec=10s
+Unit=myvow-cron-knowledge-jobs.service
+
+[Install]
+WantedBy=timers.target
