@@ -14,6 +14,9 @@ import { gunzipSync } from 'zlib'
 import path from 'path'
 import { PrismaClient } from '@prisma/client'
 import { resolveBook } from '../src/lib/scripture/books'
+import { normaliseCitation } from '../src/lib/scripture/citations'
+import { curatedCitations } from '../src/lib/sie/records'
+import { recordsMissingFromCorpus } from '../src/lib/sie/validate'
 
 const TRANSLATION = 'WEB'
 const LICENSE_NOTE =
@@ -104,6 +107,48 @@ async function main() {
 
     const count = await prisma.scriptureVerse.count({ where: { translation: TRANSLATION } })
     console.log(`Done. ${count} verses in ${TRANSLATION}.`)
+
+    // The Scripture Intelligence Engine's curated passages, checked against
+    // what was actually seeded.
+    //
+    // A knowledge record naming a verse the corpus does not hold looks
+    // entirely healthy -- it has context, a counselling application, safety
+    // limits -- and would be handed to a model in production, which would
+    // build an answer around it, after which the guardrail would cut the
+    // citation and leave a member with an answer whose basis had silently
+    // disappeared. There is a unit test for this against the committed file;
+    // this is the same question asked of the live table, which is what the
+    // engine will actually read.
+    //
+    // Reported rather than thrown: the corpus itself is sound at this point,
+    // and failing the seed would leave the guardrail with no verses at all,
+    // which is strictly worse than a logged warning about a curated record.
+    const curated = curatedCitations()
+    const present = new Set<string>()
+    for (const citation of curated) {
+      const parsed = normaliseCitation(citation)
+      if (!parsed) continue
+      const row = await prisma.scriptureVerse.findFirst({
+        where: {
+          translation: TRANSLATION,
+          book: parsed.book,
+          chapter: parsed.chapter,
+          verse: parsed.verse,
+        },
+        select: { id: true },
+      })
+      if (row) present.add(citation)
+    }
+    const missing = recordsMissingFromCorpus(present)
+    if (missing.length > 0) {
+      console.error(
+        `WARNING: ${missing.length} SIE passage record(s) cite a verse this corpus does not hold:`
+      )
+      for (const citation of missing) console.error(`  - ${citation}`)
+      console.error('Fix the record or seed a translation that holds the verse.')
+    } else {
+      console.log(`All ${curated.length} SIE curated passages resolve against ${TRANSLATION}.`)
+    }
   } finally {
     await prisma.$disconnect()
   }

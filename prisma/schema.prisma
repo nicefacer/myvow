@@ -2979,8 +2979,14 @@ model AiConversation {
   title String @default("New chat")
   /// Which served variant this thread is pinned to.
   model String @default("myvow-restore-70b")
-  /// Conversation mode the orchestrator runs in.
-  mode  String @default("NORMAL")
+  /// Which counselling mode the Scripture Intelligence Engine runs this
+  /// thread in: CLINICAL, BIBLICAL or INTEGRATED (src/lib/sie/modes.ts).
+  ///
+  /// Free text rather than an enum, deliberately. Threads created before
+  /// those three existed hold NORMAL, PREPARATION, BOUNDARY or DECISION, and
+  /// resolveMode() maps any unrecognised value to INTEGRATED. An enum would
+  /// make every one of those rows unreadable rather than merely dated.
+  mode  String @default("INTEGRATED")
 
   /// What this thread is, legally. Defaulted from the owner's role but
   /// explicitly choosable, because a coach or staff member is also allowed to
