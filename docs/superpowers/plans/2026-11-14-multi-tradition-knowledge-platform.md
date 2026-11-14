@@ -802,6 +802,192 @@ reviewed, and they are not guarantees about anyone's production corpus.
 
 ---
 
+## Phase F -- Retrieval first (Tasks 16-20)
+
+Requested 2026-11-14: *"Models will search the RAG system first before looking
+at their memory. ChatRestore checks RAG before making a decision."*
+
+### What is true today
+
+Retrieval already runs **before** generation, and it already runs **after** the
+safety perimeter -- both correct, and neither should change. The comment in
+`src/app/api/chatrestore/chat/route.ts` says why the second one matters: a
+crisis message must be recognised as a crisis before anything answers it from a
+sermon. Phase F must not reorder that.
+
+What is not true is that the assistant searches a knowledge base. Reading the
+route end to end, a turn is grounded by four things:
+
+| Source | When it fires | How it selects |
+| --- | --- | --- |
+| `buildBiblicalContextBlock` | every turn | `lowerMessage.includes('cheat' / 'affair' / 'another woman' / 'divorce' / 'separat' / 'withdraw' / 'ignore')` -> one of 4 categories, else a fixed James 1:5 block |
+| `searchSermons` | **only if the member belongs to a church** with READY sermons | vector similarity (real retrieval) |
+| `KnowledgeBaseArticle` | **only if the member is on a pathway** | `title contains "<Pathway>: Day <n>"` |
+| Web search | when a provider key is set | de-identified planner query |
+
+So for a member who belongs to no church -- which is every individual user, and
+every user of the ChatRestore app -- the only scripture the model is shown comes
+from a four-keyword lookup table, and the only semantic retrieval in the product
+never runs. `sermon_chunks.embedding` is the **one** vector column in the whole
+schema; `knowledge_base_articles` has no embedding, no chunking and no search
+path. A member writing "my husband gambles away our savings" matches no keyword
+and receives the generic fallback.
+
+That is the gap. The model is not ignoring the library; for most members there
+is no library to consult, so it answers from its own parametric knowledge inside
+a fence that merely tells it not to cite scripture beyond the block.
+
+### What "retrieval first" must and must not mean
+
+**Must:** every turn attempts retrieval over every corpus the member is entitled
+to, before the prompt is assembled; everything retrieved enters the citation
+allowlist, as it already does; and where retrieval returns nothing relevant, the
+model says the library does not cover it rather than reaching into memory.
+
+**Must not:** hard-fail a member because retrieval failed. The existing
+`try/catch` around sermon grounding carries a comment that is a safety decision,
+not an oversight -- *"A member in distress must still get an answer if embedding
+fails, the corpus is empty, or they belong to no church."* A strict
+retrieve-or-refuse rule would, on a corpus outage, refuse the person in the worst
+state. Phase F therefore degrades to a pastoral answer **carrying no scripture
+and no claim of grounding**, and records that it did. Silence about scripture is
+an acceptable degraded mode; silence about the member is not.
+
+---
+
+### Task 16: Make the knowledge base an actual corpus
+
+`knowledge_base_articles` is curated first-party content written by MyVow
+admins. It is **not** a tenant's material, so making it searchable by every
+member does not touch Phase A's isolation promise -- but it must be physically
+unable to return a tenant's passage, which is why it gets its own table and its
+own function rather than a nullable `ownerId` on `document_chunks`.
+
+**Files:**
+- Modify: `prisma/schema.prisma`, `src/app/api/admin/content/route.ts`, `src/app/api/admin/content/[id]/route.ts`
+- Create: `src/lib/knowledge/platform-search.ts`, `src/lib/knowledge/platform-index.ts`
+- Test: `__tests__/platform-knowledge.integration.test.ts`
+
+```prisma
+/// Chunks of MyVow's own curated articles. Platform content, not tenant
+/// content: deliberately a separate table from document_chunks so that no
+/// query, and no later refactor, can make a tenant's passage reachable from
+/// the platform corpus by forgetting a filter.
+model KnowledgeArticleChunk {
+  id        String @id @default(uuid()) @db.Uuid
+  articleId String
+  article   KnowledgeBaseArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  ordinal Int
+  content String
+  /// Must equal EMBEDDING_DIMENSIONS, like sermon_chunks.
+  embedding Unsupported("vector(384)")?
+
+  /// Same scripture screening as a sermon passage: curated is not proofread.
+  scriptureFindings      Json?
+  scriptureFindingCount  Int       @default(0)
+  scriptureCheckRevision Int?
+  scriptureCheckedAt     DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([articleId, ordinal])
+  @@map("knowledge_article_chunks")
+}
+```
+
+- [ ] **Step 1:** Chunk and embed on article create and update, reusing
+      `chunking.ts` and `sermonAiAdapter.embed`. An edited article re-embeds;
+      stale chunks are deleted in the same transaction as the write, or an
+      article's old wording stays retrievable after it was corrected.
+- [ ] **Step 2:** A sweep in the existing cron for articles with no chunks or an
+      older `SCRIPTURE_CHECK_REVISION`, so the corpus heals without a backfill
+      script.
+- [ ] **Step 3:** `searchPlatformKnowledge({ queryEmbedding, limit })`. It takes
+      no owner and queries only `knowledge_article_chunks`.
+- [ ] **Step 4: Screen it like any other retrieved text.** Route the hits
+      through `screenSermonPassages`. The existing comment is right that
+      curation is not proofreading, and a verse mistyped in an admin article
+      must not become quotable.
+- [ ] **Step 5: The isolation test runs here too.** Seed a tenant document chunk
+      that is the *nearer* vector match and assert `searchPlatformKnowledge`
+      never returns it. A second retrieval function is a second chance to leak,
+      and this one has no owner filter by design -- so prove it cannot reach
+      owner data at all.
+
+---
+
+### Task 17: Retire keyword category routing
+
+**Files:** `src/lib/biblical.ts`, the chat route.
+
+- [ ] **Step 1:** Keep `category` for telemetry and for the counselling
+      framework's framing. Stop using it to choose scripture.
+- [ ] **Step 2:** `buildBiblicalContextBlock(category)` becomes
+      `buildKnowledgeGrounding({ queryEmbedding, category })`, selecting by
+      similarity over `knowledge_article_chunks` and falling back to the
+      category block only when retrieval returns nothing.
+- [ ] **Step 3: Keep the fallback, and make it honest.** The James 1:5 block
+      stays as the floor, but its fence changes from "use only the scripture
+      below" to naming that the library had nothing for this question. The
+      model must not present a default block as a retrieved answer.
+- [ ] **Step 4:** Everything retrieved goes into `allowlistSources` at the point
+      of injection, exactly as the existing code does. The invariant that the
+      allowlist can only hold what the model was actually shown is the reason
+      that pattern exists; do not break it for the new arm.
+
+---
+
+### Task 18: The retrieval-first contract
+
+**Files:** `src/app/api/chatrestore/chat/route.ts`, `src/lib/prompts/*`, `src/lib/knowledge/grounding.ts`
+
+- [ ] **Step 1:** One `gatherGrounding()` that runs both arms together --
+      platform knowledge for every member, the owner library for members who
+      have one -- and returns passages, allowlist sources and a
+      `groundingPresent` boolean. One embedding call serves both arms.
+- [ ] **Step 2: Order is load-bearing and does not change.** Retrieval stays
+      after `guardChatRequest`. Add a test that fails if it moves: a crisis
+      message must reach the guard before any retrieval runs.
+- [ ] **Step 3: Prompt rule.** Answer from the retrieved blocks. Where they do
+      not address the question, say so and answer pastorally without scripture.
+      Never present general knowledge as though it came from the library. This
+      is the existing fence wording, extended to cover claims as well as
+      citations.
+- [ ] **Step 4: The degraded path is explicit, not incidental.** On retrieval
+      failure or an empty corpus the turn proceeds with `groundingPresent =
+      false`, no scripture, and no grounding claim. Test the outage: stub the
+      embedder to throw and assert the member still receives an answer, that it
+      carries no citation, and that the turn is recorded as ungrounded.
+- [ ] **Step 5:** Record `groundingPresent`, passage count and corpus per turn.
+      Until that is recorded, "the model answered from memory" is an
+      impression; after it, it is a number someone can watch.
+
+---
+
+### Task 19: Decision support must cite
+
+- [ ] **Step 1:** In `DECISION`, `BOUNDARY` and `PREPARATION` modes the decision
+      framework is built from retrieved passages, each attributed.
+- [ ] **Step 2:** Where retrieval returned nothing, the mode says plainly that
+      the library does not cover this decision and directs the member to a human
+      -- the one place where answering from parametric memory is least
+      acceptable, because the member is about to act on it.
+- [ ] **Step 3:** Test each mode with an empty corpus and assert no scripture
+      and no invented framework reaches the member.
+
+---
+
+### Task 20: Make it measurable
+
+- [ ] Add to the Task 15 harness: share of turns with at least one retrieved
+      passage; share of answers whose claims trace to a retrieved passage;
+      share of turns that fell back to the default block. Gate: **zero** turns
+      presenting ungrounded content as retrieved. The rest are reported trends,
+      watched after launch rather than asserted before it.
+
+---
+
 ## Open questions for the owner of this plan
 
 1. **Individual uploads and copyright.** An individual uploading their own
@@ -820,6 +1006,14 @@ reviewed, and they are not guarantees about anyone's production corpus.
 3. **Who may create an institution?** Self-serve registration invites a
    plausible-looking "seminary" that is one person. Staff-approved creation is
    the safer default and is what this plan assumes.
-4. **The DMCA agent is still unregistered** (`docs/sermon-ingestion.md`). It
+4. **Where the RAG code lives.** `rag_backend/` is named as though it is this
+   product's retrieval backend. It is not: nothing in the app calls it, it seeds
+   eight verses, it is required to use a different database from the app, and
+   its own README says the TypeScript is authoritative. The working RAG is
+   `src/lib/sermons/` + `src/lib/scripture/` + pgvector, which Phase C
+   consolidates under `src/lib/knowledge/`. The directory name is the problem,
+   not the location of the code -- see the conversation of 2026-11-14 for the
+   options (rename it to what it is, or retire it).
+5. **The DMCA agent is still unregistered** (`docs/sermon-ingestion.md`). It
    costs about $6 and blocks nothing technically, and the safe harbour does not
    attach without it. Widening uploads without it widens the exposure.
