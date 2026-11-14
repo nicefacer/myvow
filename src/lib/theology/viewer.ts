@@ -36,6 +36,34 @@ export function anonymousViewer(): ResolvedViewer {
 }
 
 /**
+ * The scope for a set of churches a reader already belongs to.
+ *
+ * For callers that resolved membership some other way -- the chat turn knows
+ * the member by their pseudonymous subject token, not by email, and has
+ * already resolved their ACTIVE churches. The church ids must come from such a
+ * resolution and never from a request: this function trusts what it is given,
+ * which is why it is not exported to anything that takes user input.
+ */
+export async function scopeForChurchIds(churchIds: string[]): Promise<ComparisonScope> {
+  const ids = Array.from(new Set(churchIds.filter((id) => id.length > 0)))
+  if (ids.length === 0) {
+    return resolveComparisonScope({ signedIn: true, churchIds: [] })
+  }
+
+  const churches = await prisma.church.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, theologyComparisonScope: true },
+  })
+
+  const churchScopes: Record<string, ChurchComparisonScope> = {}
+  for (const church of churches) {
+    churchScopes[church.id] = parseChurchComparisonScope(church.theologyComparisonScope)
+  }
+
+  return resolveComparisonScope({ signedIn: true, churchIds: ids, churchScopes })
+}
+
+/**
  * The scope for a signed-in reader, by email.
  *
  * An email with no user row resolves to the anonymous scope rather than

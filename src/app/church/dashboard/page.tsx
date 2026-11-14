@@ -13,6 +13,10 @@ import { seatUsage } from '@/lib/church/seats'
 import { ChurchRoster } from '@/components/church/ChurchRoster'
 import { SermonManager, type SermonRow } from '@/components/church/SermonManager'
 import { ChurchBillingPanel } from '@/components/church/ChurchBillingPanel'
+import { TheologyComparisonSettings } from '@/components/church/TheologyComparisonSettings'
+import { TheologyCurator, type CuratedQuestionRow } from '@/components/church/TheologyCurator'
+import { readTheologySettings } from '@/lib/theology/settings'
+import { listChurchQuestions } from '@/lib/theology/curation'
 
 export const metadata = { title: 'Church | MyVow' }
 export const dynamic = 'force-dynamic'
@@ -137,6 +141,15 @@ export default async function ChurchDashboardPage({
   const billing = churchBillingView(membership.church)
   const seats = await seatUsage(membership.churchId)
 
+  // The comparison engine's two church-facing surfaces. Read here rather than
+  // fetched by the components so the panels render filled on first paint --
+  // a curation screen that flashes empty reads as "nothing curated", which is
+  // the one thing it must not say falsely.
+  const theologySettings = await readTheologySettings(membership.churchId)
+  const curatedQuestions = (await listChurchQuestions(
+    membership.churchId
+  )) as unknown as CuratedQuestionRow[]
+
   const initialSermons: SermonRow[] = sermonRows.map((s) => ({
     id: s.id,
     title: s.title,
@@ -155,7 +168,8 @@ export default async function ChurchDashboardPage({
       <div>
         <h1 className="font-serif text-2xl">{membership.church.name}</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Your congregation on MyVow. Manage congregational members and the sermons ChatRestore can draw on for them.
+          Your congregation on MyVow. Manage congregational members, the sermons ChatRestore can
+          draw on for them, and the research subjects your people study.
         </p>
       </div>
 
@@ -257,6 +271,16 @@ export default async function ChurchDashboardPage({
       <div>
         <SermonManager churchId={membership.churchId} initialSermons={initialSermons} />
       </div>
+
+      <TheologyComparisonSettings
+        churchId={membership.churchId}
+        initial={theologySettings}
+      />
+
+      <TheologyCurator
+        churchId={membership.churchId}
+        initialQuestions={curatedQuestions}
+      />
     </div>
   )
 }

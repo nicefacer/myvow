@@ -304,12 +304,109 @@ registered and a curator attributes it.
   this codebase and scripture-derived content arriving as therapeutic advice
   would quietly undo that at the point a member is most vulnerable.
 
+## The church-facing surfaces
+
+All three live in the church portal (`/church/dashboard`), not in ChatRestore.
+The people who know which views are really held in a fellowship -- and who can
+name the lecture, debate or sermon where somebody holds one -- are a
+congregation's elders and preachers, not a member in a chat window.
+
+### Curation
+
+`src/lib/theology/curation.ts` holds the writes; the routes under
+`/api/church/[churchId]/theology/questions/...` are thin. `TheologyCurator`
+mounts in the dashboard.
+
+Two boundaries, both tested:
+
+A church may curate **only** questions carrying its own `churchId`.
+Platform-curated questions (`churchId` null) are readable by every tenant and
+editable by none, because one congregation quietly rewriting the shared corpus
+would make every brief untrustworthy. Every lookup resolves by `(id AND
+churchId)` and refuses rather than falling back to a lookup by id alone.
+
+A holder's `sourceId` **arrives in a request body**, so it is resolved against
+the curating church's own comparison scope before the holder is written. The
+read path would drop an attribution pointing at another congregation's `TENANT`
+source anyway -- but a successful write would confirm that the source id is
+real, which is an oracle a request body should not get. Refusals for an
+unreachable source and for a nonexistent one are identical in status and
+message, and a test asserts that.
+
+Three smaller decisions the forms encode:
+
+- A `SCRIPTURE` entry has **no text field**. Its wording comes from the corpus
+  at read time, so there is nowhere for a mis-remembered verse to be typed, and
+  one with no verifiable reference is refused at the write rather than stored
+  and silently dropped at read -- which would look to a curator like the save
+  failing at random.
+- Every other kind **keeps its argument when a reference is mistyped**, with
+  the rejected references named back. Somebody's reasoning survives a typo;
+  `citationsVerifiedAt` stays null so a brief knows not to claim otherwise.
+- A question's slug carries a random suffix, because the column is globally
+  unique and two congregations must both be able to study divorce and
+  remarriage.
+
+### The comparison corpus as a chat source
+
+`src/lib/theology/chat.ts`, wired into the ChatRestore turn as step 3c, beside
+the sermon grounding and inside the same `try` -- it is an enhancement, and a
+member must still get an answer if the corpus is empty.
+
+The point, stated plainly: when a church member asks about a disputed subject,
+the assistant answers **from curated sources rather than from what it
+remembers**. A model's recollection of "the positions on divorce and
+remarriage" is unsourced, unfalsifiable and confidently wrong in ways nobody
+can check. The injected block says so in as many words -- answer from the brief
+only, and if it is not there, say the curated sources do not cover it rather
+than filling the gap.
+
+It fires only when a **curated question matches** what was asked. The corpus
+decides, not a classifier and not the model: catalogue the subject and the
+assistant gets the catalogue; leave it uncatalogued and it answers as before.
+`findQuestionForQuery` needs more than one of the question's own words, and the
+match is checked *before* `compare()` runs, so a turn that drew on nothing
+records no audit row -- a member whose turn used no brief has not researched
+anything and the analytics table should not say they did.
+
+Church members only, at their own churches' scope, resolved from ACTIVE
+memberships and never from a request.
+
+The prompt-budget question answered itself once the trigger was "a curated
+question matched": the block only appears on turns where it is the subject, and
+`MAX_CHAT_POSITIONS` caps it at five positions. Trimming **regenerates** the
+caveats rather than appending to them -- one caveat names every position with
+no reachable holder, so appending put the labels of the just-dropped positions
+back into the prompt. A test caught that; anything derived from `positions` has
+to be recomputed when they are trimmed.
+
+The allowlist is widened by **citation only**, never by scanning an argument's
+prose. A curated sentence about Matthew 19:9 that happens to mention
+Deuteronomy 24:1 must not make Deuteronomy 24:1 citable, and a test constructs
+exactly that case. The brief's source prose does go to the verifier, so a
+mis-worded quotation repeating a published lecture is labelled as echoing the
+source rather than read as invention -- it is cut either way.
+
+And it must not turn distress into a seminar. Somebody writing "can I remarry
+after what my husband did" is not asking for a survey, and the block says to
+answer them as a person first and offer the comparison only if they want it.
+The safety perimeter runs well before this, so a crisis message never reaches
+it.
+
+### Research scope
+
+`Church.theologyComparisonScope`, set from `TheologyComparisonSettings`.
+
+The screen's work is keeping two things apart that are easy to confuse, so the
+contribution counts sit beside the control: what a church **contributes** is
+decided per source when it publishes one; what its **members read** is decided
+here, once. A test asserts that narrowing the read scope retracts no published
+source. Elders curating are deliberately unaffected -- `createHolder` resolves
+sources at the church's full scope, because the setting governs what members
+read in a brief, not what a curator may cite while building one.
+
 ## Follow-on work, named rather than built
 
-- **A curation surface.** Questions, positions, holders and evidence are
-  readable and writable through Prisma but have no admin UI. Curating through
-  seed scripts is the current path.
-- **Chat integration.** `buildComparisonGrounding` is written and tested but not
-  yet wired into the ChatRestore turn beside `buildSermonGrounding`. Wiring it
-  needs a decision about prompt budget when both fire, which is a product call
-  rather than a technical one.
+- **Positions ranked or voted.** Deliberately absent, and should stay absent.
+- **A platform-level curation surface.** Staff curate the shared corpus through
+  `npm run theology:seed`; there is no admin screen for it.

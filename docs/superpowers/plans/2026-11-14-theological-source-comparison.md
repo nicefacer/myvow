@@ -167,16 +167,28 @@ policy on all nine tables (fail-closed, matching Phase 3).
 
 ---
 
+### Task 13: The church-facing surfaces
+
+All three in the church portal, not in ChatRestore.
+
+- [x] `src/lib/theology/curation.ts` -- questions, positions, holders and
+  evidence, every row resolved by `(id AND churchId)`. A holder's `sourceId` is
+  resolved against the curating church's own scope, and an unreachable source
+  gets the same refusal as a nonexistent one.
+- [x] Routes under `/api/church/[churchId]/theology/questions/...`, plus
+  `curation-options` for the pickers and `_auth.ts` for the shared check.
+- [x] `src/lib/theology/settings.ts` and
+  `/api/church/[churchId]/theology/settings` (GET, PATCH).
+- [x] `src/lib/theology/chat.ts`, wired into the ChatRestore turn as step 3c.
+  Fires only on a curated-question match; records no audit row otherwise.
+  Allowlist widened by citation only.
+- [x] `src/components/church/TheologyCurator.tsx`,
+  `src/components/church/TheologyComparisonSettings.tsx`, both mounted in
+  `src/app/church/dashboard/page.tsx`.
+- [x] `__tests__/theology-curation.integration.test.ts` (37 tests),
+  `__tests__/theology-chat.integration.test.ts` (21 tests).
+
 ## Remaining work
 
-Named in the spec's closing section and not built. None of it is required for
-the engine to be correct; each is required for it to be fully useful.
-
-- [ ] **Curation surface.** Admin UI for questions, positions, holders and
-  evidence. The current path is seed scripts.
-- [ ] **Chat integration.** Wire `buildComparisonGrounding` into the
-  ChatRestore turn beside `buildSermonGrounding`. Needs a product decision
-  about prompt budget when both fire.
-- [ ] **A church-facing control for `theologyComparisonScope`.** The column and
-  its enforcement exist; nothing in the church dashboard sets it yet, so a
-  church asking for `OWN_ONLY` needs staff to write the row.
+- [ ] **A platform-level curation surface.** Staff curate the shared corpus
+  through `npm run theology:seed`; there is no admin screen for it.

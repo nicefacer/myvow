@@ -13,6 +13,7 @@ import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
+import { comparisonContextForChat } from '@/lib/theology/chat';
 import { doctrinalGuidanceFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
@@ -385,6 +386,7 @@ export async function POST(req: Request) {
     let sermonGrounding: string | null = null;
     let sermonTextForTurn = '';
     let doctrinalGuidance = '';
+    let comparisonGrounding: string | null = null;
     try {
       if (sessionUser?.subjectId) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
@@ -404,6 +406,42 @@ export async function POST(req: Request) {
           // and it adds NO scripture to the allowlist, so it can shape tone but
           // can never make a verse citable that the corpus does not vouch for.
           doctrinalGuidance = await doctrinalGuidanceFor(churchIds[0]);
+
+          // Step 3c: the Theological Source Comparison Engine, as a SOURCE.
+          //
+          // Fires only when a curated question matches what was asked, so the
+          // corpus decides rather than a classifier. When it does, the brief
+          // carries the positions, the named people who hold them and what
+          // each argues from -- and the block instructs the model to answer
+          // about that subject from the brief rather than from its own
+          // recollection. A model's memory of "the positions on divorce and
+          // remarriage" is unsourced and unfalsifiable; a brief names somebody
+          // the reader can go and read.
+          //
+          // Church members only, at their own churches' scope, so a
+          // congregation set to OWN_ONLY sees only its own material here too.
+          //
+          // Inside the same try as the sermon grounding, and for the same
+          // reason: this is an enhancement. A member must still get an answer
+          // if the corpus is empty or the lookup fails.
+          const comparison = await comparisonContextForChat({
+            churchIds,
+            message: messageContent,
+            subjectId: sessionUser.subjectId,
+          });
+          if (comparison) {
+            comparisonGrounding = comparison.grounding;
+            // Citations only. The brief's verse text comes from the corpus, so
+            // allowing those references is safe; the arguments about them are
+            // somebody's reasoning and must not widen what may be cited.
+            allowlistSources.push(...comparison.allowlistSources);
+            // Appended, not replaced: the verifier labels a mis-worded
+            // quotation as echoing a source it was actually shown, and this
+            // turn was shown both the sermon passages and the brief.
+            sermonTextForTurn = [sermonTextForTurn, comparison.sourceText]
+              .filter(Boolean)
+              .join('\n');
+          }
         }
       }
     } catch (err) {
@@ -488,6 +526,8 @@ approved blocks.
 ${modeInstruction}
 
 ${sermonGrounding ?? ''}
+
+${comparisonGrounding ?? ''}
 
 ${doctrinalGuidance}
 
