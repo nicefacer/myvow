@@ -141,7 +141,7 @@ async function runTranscribe(job: SermonJob, deps: JobDeps): Promise<void> {
 async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
   const sermon = await prisma.sermon.findUnique({
     where: { id: job.sermonId },
-    select: { id: true, churchId: true, encryptedTranscript: true, status: true },
+    select: { id: true, churchId: true, ownerId: true, encryptedTranscript: true, status: true },
   })
   if (!sermon) throw new Error(`Unknown sermon ${job.sermonId}`)
   if (sermon.status === 'TAKEN_DOWN') return
@@ -168,6 +168,11 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
       data: {
         sermonId: sermon.id,
         churchId: sermon.churchId,
+        // Supplied although the sermon_chunks_owner_derived trigger would set
+        // it anyway. The trigger raises if the two disagree, so passing it
+        // here turns a wrong owner into a loud failure at the write rather
+        // than a value quietly corrected behind the caller's back.
+        ownerId: sermon.ownerId,
         ordinal: chunks[i].ordinal,
         content: chunks[i].content,
       },

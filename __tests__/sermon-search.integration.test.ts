@@ -32,6 +32,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
 const search = require('@/lib/sermons/search')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
@@ -68,9 +69,14 @@ async function makeChurch(name: string): Promise<string> {
 }
 
 async function makeSermon(churchId: string, title: string, vector: number[]): Promise<string> {
+  // Every sermon belongs to a library. ownerForChurch creates the church's
+  // owner on first use, so a fixture needs no separate setup step.
+  const ownerId = await ownerForChurch(churchId)
+
   const sermon = await prisma.sermon.create({
     data: {
       churchId,
+      ownerId,
       title,
       preacher: 'Pastor Test',
       sourceType: 'TEXT',
@@ -84,6 +90,10 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
       data: {
         sermonId: sermon.id,
         churchId,
+        // The sermon_chunks_owner_derived trigger would set this from the
+        // sermon anyway; supplying it keeps the fixture explicit about which
+        // library the passage lands in, which is what this file tests.
+        ownerId,
         ordinal: 0,
         content: `${title} — a passage about covenant and restoration.`,
       },

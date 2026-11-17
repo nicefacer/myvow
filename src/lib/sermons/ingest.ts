@@ -7,6 +7,7 @@
  * defend if a rights holder ever asked who authorised the upload.
  */
 import { prisma } from '@/lib/prisma'
+import { ownerForChurch } from '@/lib/knowledge/owner'
 import type { SermonSourceType } from '@prisma/client'
 import { validateSermonAttestation, SERMON_TERMS_VERSION } from '@/lib/sermons/attestation'
 import { objectKeyFor, type BlobPort } from '@/lib/storage/blob'
@@ -73,11 +74,17 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
 
   // The sermon and its attestation are created together. A sermon that existed
   // without one -- because a second insert failed -- would be undefendable.
+  // The library this sermon joins. Resolved before the transaction so a church
+  // with no owner row fails here, with a message naming the church, rather
+  // than as a foreign-key violation inside it.
+  const ownerId = await ownerForChurch(input.churchId)
+
   const sermonId = await prisma.$transaction(async (tx) => {
     const sermon = await tx.sermon.create({
       data: {
         id: newId,
         churchId: input.churchId,
+        ownerId,
         title: input.title,
         preacher: input.preacher ?? null,
         preachedOn: input.preachedOn ?? null,

@@ -9,6 +9,12 @@
  * money-friday-run.integration.test.ts; here it is stubbed so the route's own
  * contract is what is under test.
  */
+// Makes this file a module. Without a top-level import or export a test file
+// is a script, and its top-level declarations share one global scope with
+// every other script-shaped test file, so two of them declaring the same
+// name is a tsc error in a file neither author touched.
+export {}
+
 const mockRun = jest.fn()
 jest.mock('@/lib/money/friday-run', () => ({ runFridaySettlement: (...a: unknown[]) => mockRun(...a) }))
 const mockStripe = { retrieveBalance: jest.fn(), createTransfer: jest.fn() }

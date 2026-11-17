@@ -1,0 +1,184 @@
+/**
+ * @jest-environment node
+ */
+
+// Makes this file a module; see __tests__/test-files-are-modules.test.ts.
+export {}
+
+/**
+ * A chunk's owner is its sermon's owner, whoever writes it.
+ *
+ * sermon_chunks.ownerId is denormalised so the tenancy filter never depends on
+ * a join written correctly at a call site. Denormalisation normally has to be
+ * maintained by every writer -- and the app is not the only writer here.
+ * azure_functions/sermon_ingestion inserts passages directly, with its own
+ * database role, and its INSERT names ("id","sermonId","churchId","ordinal",
+ * "content","embedding") and nothing else. A column maintained by convention
+ * would be NULL in exactly the rows the filter protects.
+ *
+ * So the sermon_chunks_owner_derived trigger derives it. These tests write
+ * through raw SQL, the way that Function does, rather than through Prisma, so
+ * they exercise the path the app does not control.
+ *
+ * The trigger is raw SQL: invisible to schema.prisma and to
+ * `prisma migrate diff`, so nothing regenerates it and nothing but a test
+ * proves it is still there.
+ */
+const TEST_DB = 'myvow_test'
+
+function testDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is not set; cannot derive the test database URL.')
+  const url = new URL(raw)
+  url.pathname = `/${TEST_DB}`
+  return url.toString()
+}
+
+process.env.DATABASE_URL = testDatabaseUrl()
+
+/* eslint-disable @typescript-eslint/no-var-requires */
+const { PrismaClient } = require('@prisma/client')
+const ownerLib = require('@/lib/knowledge/owner')
+/* eslint-enable @typescript-eslint/no-var-requires */
+
+const prisma = new PrismaClient()
+
+const suffix = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+
+async function makeChurchWithSermon(): Promise<{
+  churchId: string
+  ownerId: string
+  sermonId: string
+}> {
+  const church = await prisma.church.create({
+    data: { name: `Church ${suffix()}`, slug: `ch-${suffix()}` },
+    select: { id: true },
+  })
+  const ownerId = await ownerLib.ownerForChurch(church.id)
+  const sermon = await prisma.sermon.create({
+    data: {
+      churchId: church.id,
+      ownerId,
+      title: `Sermon ${suffix()}`,
+      sourceType: 'TEXT',
+      status: 'READY',
+    },
+    select: { id: true },
+  })
+  return { churchId: church.id, ownerId, sermonId: sermon.id }
+}
+
+/** Inserts a chunk the way the Azure Function does: raw SQL, no ownerId. */
+async function insertChunkLikeTheFunction(
+  sermonId: string,
+  churchId: string,
+  ordinal: number
+): Promise<void> {
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", "content")
+     VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3, 'passage')`,
+    sermonId,
+    churchId,
+    ordinal
+  )
+}
+
+afterAll(async () => {
+  await prisma.$disconnect()
+})
+
+describe('sermon_chunks_owner_derived', () => {
+  it("fills in a writer's omitted ownerId from the sermon", async () => {
+    const { sermonId, churchId, ownerId } = await makeChurchWithSermon()
+
+    await insertChunkLikeTheFunction(sermonId, churchId, 0)
+
+    const chunks = await prisma.sermonChunk.findMany({ where: { sermonId } })
+    expect(chunks).toHaveLength(1)
+    expect(chunks[0].ownerId).toBe(ownerId)
+  })
+
+  // The failure this prevents is a cross-tenant write: a chunk filed under a
+  // library that is not its sermon's, which retrieval would then serve to the
+  // wrong tenant.
+  it("REGRESSION: refuses a chunk claiming another library's owner", async () => {
+    const a = await makeChurchWithSermon()
+    const b = await makeChurchWithSermon()
+
+    await expect(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", "content", "ownerId")
+         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 0, 'passage', $3::uuid)`,
+        a.sermonId,
+        a.churchId,
+        b.ownerId
+      )
+    ).rejects.toThrow(/does not match sermon/)
+
+    expect(await prisma.sermonChunk.count({ where: { sermonId: a.sermonId } })).toBe(0)
+  })
+
+  it('accepts a supplied ownerId that agrees with the sermon', async () => {
+    const { sermonId, churchId, ownerId } = await makeChurchWithSermon()
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", "content", "ownerId")
+       VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 0, 'passage', $3::uuid)`,
+      sermonId,
+      churchId,
+      ownerId
+    )
+
+    const chunks = await prisma.sermonChunk.findMany({ where: { sermonId } })
+    expect(chunks[0].ownerId).toBe(ownerId)
+  })
+
+  // An UPDATE that re-points a chunk at another sermon must move its owner
+  // with it, or the chunk keeps a stale owner and leaks.
+  it('REGRESSION: re-pointing a chunk at another sermon moves its owner', async () => {
+    const a = await makeChurchWithSermon()
+    const b = await makeChurchWithSermon()
+    await insertChunkLikeTheFunction(a.sermonId, a.churchId, 0)
+    const chunk = await prisma.sermonChunk.findFirst({ where: { sermonId: a.sermonId } })
+
+    await prisma.$executeRawUnsafe(
+      `UPDATE "sermon_chunks" SET "sermonId" = $1::uuid WHERE "id" = $2::uuid`,
+      b.sermonId,
+      chunk.id
+    )
+
+    const moved = await prisma.sermonChunk.findUnique({ where: { id: chunk.id } })
+    expect(moved.ownerId).toBe(b.ownerId)
+    expect(moved.ownerId).not.toBe(a.ownerId)
+  })
+
+  it('refuses a chunk whose sermon does not exist', async () => {
+    await expect(
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", "content")
+         VALUES (gen_random_uuid(), '11111111-0000-4000-8000-00000000dead'::uuid,
+                 '22222222-0000-4000-8000-00000000beef'::uuid, 0, 'orphan')`
+      )
+    ).rejects.toThrow(/has no ownerId|violates foreign key/)
+  })
+})
+
+describe('ownerId on sermons', () => {
+  it('createSermon-shaped writes carry the church owner', async () => {
+    const { sermonId, ownerId } = await makeChurchWithSermon()
+    const sermon = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    expect(sermon.ownerId).toBe(ownerId)
+  })
+
+  it('a chunk and its sermon never disagree', async () => {
+    const { sermonId, churchId } = await makeChurchWithSermon()
+    await insertChunkLikeTheFunction(sermonId, churchId, 0)
+
+    const disagreeing = await prisma.$queryRawUnsafe(
+      `SELECT c."id" FROM "sermon_chunks" c
+       JOIN "sermons" s ON s."id" = c."sermonId"
+       WHERE c."ownerId" <> s."ownerId"`
+    )
+    expect(disagreeing).toHaveLength(0)
+  })
+})

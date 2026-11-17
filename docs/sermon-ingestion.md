@@ -129,11 +129,21 @@ late.
 transaction that locks the sermon row and checks church, status (EMBEDDING)
 and ownership (no in-app job) in the database first. Give it its own role:
 
+Its INSERT names `("id", "sermonId", "churchId", "ordinal", "content",
+"embedding")` and deliberately not `"ownerId"`. That column is set by the
+`sermon_chunks_owner_derived` trigger from the chunk's own sermon, so the
+Function needs no knowledge of libraries and cannot file a passage under one
+that is not its sermon's. A writer added later gets the same treatment without
+having to know it exists.
+
 ```sql
 CREATE ROLE sermon_ingest LOGIN PASSWORD '<generated>';
 GRANT CONNECT ON DATABASE myvow TO sermon_ingest;
 GRANT USAGE ON SCHEMA public TO sermon_ingest;
-GRANT SELECT ("id", "churchId", "status", "sourceType") ON sermons TO sermon_ingest;
+-- "ownerId" is read by the sermon_chunks_owner_derived trigger, which runs
+-- with this role's rights (SECURITY INVOKER) when the Function inserts a
+-- chunk. Without it every insert fails with a permission error on sermons.
+GRANT SELECT ("id", "churchId", "ownerId", "status", "sourceType") ON sermons TO sermon_ingest;
 -- SELECT ... FOR UPDATE requires UPDATE privilege; the Function updates nothing.
 GRANT UPDATE ("status") ON sermons TO sermon_ingest;
 GRANT SELECT ("sermonId", "kind") ON sermon_jobs TO sermon_ingest;

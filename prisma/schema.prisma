@@ -5353,6 +5353,9 @@ model KnowledgeOwner {
   displayName String  @db.VarChar(200)
   isActive    Boolean @default(true)
 
+  sermons      Sermon[]
+  sermonChunks SermonChunk[]
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
@@ -5500,6 +5503,12 @@ model Sermon {
   churchId String @db.Uuid
   church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
 
+  /// The library this sermon belongs to. Additive for now: retrieval still
+  /// filters on churchId, and a later migration moves it across and then drops
+  /// churchId. Set by createSermon from the church's owner.
+  ownerId String         @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
   title      String    @db.VarChar(300)
   preacher   String?   @db.VarChar(200)
   preachedOn DateTime? @db.Date
@@ -5533,6 +5542,7 @@ model Sermon {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([churchId, status])
+  @@index([ownerId, status])
   @@map("sermons")
 }
 
@@ -5545,6 +5555,20 @@ model SermonChunk {
   sermonId String @db.Uuid
   sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
   churchId String @db.Uuid
+
+  /// The library this passage belongs to, denormalised like churchId so the
+  /// tenancy filter never depends on a join written correctly at a call site.
+  ///
+  /// NOT supplied by writers: the sermon_chunks_owner_derived trigger sets it
+  /// from the chunk's sermon on every insert and raises if a supplied value
+  /// disagrees. The app is not the only writer -- the Azure Function inserts
+  /// passages from outside it -- so a column maintained by convention would be
+  /// NULL or wrong in exactly the rows the filter protects. The trigger is raw
+  /// SQL and invisible to `prisma migrate diff`; it lives in
+  /// 20261117140000_owner_id_on_sermons and is tested in
+  /// __tests__/sermon-owner-derivation.integration.test.ts.
+  ownerId String         @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   ordinal Int
   content String
@@ -5571,6 +5595,7 @@ model SermonChunk {
 
   @@unique([sermonId, ordinal])
   @@index([churchId])
+  @@index([ownerId])
   @@index([scriptureCheckRevision])
   @@map("sermon_chunks")
 }
