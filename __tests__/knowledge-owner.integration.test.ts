@@ -18,6 +18,11 @@
  *
  * Runs against myvow_test, following sermon-search.integration.test.ts.
  */
+// Makes this file a module. Without a top-level import or export it is a
+// script, and its TEST_DB / testDatabaseUrl / PrismaClient declarations
+// share a global scope with every other script-shaped test file.
+export {}
+
 const TEST_DB = 'myvow_test'
 
 function testDatabaseUrl(): string {
