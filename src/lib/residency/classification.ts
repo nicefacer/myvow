@@ -168,6 +168,21 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // per-region copy would be a way for them to diverge.
   ScriptureVerse: 'GLOBAL',
 
+  // --- Knowledge ownership -----------------------------------------------
+  // An organisation, not a person -- the same reasoning as Church.
+  Institution: 'GLOBAL',
+  // Links a named person to an institution. A roster entry about an
+  // identifiable person, so it moves with them, exactly as ChurchMembership
+  // does.
+  InstitutionMembership: 'REGIONAL',
+  // Who a knowledge library belongs to. Two of the three kinds name an
+  // organisation, but an INDIVIDUAL owner names a person and carries their
+  // name in displayName. The rule when classifying is that an arguable row is
+  // REGIONAL, and here it is not even arguable for a third of the rows, so the
+  // model is REGIONAL: moving a church's owner row that did not need to move
+  // costs nothing, leaving an individual's behind is the failure that matters.
+  KnowledgeOwner: 'REGIONAL',
+
   // --- Church ------------------------------------------------------------
   // An organisation, not a person.
   Church: 'GLOBAL',

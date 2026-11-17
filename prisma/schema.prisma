@@ -135,6 +135,8 @@ model User {
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
   churchMemberships    ChurchMembership[]
+  institutionMemberships InstitutionMembership[]
+  knowledgeOwner       KnowledgeOwner?
   savedPrompts         SavedPrompt[]
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
@@ -5047,6 +5049,7 @@ model Church {
   savedPrompts                SavedPrompt[]
   doctrinalProfile            ChurchDoctrinalProfile?
   crisisContacts              ChurchCrisisContact[]
+  knowledgeOwner              KnowledgeOwner?
 
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
@@ -5219,6 +5222,142 @@ model ChurchMembership {
   @@index([churchId, status])
   @@index([userId, status])
   @@map("church_memberships")
+}
+
+// ===========================================================================
+// KNOWLEDGE OWNERSHIP
+//
+// The tenancy spine for knowledge libraries. A library used to belong to a
+// church and the filter was sermon_chunks.churchId; libraries are opening to
+// institutions and to individuals, so the filter needs one column with one
+// meaning rather than three nullable ones every call site must combine.
+//
+// The governing property lives in the migration, not here: a CHECK constraint
+// named knowledge_owners_one_subject holds every row to exactly one subject
+// that agrees with its kind. It is invisible to schema.prisma and to
+// `prisma migrate diff`, so it will not be regenerated if this file is ever
+// rebuilt from the datamodel. src/lib/knowledge/owner.ts names it for that
+// reason, and __tests__/knowledge-owner.integration.test.ts proves it is
+// still there.
+// ===========================================================================
+
+enum KnowledgeOwnerKind {
+  CHURCH
+  INSTITUTION
+  INDIVIDUAL
+}
+
+enum InstitutionKind {
+  SEMINARY
+  DENOMINATION_BODY
+  MINISTRY
+  PUBLISHER
+  SCHOOL
+  OTHER
+}
+
+/// Library roles, not organisational ones. CONTRIBUTOR may upload and follow
+/// its own uploads; READER may only retrieve.
+enum InstitutionMemberRole {
+  ADMIN
+  CONTRIBUTOR
+  READER
+}
+
+enum InstitutionMemberStatus {
+  INVITED
+  ACTIVE
+  REMOVED
+}
+
+/// A seminary, denominational body, ministry, publisher or school.
+///
+/// institutionKind is an enum because these are structural categories. A
+/// tradition is deliberately free text elsewhere in this schema, because a
+/// fixed list of traditions would be a statement about which ones are real;
+/// that reasoning does not apply to what kind of organisation something is.
+model Institution {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(200)
+  slug String @unique @db.VarChar(80)
+
+  institutionKind InstitutionKind @default(OTHER)
+  contactEmail    String?         @db.VarChar(200)
+  country         String?         @db.VarChar(2)
+  isActive        Boolean         @default(true)
+
+  knowledgeOwner KnowledgeOwner?
+  memberships    InstitutionMembership[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("institutions")
+}
+
+/// An institution's roster.
+///
+/// Keys on userId rather than subjectId, deliberately and for the same reason
+/// church_memberships does: a roster is a list of named people, and it is safe
+/// because the clinical tables key on subjectId with no foreign key back to
+/// User, so no join path runs from a membership to a counseling record.
+model InstitutionMembership {
+  id            String      @id @default(uuid()) @db.Uuid
+  institutionId String      @db.Uuid
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role   InstitutionMemberRole   @default(READER)
+  status InstitutionMemberStatus @default(INVITED)
+
+  invitedByUserId String?
+  invitedAt       DateTime  @default(now()) @db.Timestamptz(6)
+  acceptedAt      DateTime? @db.Timestamptz(6)
+
+  /// 32 random bytes as hex. Single-use: cleared on acceptance, so a forwarded
+  /// invitation cannot enrol a third person.
+  inviteToken String? @unique @db.VarChar(64)
+
+  @@unique([institutionId, userId])
+  @@index([userId, status])
+  @@index([institutionId, status])
+  @@map("institution_memberships")
+}
+
+/// Who a knowledge library belongs to.
+///
+/// Exactly one of churchId, institutionId and userId is set, and it must agree
+/// with kind -- enforced by the knowledge_owners_one_subject CHECK constraint,
+/// because every retrieval filter in this subsystem trusts this row. A row
+/// with two subjects would belong to two tenants at once, and "whose library
+/// is this" would have two right answers at the point it is a security
+/// boundary.
+///
+/// Each subject owns at most one library: the three unique columns are what
+/// make "the owner for this church" a single row rather than a list.
+model KnowledgeOwner {
+  id   String             @id @default(uuid()) @db.Uuid
+  kind KnowledgeOwnerKind
+
+  churchId      String?      @unique @db.Uuid
+  church        Church?      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  institutionId String?      @unique @db.Uuid
+  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  userId        String?      @unique
+  user          User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Denormalised from the subject so grounding can attribute a passage
+  /// without joining three tables per answer. A label, not the authority on
+  /// the subject's name; a rename updates it through the write path.
+  displayName String  @db.VarChar(200)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([kind, isActive])
+  @@map("knowledge_owners")
 }
 
 // ===========================================================================
