@@ -5422,10 +5422,26 @@ model SermonChunk {
   ordinal Int
   content String
 
-  /// vector(384), self-hosted BAAI/bge-small-en-v1.5. Prisma has no vector
-  /// type, so reads and writes for this column go through raw SQL. The width
-  /// must equal EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
-  embedding Unsupported("vector(384)")?
+  /// vector(1024), self-hosted BAAI/bge-m3. Prisma has no vector type, so
+  /// reads and writes for this column go through raw SQL. The width must equal
+  /// EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
+  embedding Unsupported("vector(1024)")?
+
+  /// Where this passage sits in the whitespace-normalised transcript.
+  ///
+  /// Stitching (src/lib/sermons/stitching.ts) rejoins the parts of an argument
+  /// by arithmetic on these offsets, so a passage matched mid-point can be
+  /// made whole before it reaches an answer. Written by the chunker; they
+  /// describe `content` exactly, so they are only valid for the row they are
+  /// stored on and are rewritten whenever the sermon is re-embedded.
+  charStart Int
+  charEnd   Int
+
+  /// Whether this passage holds a fragment of an argument its neighbour also
+  /// holds part of. False on both sides means the passage is a complete point
+  /// -- it began at a paragraph break, or at the start or end of the sermon.
+  continuesPrev Boolean @default(false)
+  continuesNext Boolean @default(false)
 
   startsAtSeconds Int?
 

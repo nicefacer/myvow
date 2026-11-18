@@ -170,6 +170,14 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
         churchId: sermon.churchId,
         ordinal: chunks[i].ordinal,
         content: chunks[i].content,
+        // The span and the continuation flags are what let a passage matched
+        // mid-argument be rejoined to its neighbours at answer time
+        // (sermons/stitching.ts). Written with the passage, because they
+        // describe this exact text and nothing else can recover them later.
+        charStart: chunks[i].charStart,
+        charEnd: chunks[i].charEnd,
+        continuesPrev: chunks[i].continuesPrev,
+        continuesNext: chunks[i].continuesNext,
       },
       select: { id: true },
     })

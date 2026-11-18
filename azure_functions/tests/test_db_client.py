@@ -2,7 +2,12 @@ import pytest
 
 from conftest import CHURCH, OTHER_CHURCH, SERMON
 from sermon_ingestion import db_client
-from sermon_ingestion.db_client import OwnershipError, save_chunks, vector_literal
+from sermon_ingestion.db_client import (
+    EMBEDDING_DIMENSIONS,
+    OwnershipError,
+    save_chunks,
+    vector_literal,
+)
 
 LOCAL_URL = "postgresql://ingest:pw@localhost:5432/myvow"
 
@@ -67,8 +72,23 @@ class FakeDb:
         return [p for s, p in self.statements if s.startswith('INSERT INTO "sermon_chunks"')]
 
 
+def chunk(ordinal, content="x", width=1024, **over):
+    """One passage as the chunker emits it, spans and flags included."""
+    row = {
+        "ordinal": ordinal,
+        "content": content,
+        "embedding": [0.0] * width,
+        "charStart": ordinal * 10,
+        "charEnd": ordinal * 10 + len(content),
+        "continuesPrev": ordinal > 0,
+        "continuesNext": False,
+    }
+    row.update(over)
+    return row
+
+
 def chunks(n=2):
-    return [{"ordinal": i, "content": f"passage {i}", "embedding": [0.0] * 1536} for i in range(n)]
+    return [chunk(i, f"passage {i}") for i in range(n)]
 
 
 @pytest.fixture(autouse=True)
@@ -86,10 +106,25 @@ def test_replaces_passages_under_the_path_church_in_one_transaction():
     rows = db.inserts()
     assert len(rows) == 2
     for i, row in enumerate(rows):
-        _id, sermon, church, ordinal, content, vector = row
+        (
+            _id,
+            sermon,
+            church,
+            ordinal,
+            content,
+            vector,
+            char_start,
+            char_end,
+            continues_prev,
+            continues_next,
+        ) = row
         assert (sermon, church, ordinal) == (SERMON, CHURCH, i)
+        # The span and the flags reach the column: without them a passage can
+        # be retrieved but never rejoined to the rest of its argument.
+        assert (char_start, char_end) == (i * 10, i * 10 + len(content))
+        assert (continues_prev, continues_next) == (i > 0, False)
         assert len(_id) == 36
-        assert vector.startswith("[") and vector.count(",") == 1535
+        assert vector.startswith("[") and vector.count(",") == EMBEDDING_DIMENSIONS - 1
 
 
 def test_refuses_to_write_under_a_church_that_does_not_own_the_sermon():
@@ -120,10 +155,10 @@ def test_validates_before_connecting():
     db = FakeDb()
     bad_sets = [
         [],
-        [{"ordinal": 1, "content": "x", "embedding": [0.0] * 1536}],
-        [{"ordinal": 0, "content": "   ", "embedding": [0.0] * 1536}],
-        [{"ordinal": 0, "content": "x", "embedding": [0.0] * 3}],
-        [{"ordinal": 0, "content": "x", "embedding": [float("nan")] + [0.0] * 1535}],
+        [chunk(1)],
+        [chunk(0, "   ")],
+        [chunk(0, width=3)],
+        [chunk(0, embedding=[float("nan")] + [0.0] * 1023)],
     ]
     for bad in bad_sets:
         with pytest.raises(ValueError):
@@ -132,10 +167,10 @@ def test_validates_before_connecting():
 
 
 def test_vector_literal_is_numbers_only():
-    lit = vector_literal([1, 2.5] + [0] * 1534)
+    lit = vector_literal([1, 2.5] + [0] * (EMBEDDING_DIMENSIONS - 2))
     assert lit.startswith("[1.0,2.5,0.0")
     with pytest.raises(ValueError):
-        vector_literal(["1); DROP TABLE x; --"] + [0] * 1535)
+        vector_literal(["1); DROP TABLE x; --"] + [0] * (EMBEDDING_DIMENSIONS - 1))
 
 
 def test_requires_tls_off_localhost(monkeypatch):

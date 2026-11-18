@@ -19,6 +19,9 @@ import OpenAI from 'openai'
 import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
+  EMBEDDING_MAX_CHARS,
+  EMBEDDING_MAX_TOKENS,
+  EMBEDDING_CHARS_PER_TOKEN,
   TRANSCRIPTION_MODEL,
   EMBEDDINGS_BASE_URL,
   EMBEDDINGS_API_KEY,
@@ -26,7 +29,7 @@ import {
   STT_API_KEY,
 } from './embedding-config'
 
-export { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, TRANSCRIPTION_MODEL }
+export { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, EMBEDDING_MAX_CHARS, TRANSCRIPTION_MODEL }
 
 /**
  * The self-hosted transcription server's size ceiling, mirrored here so the
@@ -69,6 +72,28 @@ export interface SermonAiAdapter {
  * width comes from EMBEDDING_DIMENSIONS, so a model change that forgets the
  * column migration is caught here with the two numbers side by side.
  */
+/**
+ * Refuses text that would not survive the model's window intact.
+ *
+ * The producer side of the same guarantee: chunking.ts clamps every passage to
+ * EMBEDDING_MAX_CHARS, so nothing should ever reach here over budget. This
+ * checks anyway, because the cost of being wrong is invisible. A clipped
+ * passage yields a valid-looking vector that represents only its beginning,
+ * and the only symptom is that members stop finding what their pastor said.
+ *
+ * Failing by name here, with both numbers, is the difference between a loud
+ * bug and a corpus that is quietly half-indexed.
+ */
+export function assertEmbeddableLength(text: string, label: string): void {
+  if (text.length > EMBEDDING_MAX_CHARS) {
+    throw new Error(
+      `${label} is ${text.length} characters; the embedding budget is ${EMBEDDING_MAX_CHARS} ` +
+        `(${EMBEDDING_MAX_TOKENS} tokens at ${EMBEDDING_CHARS_PER_TOKEN} chars each). ` +
+        'Split it into continuation parts rather than letting the server clip it.'
+    )
+  }
+}
+
 export function assertEmbeddingShape(v: number[]): void {
   if (v.length !== EMBEDDING_DIMENSIONS) {
     throw new Error(`Embedding must have ${EMBEDDING_DIMENSIONS} dimensions, got ${v.length}.`)
@@ -104,8 +129,16 @@ function clientFor(baseUrl: string | undefined, apiKey: string | undefined, labe
  * TEI's native POST /embed takes { inputs: string[] } and returns number[][]
  * in input order, so no re-sort is needed (the OpenAI path below cannot assume
  * that). `normalize` gives unit vectors for cosine similarity -- the index is
- * built with vector_cosine_ops -- and `truncate` clips a passage longer than
- * the model's window rather than failing the whole batch.
+ * built with vector_cosine_ops.
+ *
+ * `truncate` is FALSE, deliberately, and this is the important line in the
+ * file. With truncate on, a passage longer than the model's window is clipped
+ * and embedded anyway: the server returns a perfectly valid vector for the
+ * first part of the text, the whole text is stored next to it, and the tail is
+ * simply not searchable. No error, no warning, nothing in a log -- retrieval
+ * just quietly stops finding things. With truncate off the server refuses the
+ * batch, which assertEmbeddableLength above has already made impossible, so
+ * the refusal is a backstop rather than an expected path.
  */
 async function teiEmbed(base: string, batch: string[]): Promise<number[][]> {
   const url = `${base.replace(/\/+$/, '')}/embed`
@@ -115,7 +148,7 @@ async function teiEmbed(base: string, batch: string[]): Promise<number[][]> {
   const res = await fetch(url, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ inputs: batch, normalize: true, truncate: true }),
+    body: JSON.stringify({ inputs: batch, normalize: true, truncate: false }),
   })
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
@@ -131,6 +164,10 @@ async function teiEmbed(base: string, batch: string[]): Promise<number[][]> {
 export const sermonAiAdapter: SermonAiAdapter = {
   async embed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return []
+
+    // Checked before anything is sent, so an over-long passage fails the job
+    // rather than being half-embedded alongside passages that succeeded.
+    texts.forEach((t, i) => assertEmbeddableLength(t, `Passage ${i}`))
 
     const out: number[][] = []
     for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {

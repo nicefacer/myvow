@@ -56,7 +56,7 @@ describe('TEI embed()', () => {
       const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }]
       expect(url).toBe(`${BASE}/embed`)
       const sent = JSON.parse(init.body)
-      expect(sent).toEqual({ inputs: ['first', 'second'], normalize: true, truncate: true })
+      expect(sent).toEqual({ inputs: ['first', 'second'], normalize: true, truncate: false })
     } finally {
       restore()
     }
@@ -88,6 +88,40 @@ describe('TEI embed()', () => {
     const { adapter, restore } = loadAdapterWith(fetchMock, 384)
     try {
       await expect(adapter.embed(['a'])).rejects.toThrow(/384 dimensions, got 768/)
+    } finally {
+      restore()
+    }
+  })
+
+  // The whole point of truncate: false. With truncation on, text past the
+  // model's window is clipped and embedded anyway -- a valid-looking vector
+  // for the first part of a passage, the full passage stored beside it, and
+  // the tail unsearchable with nothing to show it happened. These two pin the
+  // guarantee that no text is ever silently dropped from a vector.
+  it('REGRESSION: never asks the server to truncate', async () => {
+    const fetchMock = jest.fn(async () => okResponse([vec(0.1)]))
+    const { adapter, restore } = loadAdapterWith(fetchMock)
+    try {
+      await adapter.embed(['a passage'])
+      const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }]
+      expect(JSON.parse(init.body).truncate).toBe(false)
+    } finally {
+      restore()
+    }
+  })
+
+  it('REGRESSION: refuses an over-budget passage before sending anything', async () => {
+    const fetchMock = jest.fn(async () => okResponse([vec(0.1)]))
+    const { adapter, restore } = loadAdapterWith(fetchMock)
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { EMBEDDING_MAX_CHARS } = require('@/lib/sermons/embedding-config')
+      const tooLong = 'x'.repeat(EMBEDDING_MAX_CHARS + 1)
+
+      await expect(adapter.embed(['fine', tooLong])).rejects.toThrow(/embedding budget/)
+      // Nothing was sent: a half-embedded batch would leave some passages
+      // searchable and some not, with no record of which.
+      expect(fetchMock).not.toHaveBeenCalled()
     } finally {
       restore()
     }

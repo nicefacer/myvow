@@ -36,11 +36,11 @@ function strEnv(name: string, fallback: string): string {
 /**
  * The width of a stored embedding, and of the sermon_chunks.embedding column.
  *
- * Default 384 matches the production model (BAAI/bge-small-en-v1.5) and the
- * migrated pgvector column. Change EMBEDDING_DIMENSIONS and the column together
- * in one migration if the model ever changes width.
+ * Default 1024 matches the production model (BAAI/bge-m3) and the migrated
+ * pgvector column. Change EMBEDDING_DIMENSIONS and the column together in one
+ * migration if the model ever changes width.
  */
-export const EMBEDDING_DIMENSIONS = intEnv('EMBEDDING_DIMENSIONS', 384)
+export const EMBEDDING_DIMENSIONS = intEnv('EMBEDDING_DIMENSIONS', 1024)
 
 /**
  * The embedding model id.
@@ -49,8 +49,54 @@ export const EMBEDDING_DIMENSIONS = intEnv('EMBEDDING_DIMENSIONS', 384)
  * native /embed route; it matters only for the OpenAI-compatible fallback,
  * whose model must emit EMBEDDING_DIMENSIONS-wide vectors or every insert is
  * rejected by assertEmbeddingShape.
+ *
+ * bge-m3 replaced bge-small-en-v1.5 to buy the window: bge-small read 512
+ * tokens, which capped a passage at roughly 375 tokens and forced passages
+ * smaller than retrieval wants. bge-m3 reads 8192, so a passage can be the
+ * 500-800 tokens a sermon argument actually needs. It also needs no query
+ * instruction prefix, unlike the bge-small-en family, so query text and
+ * passage text are embedded the same way.
  */
-export const EMBEDDING_MODEL = strEnv('EMBEDDING_MODEL', 'BAAI/bge-small-en-v1.5')
+export const EMBEDDING_MODEL = strEnv('EMBEDDING_MODEL', 'BAAI/bge-m3')
+
+/**
+ * The model's input window, in tokens.
+ *
+ * 8192 for bge-m3. This is a HARD limit at the server: past it the text is
+ * either refused or clipped, and clipping is the dangerous one because the
+ * clipped tail stays in the database and vanishes only from the vector --
+ * unsearchable, with nothing to show it happened. ai.ts therefore sends
+ * truncate: false, so the server refuses instead of clipping, and checks every
+ * input against the budget below before sending.
+ */
+export const EMBEDDING_MAX_TOKENS = intEnv('EMBEDDING_MAX_TOKENS', 8192)
+
+/**
+ * Characters assumed per token when budgeting, deliberately pessimistic.
+ *
+ * Nothing here can count tokens -- that needs the model's own tokenizer -- so
+ * the budget is in characters and errs small. English prose runs about 4
+ * characters per token; names, numbers and verse references ("Ephesians
+ * 5:25-28") run denser, and bge-m3's multilingual sentencepiece vocabulary
+ * splits finer than an English-only one. 3.0 leaves room for all of it.
+ *
+ * Being wrong in this direction wastes a little window. Being wrong the other
+ * way loses text from a vector silently, which is the failure this whole
+ * budget exists to prevent.
+ */
+export const EMBEDDING_CHARS_PER_TOKEN = 3.0
+
+/**
+ * The largest input, in characters, that is safe to send in one piece.
+ *
+ * 64 tokens are held back for the special tokens the server adds and for any
+ * tokenizer surprise. A passage over this is split into continuation parts
+ * that are stitched back together at answer time (sermons/stitching.ts), so
+ * length costs storage and never costs text.
+ */
+export const EMBEDDING_MAX_CHARS = Math.floor(
+  Math.max(EMBEDDING_MAX_TOKENS - 64, 1) * EMBEDDING_CHARS_PER_TOKEN
+)
 
 /** The transcription model id the self-hosted STT server serves. */
 export const TRANSCRIPTION_MODEL = strEnv('STT_MODEL', 'whisper-1')

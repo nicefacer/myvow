@@ -11,6 +11,10 @@ function freshConfig(vars: Record<string, string | undefined>) {
   const keys = [
     'EMBEDDING_DIMENSIONS',
     'EMBEDDING_MODEL',
+    // Cleared and restored like the rest, or an override set by one case
+    // leaks into the next -- which it did, making a shrunken budget compare
+    // equal to the default one instead of smaller.
+    'EMBEDDING_MAX_TOKENS',
     'STT_MODEL',
     'EMBEDDINGS_BASE_URL',
     'STT_BASE_URL',
@@ -34,19 +38,38 @@ function freshConfig(vars: Record<string, string | undefined>) {
 }
 
 describe('embedding config', () => {
-  it('defaults the width to 384 to match the production model and column', () => {
-    expect(freshConfig({}).EMBEDDING_DIMENSIONS).toBe(384)
+  it('defaults the width to 1024 to match the production model and column', () => {
+    expect(freshConfig({}).EMBEDDING_DIMENSIONS).toBe(1024)
+    expect(freshConfig({}).EMBEDDING_MODEL).toBe('BAAI/bge-m3')
   })
 
   it('takes the self-hosted width from EMBEDDING_DIMENSIONS', () => {
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '1024' }).EMBEDDING_DIMENSIONS).toBe(1024)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '768' }).EMBEDDING_DIMENSIONS).toBe(768)
+  })
+
+  // The budget that keeps text out of the server's truncation path. It is in
+  // characters because nothing here can count tokens, and it holds some window
+  // back for the special tokens the server adds.
+  it('budgets characters pessimistically from the token window', () => {
+    const config = freshConfig({})
+    expect(config.EMBEDDING_MAX_TOKENS).toBe(8192)
+    expect(config.EMBEDDING_CHARS_PER_TOKEN).toBeLessThanOrEqual(3.5)
+    expect(config.EMBEDDING_MAX_CHARS).toBeLessThan(
+      config.EMBEDDING_MAX_TOKENS * config.EMBEDDING_CHARS_PER_TOKEN
+    )
+    expect(config.EMBEDDING_MAX_CHARS).toBeGreaterThan(0)
+  })
+
+  it('shrinks the character budget with a smaller window', () => {
+    const small = freshConfig({ EMBEDDING_MAX_TOKENS: '512' })
+    expect(small.EMBEDDING_MAX_CHARS).toBeLessThan(freshConfig({}).EMBEDDING_MAX_CHARS)
   })
 
   it('rejects a non-integer or non-positive width, falling back rather than storing NaN', () => {
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: 'wide' }).EMBEDDING_DIMENSIONS).toBe(384)
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '0' }).EMBEDDING_DIMENSIONS).toBe(384)
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '-5' }).EMBEDDING_DIMENSIONS).toBe(384)
-    expect(freshConfig({ EMBEDDING_DIMENSIONS: '768.5' }).EMBEDDING_DIMENSIONS).toBe(384)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: 'wide' }).EMBEDDING_DIMENSIONS).toBe(1024)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '0' }).EMBEDDING_DIMENSIONS).toBe(1024)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '-5' }).EMBEDDING_DIMENSIONS).toBe(1024)
+    expect(freshConfig({ EMBEDDING_DIMENSIONS: '768.5' }).EMBEDDING_DIMENSIONS).toBe(1024)
   })
 
   it('exposes the self-hosted base URLs when set, undefined otherwise', () => {

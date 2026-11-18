@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from sermon_ingestion.embedding_config import EMBEDDING_DIMENSIONS
+
 from conftest import CHURCH, SECRET, SERMON
 import sermon_ingestion as fn
 from sermon_ingestion import storage, webhook_client
@@ -45,7 +47,9 @@ class Harness:
             return ("Marriage is a covenant. " * 10).strip(), 61
 
         def embed(texts):
-            return [[0.0] * 1536 for _ in texts]
+            # The real width, so this fake cannot hide a mismatch the column
+            # would reject.
+            return [[0.0] * EMBEDDING_DIMENSIONS for _ in texts]
 
         def save(church_id, sermon_id, chunks):
             self.saved = (church_id, sermon_id, chunks)

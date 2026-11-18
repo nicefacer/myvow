@@ -4,6 +4,7 @@
   "private": true,
   "description": "MyVow — scripture-anchored AI companion, journal and community for marriage restoration",
   "scripts": {
+    "sermons:chunk-fixture": "npx ts-node --project scripts/tsconfig.json scripts/generate-sermon-chunking-fixture.ts",
     "dev": "next dev",
     "build": "prisma generate && next build",
     "postinstall": "prisma generate",

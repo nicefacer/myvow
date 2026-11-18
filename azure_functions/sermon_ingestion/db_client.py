@@ -25,7 +25,11 @@ from urllib.parse import parse_qs, urlparse
 
 import psycopg2
 
-EMBEDDING_DIMENSIONS = 1536
+# The width comes from embedding_config.py, the one place it is written, so
+# this file cannot disagree with the embedder about it. It did: this constant
+# read 1536 (OpenAI text-embedding-3-small) long after the column became
+# narrower, which would have rejected every insert from this Function.
+from .embedding_config import EMBEDDING_DIMENSIONS
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _TLS_MODES = {"require", "verify-ca", "verify-full"}
 
@@ -69,8 +73,25 @@ def save_chunks(church_id: str, sermon_id: str, chunks: list, connect=psycopg2.c
             raise ValueError("Passages must be non-empty and numbered from 0 without gaps.")
         # The id is generated here: the column has no database default (Prisma
         # supplies it in the app), so an insert without one fails.
+        #
+        # The span and the continuation flags come from the chunker and are
+        # NOT NULL in the column: they are what lets a passage matched
+        # mid-argument be rejoined to its neighbours at answer time
+        # (src/lib/sermons/stitching.ts). A passage written without them could
+        # be retrieved but never made whole.
         rows.append(
-            (str(uuid.uuid4()), sermon_id, church_id, expected, item["content"], vector_literal(item["embedding"]))
+            (
+                str(uuid.uuid4()),
+                sermon_id,
+                church_id,
+                expected,
+                item["content"],
+                vector_literal(item["embedding"]),
+                item["charStart"],
+                item["charEnd"],
+                item["continuesPrev"],
+                item["continuesNext"],
+            )
         )
 
     conn = connect(database_url())
@@ -97,8 +118,10 @@ def save_chunks(church_id: str, sermon_id: str, chunks: list, connect=psycopg2.c
                 cur.execute('DELETE FROM "sermon_chunks" WHERE "sermonId" = %s::uuid', (sermon_id,))
                 for r in rows:
                     cur.execute(
-                        'INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", "content", "embedding") '
-                        "VALUES (%s::uuid, %s::uuid, %s::uuid, %s, %s, %s::vector)",
+                        'INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", '
+                        '"content", "embedding", "charStart", "charEnd", "continuesPrev", '
+                        '"continuesNext") '
+                        "VALUES (%s::uuid, %s::uuid, %s::uuid, %s, %s, %s::vector, %s, %s, %s, %s)",
                         r,
                     )
         return len(rows)
