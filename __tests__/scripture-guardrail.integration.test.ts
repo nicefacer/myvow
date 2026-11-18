@@ -28,6 +28,7 @@ function testDatabaseUrl(): string {
 process.env.DATABASE_URL = testDatabaseUrl()
 
 const { prisma } = require('@/lib/prisma')
+const { ensureWebEdition } = require('./helpers/web-edition')
 const { buildAllowlist } = require('@/lib/scripture/allowlist')
 const { filterToCorpus, lookupVerses } = require('@/lib/scripture/corpus')
 const { verifyAndSanitiseTurn } = require('@/lib/scripture/turn')
@@ -44,6 +45,9 @@ const RETRIEVAL_SOURCES = [
 ]
 
 beforeAll(async () => {
+  // The registry row these verses point at. A suite cannot assume the
+  // migration's row survived whatever ran before it; see the helper.
+  await ensureWebEdition(prisma)
   await prisma.scriptureVerse.deleteMany({ where: { translation: 'WEB' } })
   await prisma.scriptureVerse.createMany({
     data: [

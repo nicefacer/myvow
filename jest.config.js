@@ -87,6 +87,16 @@ const customJestConfig = {
   // of this repository. Every suite then runs once per copy, against code
   // that may be months old, and the heap dies partway through.
   roots: ['<rootDir>/__tests__', '<rootDir>/src'],
+
+  // Only files that name themselves tests are tests.
+  //
+  // Jest's default also treats EVERY file under __tests__ as a suite, so a
+  // shared fixture helper placed beside the suites that use it fails the run
+  // with "your test suite must contain at least one test". Restricting the
+  // pattern is a no-op for discovery -- every existing suite is already
+  // `*.test.ts(x)` -- and it lets __tests__/helpers hold support code next to
+  // the tests rather than pushing test-only fixtures into src/.
+  testMatch: ['**/__tests__/**/*.(test|spec).(ts|tsx|js|jsx)', '**/*.(test|spec).(ts|tsx|js|jsx)'],
 }
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async

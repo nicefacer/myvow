@@ -9,6 +9,7 @@
  * merging, so a corrected corpus cannot leave stale verses behind for the
  * guardrail to treat as authoritative.
  */
+import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { gunzipSync } from 'zlib'
 import path from 'path'
@@ -95,6 +96,35 @@ async function main() {
   try {
     const { verses, omitted } = readCorpus()
     console.log(`Parsed ${verses.length} verses (${omitted} textual-critical omissions skipped)`)
+
+    // The edition must be registered, and the file must be the one the
+    // registry recorded. Without this check the provenance is decoration: a
+    // replaced corpus would seed happily under a checksum describing the text
+    // it replaced, and every later claim that this edition was reviewed would
+    // be about a file nobody reviewed.
+    const edition = await prisma.scriptureTranslation.findUnique({
+      where: { code: TRANSLATION },
+      select: { corpusSha256: true, reviewStatus: true, isAvailable: true },
+    })
+    if (!edition) {
+      throw new Error(
+        `No scripture_translations row for ${TRANSLATION}. Register the edition before seeding it.`
+      )
+    }
+    const fileSha = createHash('sha256').update(readFileSync(CORPUS)).digest('hex')
+    if (edition.corpusSha256 && edition.corpusSha256 !== fileSha) {
+      throw new Error(
+        `Corpus file does not match the checksum recorded for ${TRANSLATION}.\n` +
+          `  recorded: ${edition.corpusSha256}\n  file:     ${fileSha}\n` +
+          'Re-register the edition through review rather than seeding an unreviewed text.'
+      )
+    }
+    if (!edition.isAvailable) {
+      console.warn(
+        `Note: ${TRANSLATION} is registered but not available (${edition.reviewStatus}). ` +
+          'Verses will be seeded and remain unquotable until it is approved.'
+      )
+    }
 
     await prisma.scriptureVerse.deleteMany({ where: { translation: TRANSLATION } })
 

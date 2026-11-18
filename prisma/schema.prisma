@@ -5773,9 +5773,64 @@ model MarriageMilestone {
 /// the whole guarantee is that a quoted verse matches this table exactly, and
 /// the WEB trademark permits any use of the public-domain text but not the
 /// name on altered text.
+/// A translation the platform may quote, and the terms it may be quoted under.
+///
+/// scripture_verses always carried a translation code, so more than one
+/// edition could be stored; this is what says which editions exist, which
+/// canon each contains, and whether it may be quoted yet.
+///
+/// Three properties live in the migration as CHECK constraints rather than
+/// here, because they must hold against any writer: canon is one this codebase
+/// knows, reviewStatus is one of the four, and isAvailable may be true only
+/// for an APPROVED edition with a recorded corpus checksum. The last is the
+/// gate -- a text nobody has checked must not become quotable merely by being
+/// present, and one boolean flipped in a psql session would otherwise do it.
+model ScriptureTranslation {
+  /// Matches ScriptureVerse.translation, e.g. 'WEB'.
+  code String @id @db.VarChar(16)
+  name String @db.VarChar(120)
+
+  /// PROTESTANT | CATHOLIC | ORTHODOX. Which canon this edition CONTAINS,
+  /// which is a property of the text, not of the owner who chooses it.
+  canon    String @db.VarChar(20)
+  language String @db.VarChar(8) @default("en")
+
+  /// A copyrighted translation is a licence question before it is a technical
+  /// one. False here means a licence record must exist before approval.
+  isPublicDomain Boolean
+  licenseNote    String  @db.VarChar(255)
+  sourceUrl      String? @db.VarChar(500)
+
+  /// Checksum of the file the verses were seeded from. Without it, "we checked
+  /// this text" is unprovable once the file is replaced -- the same reason the
+  /// sermon attestation stores its terms hash.
+  corpusSha256      String?   @db.VarChar(64)
+  submittedByUserId String?
+  submittedAt       DateTime? @db.Timestamptz(6)
+
+  /// PENDING_REVIEW | APPROVED | REJECTED | CHANGES_REQUESTED.
+  reviewStatus     String    @default("PENDING_REVIEW") @db.VarChar(20)
+  reviewedByUserId String?
+  reviewedAt       DateTime? @db.Timestamptz(6)
+  reviewNote       String?   @db.VarChar(500)
+
+  /// Whether retrieval and verification may use this edition at all.
+  isAvailable Boolean @default(false)
+
+  verses ScriptureVerse[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([canon, isAvailable])
+  @@index([reviewStatus])
+  @@map("scripture_translations")
+}
+
 model ScriptureVerse {
-  id          String @id @default(uuid()) @db.Uuid
-  translation String @db.VarChar(16)
+  id          String               @id @default(uuid()) @db.Uuid
+  translation String               @db.VarChar(16)
+  edition     ScriptureTranslation @relation(fields: [translation], references: [code], onDelete: Restrict)
   book        String @db.VarChar(32)
   chapter     Int
   verse       Int

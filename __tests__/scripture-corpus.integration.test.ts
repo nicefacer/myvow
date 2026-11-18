@@ -32,6 +32,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 const { lookupVerses, filterToCorpus } = require('@/lib/scripture/corpus')
 const { normaliseCitation } = require('@/lib/scripture/citations')
 const { prisma } = require('@/lib/prisma')
+const { ensureWebEdition } = require('./helpers/web-edition')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const FIXTURES = [
@@ -62,6 +63,9 @@ const FIXTURES = [
 ]
 
 beforeAll(async () => {
+  // The registry row these verses point at. A suite cannot assume the
+  // migration's row survived whatever ran before it; see the helper.
+  await ensureWebEdition(prisma)
   for (const fixture of FIXTURES) {
     await prisma.scriptureVerse.upsert({
       where: {

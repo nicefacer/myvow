@@ -167,6 +167,20 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // guarantee is that a quoted verse matches this corpus exactly, so a
   // per-region copy would be a way for them to diverge.
   ScriptureVerse: 'GLOBAL',
+  // The catalogue of Bible editions, and which may be quoted. GLOBAL for the
+  // same reason ScriptureVerse is, and more strongly: scripture_verses carries
+  // a foreign key to this table, so a per-region copy would let an edition
+  // exist in one region and not another, and the verses keyed to it would
+  // become unreadable the moment a member's data moved.
+  //
+  // It is the one GLOBAL row here that names people -- submittedByUserId and
+  // reviewedByUserId. They are staff acting in an administrative capacity on a
+  // published text, recorded for provenance, and the rule's question is
+  // whether the row is ABOUT an identifiable person: this one is about an
+  // edition of the Bible. Were that ever to change -- a contributor portal
+  // where congregations submit their own texts, say -- the ids belong in a
+  // REGIONAL submission table pointing here, not in this row.
+  ScriptureTranslation: 'GLOBAL',
 
   // --- Knowledge ownership -----------------------------------------------
   // An organisation, not a person -- the same reasoning as Church.

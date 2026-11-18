@@ -32,6 +32,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { prisma } = require('@/lib/prisma')
+const { ensureWebEdition } = require('./helpers/web-edition')
 const search = require('@/lib/sermons/search')
 const { ownerForChurch } = require('@/lib/knowledge/owner')
 const check = require('@/lib/sermons/scripture-check')
@@ -130,6 +131,10 @@ async function hitsFor(churchId: string, lookup?: unknown) {
 }
 
 beforeAll(async () => {
+  // See __tests__/helpers/web-edition.ts: another suite truncates every table,
+  // and the verses this suite screens against point at the registry row.
+  await ensureWebEdition(prisma)
+
   const rows = (await prisma.$queryRawUnsafe('SELECT current_database()')) as {
     current_database: string
   }[]
