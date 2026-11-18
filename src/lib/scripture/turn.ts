@@ -9,6 +9,7 @@
  *
  * Every failure below has a test.
  */
+import { type CanonId } from '@/lib/scripture/books'
 import type { Citation } from '@/lib/scripture/citations'
 import {
   verifyResponse,
@@ -37,6 +38,15 @@ export interface TurnInput {
   allowlist: string[]
   lookupVerses: (citations: Citation[]) => Promise<Map<string, string>>
   sermonText?: string
+  /**
+   * Which canon this member's library reads. See src/lib/scripture/context.ts.
+   *
+   * Reaches both the citation scan and the verifier, so a book another
+   * tradition receives is resolved consistently in each: resolving it in one
+   * and not the other would report a verse as unlisted when it was really
+   * outside the canon, or the reverse.
+   */
+  canon?: CanonId
   /** Seam for testing the verifier-throws path. Defaults to the real verifier. */
   verifyImpl?: (input: VerifyInput) => VerifyResult
 }
@@ -54,7 +64,7 @@ export async function verifyAndSanitiseTurn(input: TurnInput): Promise<TurnResul
 
   let verses: Map<string, string>
   try {
-    verses = await input.lookupVerses(citationsIn(input.object))
+    verses = await input.lookupVerses(citationsIn(input.object, input.canon))
   } catch {
     // The wording question cannot be asked. The allowlist check does not need
     // the database and still runs below.
@@ -68,6 +78,7 @@ export async function verifyAndSanitiseTurn(input: TurnInput): Promise<TurnResul
       response: input.object,
       allowlist: input.allowlist,
       verses,
+      canon: input.canon,
       sermonText: input.sermonText,
     })
 

@@ -24,7 +24,8 @@
  *
  * Pure: no database, no network, no clock. The caller looks verses up.
  */
-import { scanCitations, formatCitation, parseCitations, type Citation, type ScanHit } from '@/lib/scripture/citations'
+import { scanCitations, formatCitation, parseCitations, PLATFORM_CANON, type Citation, type ScanHit } from '@/lib/scripture/citations'
+import { type CanonId } from '@/lib/scripture/books'
 import { extractQuotes, sentenceRange, quoteMatchesVerse, findRecitation } from '@/lib/scripture/quotes'
 import { cutSentencesAt } from '@/lib/scripture/verify'
 
@@ -79,11 +80,11 @@ function excerptOf(text: string): string {
 }
 
 /** Every citation the scan will want verse text for. */
-export function sermonCitations(texts: string[]): Citation[] {
+export function sermonCitations(texts: string[], canon: CanonId = PLATFORM_CANON): Citation[] {
   const out: Citation[] = []
   const seen = new Set<string>()
   for (const text of texts) {
-    for (const c of parseCitations(text)) {
+    for (const c of parseCitations(text, canon)) {
       const key = formatCitation(c)
       if (seen.has(key)) continue
       seen.add(key)
@@ -134,9 +135,13 @@ function unfaithfulRecitation(
  * this -- it has no way to tell "not in the corpus" from "not looked up" --
  * and should use stripCitedSentences instead.
  */
-export function scanSermonText(text: string, verses: Map<string, string>): SermonFinding[] {
+export function scanSermonText(
+  text: string,
+  verses: Map<string, string>,
+  canon: CanonId = PLATFORM_CANON
+): SermonFinding[] {
   if (!text) return []
-  const hits = scanCitations(text)
+  const hits = scanCitations(text, canon)
   if (hits.length === 0) return []
 
   const findings: SermonFinding[] = []
@@ -242,8 +247,8 @@ export function redactSermonText(text: string, findings: SermonFinding[]): strin
  * be vouched for then, so no scripture in the sermon survives; the preacher's
  * teaching away from any citation still does.
  */
-export function stripCitedSentences(text: string): string {
-  const hits = scanCitations(text)
+export function stripCitedSentences(text: string, canon: CanonId = PLATFORM_CANON): string {
+  const hits = scanCitations(text, canon)
   if (hits.length === 0) return text
   const sentences = sentencesOf(text)
   const cuts: number[] = []

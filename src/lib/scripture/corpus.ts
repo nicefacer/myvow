@@ -18,6 +18,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import { formatCitation, normaliseCitation, type Citation } from '@/lib/scripture/citations'
+import { type CanonId } from '@/lib/scripture/books'
 
 /**
  * The edition used when no owner has chosen one.
@@ -30,24 +31,36 @@ import { formatCitation, normaliseCitation, type Citation } from '@/lib/scriptur
 export const PLATFORM_FALLBACK_TRANSLATION = 'WEB'
 
 /**
- * Whether this edition may be quoted at all.
+ * The edition, if it may be quoted at all: its canon, or null.
  *
- * Fails closed on an unreadable registry, like filterToCorpus below: if we
- * cannot tell whether a text was approved, we have not established that it
- * was.
+ * Returns the canon rather than a boolean because the two questions are never
+ * asked separately. Parsing "Sirach 3:12" needs a canon, and the only canon
+ * that can be right is the one the edition being read actually contains -- so
+ * taking it from the registry removes the possibility of a caller pairing a
+ * Catholic canon with a Protestant edition, which would resolve the citation
+ * and then find no verse text for it.
+ *
+ * Fails closed on an unreadable registry: if we cannot tell whether a text was
+ * approved, we have not established that it was.
  */
-export async function translationIsAvailable(translation: string): Promise<boolean> {
-  if (!translation) return false
+export async function editionCanon(translation: string): Promise<CanonId | null> {
+  if (!translation) return null
   try {
     const row = await prisma.scriptureTranslation.findUnique({
       where: { code: translation },
-      select: { isAvailable: true },
+      select: { isAvailable: true, canon: true },
     })
-    return row?.isAvailable === true
+    if (!row || !row.isAvailable) return null
+    return row.canon as CanonId
   } catch (err) {
     console.error('[scripture] translation registry unavailable; quoting nothing', err)
-    return false
+    return null
   }
+}
+
+/** Whether this edition may be quoted at all. */
+export async function translationIsAvailable(translation: string): Promise<boolean> {
+  return (await editionCanon(translation)) !== null
 }
 
 /**
@@ -93,10 +106,13 @@ export async function filterToCorpus(
   translation: string = PLATFORM_FALLBACK_TRANSLATION
 ): Promise<string[]> {
   if (allowlist.length === 0) return []
-  if (!(await translationIsAvailable(translation))) return []
+  // The edition's own canon, not the caller's guess: a citation is parsed
+  // against the books the text being read actually contains.
+  const canon = await editionCanon(translation)
+  if (!canon) return []
 
   const parsed = allowlist
-    .map((entry) => ({ entry, citation: normaliseCitation(entry) }))
+    .map((entry) => ({ entry, citation: normaliseCitation(entry, canon) }))
     .filter((x): x is { entry: string; citation: Citation } => x.citation !== null)
   if (parsed.length === 0) return []
 

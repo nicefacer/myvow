@@ -12,7 +12,9 @@ import {
   formatCitation,
   normaliseCitation,
   parseCitations,
+  PLATFORM_CANON,
 } from '@/lib/scripture/citations'
+import { type CanonId } from '@/lib/scripture/books'
 
 export interface AllowlistSource {
   /** An explicit reference field, e.g. KnowledgeBaseArticle.reference. */
@@ -21,21 +23,29 @@ export interface AllowlistSource {
   body?: string | null
 }
 
-export function buildAllowlist(sources: AllowlistSource[]): string[] {
+/**
+ * The canon decides what counts as a citation at all, so it decides what can
+ * reach the allowlist. A Catholic library's retrieved article citing Sirach 3
+ * must put Sirach 3 on the list; a Protestant one's must not.
+ */
+export function buildAllowlist(
+  sources: AllowlistSource[],
+  canon: CanonId = PLATFORM_CANON
+): string[] {
   const found = new Set<string>()
 
   for (const source of sources) {
     if (source.reference) {
-      const direct = normaliseCitation(source.reference)
+      const direct = normaliseCitation(source.reference, canon)
       // A reference field can hold either a bare citation or prose containing
       // one, so fall back to scanning rather than discarding it. Scanning is
       // case-insensitive now, so a lowercase curated reference is no longer
       // silently dropped.
       if (direct) found.add(formatCitation(direct))
-      else for (const c of parseCitations(source.reference)) found.add(formatCitation(c))
+      else for (const c of parseCitations(source.reference, canon)) found.add(formatCitation(c))
     }
     if (source.body) {
-      for (const c of parseCitations(source.body)) found.add(formatCitation(c))
+      for (const c of parseCitations(source.body, canon)) found.add(formatCitation(c))
     }
   }
 

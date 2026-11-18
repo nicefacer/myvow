@@ -13,8 +13,9 @@ import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { ownerForChurch } from '@/lib/knowledge/owner';
+import { scriptureContextFor, traditionGuidanceFor } from '@/lib/knowledge/tradition';
+import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
-import { doctrinalGuidanceFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
@@ -386,6 +387,12 @@ export async function POST(req: Request) {
     let sermonGrounding: string | null = null;
     let sermonTextForTurn = '';
     let doctrinalGuidance = '';
+    // Which canon decides what counts as a book, and which edition decides
+    // what the words are. Resolved from the member's own library and threaded
+    // through the allowlist, the corpus lookup and the verifier, so all three
+    // agree about which Bible this turn is being checked against. Defaults to
+    // the platform's canon for a member who belongs to no library.
+    let scripture = PLATFORM_SCRIPTURE_CONTEXT;
     try {
       if (sessionUser?.subjectId) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
@@ -399,6 +406,7 @@ export async function POST(req: Request) {
           // church's owner on first use, so a church that has never uploaded
           // still resolves rather than throwing into the catch below.
           const ownerId = await ownerForChurch(churchIds[0]);
+          scripture = await scriptureContextFor(ownerId);
           const hits = await searchSermons({ ownerId, queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
@@ -408,7 +416,11 @@ export async function POST(req: Request) {
           // it is fenced (doctrinalGuidanceBlock names its own subordination),
           // and it adds NO scripture to the allowlist, so it can shape tone but
           // can never make a verse citable that the corpus does not vouch for.
-          doctrinalGuidance = await doctrinalGuidanceFor(churchIds[0]);
+          // Read from the library's own tradition profile. The fence, the
+          // bound and the marker-stripping are carried over unchanged from
+          // the church version: widening who may write an emphasis does not
+          // widen what an emphasis can do.
+          doctrinalGuidance = await traditionGuidanceFor(ownerId);
         }
       }
     } catch (err) {
@@ -457,7 +469,10 @@ approved blocks.
     // Checked against the corpus before it can constrain anything: a typo in a
     // curated source must never become a verse the model may cite. Fails
     // closed -- if the corpus cannot be read, nothing is citable.
-    const scriptureAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
+    const scriptureAllowlist = await filterToCorpus(
+      buildAllowlist(allowlistSources, scripture.canon),
+      scripture.translation
+    );
 
     // Two independent lookups, run together so neither adds its latency to
     // the other. Both fail to an empty block, never to a failed turn.
@@ -691,8 +706,13 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     const outcome = await verifyAndSanitiseTurn({
       object: merged,
       allowlist: scriptureAllowlist,
-      lookupVerses,
+      // Bound to this library's edition. Passing the bare function would check
+      // a Catholic library's quotations against the Protestant corpus, so
+      // every faithful quotation of a deuterocanonical verse would be reported
+      // as a misquote of a verse that is simply absent.
+      lookupVerses: (citations) => lookupVerses(citations, scripture.translation),
       sermonText: sermonTextForTurn,
+      canon: scripture.canon,
     });
 
     for (const event of outcome.events) {

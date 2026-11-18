@@ -12,7 +12,8 @@
  * Pure: no database, no network, no clock. The caller looks verses up and
  * passes them in.
  */
-import { scanCitations, formatCitation, type ScanHit, type Citation } from '@/lib/scripture/citations'
+import { scanCitations, formatCitation, PLATFORM_CANON, type ScanHit, type Citation } from '@/lib/scripture/citations'
+import { bookStatus, type CanonId } from '@/lib/scripture/books'
 import {
   extractQuotes,
   sentenceRange,
@@ -20,7 +21,22 @@ import {
   normaliseApostrophes,
 } from '@/lib/scripture/quotes'
 
-export type ViolationKind = 'unlisted_citation' | 'wording_mismatch' | 'unresolved_citation'
+export type ViolationKind =
+  | 'unlisted_citation'
+  | 'wording_mismatch'
+  | 'unresolved_citation'
+  /**
+   * A real book, in a canon this library does not receive.
+   *
+   * Kept apart from unresolved_citation because the two are different facts
+   * about the world and the member-facing outcome is identical while the
+   * operator-facing one is not. "Sirach is not in the canon this library is
+   * configured for" is something an administrator can act on -- by changing
+   * the tradition profile, or by deciding the citation was wrong for this
+   * congregation. "There is no such book" would simply be false, and would
+   * send whoever read the event looking for a bug in the scanner.
+   */
+  | 'outside_canon'
 
 export interface Violation {
   kind: ViolationKind
@@ -43,6 +59,14 @@ export interface VerifyInput {
   response: unknown
   allowlist: string[]
   verses: Map<string, string>
+  /**
+   * Which canon decides what counts as a book.
+   *
+   * Defaults to the platform's own so a caller with genuinely no owner -- the
+   * blog, a marketing surface -- behaves as it always did. The answer path
+   * passes the member's library canon; see src/lib/scripture/context.ts.
+   */
+  canon?: CanonId
   /**
    * This turn's retrieved sermon text, after screening.
    *
@@ -93,18 +117,36 @@ function citationsInRange(hits: ScanHit[], start: number, end: number): ScanHit[
   return hits.filter((h) => h.resolved && h.start >= start && h.start < end)
 }
 
+/**
+ * Whether an unresolved citation names a book some other canon receives.
+ *
+ * Takes the book phrase off the front of the raw reference -- everything
+ * before the chapter:verse -- and asks the registry. A spelling that is
+ * ambiguous, or that no canon knows, is not "outside the canon": there is
+ * nothing for it to be outside of, so it stays unresolved.
+ */
+function namesABookOfAnotherCanon(raw: string, canon: CanonId): boolean {
+  const phrase = raw.replace(/\s*\d{1,3}\s*:.*$/, '').trim()
+  if (!phrase) return false
+  return bookStatus(phrase, canon) === 'OUTSIDE_CANON'
+}
+
 export function verifyResponse(input: VerifyInput): VerifyResult {
   const permitted = new Set(input.allowlist)
   const sermon = normaliseApostrophes(input.sermonText ?? '').toLowerCase()
   const violations: Violation[] = []
 
+  const canon = input.canon ?? PLATFORM_CANON
+
   for (const { path, value } of walkStrings(input.response)) {
-    const hits = scanCitations(value)
+    const hits = scanCitations(value, canon)
 
     for (const hit of hits) {
       if (!hit.resolved) {
         violations.push({
-          kind: 'unresolved_citation',
+          // A book another tradition receives is reported as such. Both kinds
+          // cut the sentence; only one of them is true.
+          kind: namesABookOfAnotherCanon(hit.raw, canon) ? 'outside_canon' : 'unresolved_citation',
           citation: hit.raw,
           field: path,
           start: hit.start,
@@ -289,11 +331,11 @@ export function sanitiseResponse(
 }
 
 /** Every resolved citation anywhere in the response. */
-export function citationsIn(response: unknown): Citation[] {
+export function citationsIn(response: unknown, canon: CanonId = PLATFORM_CANON): Citation[] {
   const out: Citation[] = []
   const seen = new Set<string>()
   for (const { value } of walkStrings(response)) {
-    for (const hit of scanCitations(value)) {
+    for (const hit of scanCitations(value, canon)) {
       for (const c of hit.citations) {
         const key = formatCitation(c)
         if (seen.has(key)) continue
@@ -312,10 +354,10 @@ export function citationsIn(response: unknown): Citation[] {
  * citations were sound, so none of them survive -- blunt on purpose, because
  * the alternative is sending scripture nothing checked.
  */
-export function stripAllCitationSentences(response: unknown): unknown {
+export function stripAllCitationSentences(response: unknown, canon: CanonId = PLATFORM_CANON): unknown {
   const byField = new Map<string, Violation[]>()
   for (const { path, value } of walkStrings(response)) {
-    const vios: Violation[] = scanCitations(value).map((hit) => ({
+    const vios: Violation[] = scanCitations(value, canon).map((hit) => ({
       kind: 'unresolved_citation' as const,
       citation: hit.raw,
       field: path,

@@ -196,6 +196,28 @@ reading the model's own words back to it under the verifier's heading would
 give unverified text the authority of the system prompt. It never contains the
 member's words either, and the log records only the failure code.
 
+## Canon: the Python scanner knows only the Protestant 66
+
+The TypeScript resolves a book within a canon
+(`resolveBook(name, canon)` in `src/lib/scripture/books.ts`), so a Catholic or
+Orthodox library resolves Sirach, Tobit, 1 Maccabees and the rest, and
+distinguishes "not in this canon" from "no such book". This service does not:
+`services/citations.py` carries one list, the 66 books, and treats everything
+else as unknown.
+
+That is a deliberate gap, not drift. The shared case table in
+`__tests__/fixtures/scripture-quote-conformance.json` holds only cases both
+sides can answer, so the two still agree on every case it contains. A case
+that depends on canon selection belongs in the TypeScript suite, or in the
+table marked `tsOnly` with this runner skipping it -- not silently added where
+the Python would fail for a reason nobody recorded.
+
+The practical consequence, if this service were ever wired in: it would refuse
+a deuterocanonical citation as an unknown book. For a Protestant library that
+is the right answer; for any other it is the bug Phase B of
+`docs/superpowers/plans/2026-11-14-multi-tradition-knowledge-platform.md`
+exists to remove, and it is one more reason the TypeScript is authoritative.
+
 ## What the Python scanner does not cover
 
 - **Only `chapter:verse` references.** A chapter alone ("Ephesians 5",

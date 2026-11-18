@@ -196,6 +196,13 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // model is REGIONAL: moving a church's owner row that did not need to move
   // costs nothing, leaving an individual's behind is the failure that matters.
   KnowledgeOwner: 'REGIONAL',
+  // A library's canon, edition and emphasis. The canon and edition are
+  // configuration, but `guidance` is prose an administrator wrote and
+  // `updatedByUserId` names them, and an INDIVIDUAL owner's profile describes
+  // one person's own library. REGIONAL is the arguable-case answer the rule
+  // asks for, and the cost of moving a church's row that need not move is
+  // nothing.
+  OwnerTraditionProfile: 'REGIONAL',
 
   // --- Church ------------------------------------------------------------
   // An organisation, not a person.

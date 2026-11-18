@@ -5325,6 +5325,48 @@ model InstitutionMembership {
   @@map("institution_memberships")
 }
 
+/// A library's tradition: its canon, its edition, and its emphasis.
+///
+/// Replaces ChurchDoctrinalProfile in role, not in storage -- that model keeps
+/// its table until churchId is dropped from the sermon tables.
+///
+/// canon and translationCode travel together and the migration enforces that
+/// they agree, by trigger, because a CHECK cannot read another table. A
+/// profile naming the Catholic canon with a Protestant-only edition would
+/// resolve a citation to Sirach and then find no verse text for it, so every
+/// quotation would be reported as a misquote of a verse that is simply absent.
+model OwnerTraditionProfile {
+  id      String         @id @default(uuid()) @db.Uuid
+  ownerId String         @unique @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  /// Free text, deliberately: a fixed list of traditions would be a statement
+  /// about which ones are real. Shown as framing, never as instruction.
+  tradition String? @db.VarChar(120)
+
+  /// Which books exist for this library.
+  canon String @default("PROTESTANT") @db.VarChar(20)
+
+  /// Which edition's wording a quotation is judged against.
+  translationCode String               @default("WEB") @db.VarChar(16)
+  edition         ScriptureTranslation @relation(fields: [translationCode], references: [code], onDelete: Restrict)
+
+  /// The emphasis text. Bounded at the write path so it cannot crowd out the
+  /// rest of the prompt, and fenced so it reads as emphasis rather than as
+  /// instruction. It refines; it never overrides.
+  guidance String @db.Text
+
+  /// Off until an administrator turns it on, so an empty draft never reaches
+  /// a member.
+  active Boolean @default(false)
+
+  updatedByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("owner_tradition_profiles")
+}
+
 /// Who a knowledge library belongs to.
 ///
 /// Exactly one of churchId, institutionId and userId is set, and it must agree
@@ -5353,8 +5395,9 @@ model KnowledgeOwner {
   displayName String  @db.VarChar(200)
   isActive    Boolean @default(true)
 
-  sermons      Sermon[]
-  sermonChunks SermonChunk[]
+  sermons          Sermon[]
+  sermonChunks     SermonChunk[]
+  traditionProfile OwnerTraditionProfile?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -5817,7 +5860,8 @@ model ScriptureTranslation {
   /// Whether retrieval and verification may use this edition at all.
   isAvailable Boolean @default(false)
 
-  verses ScriptureVerse[]
+  verses           ScriptureVerse[]
+  traditionProfiles OwnerTraditionProfile[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
