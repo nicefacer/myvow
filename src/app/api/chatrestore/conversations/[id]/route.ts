@@ -11,7 +11,21 @@ import { CLOSED_STATUSES, refuseIfCounselingClosed } from '@/lib/closed-conversa
 const patchSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   model: z.string().trim().max(64).optional(),
-  mode: z.enum(['NORMAL', 'PREPARATION', 'BOUNDARY', 'DECISION']).optional(),
+  // Accepts the three Scripture Intelligence Engine modes and the four
+  // legacy values a cached client bundle may still send. Legacy values are
+  // never emitted by this app and resolveMode() maps them to INTEGRATED;
+  // they are accepted here so an open tab cannot start failing on deploy.
+  mode: z
+    .enum([
+      'CLINICAL',
+      'BIBLICAL',
+      'INTEGRATED',
+      'NORMAL',
+      'PREPARATION',
+      'BOUNDARY',
+      'DECISION',
+    ])
+    .optional(),
   pinned: z.boolean().optional(),
 })
 

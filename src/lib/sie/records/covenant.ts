@@ -1,0 +1,534 @@
+/**
+ * Passage records: marriage, love, sexual intimacy.
+ *
+ * These three categories carry the heaviest abuse risk in the whole corpus,
+ * because they are the passages an abusive spouse already knows how to
+ * quote. Every contraindication here was written by asking a single
+ * question: if the person reading this answer is being coerced, does this
+ * paragraph help them or help the person coercing them?
+ *
+ * Plain ASCII; Greek and Hebrew transliterated.
+ */
+import type { PassageRecord } from '@/lib/sie/types'
+
+const AUTHORED = 'MyVow clinical and pastoral review panel'
+const TEXT_SOURCE = 'World English Bible (WEB), public domain, via scripture_verses'
+const REVIEWED = '2026-11-14'
+
+export const COVENANT_RECORDS: PassageRecord[] = [
+  {
+    id: 'gen-2-24',
+    ref: { book: 'Genesis', chapter: 2, verse: 24 },
+    citation: 'Genesis 2:24',
+    primaryTopic: 'marriage',
+    topics: ['marriage', 'family'],
+    keywords: ['one flesh', 'leave', 'cleave', 'covenant', 'in-laws', 'union'],
+    context: {
+      historical:
+        'A narrator aside inside the Eden account, written for an Israelite audience whose households were patrilocal: a bride normally joined her husband s father s household. The verse reverses the expected direction by speaking of the man leaving, which would have struck its first hearers as the stronger claim.',
+      literary:
+        'Not a command and not a law. It is the narrator stepping outside the story to explain a present-day practice from the origin he has just described. Jesus quotes it in Matthew 19 and Paul in Ephesians 5, which is why it carries more weight in Christian thinking about marriage than its single verse suggests.',
+      immediate:
+        'It follows the man s recognition of the woman as bone of his bones, and precedes the note that the two were naked and unashamed. The frame is mutual recognition and absence of shame, not hierarchy.',
+      originalLanguage: [
+        {
+          term: 'dabaq',
+          language: 'Hebrew',
+          gloss: 'to cling, stick fast, be glued to',
+          significance:
+            'Used elsewhere of skin clinging to bone and of Israel clinging to God. It describes active attachment that must be maintained, not a status conferred once at a wedding.',
+        },
+        {
+          term: 'basar echad',
+          language: 'Hebrew',
+          gloss: 'one flesh',
+          significance:
+            'Kinship language. In a culture where blood relation defined obligation, it says the couple now owe each other what family members owe, which is why the verse begins by relativising the parents.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'Marriage creates a new primary household whose claims outrank the claims of the families each spouse came from.',
+      relevance:
+        'The commonest presenting use is a couple whose parents still function as the real decision-makers. It gives a scriptural basis for a boundary that an adult child often feels guilty drawing.',
+      interventions: [
+        'Ask each spouse to name a recent decision a parent effectively made for them, and what it would have taken to decide it together instead.',
+        'Distinguish honouring parents from obeying them; the two are not the same obligation and conflating them is usually where the pressure comes from.',
+        'Where one spouse routinely sides with their family of origin in conflict, name the pattern rather than the incident.',
+      ],
+      clinicalParallels: [
+        'Structural family therapy on generational boundaries and the marital subsystem',
+        'Differentiation of self in Bowen family systems work',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'A spouse is being isolated from their family of origin as a control tactic, and this verse is being used to justify cutting off their support network.',
+        'Someone is being told that one flesh means they cannot leave a violent household.',
+      ],
+      insteadSay:
+        'This passage describes the forming of a new household, not the dissolving of a person. It was never a reason to cut someone off from people who love them, and it is not a reason to stay somewhere you are being hurt.',
+      requiresSafetyResources: false,
+    },
+    crossReferences: ['mar-10-7', 'eph-5-25', 'mal-2-14'],
+    disagreements: [],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: ['Keil and Delitzsch, Commentary on the Old Testament (public domain)'],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: 'mal-2-14',
+    ref: { book: 'Malachi', chapter: 2, verse: 14, endVerse: 16 },
+    citation: 'Malachi 2:14',
+    primaryTopic: 'marriage',
+    topics: ['marriage', 'infidelity', 'separation'],
+    keywords: ['covenant', 'treachery', 'faithless', 'wife of your youth', 'divorce'],
+    context: {
+      historical:
+        'Post-exilic Judah, roughly the fifth century BC. Men were divorcing the Judean wives of their youth, apparently to marry into more advantageous local families. The prophet addresses the men, not the women, and treats the discarded wives as the wronged party.',
+      literary:
+        'The sixth of Malachi s disputations: an accusation, an imagined objection from the audience, then the answer. The rhetorical shape matters, because the accused are presented as genuinely not seeing what they have done.',
+      immediate:
+        'The passage opens with worshippers weeping at the altar and asking why God will not accept their offerings. The answer is that the worship of a man who has dealt treacherously with his wife is not received. Religious observance is explicitly subordinated to marital faithfulness.',
+      originalLanguage: [
+        {
+          term: 'bagad',
+          language: 'Hebrew',
+          gloss: 'to deal treacherously, act faithlessly, betray',
+          significance:
+            'The same verb is used of covenant-breaking with God. Applying it to a man s treatment of his wife puts marital betrayal in the same category as apostasy.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'God is a witness to the marriage covenant, and treats betrayal of a spouse as a wrong done to a person he is watching over.',
+      relevance:
+        'For a betrayed spouse who has been told their pain is disproportionate, this passage names the betrayal as treachery in God s own vocabulary. It is one of the few places where scripture takes the side of the wronged partner this explicitly.',
+      interventions: [
+        'Use it to validate, not to prosecute. The passage is addressed to the one who betrayed, so reading it at an absent spouse is not its use.',
+        'Where a betrayed partner believes God is indifferent to what happened, this is the passage that says otherwise.',
+      ],
+      clinicalParallels: [
+        'Betrayal trauma: validation of the injury as a legitimate wound rather than an overreaction',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'It would be used to shame someone who has already repented and is doing the long work of rebuilding.',
+        'A survivor of abuse is weighing whether to leave; the passage condemns treacherous abandonment, not a protective separation.',
+      ],
+      insteadSay:
+        'This passage is about a man discarding a faithful wife for his own advantage. It is not about someone leaving a marriage to be safe, and it has never been a verdict on the person who was hurt.',
+      requiresSafetyResources: false,
+    },
+    crossReferences: ['gen-2-24', 'pro-6-32', '1co-7-10'],
+    disagreements: ['divorce-grounds'],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [
+        'Note on Malachi 2:16: the WEB renders the clause as "One who hates and divorces covers his garment with violence", following the reading in which the hater is the divorcing husband, rather than the older English tradition of "I hate divorce". The difference is textual and is noted in the disagreement registry.',
+      ],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: 'ecc-4-9',
+    ref: { book: 'Ecclesiastes', chapter: 4, verse: 9, endVerse: 12 },
+    citation: 'Ecclesiastes 4:9',
+    primaryTopic: 'marriage',
+    topics: ['marriage', 'emotional_wellbeing'],
+    keywords: ['companionship', 'alone', 'cord of three strands', 'support', 'isolation'],
+    context: {
+      historical:
+        'Wisdom literature from a teacher surveying what human effort amounts to. The surrounding chapter is unusually bleak: oppression with no comforter, labour driven by envy, and the isolation of a man with no heir who still will not stop working.',
+      literary:
+        'A better-than proverb cluster, not a wedding text. The argument is practical and almost economic: two labourers recover a loss that would ruin one. The three-strand cord at the end is a proverb added for force, not a trinitarian reference, though it is frequently read as one at weddings.',
+      immediate:
+        'Verse 8 sets it up with a solitary man whose toil has no purpose and who never asks for whom he is depriving himself. The passage is a remedy to that specific picture.',
+    },
+    application: {
+      principle:
+        'Companionship is a practical good: it makes recovery from failure possible in a way solitary effort does not.',
+      relevance:
+        'Useful with a spouse who has been carrying a marriage alone and has concluded that needing help is weakness. It frames mutual reliance as wisdom rather than deficiency.',
+      interventions: [
+        'Ask where in the last month they fell and had no one to help them up, in their own words.',
+        'Where a couple have become parallel rather than joint, identify one concrete burden that is currently carried singly and could be shared this week.',
+        'Guard against the romantic misreading: the passage commends companionship generally, so a member with a hostile spouse can take the point about friends, church and family without it being a verdict on the marriage.',
+      ],
+      clinicalParallels: [
+        'Social support as a buffer against stress',
+        'Behavioural activation through re-engaging a support network',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'A member is being pressed to reconcile in order not to be alone; the passage is not an argument against ever leaving.',
+      ],
+      insteadSay:
+        'Being alone is genuinely hard, and this passage says so honestly. It is not a reason to stay somewhere harmful. Companionship can be rebuilt through friends, family and church while you are deciding anything else.',
+      requiresSafetyResources: false,
+    },
+    crossReferences: ['gal-5-22', 'rut-1-16'],
+    disagreements: [],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: '1co-13-4',
+    ref: { book: '1 Corinthians', chapter: 13, verse: 4, endVerse: 7 },
+    citation: '1 Corinthians 13:4',
+    primaryTopic: 'love',
+    topics: ['love', 'conflict', 'marriage'],
+    keywords: ['agape', 'patient', 'kind', 'keeps no record', 'endures'],
+    context: {
+      historical:
+        'Written to a fractious congregation in Roman Corinth that was ranking itself by spiritual gifts, status and patronage. The chapter is corrective, aimed at people who were impressive and unkind.',
+      literary:
+        'It sits between two chapters on spiritual gifts and is an interruption in that argument, not a standalone poem. Paul defines love almost entirely by what it does and does not do, with a string of verbs rather than adjectives. Reading it as a description of a feeling inverts its grammar.',
+      immediate:
+        'Chapter 12 ends by promising a more excellent way; chapter 14 resumes the gifts discussion. The praise of love is therefore a rebuke: without it the gifts the Corinthians were proud of amount to nothing.',
+      originalLanguage: [
+        {
+          term: 'agape',
+          language: 'Greek',
+          gloss: 'self-giving regard for another s good',
+          significance:
+            'Chosen over eros and philia. It is not primarily affection and does not depend on the other person being likeable, which is precisely why it can be commanded.',
+        },
+        {
+          term: 'makrothumei',
+          language: 'Greek',
+          gloss: 'is long-tempered, slow to anger, bears long with people',
+          significance:
+            'The first verb in the list concerns provocation by persons rather than endurance of circumstances. Love s first named quality is a slow fuse with difficult people.',
+        },
+        {
+          term: 'ou logizetai to kakon',
+          language: 'Greek',
+          gloss: 'does not reckon up the wrong',
+          significance:
+            'Accounting language, as of entries in a ledger. The point is not amnesia but the refusal to keep a running total for later use.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'Love is defined by conduct toward someone who is currently difficult, not by the warmth felt toward them.',
+      relevance:
+        'The most useful passage in the corpus for a spouse who says they no longer feel love and concludes the marriage is therefore over. It moves the question from what they feel to what they are willing to do, without pretending the feeling does not matter.',
+      interventions: [
+        'Take one clause at a time against one real incident from the past week, rather than the whole list as an ideal.',
+        'The ledger clause is usually the live one: ask what is currently on each spouse s running total.',
+        'Where a couple use the chapter as a weapon, point out that it was written to be applied to oneself; Paul is addressing the proud, not supplying them with a standard for others.',
+      ],
+      clinicalParallels: [
+        'Behavioural approaches that change action first and let affect follow',
+        'Gottman s work on contempt and on repair attempts',
+        'Values-based committed action in acceptance and commitment therapy',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'It would be used to tell someone that enduring all things means tolerating violence, coercion or repeated betrayal.',
+        'One spouse is quoting it to require the other to stop naming a real harm.',
+      ],
+      insteadSay:
+        'This passage was written to correct proud people about their own behaviour. It is not a standard to hold over the person you are angry with, and bearing all things has never meant bearing being harmed.',
+      requiresSafetyResources: false,
+    },
+    crossReferences: ['col-3-13', 'eph-4-29', 'rom-12-18', 'gal-5-22'],
+    disagreements: [],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: ['Alford, The Greek Testament (public domain)'],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: 'eph-5-25',
+    ref: { book: 'Ephesians', chapter: 5, verse: 25, endVerse: 29 },
+    citation: 'Ephesians 5:25',
+    primaryTopic: 'love',
+    topics: ['love', 'marriage', 'conflict'],
+    keywords: ['husbands love your wives', 'gave himself up', 'headship', 'submission', 'nourish'],
+    context: {
+      historical:
+        'Part of a household code addressed to a first-century audience who expected such codes to tell subordinates their duties. What is striking to the original hearers is not the instruction to wives, which was conventional, but the length and cost of the instruction to husbands, which was not.',
+      literary:
+        'The unit begins at verse 21 with mutual submission, which governs what follows. Paul spends three verses on wives and nine on husbands, and the model given to husbands is crucifixion, not command.',
+      immediate:
+        'It closes by quoting Genesis 2:24 and calling the whole thing a mystery concerning Christ and the church, which is why the passage resists being read as a simple management structure.',
+      originalLanguage: [
+        {
+          term: 'kephale',
+          language: 'Greek',
+          gloss: 'head',
+          significance:
+            'Whether it carries the sense of authority over or of source and origin is genuinely disputed among Greek scholars, and the dispute is not settled by either side asserting it. This is recorded in the disagreement registry rather than decided here.',
+        },
+        {
+          term: 'paredoken heauton',
+          language: 'Greek',
+          gloss: 'gave himself up, handed himself over',
+          significance:
+            'The verb used of Christ being handed over to death. Whatever headship means in this passage, the content Paul supplies for it is self-surrender.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'The husband s pattern in this passage is self-giving at cost to himself, measured by how he treats his wife rather than by what he may require of her.',
+      relevance:
+        'Comes up constantly, usually because a husband has quoted verse 22 at his wife. Returning the passage to its own proportions is often the single most useful thing a counsellor can do with it.',
+      interventions: [
+        'Read verse 21 first, every time. A reading that starts at verse 22 has already changed the passage.',
+        'Ask a husband using headship language what it has cost him this month, since cost is the content the passage gives the term.',
+        'Where the couple hold different convictions about headship, name the disagreement honestly rather than resolving it for them.',
+      ],
+      clinicalParallels: [
+        'Research associating equitable decision-making and accepting influence with relationship stability',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'Headship or submission language is being used to justify control, monitoring, financial restriction, sexual coercion or violence.',
+        'A wife is being told that submitting harder will stop her husband hurting her.',
+      ],
+      insteadSay:
+        'No reading of this passage obliges anyone to accept being harmed, and a husband who uses it to control his wife has inverted it. Your safety comes first, and there are people who can help you think about it with someone you trust.',
+      requiresSafetyResources: true,
+    },
+    crossReferences: ['gen-2-24', '1co-13-4', 'col-3-13'],
+    disagreements: ['headship-submission'],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: '1jo-4-18',
+    ref: { book: '1 John', chapter: 4, verse: 18, endVerse: 19 },
+    citation: '1 John 4:18',
+    primaryTopic: 'love',
+    topics: ['love', 'emotional_wellbeing', 'spiritual_growth'],
+    keywords: ['fear', 'perfect love', 'punishment', 'confidence', 'judgment'],
+    context: {
+      historical:
+        'A letter to congregations unsettled by a group that had left them, written to reassure those who remained that they genuinely belong to God.',
+      literary:
+        'The immediate subject is confidence on the day of judgment, stated in verse 17. The fear being cast out is specifically the fear of punishment from God, not fear in general and certainly not the fear of a dangerous person.',
+      immediate:
+        'Verse 19 grounds the whole claim in God loving first, which keeps the passage from becoming an instruction to generate love by effort.',
+      originalLanguage: [
+        {
+          term: 'kolasis',
+          language: 'Greek',
+          gloss: 'punishment, penalty',
+          significance:
+            'Narrows the verse decisively. The fear in view is the fear of being punished, which is what makes the common pastoral misuse of this verse a misreading rather than an overreach.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'Being loved by God dissolves the fear of being punished by God. It is a statement about assurance.',
+      relevance:
+        'Valuable for a member whose distress is tangled with the belief that their marriage is falling apart because God is punishing them.',
+      interventions: [
+        'Use it against religious guilt and the fear of divine retribution, which is what it addresses.',
+        'Name the misuse explicitly when a member has met it: being afraid of a frightening spouse is not a failure of faith.',
+      ],
+      clinicalParallels: [
+        'Cognitive work on catastrophic and punitive core beliefs',
+        'Scrupulosity and religious guilt in anxiety presentations',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'A member is afraid of their spouse. This verse must never be offered as evidence that their fear shows a defect in their love or faith.',
+        'Fear is a reasonable response to a real and present danger.',
+      ],
+      insteadSay:
+        'This verse is about not being afraid of punishment from God. Fear of a person who has hurt you is information, not a spiritual failure, and it deserves to be taken seriously.',
+      requiresSafetyResources: true,
+    },
+    crossReferences: ['php-4-6', 'psa-34-18'],
+    disagreements: [],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: '1co-7-3',
+    ref: { book: '1 Corinthians', chapter: 7, verse: 3, endVerse: 5 },
+    citation: '1 Corinthians 7:3',
+    primaryTopic: 'intimacy',
+    topics: ['intimacy', 'marriage', 'conflict'],
+    keywords: ['conjugal', 'consent', 'deprive', 'authority over body', 'mutual'],
+    context: {
+      historical:
+        'Answering questions sent to Paul by the Corinthian church, apparently from people arguing that spiritual people should abstain within marriage. Paul is restraining enforced abstinence, not prescribing availability on demand.',
+      literary:
+        'Every clause is reciprocal and the reciprocity is the argument. In a legal culture where a husband s authority over his wife s body was simply assumed, saying that the husband likewise does not have authority over his own was the radical half of the sentence.',
+      immediate:
+        'Verse 5 permits abstinence only by mutual agreement, for a season, and for prayer. The one exception the passage names is itself governed by consent.',
+      originalLanguage: [
+        {
+          term: 'ek symphonou',
+          language: 'Greek',
+          gloss: 'by agreement, out of common consent',
+          significance:
+            'The root of the English symphony. Paul makes joint agreement the governing condition, which is why any reading that licenses one spouse to demand access to the other contradicts the verse it claims.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'Sexual intimacy in marriage is mutual and consensual on both sides; the passage limits what each spouse may unilaterally decide, including the decision to demand.',
+      relevance:
+        'This passage is weaponised more often than any other in marital counselling. Counsellors should expect it to arrive already misused and should correct the reading before doing anything else with it.',
+      interventions: [
+        'Read all three verses aloud with the reciprocal clauses intact; the misuse survives only on a partial quotation.',
+        'Where one spouse has withdrawn sexually, treat it as a symptom to understand rather than a debt to collect, and look for exhaustion, unresolved betrayal, pain or depression.',
+        'Where a spouse reports being pressured, leave the passage entirely and move to safety.',
+      ],
+      clinicalParallels: [
+        'Sex therapy approaches that address desire discrepancy without framing it as obligation',
+        'Assessment for sexual coercion within intimate partner violence screening',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'A spouse describes being pressured, guilted, threatened or forced into sex. There is no reading of this passage that obliges anyone to submit to that.',
+        'The passage is being cited to extract compliance rather than to understand a shared difficulty.',
+        'There is any indication of coercive control in the relationship.',
+      ],
+      insteadSay:
+        'Consent governs this passage from beginning to end, and nothing in it obliges you to have sex you do not want. Being pressured or forced by a spouse is sexual violence, whatever verse is quoted alongside it, and support is available.',
+      requiresSafetyResources: true,
+    },
+    crossReferences: ['heb-13-4', 'sol-2-7', 'eph-5-25'],
+    disagreements: ['conjugal-duty'],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: 'heb-13-4',
+    ref: { book: 'Hebrews', chapter: 13, verse: 4 },
+    citation: 'Hebrews 13:4',
+    primaryTopic: 'intimacy',
+    topics: ['intimacy', 'marriage', 'infidelity'],
+    keywords: ['marriage bed', 'honour', 'undefiled', 'faithfulness', 'adultery'],
+    context: {
+      historical:
+        'Closing practical exhortations to a community under pressure, listed rapidly: hospitality, prisoners, marriage, money, leaders.',
+      literary:
+        'A terse pair of clauses. The first honours marriage against ascetic suspicion of it; the second warns against sexual betrayal. Both halves are needed, and quoting either alone distorts it.',
+      immediate:
+        'It sits between remembering prisoners and being free from the love of money, which places sexual faithfulness among ordinary daily integrity rather than in a category of its own.',
+    },
+    application: {
+      principle:
+        'Marital sexuality is honourable in itself, and its honour is bound to exclusivity.',
+      relevance:
+        'Useful in two opposite situations: a couple who have absorbed shame about sex within marriage, and a couple rebuilding after a breach of exclusivity.',
+      interventions: [
+        'With inherited sexual shame, dwell on the honour clause, which is the half such members have usually never been taught.',
+        'After betrayal, use it to name what was damaged without making the betrayed spouse feel defiled by what was done to them.',
+      ],
+      clinicalParallels: ['Psychoeducation addressing sexual shame and inhibited desire'],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'A betrayed spouse is reading the defilement language as describing themselves.',
+        'It would be used to pressure a spouse into sex as proof that the marriage bed is honoured.',
+      ],
+      insteadSay:
+        'What was broken was broken by the person who broke it. Nothing done to you makes you defiled, and nothing in this verse requires you to prove anything with your body. If you are being pressured, support is available.',
+      requiresSafetyResources: true,
+    },
+    crossReferences: ['1co-7-3', 'pro-6-32', 'mal-2-14'],
+    disagreements: [],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [],
+      reviewedAt: REVIEWED,
+    },
+  },
+  {
+    id: 'sol-2-7',
+    ref: { book: 'Song of Solomon', chapter: 2, verse: 7 },
+    citation: 'Song of Solomon 2:7',
+    primaryTopic: 'intimacy',
+    topics: ['intimacy', 'love'],
+    keywords: ['consent', 'timing', 'do not awaken love', 'desire', 'patience'],
+    context: {
+      historical:
+        'Hebrew love poetry, voiced largely by a woman, unusual in the canon for giving a female speaker the initiative and the last word.',
+      literary:
+        'A refrain that recurs three times in the Song, functioning as a structural marker. The woman addresses the daughters of Jerusalem and puts the timing of love under her own authority.',
+      immediate:
+        'It follows some of the book s most sensuous description, which is what makes the restraint deliberate rather than prudish: the speaker is not uninterested, she is unwilling to be hurried.',
+      originalLanguage: [
+        {
+          term: 'ad shetechpats',
+          language: 'Hebrew',
+          gloss: 'until it pleases, until it desires',
+          significance:
+            'The verb concerns delight and willingness. The refrain makes the arrival of desire, not an external schedule, the condition.',
+        },
+      ],
+    },
+    application: {
+      principle:
+        'Desire has its own timing, and a woman in this text is the one who names it.',
+      relevance:
+        'Helpful where one spouse treats the other s readiness as an obstacle to be managed. It supplies a scriptural voice for a boundary that is often assumed to have none.',
+      interventions: [
+        'Use in rebuilding after betrayal, where pressure to resume intimacy quickly is common and damaging.',
+        'Point out who is speaking; members who have only encountered submission texts are often surprised by this voice in scripture.',
+      ],
+      clinicalParallels: [
+        'Graded, consent-led approaches to resuming intimacy after relational trauma',
+      ],
+    },
+    contraindications: {
+      doNotApplyWhen: [
+        'It would be read allegorically in a way that empties the consent point, in front of a member who needs that point.',
+      ],
+      insteadSay:
+        'However this book is read as a whole, the line itself is clear: love is not to be hurried, and you are allowed to say not yet. If someone is overriding that, it is coercion rather than intimacy, and support is available.',
+      requiresSafetyResources: true,
+    },
+    crossReferences: ['1co-7-3', 'heb-13-4'],
+    disagreements: [],
+    attribution: {
+      textSource: TEXT_SOURCE,
+      authoredBy: AUTHORED,
+      consulted: [],
+      reviewedAt: REVIEWED,
+    },
+  },
+]

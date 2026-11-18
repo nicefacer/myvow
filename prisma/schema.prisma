@@ -2979,8 +2979,14 @@ model AiConversation {
   title String @default("New chat")
   /// Which served variant this thread is pinned to.
   model String @default("myvow-restore-70b")
-  /// Conversation mode the orchestrator runs in.
-  mode  String @default("NORMAL")
+  /// Which counselling mode the Scripture Intelligence Engine runs this
+  /// thread in: CLINICAL, BIBLICAL or INTEGRATED (src/lib/sie/modes.ts).
+  ///
+  /// Free text rather than an enum, deliberately. Threads created before
+  /// those three existed hold NORMAL, PREPARATION, BOUNDARY or DECISION, and
+  /// resolveMode() maps any unrecognised value to INTEGRATED. An enum would
+  /// make every one of those rows unreadable rather than merely dated.
+  mode  String @default("INTEGRATED")
 
   /// What this thread is, legally. Defaulted from the owner's role but
   /// explicitly choosable, because a coach or staff member is also allowed to
@@ -5016,6 +5022,20 @@ model Church {
   country String? @db.VarChar(2)
 
   contactEmail String? @db.VarChar(200)
+
+  /// Which fellowship this congregation belongs to, when it is known.
+  ///
+  /// Optional and inert: it does NOT give this church's members the
+  /// denomination's contributed corpus, and it does not give the denomination
+  /// this church's private sermons. It records an affiliation, so that a
+  /// future decision about which corpus a congregation may draw on has a fact
+  /// to rest on instead of a free-text tradition string.
+  denominationId String?       @db.Uuid
+  denomination   Denomination? @relation(fields: [denominationId], references: [id], onDelete: SetNull)
+
+  /// Set when this congregation also registered as a knowledge contributor.
+  /// Two separate rosters by design -- see KnowledgeContributor.churchId.
+  knowledgeContributors KnowledgeContributor[]
 
   isActive Boolean @default(true)
 
@@ -7590,6 +7610,926 @@ model CashPositionSnapshot {
   @@unique([observedOn])
   @@index([observedOn])
   @@map("cash_position_snapshots")
+}
+
+// ===========================================================================
+// KNOWLEDGE ACQUISITION NETWORK
+//
+// A multi-tenant corpus contributed BY the fellowship, FOR the fellowship.
+// The first tenant is the Churches of Christ; nothing below is specific to it.
+//
+// This is not the sermon subsystem with a wider filter. The two are deliberate
+// opposites and must never be merged:
+//
+//   Sermon / SermonChunk        one congregation's private preaching. Never
+//                               shared with another church, never pooled,
+//                               never trained on. That is the attestation's
+//                               promise (src/lib/sermons/attestation.ts).
+//
+//   KnowledgeResource           material a contributor deliberately gave to a
+//                               denomination-wide corpus, under a permission
+//                               grant that says in writing what may be done
+//                               with it -- and in which every permission is
+//                               off until the contributor turns it on.
+//
+// A church's sermon can therefore never become a knowledge resource by a
+// status change or a backfill: it has no grant, no identified author and no
+// contributor, and all three are preconditions. Crossing the boundary means
+// the contributor uploading the material again, on this side, with a grant.
+//
+// The governing properties, each enforced in code rather than by convention:
+//
+//   1. Tenancy.     Every row carries a denominationId, denormalised onto
+//                   chunks exactly as SermonChunk.churchId is, so the tenancy
+//                   filter never depends on a join being written correctly.
+//   2. Permission.  A resource is retrievable only while a LIVE grant allows
+//                   it (src/lib/knowledge/permission-grant.ts). No grant, no
+//                   index; expired or embargoed, no index.
+//   3. Attribution. Every use is recorded against the resource and shown back
+//                   to the contributor -- with no record of who was asking.
+//   4. Withdrawal.  A contributor can take their material out. The row stays
+//                   as a tombstone; the text, the index and the object go.
+// ===========================================================================
+
+/// A fellowship or tradition whose material forms one corpus.
+///
+/// The tenant boundary of this subsystem. Created by platform staff, not
+/// self-service: adding a denomination is a decision about whose teaching the
+/// assistant may draw on for whom, and it carries a taxonomy and an outreach
+/// programme behind it.
+model Denomination {
+  id   String @id @default(uuid()) @db.Uuid
+  /// URL segment, e.g. "churches-of-christ".
+  slug String @unique @db.VarChar(80)
+  name String @db.VarChar(200)
+  /// What a contributor sees in a sentence, e.g. "Churches of Christ".
+  shortName String? @db.VarChar(80)
+
+  /// Shown on the acquisition portal's landing page.
+  summary String? @db.VarChar(1000)
+
+  /// Off switches, separate on purpose. isActive hides the tenant entirely;
+  /// acceptingContributions closes the intake while keeping what is already
+  /// here readable, which is what a pause during a rights review needs.
+  isActive               Boolean @default(true)
+  acceptingContributions Boolean @default(true)
+
+  contributors KnowledgeContributor[]
+  resources    KnowledgeResource[]
+  categories   KnowledgeCategory[]
+  authors      KnowledgeAuthor[]
+  prospects    AcquisitionProspect[]
+  churches     Church[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isActive, slug])
+  @@map("denominations")
+}
+
+/// What kind of body a contributor is, and so what kind of material to expect.
+///
+/// These are the source categories the acquisition programme works through:
+/// the fellowship's paper of record, its universities, its congregations, its
+/// preachers, its lectureships, its libraries and the private archives that
+/// outlive the person who kept them.
+enum ContributorKind {
+  CONGREGATION
+  UNIVERSITY
+  /// A periodical or publisher, e.g. The Christian Chronicle.
+  PUBLICATION
+  /// A recurring lectureship or preaching school event.
+  LECTURESHIP
+  /// A library, archive or special collection.
+  LIBRARY
+  /// An individual preacher or teacher contributing their own work.
+  PREACHER
+  /// A personal or family sermon archive, often of someone now deceased.
+  PERSONAL_ARCHIVE
+  PARACHURCH
+  OTHER
+}
+
+enum ContributorStatus {
+  /// Registered, not yet checked by staff. May draft but not submit.
+  PENDING
+  VERIFIED
+  /// Paused by staff, e.g. during a rights dispute. Keeps everything it has.
+  SUSPENDED
+  /// The contributor left. Their resources are withdrawn with them.
+  WITHDRAWN
+}
+
+/// A body or person who contributes material to a denomination's corpus.
+///
+/// Self-service, unlike Church: the whole point of the portal is that a
+/// preacher in a small congregation can register on a Tuesday evening without
+/// a sales conversation. Staff verification gates SUBMISSION, not
+/// registration, so nothing a stranger types reaches the corpus unreviewed and
+/// nobody is turned away at the door either.
+model KnowledgeContributor {
+  id             String       @id @default(uuid()) @db.Uuid
+  denominationId String       @db.Uuid
+  denomination   Denomination @relation(fields: [denominationId], references: [id], onDelete: Restrict)
+
+  kind        ContributorKind
+  displayName String          @db.VarChar(200)
+  /// URL segment within the denomination. Two denominations may both have a
+  /// "central-church-of-christ"; one denomination may not have two.
+  slug        String          @db.VarChar(100)
+  /// The entity that actually holds the rights, when it differs from the name
+  /// people know, e.g. "Oklahoma Christian University, Inc."
+  legalName   String?         @db.VarChar(200)
+
+  website      String? @db.VarChar(300)
+  contactEmail String  @db.VarChar(254)
+  city         String? @db.VarChar(120)
+  region       String? @db.VarChar(120)
+  country      String? @db.VarChar(2)
+
+  /// Set when the contributor is also a MyVow church tenant. Optional and
+  /// one-directional: it says "these are the same congregation", and it grants
+  /// nothing. A church admin is NOT a contributor admin and vice versa, so
+  /// that linking the two can never quietly hand one surface's access to the
+  /// other.
+  churchId String? @db.Uuid
+  church   Church? @relation(fields: [churchId], references: [id], onDelete: SetNull)
+
+  status             ContributorStatus @default(PENDING)
+  verifiedAt         DateTime?         @db.Timestamptz(6)
+  verifiedByUserId   String?           @db.VarChar(64)
+  /// Why staff verified, suspended or refused. Shown to the contributor, so it
+  /// is written to be read by them.
+  statusNote         String?           @db.VarChar(1000)
+
+  /// Whoever registered. Real user id, no relation: this table is read by
+  /// staff review tooling that has no business joining the user table.
+  registeredByUserId String @db.VarChar(64)
+
+  /// How this contributor wants to be credited, e.g. "Courtesy of the
+  /// Lipscomb University Library". The default for every resource they upload;
+  /// a resource may override it in its grant.
+  defaultAttributionText String? @db.VarChar(300)
+
+  /// What they said they hold, in their words, at registration. Not a
+  /// permission -- the grant per resource is the permission. This is context
+  /// for the staff member doing verification.
+  holdingsDescription String? @db.VarChar(2000)
+
+  /// The privacy notice version shown at registration, stored so what this
+  /// person was told is on record even after the wording changes.
+  privacyNoticeVersion String @db.VarChar(80)
+
+  memberships ContributorMembership[]
+  resources   KnowledgeResource[]
+  grants      ResourcePermissionGrant[]
+  chunks      ResourceChunk[]
+  requests    ResourceRequest[]
+  attributions ResourceAttributionEvent[]
+  prospects   AcquisitionProspect[]
+  authorsEntered KnowledgeAuthor[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([denominationId, slug])
+  @@index([denominationId, status])
+  @@index([contactEmail])
+  @@map("knowledge_contributors")
+}
+
+enum ContributorRole {
+  /// May invite, may grant permissions, may withdraw. One is required.
+  OWNER
+  /// May upload and categorise. May NOT grant permissions or withdraw:
+  /// signing away rights and taking material back are the owner's acts.
+  EDITOR
+  VIEWER
+}
+
+enum ContributorMemberStatus {
+  INVITED
+  ACTIVE
+  REMOVED
+}
+
+/// Somebody who may act for a contributor.
+///
+/// A congregation's archive is rarely one person's job -- the preacher
+/// records, the secretary uploads, an elder signs the rights grant -- so this
+/// is a roster rather than a single owner column, and the role says which of
+/// those three things each person may do.
+model ContributorMembership {
+  id            String               @id @default(uuid()) @db.Uuid
+  contributorId String               @db.Uuid
+  contributor   KnowledgeContributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+
+  /// Real user id, no relation. Keyed on the user rather than the pseudonymous
+  /// subject deliberately: a contributor roster is a list of named people who
+  /// put their name to a rights grant, and a pseudonym would be indirection
+  /// with no benefit.
+  userId String @db.VarChar(64)
+
+  role   ContributorRole         @default(EDITOR)
+  status ContributorMemberStatus @default(INVITED)
+
+  invitedByUserId String?   @db.VarChar(64)
+  invitedAt       DateTime  @default(now()) @db.Timestamptz(6)
+  acceptedAt      DateTime? @db.Timestamptz(6)
+
+  /// 32 random bytes as hex. Single-use: cleared on acceptance, so a
+  /// forwarded invitation cannot enrol a third person.
+  inviteToken String? @unique @db.VarChar(64)
+
+  @@unique([contributorId, userId])
+  @@index([contributorId, status])
+  @@index([userId, status])
+  @@map("contributor_memberships")
+}
+
+/// A person whose work is in the corpus.
+///
+/// Separate from the contributor on purpose, and this is the distinction the
+/// whole attribution story rests on: a university library may contribute a
+/// 1953 sermon preached by someone who died in 1971. The library is the
+/// contributor; the preacher is the author. Crediting the library would be
+/// false attribution, and crediting the preacher as the rights holder would be
+/// a false claim about who granted permission.
+model KnowledgeAuthor {
+  id             String       @id @default(uuid()) @db.Uuid
+  denominationId String       @db.Uuid
+  denomination   Denomination @relation(fields: [denominationId], references: [id], onDelete: Restrict)
+
+  /// As the author should be credited, e.g. "Marshall Keeble".
+  displayName String  @db.VarChar(200)
+  /// For listing, e.g. "Keeble, Marshall".
+  sortName    String? @db.VarChar(200)
+
+  birthYear Int?
+  deathYear Int?
+  /// Honest about what is unknown: a deceased author with no known death year
+  /// is common in archive material, so this is its own flag rather than
+  /// inferred from deathYear being present.
+  isDeceased Boolean @default(false)
+
+  affiliation String? @db.VarChar(200)
+  notes       String? @db.VarChar(2000)
+
+  /// Who first entered this person. Two contributors uploading the same
+  /// preacher create two rows; staff merge them with mergedIntoAuthorId rather
+  /// than deleting, so existing authorships keep resolving.
+  enteredByContributorId String?               @db.Uuid
+  enteredBy              KnowledgeContributor? @relation(fields: [enteredByContributorId], references: [id], onDelete: SetNull)
+
+  /// Set when this row was merged away. A merged author is never shown; reads
+  /// follow the pointer. Self-relation so the chain is in the database rather
+  /// than in a convention.
+  mergedIntoAuthorId String?           @db.Uuid
+  mergedInto         KnowledgeAuthor?  @relation("AuthorMerge", fields: [mergedIntoAuthorId], references: [id], onDelete: SetNull)
+  mergedFrom         KnowledgeAuthor[] @relation("AuthorMerge")
+
+  authorships ResourceAuthorship[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([denominationId, sortName])
+  @@index([denominationId, displayName])
+  @@map("knowledge_authors")
+}
+
+enum AuthorRole {
+  PREACHER
+  WRITER
+  TEACHER
+  EDITOR
+  TRANSLATOR
+  COMPILER
+  SPEAKER
+}
+
+/// One person's part in one resource.
+model ResourceAuthorship {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  authorId   String            @db.Uuid
+  author     KnowledgeAuthor   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  role AuthorRole @default(PREACHER)
+  /// Credit order. The first author is the one a one-line citation names.
+  ordinal Int @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([resourceId, authorId, role])
+  @@index([authorId])
+  @@map("resource_authorships")
+}
+
+/// A subject heading within one denomination's taxonomy.
+///
+/// Per denomination, not platform-wide: the categories that make a corpus
+/// navigable are the ones that tradition actually uses, and imposing one list
+/// on every fellowship would make the headings wrong everywhere. Seeded for
+/// the Churches of Christ by scripts/seed-knowledge-network.ts.
+model KnowledgeCategory {
+  id             String       @id @default(uuid()) @db.Uuid
+  denominationId String       @db.Uuid
+  denomination   Denomination @relation(fields: [denominationId], references: [id], onDelete: Cascade)
+
+  slug        String  @db.VarChar(100)
+  label       String  @db.VarChar(120)
+  description String? @db.VarChar(500)
+
+  /// One level of nesting is what a subject list needs; the self-relation
+  /// allows more without a migration if a tenant's taxonomy wants it.
+  parentId String?             @db.Uuid
+  parent   KnowledgeCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children KnowledgeCategory[] @relation("CategoryTree")
+
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  links ResourceCategoryLink[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([denominationId, slug])
+  @@index([denominationId, active, sortOrder])
+  @@map("knowledge_categories")
+}
+
+/// Who put a category on a resource.
+///
+/// Worth recording: a contributor's own heading is a statement about their
+/// material, a staff heading is a cataloguing decision, and a suggested one is
+/// a guess. Showing a contributor a heading they did not choose, as if they
+/// had, is the kind of small misattribution this subsystem exists to avoid.
+enum CategorySource {
+  CONTRIBUTOR
+  STAFF
+  SYSTEM
+}
+
+model ResourceCategoryLink {
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  categoryId String            @db.Uuid
+  category   KnowledgeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  source         CategorySource @default(CONTRIBUTOR)
+  assignedByUserId String?      @db.VarChar(64)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@id([resourceId, categoryId])
+  @@index([categoryId])
+  @@map("resource_category_links")
+}
+
+enum ResourceType {
+  SERMON
+  SERMON_SERIES
+  LECTURE
+  CLASS_CURRICULUM
+  ARTICLE
+  PERIODICAL_ISSUE
+  BOOK_EXCERPT
+  COMMENTARY
+  BULLETIN
+  DEVOTIONAL
+  INTERVIEW
+  OTHER
+}
+
+enum ResourceSourceType {
+  AUDIO
+  /// Pasted text, or an uploaded .txt/.md file read directly.
+  TEXT
+  /// PDF, DOCX and the like. Accepted by the model so the catalogue can
+  /// describe what exists; see docs/knowledge-acquisition.md for why the
+  /// intake route refuses one today.
+  DOCUMENT
+}
+
+/// Where a resource is in its life.
+///
+/// Longer than SermonStatus because this pipeline has a human stage the sermon
+/// one does not: material arriving from outside the platform is reviewed by
+/// staff before a line of it is processed. The machine stages that follow are
+/// deliberately the same shape, so a reader of both subsystems is not learning
+/// two vocabularies.
+///
+/// The permitted moves are written down once, in
+/// src/lib/knowledge/resource-status.ts, and nothing changes a status except
+/// through it.
+enum ResourceStatus {
+  /// The contributor is still filling it in. Theirs alone, not yet ours.
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  /// Staff asked for something: a clearer author, a missing grant detail.
+  NEEDS_CHANGES
+  /// Review passed. Processing may start.
+  ACCEPTED
+  EXTRACTING
+  TRANSCRIBING
+  CHUNKING
+  EMBEDDING
+  /// Indexed and retrievable, subject to the live grant.
+  READY
+  REJECTED
+  /// Taken back by the contributor, or removed on a rights holder's request.
+  WITHDRAWN
+  FAILED
+}
+
+/// One contributed item.
+model KnowledgeResource {
+  id             String       @id @default(uuid()) @db.Uuid
+  denominationId String       @db.Uuid
+  denomination   Denomination @relation(fields: [denominationId], references: [id], onDelete: Restrict)
+
+  contributorId String               @db.Uuid
+  contributor   KnowledgeContributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+
+  title      String  @db.VarChar(300)
+  /// The contributor's own description. Shown in the catalogue; never
+  /// generated, so nothing the platform wrote is presented as their words.
+  summary    String? @db.VarChar(2000)
+  resourceType ResourceType
+  sourceType   ResourceSourceType
+
+  /// BCP-47, e.g. "en". A fellowship's archive is not monolingual, and
+  /// retrieval that cannot tell English from Tagalog returns nonsense.
+  language String @default("en") @db.VarChar(16)
+
+  /// Blob storage key, under
+  /// denominations/{denominationId}/contributors/{contributorId}/resources/{resourceId}/{file}.
+  /// Null for pasted text, which has no object.
+  storageKey String? @db.VarChar(600)
+  mimeType   String? @db.VarChar(120)
+  byteSize   Int?
+
+  /// When the material was first preached, delivered or published -- not when
+  /// it was uploaded. A 1953 sermon is 1953 material, and a corpus that cannot
+  /// say so cannot be read historically.
+  issuedOn DateTime? @db.Date
+
+  /// Context a citation needs and a title does not: "Spiritual Sword
+  /// Lectureship 1994", "Vol. 71 No. 4", "Acts: a Wednesday class".
+  eventName   String? @db.VarChar(200)
+  seriesTitle String? @db.VarChar(200)
+  citation    String? @db.VarChar(300)
+  /// Where it came from, if it is online somewhere already. Lets a reader
+  /// check the corpus against the source.
+  sourceUrl   String? @db.VarChar(500)
+
+  status ResourceStatus @default(DRAFT)
+
+  /// Encrypted at rest, same key and version as the rest of this schema's
+  /// sensitive text. Published lectures do not need it; a personal archive's
+  /// pastoral material does, and the intake cannot tell which is which at the
+  /// moment of upload. Encrypting both costs little and means no decision at
+  /// upload time can be the wrong one.
+  encryptedBody Bytes?
+  keyVersion    Int?
+
+  durationSeconds Int?
+
+  /// Review.
+  reviewedByUserId String?   @db.VarChar(64)
+  reviewedAt       DateTime? @db.Timestamptz(6)
+  /// Why staff asked for changes or refused. Written to be read by the
+  /// contributor.
+  reviewNote       String?   @db.VarChar(1000)
+
+  /// Tombstone, as with a taken-down sermon. A withdrawn resource keeps its
+  /// row and loses its text, its passages and its stored object -- which is
+  /// what proves the withdrawal was honoured.
+  withdrawnAt        DateTime? @db.Timestamptz(6)
+  withdrawnReason    String?   @db.VarChar(500)
+  withdrawnRequester String?   @db.VarChar(200)
+
+  lastError String? @db.VarChar(1000)
+
+  chunks       ResourceChunk[]
+  jobs         ResourceJob[]
+  grants       ResourcePermissionGrant[]
+  authorships  ResourceAuthorship[]
+  categories   ResourceCategoryLink[]
+  events       ResourceProcessingEvent[]
+  requests     ResourceRequest[]
+  attributions ResourceAttributionEvent[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([denominationId, status])
+  @@index([contributorId, status])
+  @@index([denominationId, resourceType])
+  @@map("knowledge_resources")
+}
+
+/// The licence a grant names. Recorded as given, never inferred.
+enum LicenseKind {
+  PUBLIC_DOMAIN
+  CC_BY
+  CC_BY_SA
+  CC_BY_NC
+  CC_BY_NC_SA
+  /// Rights retained, specific permission granted to MyVow. The commonest
+  /// case: a congregation keeps its copyright and lets the corpus use it.
+  PERMISSION_GRANTED
+  CUSTOM
+}
+
+/// On what footing the grantor is entitled to grant.
+///
+/// The question a rights claim stands or falls on, asked once, in the grantor's
+/// own terms. "I wrote it" and "the estate gave us permission" are different
+/// claims with different evidence behind them, and recording only "we have the
+/// rights" loses the difference exactly when it matters.
+enum RightsBasis {
+  OWN_WORK
+  WORK_FOR_HIRE
+  WRITTEN_PERMISSION
+  ESTATE_PERMISSION
+  PUBLIC_DOMAIN
+  OPEN_LICENSE
+}
+
+/// What a contributor has allowed, in writing, for one resource.
+///
+/// Append-only. A change of mind is a NEW row that supersedes the old one, so
+/// what was permitted on a given date is always answerable -- which is the
+/// only form in which this record is worth anything.
+///
+/// Every permission defaults to FALSE. A grant that is silent permits nothing,
+/// and the one that matters most -- allowModelTraining -- has to be ticked
+/// deliberately by an OWNER who read the sentence next to it. The site's
+/// promises about training data (/ai/model, /license, /privacy) are kept by
+/// this column and by src/lib/knowledge/permission-grant.ts, not by intent.
+///
+/// A partial unique index in the migration holds at most one live grant per
+/// resource: two live grants would make "what may we do with this" depend on
+/// query order.
+model ResourcePermissionGrant {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  /// Denormalised, like ResourceChunk.denominationId: the grant is read on
+  /// every retrieval, and the filter must not depend on a join.
+  contributorId String               @db.Uuid
+  contributor   KnowledgeContributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+  denominationId String              @db.Uuid
+
+  licenseKind LicenseKind
+  rightsBasis RightsBasis
+  /// For CUSTOM, and for the terms of a written permission worth quoting.
+  licenseNote String? @db.VarChar(1000)
+
+  /// --- What is permitted. All default false. ---------------------------
+  /// Index for retrieval at all. Without it nothing else here can happen.
+  allowIndexing        Boolean @default(false)
+  /// Quote a passage, with attribution, in an answer.
+  allowQuotation       Boolean @default(false)
+  /// Show the whole text to a reader, not only a retrieved passage.
+  allowFullTextDisplay Boolean @default(false)
+  /// Hand the material on, e.g. as a download or an export.
+  allowRedistribution  Boolean @default(false)
+  /// Use it to train or fine-tune a model. The one that cannot be undone
+  /// after the fact: weights do not forget, so withdrawal cannot reach a
+  /// model already trained. The portal says so beside the box.
+  allowModelTraining   Boolean @default(false)
+  /// Use in a paid product. MyVow is commercial, so a grant without this is
+  /// usable only in whatever is free.
+  allowCommercialUse   Boolean @default(false)
+  /// Translate, abridge, or build a study guide from it.
+  allowDerivatives     Boolean @default(false)
+
+  attributionRequired Boolean @default(true)
+  /// The exact credit line. Stored per grant, not resolved at render time, so
+  /// that what was shown in an answer last year can still be reproduced.
+  attributionText     String  @db.VarChar(300)
+
+  /// Nothing is retrievable before this. For material under an embargo until
+  /// a lectureship's book is published, or an estate's wishes.
+  embargoUntil DateTime? @db.Timestamptz(6)
+  /// A grant with an end date. Retrieval stops by itself: nobody has to
+  /// remember.
+  expiresAt    DateTime? @db.Timestamptz(6)
+
+  /// --- The evidentiary record ------------------------------------------
+  /// Who granted it, by name and office. A congregation's rights grant signed
+  /// by "admin" is not a record of anything; one signed by a named elder is.
+  grantedByUserId String  @db.VarChar(64)
+  grantedByName   String  @db.VarChar(200)
+  grantedByTitle  String? @db.VarChar(200)
+
+  /// The exact wording shown, its hash, and the version. Without the hash,
+  /// "they agreed to our terms" is unprovable the moment the wording changes.
+  termsText    String
+  termsHash    String @db.VarChar(64)
+  termsVersion Int
+
+  grantedAt DateTime @default(now()) @db.Timestamptz(6)
+  ipAddress String?  @db.VarChar(45)
+  userAgent String?  @db.VarChar(300)
+
+  /// Set when a later grant replaced this one. Null means live.
+  supersededAt      DateTime? @db.Timestamptz(6)
+  supersededByGrantId String? @db.Uuid
+
+  @@index([resourceId, supersededAt])
+  @@index([contributorId])
+  @@index([denominationId, allowModelTraining])
+  @@map("resource_permission_grants")
+}
+
+/// One passage of a resource.
+///
+/// denominationId and contributorId are denormalised for the same reason
+/// SermonChunk.churchId is: the tenancy filter must not depend on a join being
+/// written correctly at every call site. searchKnowledge filters on the
+/// denormalised column AND re-checks the parent in the join condition, so a
+/// single wrong row cannot leak across tenants unnoticed.
+model ResourceChunk {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  denominationId String               @db.Uuid
+  contributorId  String               @db.Uuid
+  contributor    KnowledgeContributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+
+  ordinal Int
+  content String
+
+  /// vector(384), self-hosted BAAI/bge-small-en-v1.5 -- the same model and
+  /// width as sermon_chunks, so one query embedding can search both corpora
+  /// without a second encode. Prisma has no vector type, so reads and writes
+  /// of this column go through raw SQL. The width must equal
+  /// EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
+  embedding Unsupported("vector(384)")?
+
+  startsAtSeconds Int?
+
+  /// Scripture in this passage the WEB corpus could not vouch for, as
+  /// ChunkFinding[] (src/lib/sermons/scripture-check.ts). Read at answer time
+  /// to cut those sentences, and listed to the contributor so the text can be
+  /// corrected. The stored content itself is never altered: it is their
+  /// material, and silently editing it would be the one thing this subsystem
+  /// must never do.
+  scriptureFindings      Json?
+  scriptureFindingCount  Int       @default(0)
+  scriptureCheckRevision Int?
+  scriptureCheckedAt     DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([resourceId, ordinal])
+  @@index([denominationId])
+  @@index([contributorId])
+  @@index([scriptureCheckRevision])
+  @@map("resource_chunks")
+}
+
+enum ResourceJobKind {
+  /// Text out of an uploaded document. Queued but not yet implemented; see
+  /// docs/knowledge-acquisition.md.
+  EXTRACT
+  TRANSCRIBE
+  EMBED
+}
+
+enum ResourceJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// The work queue. Rows rather than promises, for the same two reasons as
+/// sermon_jobs: a 45-minute recording cannot be transcribed inside a request,
+/// and a retry has to survive a process restart.
+model ResourceJob {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  kind   ResourceJobKind
+  status ResourceJobStatus @default(QUEUED)
+
+  attempts  Int       @default(0)
+  lastError String?   @db.VarChar(1000)
+  runAfter  DateTime  @default(now()) @db.Timestamptz(6)
+  startedAt DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, runAfter])
+  @@index([resourceId, kind])
+  @@map("resource_jobs")
+}
+
+enum ProcessingActor {
+  CONTRIBUTOR
+  STAFF
+  SYSTEM
+}
+
+/// Every status a resource has held, and who moved it.
+///
+/// This is the answer to "track processing", and it is a ledger rather than a
+/// status column because the question a contributor actually asks is not
+/// "where is it" but "what has happened to it, and when". A single status
+/// answers the first and destroys the second.
+///
+/// Append-only. Shown verbatim in the portal timeline, so notes are written
+/// for the contributor to read.
+model ResourceProcessingEvent {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  fromStatus ResourceStatus?
+  toStatus   ResourceStatus
+
+  actor       ProcessingActor
+  actorUserId String?         @db.VarChar(64)
+  note        String?         @db.VarChar(1000)
+
+  at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([resourceId, at])
+  @@map("resource_processing_events")
+}
+
+/// Where a credit line was shown.
+enum AttributionSurface {
+  AI_ANSWER
+  SEARCH_RESULT
+  LIBRARY_PAGE
+  EXPORT
+}
+
+/// One use of a contributor's material, and the credit it carried.
+///
+/// The record behind "review how your materials are attributed". It names the
+/// resource, the passage, the surface and the exact credit line shown.
+///
+/// It deliberately has NO user, subject or conversation column, and must never
+/// gain one. A contributor is entitled to know their work was used and how it
+/// was credited; they are not entitled to know who was asking, and a
+/// congregation learning that somebody asked the assistant about adultery last
+/// Tuesday is precisely the harm the rest of this platform is built to
+/// prevent. The aggregate is the deliverable; the identity is not available to
+/// aggregate from.
+model ResourceAttributionEvent {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  /// Which passage, when the surface quoted one. Not a relation: a chunk set
+  /// is rewritten on every re-embed, and an attribution record must outlive
+  /// the passage it refers to.
+  chunkId String? @db.Uuid
+
+  denominationId String               @db.Uuid
+  contributorId  String               @db.Uuid
+  contributor    KnowledgeContributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+
+  surface AttributionSurface
+  /// The credit line as rendered, not a template. What a contributor reviews
+  /// is what a reader saw.
+  attributedAs String @db.VarChar(300)
+
+  occurredAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([resourceId, occurredAt])
+  @@index([contributorId, occurredAt])
+  @@map("resource_attribution_events")
+}
+
+enum ResourceRequestKind {
+  /// The text is wrong: a misheard word, a wrong date, a misquoted verse.
+  CORRECTION
+  /// The credit line is wrong, or the author is.
+  ATTRIBUTION_CHANGE
+  /// Take it out.
+  WITHDRAWAL
+}
+
+enum ResourceRequestStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  DECLINED
+}
+
+/// A contributor asking for a correction, a change of credit, or a withdrawal.
+///
+/// One table for all three because they are the same transaction from the
+/// contributor's side -- "this is not right, fix it" -- and splitting them
+/// would mean three queues, two of which nobody watches.
+///
+/// A WITHDRAWAL is not a request to be weighed. Resolving one withdraws the
+/// resource, and src/lib/knowledge/requests.ts refuses to resolve it any other
+/// way: the right to take your material back is the thing that makes it safe
+/// to contribute in the first place, and a queue where that right is
+/// discretionary is not the promise the portal makes.
+model ResourceRequest {
+  id         String            @id @default(uuid()) @db.Uuid
+  resourceId String            @db.Uuid
+  resource   KnowledgeResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  contributorId String               @db.Uuid
+  contributor   KnowledgeContributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+
+  kind   ResourceRequestKind
+  status ResourceRequestStatus @default(OPEN)
+
+  /// What they are asking for, in their words.
+  body              String @db.VarChar(4000)
+  requestedByUserId String @db.VarChar(64)
+  requestedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  acknowledgedAt   DateTime? @db.Timestamptz(6)
+  resolvedAt       DateTime? @db.Timestamptz(6)
+  resolvedByUserId String?   @db.VarChar(64)
+  /// What was done. Shown to the contributor.
+  resolution       String?   @db.VarChar(2000)
+
+  @@index([contributorId, status])
+  @@index([status, requestedAt])
+  @@index([resourceId])
+  @@map("resource_requests")
+}
+
+enum ProspectStage {
+  IDENTIFIED
+  CONTACTED
+  IN_CONVERSATION
+  /// A registration link was sent.
+  INVITED
+  ONBOARDED
+  DECLINED
+  UNREACHABLE
+}
+
+/// A source the acquisition programme intends to reach.
+///
+/// The corpus does not fill itself. Thousands of resources means hundreds of
+/// institutions, each needing a named contact, a conversation and a rights
+/// grant -- so the outreach is tracked in the product rather than in somebody's
+/// spreadsheet, and an invitation produces a registration link that lands the
+/// institution in the portal already attached to its prospect row.
+///
+/// Staff-only. Nothing here is shown to a contributor: it holds notes written
+/// about them, not for them.
+model AcquisitionProspect {
+  id             String       @id @default(uuid()) @db.Uuid
+  denominationId String       @db.Uuid
+  denomination   Denomination @relation(fields: [denominationId], references: [id], onDelete: Cascade)
+
+  kind    ContributorKind
+  name    String  @db.VarChar(200)
+  website String? @db.VarChar(300)
+  region  String? @db.VarChar(120)
+
+  contactName  String? @db.VarChar(200)
+  contactEmail String? @db.VarChar(254)
+  contactRole  String? @db.VarChar(120)
+
+  stage ProspectStage @default(IDENTIFIED)
+  /// Staff notes. Never shown to the contributor.
+  notes String? @db.VarChar(4000)
+
+  ownerUserId     String?   @db.VarChar(64)
+  lastContactedAt DateTime? @db.Timestamptz(6)
+
+  /// 32 random bytes as hex, minted when an invitation is sent. Single-use:
+  /// cleared when a contributor registers through it.
+  inviteToken     String?   @unique @db.VarChar(64)
+  invitedAt       DateTime? @db.Timestamptz(6)
+  inviteExpiresAt DateTime? @db.Timestamptz(6)
+
+  /// Set when this prospect became a contributor, so the programme can report
+  /// what the outreach actually produced.
+  contributorId String?               @db.Uuid
+  contributor   KnowledgeContributor? @relation(fields: [contributorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([denominationId, stage])
+  @@index([denominationId, kind])
+  @@map("acquisition_prospects")
 }
 
 // ============================================================================

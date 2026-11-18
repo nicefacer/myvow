@@ -132,6 +132,11 @@ Legend: `[ ]` to do · commands are real npm scripts unless marked *(manual)* or
   - `POST /api/cron/sermon-jobs`: every 2 minutes. If it never runs, uploaded
     sermons stay queued forever, and Azure-pipeline sermons waiting on the
     scripture check never become READY.
+  - `POST /api/cron/knowledge-jobs`: every 2 minutes, on odd minutes. The
+    contributed corpus's own queue (`docs/knowledge-acquisition.md`), separate
+    from sermon-jobs so one runner can never reach both. If it never runs,
+    accepted contributions stay queued and the contributor watches a timeline
+    that has stopped moving.
   - `POST /api/cron/church-metrics`: daily at 00:30 UTC. If it never runs,
     church dashboard history stops.
   - `POST /api/cron/media-cleanup`: daily at 03:15 UTC. If it never runs,

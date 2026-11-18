@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   HeartHandshake,
   Image,
+  Library,
   Mail,
   ShieldCheck,
   UserCheck,
@@ -22,7 +23,7 @@ import type { GrantedPageView } from '@/lib/admin-pages/granted-nav'
 export type { GrantedPageView }
 
 /**
- * Listed by hand, not `import * as icons`, so the bundle carries these twelve
+ * Listed by hand, not `import * as icons`, so the bundle carries these thirteen
  * glyphs and not the whole icon set. The cost is that a new registry icon must be
  * added here too; granted-admin-section.test.tsx fails if one is missing.
  */
@@ -35,6 +36,7 @@ export const ADMIN_PAGE_ICONS: Record<string, LucideIcon> = {
   ClipboardCheck,
   HeartHandshake,
   Image,
+  Library,
   Mail,
   ShieldCheck,
   UserCheck,

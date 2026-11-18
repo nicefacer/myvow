@@ -14,11 +14,17 @@ import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { comparisonContextForChat } from '@/lib/theology/chat';
-import { doctrinalGuidanceFor } from '@/lib/church/doctrinal-profile';
+import { doctrinalContextFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
-import { verifyAndSanitiseTurn } from '@/lib/scripture/turn';
+import {
+  resolve as resolveScripture,
+  buildPromptSection,
+  guardTurn,
+  resolveMode,
+  modeInstruction as sieModeInstruction,
+} from '@/lib/sie';
 import { covenantResponseSchema, covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
 import { recordFirewallEvent } from '@/lib/firewall-events';
 import {
@@ -387,6 +393,9 @@ export async function POST(req: Request) {
     let sermonTextForTurn = '';
     let doctrinalGuidance = '';
     let comparisonGrounding: string | null = null;
+    // The member's church tradition, when they have one. Reaches SIE as
+    // additive context on a contested passage and nothing more.
+    let churchTradition: string | null = null;
     try {
       if (sessionUser?.subjectId) {
         const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
@@ -405,7 +414,9 @@ export async function POST(req: Request) {
           // it is fenced (doctrinalGuidanceBlock names its own subordination),
           // and it adds NO scripture to the allowlist, so it can shape tone but
           // can never make a verse citable that the corpus does not vouch for.
-          doctrinalGuidance = await doctrinalGuidanceFor(churchIds[0]);
+          const doctrinal = await doctrinalContextFor(churchIds[0]);
+          doctrinalGuidance = doctrinal.guidance;
+          churchTradition = doctrinal.tradition;
 
           // Step 3c: the Theological Source Comparison Engine, as a SOURCE.
           //
@@ -473,14 +484,40 @@ approved blocks.
       }
     }
 
-    let modeInstruction = "";
-    if (mode === "PREPARATION") {
-      modeInstruction = "YOU ARE IN CONVERSATION PREPARATION MODE. Focus exclusively on preparing the user for an upcoming difficult conversation. Give them exact scripts, tone advice, and grounding techniques.";
-    } else if (mode === "BOUNDARY") {
-      modeInstruction = "YOU ARE IN BOUNDARY GUIDANCE MODE. Focus exclusively on helping the user establish, communicate, and enforce a healthy biblical boundary. Tell them exactly what to do if the boundary is violated.";
-    } else if (mode === "DECISION") {
-      modeInstruction = "YOU ARE IN DECISION-SUPPORT MODE. The user is facing a major decision. Outline the biblical framework for this decision, list the practical pros and cons, and guide them to seek wise counsel.";
+    // Step 3c: the Scripture Intelligence Engine.
+    //
+    // SIE classifies the member's situation, selects passages it holds
+    // reviewed knowledge for, attaches their context, counselling
+    // application and contraindications, flags contested interpretations,
+    // and returns the citations this turn may use. It knows nothing about
+    // which model is about to run: swapping the model changes the call
+    // below and nothing inside the engine.
+    //
+    // Wrapped, because the member must still get an answer if the engine or
+    // the corpus is unavailable -- and a failure yields NO citable
+    // scripture rather than unchecked scripture, which is the direction a
+    // guardrail must fail in.
+    const counsellingMode = resolveMode(mode);
+    let sie: Awaited<ReturnType<typeof resolveScripture>> | null = null;
+    try {
+      sie = await resolveScripture({
+        text: guard.text,
+        mode: counsellingMode,
+        tradition: churchTradition,
+      });
+    } catch (err) {
+      console.error('[chat] scripture intelligence engine unavailable', err);
     }
+
+    // The mode instruction and the engine's approved-scripture block, in
+    // that order. buildPromptSection keeps the safety floor attached to the
+    // mode so the two cannot be separated by a later edit here.
+    const modeInstruction = sie
+      ? buildPromptSection(sie, counsellingMode)
+      : // The engine failed. The mode instruction is pure and still
+        // applies, so the member keeps the right posture and the safety
+        // floor; they simply get no citable scripture this turn.
+        sieModeInstruction(counsellingMode);
 
     // The member's own weekly check-in scores (journal), scores only -- the
     // private note never reaches the model. Personal-support exchanges only.
@@ -490,7 +527,14 @@ approved blocks.
     // Checked against the corpus before it can constrain anything: a typo in a
     // curated source must never become a verse the model may cite. Fails
     // closed -- if the corpus cannot be read, nothing is citable.
-    const scriptureAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
+    //
+    // SIE's own citations are already corpus-verified: the engine drops any
+    // passage whose verse text it could not read, so a citation reaching
+    // here has a row behind it. They are unioned in rather than re-checked.
+    const curatedAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
+    const scriptureAllowlist = Array.from(
+      new Set([...curatedAllowlist, ...(sie?.allowlist ?? [])])
+    ).sort();
 
     // Two independent lookups, run together so neither adds its latency to
     // the other. Both fail to an empty block, never to a failed turn.
@@ -723,7 +767,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // citations cut out of it.
     const merged = withPredictiveEscalation(generated?.object, predictiveEscalation);
 
-    const outcome = await verifyAndSanitiseTurn({
+    const outcome = await guardTurn({
       object: merged,
       allowlist: scriptureAllowlist,
       lookupVerses,

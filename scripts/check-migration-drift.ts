@@ -48,6 +48,23 @@ const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
       'one half of a comparison ranking worse than the other.',
   },
   {
+    statement: 'DROP INDEX "resource_chunks_embedding_idx";',
+    reason:
+      "pgvector's ivfflat index type, on the knowledge corpus. Same reason as " +
+      'sermon_chunks_embedding_idx: Prisma\'s @@index(type:) does not know ' +
+      'ivfflat, so the index can live in the migration but not in ' +
+      'schema.prisma.',
+  },
+  {
+    statement: 'DROP INDEX "resource_permission_grants_one_live";',
+    reason:
+      'A partial unique index: at most one resource_permission_grants row per ' +
+      'resource may have supersededAt IS NULL. Prisma has no syntax for a ' +
+      'WHERE clause on an index, so it lives in the migration only. Removing ' +
+      'it would let two live grants coexist for one resource, and "may we ' +
+      'index this, quote it, train on it" would then depend on query order.',
+  },
+  {
     statement: 'DROP INDEX "finance_input_sets_one_live";',
     reason:
       'A partial unique index: at most one finance_input_sets row may have ' +

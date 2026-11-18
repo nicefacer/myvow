@@ -136,12 +136,17 @@ describe('RLS coverage contract', () => {
     expect(unexpected).toEqual([])
   })
 
-  it('covers all 221 application tables', () => {
+  it('covers all 236 application tables', () => {
     // A hard number on purpose. A new table reaching the database without a
-    // decision about row security fails here, which is the only thing that
-    // catches it -- 20261114120000_theological_source_comparison added nine and
-    // this is the line that noticed.
-    expect(RLS_COVERED_TABLES.length).toBe(221)
+    // decision about row security fails here, and this line is the only thing
+    // that catches it.
+    //
+    // 212 before the knowledge acquisition network added fifteen and
+    // 20261114120000_theological_source_comparison added nine. Both landed at
+    // once, and both sides of that merge had edited this number -- which is
+    // exactly what the assertion is for: the conflict was the two features
+    // each counting their own tables and neither counting the other's.
+    expect(RLS_COVERED_TABLES.length).toBe(236)
   })
 })
 
