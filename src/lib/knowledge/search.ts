@@ -47,6 +47,15 @@ export const MAX_SEARCH_LIMIT = 50
 export interface KnowledgeHit {
   resourceId: string
   chunkId: string
+  /**
+   * Which library this passage came from.
+   *
+   * Carried on the hit rather than inferred by the caller, because a caller
+   * that searches two libraries and merges the results cannot tell afterwards
+   * which denomination a given passage belongs to -- and the attribution row
+   * it writes needs exactly that.
+   */
+  denominationId: string
   title: string
   /** The stored credit line from the live grant. Never rebuilt at read time. */
   attributedAs: string
@@ -95,6 +104,7 @@ export async function searchKnowledge(input: {
     SELECT
       c."resourceId"                           AS "resourceId",
       c."id"                                   AS "chunkId",
+      c."denominationId"                       AS "denominationId",
       r."title"                                AS "title",
       g."attributionText"                      AS "attributedAs",
       k."id"                                   AS "contributorId",

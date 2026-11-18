@@ -487,6 +487,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // them. Personal data about identifiable people, whatever the row's subject
   // is called.
   AcquisitionProspect: 'REGIONAL',
+  // One member's own configuration of which libraries their assistant may
+  // draw on. Keyed on their pseudonymous subject token, and it belongs to
+  // them, so it moves with them exactly as their conversations do.
+  MemberCorpusPreference: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {

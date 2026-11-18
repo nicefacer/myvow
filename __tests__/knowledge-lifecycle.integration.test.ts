@@ -16,6 +16,8 @@
  * Runs against myvow_test. DATABASE_URL is repointed before the modules under
  * test are required, because each constructs its PrismaClient at import.
  */
+export {}
+
 const TEST_DB = 'myvow_test'
 
 function testDatabaseUrl(): string {

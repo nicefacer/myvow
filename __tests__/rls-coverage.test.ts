@@ -136,9 +136,10 @@ describe('RLS coverage contract', () => {
     expect(unexpected).toEqual([])
   })
 
-  // 212 before the knowledge acquisition network added fifteen.
-  it('covers all 227 application tables', () => {
-    expect(RLS_COVERED_TABLES.length).toBe(227)
+  // 212 before the knowledge acquisition network added fifteen, and one more
+  // for the member corpus preference that wired it into the answer path.
+  it('covers all 228 application tables', () => {
+    expect(RLS_COVERED_TABLES.length).toBe(228)
   })
 })
 
