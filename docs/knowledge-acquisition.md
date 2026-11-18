@@ -398,8 +398,17 @@ The ChatRestore wiring is no longer among these: it shipped on 2026-11-18, with
 the reach decision above. See
 `docs/superpowers/plans/2026-11-18-corpus-in-the-answer-path.md`.
 
-- **Document extraction.** PDF and DOCX are refused rather than parsed. Needs a
-  parser dependency and a decision about which.
+- **Document extraction.** PDF and DOCX are refused rather than parsed. The
+  parser choice is now *made* and written up in
+  `docs/superpowers/specs/2026-11-18-document-extraction-parser-choice.md`:
+  `pdfjs-dist@4.10.38` and `mammoth@1.13.0`, pinned to those majors because CI
+  runs Node 20 while the Dockerfile ships `node:22-alpine` and a dependency has
+  to satisfy the lower. What remains is the implementation -- and one finding
+  that must survive into it: a **scanned** PDF with no text layer parses
+  *successfully* and yields zero characters, so an extraction with no usable
+  text has to FAIL the resource with a note the contributor can act on. Letting
+  it reach READY empty would look, to them, exactly like material that had been
+  accepted and indexed.
 - **No signed download URLs** for contributed files. Contributors have their
   own copy, and `allowRedistribution` is recorded but not yet acted on, so the
   surface is not built until something needs it.
@@ -409,4 +418,19 @@ the reach decision above. See
 - **`ResourceAuthorship` merging is modelled but has no staff UI.**
   `mergedIntoAuthorId` works and `resolveAuthors` follows one hop; the merge
   itself is a database edit today.
-- **The grant wording is a placeholder pending legal review.**
+- **The grant wording is a placeholder pending legal review.** When counsel
+  supplies final text, bump `GRANT_TERMS_VERSION`; existing rows keep the
+  wording they were agreed against, which is why the version and the text are
+  stored per row rather than looked up.
+- **A member cannot see which library a quoted passage came from.** Created by
+  the 2026-11-18 wiring, and the one gap on this list that is about what a
+  member reads rather than what staff can do. The prompt instructs the model to
+  say the material is not their own congregation's, and the credit line names
+  the contributor -- but nothing in the UI enforces the distinction, so a
+  member who skims past the credit could take a passage from the wider
+  fellowship for their own pulpit's teaching. Worth fixing with real traffic to
+  read rather than guessed at: the honest version is probably a marker on the
+  quotation itself, not more prompt wording.
+- **CI tests on Node 20 and production ships Node 22.** Not specific to this
+  subsystem, but it is what constrains its dependency choices (see the parser
+  spec), and it means CI is not exercising the runtime.
