@@ -85,6 +85,20 @@ and a measured acceptance bar (Task 15).
 - **Rights before indexing, always.** No chunk, no embedding, no retrieval
   without a live grant that permits AI processing. Withdrawal and expiry purge
   derivatives on the same path as takedown.
+- **The uploader is responsible for copyright, and says so before uploading.**
+  *Decision 2026-11-18.* Every uploader -- church, institution or individual,
+  and whether or not an administrator later approves the material -- accepts
+  that they hold or have permission for what they upload, and indemnifies
+  MyVow Global Tech Corporation against third-party claims arising from it.
+  Acceptance is an explicit tick, refused by the write path when absent, and
+  stored as evidence: the exact wording, its SHA-256, the version, who ticked
+  it, when, and from where. The company name comes from `COMPANY.legalName` in
+  `src/lib/company.ts`, never a literal, because that file is the pinned
+  source of the registered name.
+- **Approval is a second gate, not the first.** An administrator approves
+  material before it is indexed. Approval does not transfer responsibility
+  from the uploader, and the terms say so in those words: a reviewer can see
+  that a document was submitted, not that the submitter owned it.
 - **Staged migrations.** Add column nullable, backfill, constrain, switch reads,
   drop the old column in a *later* release. Never add-and-drop in one migration:
   a rollback then loses data.
@@ -468,13 +482,22 @@ model ScriptureTranslation {
 }
 ```
 
-- [ ] **Step 1: Source the corpora before writing code.** `prisma/data/scripture/`
-      holds `web-protestant.txt.gz` today. The World English Bible is published
-      in a deuterocanonical edition; obtain it, verify the file against the
-      publisher's own checksum, and record provenance in the seed script. **Do
-      not assume availability** -- if the file cannot be obtained and verified,
-      stop and report that, because every later task in this phase rests on it.
-      An Orthodox canon may need a second source; the same rule applies.
+- [ ] **Step 1: Build the mechanism; do not block on the corpus.**
+      *Decision 2026-11-18: implement and keep going rather than stopping to
+      source a file.* `prisma/data/scripture/` holds `web-protestant.txt.gz`
+      today. Build the translation registry, the seed path and the checksum
+      verification so a corpus can be installed the day it arrives, and ship
+      `ScriptureTranslation` rows with `isAvailable = false` for canons whose
+      text is not yet loaded. A translation that is not available returns
+      nothing rather than falling back to WEB (Step 4), so an unsourced canon
+      is a visible gap, never a silent substitution of another tradition's
+      Bible.
+
+      Every corpus arrives through the submission and approval path in Task
+      10a: provenance, licence and checksum are recorded, an administrator
+      approves it, and only then does `isAvailable` become true. That is the
+      same gate uploaded teaching material passes through, for the same
+      reason -- nothing becomes retrievable because it is merely present.
 - [ ] **Step 2:** Seed with `translation` set per edition. The unique key
       `(translation, book, chapter, verse)` already keeps editions apart.
 - [ ] **Step 3:** `lookupVerses(citations, translation)` loses its
@@ -688,6 +711,58 @@ model DocumentRightsGrant {
       was agreed under. Individuals uploading their own preaching and
       institutions uploading a faculty lecture need different wording; version
       them separately rather than stretching one text over both.
+
+---
+
+### Task 10a: Submission review, and who carries the risk
+
+*Decision 2026-11-18: an administrator approves material before it is indexed,
+and the uploader carries copyright responsibility either way.*
+
+**Files:**
+- Modify: `prisma/schema.prisma`, `src/lib/knowledge/rights.ts`
+- Create: `src/lib/knowledge/review.ts`, `src/app/admin/knowledge-review/page.tsx`, `src/app/api/admin/knowledge-review/[id]/route.ts`
+- Test: `__tests__/knowledge-review.integration.test.ts`
+
+Two gates, in order, and neither substitutes for the other.
+
+**Gate one is the uploader's own statement**, taken before a byte is stored.
+One tick, covering: they hold or have permission for the material; they accept
+responsibility for any copyright claim arising from it; and they indemnify
+MyVow Global Tech Corporation against third-party claims, whether or not the
+material is later approved. The mechanism exists for sermons already --
+`src/lib/sermons/attestation.ts` stores the exact wording, its SHA-256, the
+version and who ticked it, which is what makes it evidence rather than an
+assertion. Task 10 generalises it from "a church confirms" to any uploader and
+adds the responsibility wording; the storage shape does not change.
+
+**Gate two is review.** Material lands in `PENDING_REVIEW` and is not chunked,
+embedded or retrievable until an administrator approves it. The reviewer sees
+the document, its uploader, the exact terms they accepted and when, the
+declared rights holder, and the declared licence. They approve, reject with a
+reason, or request more detail.
+
+- [ ] **Step 1:** `reviewStatus` on the document (`PENDING_REVIEW`, `APPROVED`,
+      `REJECTED`, `CHANGES_REQUESTED`) with the reviewer, the timestamp and the
+      reason stored. Rejection reasons are shown to the uploader; they are the
+      only way the gate teaches anyone anything.
+- [ ] **Step 2:** Indexing refuses anything not `APPROVED`, alongside the
+      existing refusal for a grant that does not permit AI processing. Two
+      independent conditions, both checked at the indexing call, not at the
+      route -- a second upload path added later must not be able to skip them.
+- [ ] **Step 3:** The same queue reviews submitted **corpora** (Task 6): a
+      translation stays `isAvailable = false` until its provenance, licence and
+      checksum have been approved here.
+- [ ] **Step 4: Say plainly what review is not.** The panel states, where the
+      reviewer can see it, that approval records a judgement that the
+      submission looked proper, and does not verify that the uploader owned the
+      material or transfer responsibility to MyVow. A reviewer cannot tell by
+      looking whether a PDF was lawfully obtained, and a UI that implies
+      otherwise would turn a queue into a false assurance.
+- [ ] **Step 5:** Test that a `PENDING_REVIEW` and a `REJECTED` document are
+      both unindexed and unretrievable, that approval alone does not index one
+      whose grant forbids AI processing, and that an upload without the
+      accepted tick is refused before anything is stored.
 
 ---
 
@@ -1120,14 +1195,20 @@ Three corpora, in this order of precedence, all feeding one allowlist:
 
 ## Open questions for the owner of this plan
 
-1. **Individual uploads and copyright.** An individual uploading their own
-   preaching is straightforward. An individual uploading a book they bought is
-   not, and the rights grant records an assertion the platform cannot verify.
-   `docs/sermon-ingestion.md` already notes that section 512(c) may not cover
-   this pipeline's processing at all, and that the indemnity may be the primary
-   protection rather than the backup. Opening uploads to individuals multiplies
-   the number of people making that assertion. Counsel should decide whether
-   individual libraries launch at all, and under what terms.
+1. **Individual uploads and copyright -- answered 2026-11-18.** Individual
+   libraries launch, behind both gates in Task 10a: an accepted copyright
+   responsibility and indemnity before upload, and administrator approval
+   before indexing.
+
+   Two things remain true and are recorded here rather than argued again. An
+   indemnity gives MyVow a claim **against the uploader**; it does not stop a
+   rights holder suing MyVow, so it converts the risk rather than removing it,
+   and it is worth only what the uploader can pay -- which for an individual
+   may be nothing. And review catches what looks wrong, not what is wrongly
+   owned: nobody can tell from a PDF whether it was lawfully obtained. Both
+   gates still lower the risk materially, and the terms are now explicit that
+   approval transfers nothing. The DMCA agent registration in question 5 is
+   the cheapest remaining item and is unaffected by either gate.
 2. **Canon beyond Christianity.** You chose "Christian, all canons". Tasks 5-7
    make canon a parameter, so a further tradition becomes a data task plus a
    licensed corpus -- but the prompts, the counselling framework and the safety
