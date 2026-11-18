@@ -107,6 +107,31 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     grantEnforced: false,
   },
   {
+    key: 'knowledge-review',
+    href: '/admin/knowledge',
+    label: 'Knowledge: Contributed Material',
+    description:
+      'The review queue for contributed sermons and teaching material, the contributors behind it, and the acquisition programme.',
+    icon: 'Library',
+    // The whole /api/admin/knowledge subtree. STAFF would otherwise be
+    // refused by the ADMIN floor on /api/admin before reaching handlers that
+    // already gate on STAFF_ROLES -- the same mismatch the chatrestore-cases
+    // entry exists to correct, and this entry is the only place the list is
+    // written down.
+    dataPaths: ['/api/admin/knowledge'],
+    // Staff only. Reviewing a rights grant and verifying who an institution
+    // is are librarian and compliance work, not outreach work, and the
+    // prospect notes beside them are written about people rather than for
+    // them. Widening this to ambassadors would be new reach, not a repair.
+    portals: STAFF_ONLY,
+    wired: true,
+    // Its guard (src/app/admin/knowledge/page.tsx) admits every STAFF member
+    // by role, as the clinical queue's does, so a grant here would change
+    // nothing and unticking one would remove nothing. Flipping both together
+    // is a later, deliberate change.
+    grantEnforced: false,
+  },
+  {
     key: 'beneficiaries',
     href: '/admin/beneficiaries',
     label: 'Beneficiaries',
