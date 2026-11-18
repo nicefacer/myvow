@@ -15,7 +15,22 @@
  *
  * Pure: no database, no network, no clock.
  */
-import { resolveBook } from '@/lib/scripture/books'
+import { resolveBook, type CanonId } from '@/lib/scripture/books'
+
+/**
+ * The canon a scan assumes when the caller has not said.
+ *
+ * Every exported function here takes a canon and defaults to this. The default
+ * exists because these functions are called from the answer path, the sermon
+ * scan and the allowlist, and Phase B Task 7 is what threads the owner's canon
+ * through them; until then the platform's own corpus is the Protestant WEB and
+ * this preserves today's behaviour exactly.
+ *
+ * resolveBook itself has NO default, deliberately. A default belongs at the
+ * edge, where it is one named constant a reader can find, and not in the
+ * resolver, where it would be invisible at every call site.
+ */
+export const PLATFORM_CANON: CanonId = 'PROTESTANT'
 
 export interface Citation {
   book: string
@@ -195,7 +210,7 @@ function isCitationShaped(toks: Token[], chapterRaw: string, verseRaw: string): 
   return true
 }
 
-function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
+function scanOne(text: string, m: RegExpMatchArray, canon: CanonId): ScanHit | null {
   const anchorStart = m.index as number
   const anchorEnd = anchorStart + m[0].length
 
@@ -219,7 +234,7 @@ function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
     const phraseTokens = toks.slice(i)
     if (!contiguous(text, phraseTokens)) continue
     const phrase = phraseTokens.map((t) => t.text).join(' ')
-    const book = resolveBook(phrase.replace(PREFIX_RE, ''))
+    const book = resolveBook(phrase.replace(PREFIX_RE, ''), canon)
     if (!book) continue
 
     // A leading ordinal after an enumerator word ("chapter 2 John") numbers a
@@ -232,7 +247,7 @@ function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
       if (before && ENUMERATORS.has(before.text.toLowerCase())) {
         const shorterTokens = phraseTokens.slice(1)
         const shorterPhrase = shorterTokens.map((t) => t.text).join(' ')
-        if (resolveBook(shorterPhrase.replace(PREFIX_RE, ''))) continue
+        if (resolveBook(shorterPhrase.replace(PREFIX_RE, ''), canon)) continue
       }
     }
 
@@ -260,21 +275,21 @@ function scanOne(text: string, m: RegExpMatchArray): ScanHit | null {
 }
 
 /** Every citation in the text, resolved or merely citation-shaped. */
-export function scanCitations(text: string): ScanHit[] {
+export function scanCitations(text: string, canon: CanonId = PLATFORM_CANON): ScanHit[] {
   if (!text) return []
   const hits: ScanHit[] = []
   for (const m of text.matchAll(ANCHOR_RE)) {
-    const hit = scanOne(text, m as RegExpMatchArray)
+    const hit = scanOne(text, m as RegExpMatchArray, canon)
     if (hit) hits.push(hit)
   }
   return hits
 }
 
 /** The resolved citations only, deduplicated, in order of appearance. */
-export function parseCitations(text: string): Citation[] {
+export function parseCitations(text: string, canon: CanonId = PLATFORM_CANON): Citation[] {
   const out: Citation[] = []
   const seen = new Set<string>()
-  for (const hit of scanCitations(text)) {
+  for (const hit of scanCitations(text, canon)) {
     for (const c of hit.citations) {
       const k = formatCitation(c)
       if (seen.has(k)) continue
@@ -291,11 +306,11 @@ export function parseCitations(text: string): Citation[] {
  * The authority the scanner defers to. Anything this accepts, scanCitations
  * must find in prose -- a generated conformance test holds the two together.
  */
-export function normaliseCitation(raw: string): Citation | null {
+export function normaliseCitation(raw: string, canon: CanonId = PLATFORM_CANON): Citation | null {
   if (!raw) return null
   const m = /^\s*(.+?)\s+(\d{1,3}):(\d{1,3})\s*$/.exec(raw)
   if (!m) return null
-  const book = resolveBook(m[1].replace(PREFIX_RE, ''))
+  const book = resolveBook(m[1].replace(PREFIX_RE, ''), canon)
   if (!book) return null
   const chapter = Number(m[2])
   const verse = Number(m[3])

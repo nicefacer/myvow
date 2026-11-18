@@ -13,7 +13,7 @@ import { readFileSync } from 'fs'
 import { gunzipSync } from 'zlib'
 import path from 'path'
 import { PrismaClient } from '@prisma/client'
-import { resolveBook } from '../src/lib/scripture/books'
+import { resolveBookCode } from '../src/lib/scripture/books'
 
 const TRANSLATION = 'WEB'
 const LICENSE_NOTE =
@@ -33,9 +33,13 @@ export interface ParsedVerse {
 export function parseVplLine(line: string): ParsedVerse | null {
   const m = /^([A-Z0-9]{3})\s+(\d+):(\d+)\s+(.+)$/.exec(line.trim())
   if (!m) return null
-  const book = resolveBook(m[1])
-  // Apocryphal codes resolve to null. Skipping them here is how the canon
-  // filter is enforced at seed time as well as in the committed file.
+  // PROTESTANT explicitly: this parser reads web-protestant.txt.gz, whose
+  // 66 books ARE the Protestant canon. Another edition needs its own canon
+  // passed here, and passing the wrong one would seed a book under a canon
+  // that does not receive it.
+  const book = resolveBookCode(m[1], 'PROTESTANT')
+  // A code outside this canon resolves to null. Skipping it here is how the
+  // canon filter is enforced at seed time as well as in the committed file.
   if (!book) return null
   const chapter = Number(m[2])
   const verse = Number(m[3])

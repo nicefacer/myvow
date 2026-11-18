@@ -33,6 +33,7 @@ const path = require('path')
 const { randomUUID } = require('crypto')
 const { prisma } = require('@/lib/prisma')
 const azure = require('@/lib/sermons/azure-pipeline')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 const signed = require('@/lib/webhooks/signed-request')
 const ingest = require('@/lib/sermons/ingest')
 const jobs = require('@/lib/sermons/jobs')
@@ -84,6 +85,7 @@ async function azureSermon(
     data: {
       id,
       churchId,
+      ownerId: await ownerForChurch(churchId),
       title: 'Azure sermon',
       sourceType: 'AUDIO',
       mimeType: 'audio/mpeg',
@@ -371,6 +373,7 @@ describe('church isolation', () => {
       data: {
         id,
         churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
         title: 'Corrupted key',
         sourceType: 'AUDIO',
         storageKey: `churches/${churchB}/sermons/${id}/other.mp3`,
@@ -403,7 +406,14 @@ describe('church isolation', () => {
     const id = randomUUID()
     const foreignKey = `churches/${churchB}/sermons/${id}/other.mp3`
     await prisma.sermon.create({
-      data: { id, churchId: churchA, title: 'Corrupted key', sourceType: 'AUDIO', storageKey: foreignKey },
+      data: {
+        id,
+        churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
+        title: 'Corrupted key',
+        sourceType: 'AUDIO',
+        storageKey: foreignKey,
+      },
     })
     const deleted: string[] = []
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -782,6 +792,7 @@ describe('legacy storage keys', () => {
       data: {
         id: own,
         churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
         title: 'Legacy',
         sourceType: 'AUDIO',
         storageKey: `sermons/${churchA}/${own}/old.mp3`,
@@ -791,6 +802,7 @@ describe('legacy storage keys', () => {
       data: {
         id: foreign,
         churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
         title: 'Legacy foreign',
         sourceType: 'AUDIO',
         storageKey: `sermons/${churchB}/${foreign}/old.mp3`,

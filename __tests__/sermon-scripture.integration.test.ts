@@ -33,6 +33,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { prisma } = require('@/lib/prisma')
 const search = require('@/lib/sermons/search')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 const check = require('@/lib/sermons/scripture-check')
 const jobs = require('@/lib/sermons/jobs')
 const { buildSermonGrounding } = require('@/lib/sermons/grounding')
@@ -86,6 +87,7 @@ async function indexedSermon(
   const sermon = await prisma.sermon.create({
     data: {
       churchId,
+      ownerId: await ownerForChurch(churchId),
       title,
       preacher: 'Pastor Test',
       sourceType: 'TEXT',
@@ -94,11 +96,20 @@ async function indexedSermon(
         ? { encryptedTranscript: encryptToBytes(opts.transcript), keyVersion: PHI_KEY_VERSION }
         : {}),
     },
-    select: { id: true },
+    select: { id: true, ownerId: true },
   })
   for (let i = 0; i < passages.length; i++) {
     const chunk = await prisma.sermonChunk.create({
-      data: { sermonId: sermon.id, churchId, ordinal: i, content: passages[i] },
+      // ownerId would be set by the sermon_chunks_owner_derived trigger
+      // anyway; Prisma requires it on the create input, and supplying the
+      // sermon's own owner is what the trigger would have derived.
+      data: {
+        sermonId: sermon.id,
+        churchId,
+        ownerId: sermon.ownerId,
+        ordinal: i,
+        content: passages[i],
+      },
       select: { id: true },
     })
     await prisma.$executeRawUnsafe(
@@ -110,7 +121,12 @@ async function indexedSermon(
 }
 
 async function hitsFor(churchId: string, lookup?: unknown) {
-  return search.searchSermons({ churchId, queryEmbedding: QUERY, limit: 20, lookupVerses: lookup })
+  // Retrieval keys on the library, not the congregation (Phase A Task 4).
+  // These suites load search.ts through require(), so tsc cannot see a stale
+  // churchId here -- it simply returns nothing, which is why this call is
+  // written out rather than left to look obviously right.
+  const ownerId = await ownerForChurch(churchId)
+  return search.searchSermons({ ownerId, queryEmbedding: QUERY, limit: 20, lookupVerses: lookup })
 }
 
 beforeAll(async () => {
@@ -348,6 +364,7 @@ describe('the embed job', () => {
     const sermon = await prisma.sermon.create({
       data: {
         churchId,
+        ownerId: await ownerForChurch(churchId),
         title: 'Job Sermon',
         sourceType: 'TEXT',
         status: 'PENDING',

@@ -92,6 +92,20 @@ describe('generation-time constraint', () => {
     // Required-and-nullable under strict decoding, not optional: see
     // covenantResponseSchemaFor.
     extracted_facts: null, upgrade_required: null, recommend_counselors: null,
+    // Required by covenantResponseSchemaFor's strict decoding too, and absent
+    // here until 2026-11-18: the fixture had drifted behind the schema, so
+    // both assertions expecting a VALID object failed while the two expecting
+    // an invalid one passed for the wrong reason. A fixture that is invalid
+    // for a reason the test is not about asserts nothing.
+    handoff: {
+      member_requested: false,
+      kind: null,
+      budget: null,
+      gender_preference: null,
+      emergency: false,
+    },
+    agreements: [],
+    web_sources: [],
   }
 
   it('accepts a retrieved citation', async () => {

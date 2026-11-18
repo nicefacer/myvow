@@ -1,4 +1,4 @@
-import { CANONICAL_BOOKS, EBIBLE_CODES } from '@/lib/scripture/books'
+import { booksForCanon, codesForCanon } from '@/lib/scripture/books'
 import { normaliseCitation, parseCitations, formatCitation } from '@/lib/scripture/citations'
 
 /**
@@ -24,14 +24,14 @@ function sentence(form: string): string {
 
 describe('scanner and normaliser agree on every accepted spelling', () => {
   const forms: string[] = []
-  for (const name of [...CANONICAL_BOOKS, ...EBIBLE_CODES]) {
+  for (const name of [...booksForCanon('PROTESTANT'), ...codesForCanon('PROTESTANT')]) {
     for (const toCase of CASES) {
       forms.push(`${toCase(name)} 1:1`)
     }
   }
 
   it('covers the whole registry', () => {
-    expect(forms.length).toBe((CANONICAL_BOOKS.length + EBIBLE_CODES.length) * CASES.length)
+    expect(forms.length).toBe((booksForCanon('PROTESTANT').length + codesForCanon('PROTESTANT').length) * CASES.length)
   })
 
   it('scans every form to what normaliseCitation returns', () => {

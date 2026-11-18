@@ -2,7 +2,7 @@ import { createHash } from 'crypto'
 import { gunzipSync } from 'zlib'
 import { readFileSync } from 'fs'
 import path from 'path'
-import { EBIBLE_CODES, resolveBook } from '@/lib/scripture/books'
+import { codesForCanon, resolveBookCode } from '@/lib/scripture/books'
 import { parseVplLine, isOmittedVerse, readCorpus } from '../scripts/seed-scripture'
 
 const GZ = path.join(process.cwd(), 'prisma/data/scripture/web-protestant.txt.gz')
@@ -28,13 +28,13 @@ describe('committed corpus', () => {
     const codes = new Set(lines.map((l) => l.split(' ')[0]))
     expect(codes.size).toBe(66)
     for (const code of codes) {
-      expect(resolveBook(code)).not.toBeNull()
+      expect(resolveBookCode(code, 'PROTESTANT')).not.toBeNull()
     }
   })
 
   it('uses exactly the codes the registry declares', () => {
     const codes = new Set(lines.map((l) => l.split(' ')[0]))
-    expect([...codes].sort()).toEqual([...EBIBLE_CODES].sort())
+    expect([...codes].sort()).toEqual([...codesForCanon('PROTESTANT')].sort())
   })
 })
 

@@ -1,13 +1,13 @@
-import { CANONICAL_BOOKS, EBIBLE_CODES, resolveBook } from '@/lib/scripture/books'
+import { booksForCanon, codesForCanon, resolveBook } from '@/lib/scripture/books'
 
 describe('canon shape', () => {
   it('has 66 books', () => {
-    expect(CANONICAL_BOOKS).toHaveLength(66)
+    expect(booksForCanon('PROTESTANT')).toHaveLength(66)
   })
 
   it('has one eBible code per book', () => {
-    expect(EBIBLE_CODES).toHaveLength(66)
-    expect(new Set(EBIBLE_CODES).size).toBe(66)
+    expect(codesForCanon('PROTESTANT')).toHaveLength(66)
+    expect(new Set(codesForCanon('PROTESTANT')).size).toBe(66)
   })
 })
 
@@ -24,45 +24,45 @@ describe('eBible codes that differ from standard USFM', () => {
   ]
 
   it.each(divergent)('resolves %s to %s', (code, name) => {
-    expect(resolveBook(code)).toBe(name)
+    expect(resolveBook(code, 'PROTESTANT')).toBe(name)
   })
 
   // JUD and JDG are the same in both schemes. Included because they are the
   // pair most often confused with each other, not because eBible differs.
   it('keeps Jude and Judges apart', () => {
-    expect(resolveBook('JUD')).toBe('Jude')
-    expect(resolveBook('JDG')).toBe('Judges')
+    expect(resolveBook('JUD', 'PROTESTANT')).toBe('Jude')
+    expect(resolveBook('JDG', 'PROTESTANT')).toBe('Judges')
   })
 })
 
 describe('resolveBook', () => {
   it('accepts the canonical name', () => {
-    expect(resolveBook('Ephesians')).toBe('Ephesians')
+    expect(resolveBook('Ephesians', 'PROTESTANT')).toBe('Ephesians')
   })
 
   it('is case and space insensitive', () => {
-    expect(resolveBook('  ePHesians ')).toBe('Ephesians')
+    expect(resolveBook('  ePHesians ', 'PROTESTANT')).toBe('Ephesians')
   })
 
   it('accepts common abbreviations', () => {
-    expect(resolveBook('Eph')).toBe('Ephesians')
-    expect(resolveBook('1 Cor')).toBe('1 Corinthians')
-    expect(resolveBook('1Co')).toBe('1 Corinthians')
-    expect(resolveBook('Ps')).toBe('Psalms')
+    expect(resolveBook('Eph', 'PROTESTANT')).toBe('Ephesians')
+    expect(resolveBook('1 Cor', 'PROTESTANT')).toBe('1 Corinthians')
+    expect(resolveBook('1Co', 'PROTESTANT')).toBe('1 Corinthians')
+    expect(resolveBook('Ps', 'PROTESTANT')).toBe('Psalms')
   })
 
   it('accepts spelled-out ordinals', () => {
-    expect(resolveBook('First Corinthians')).toBe('1 Corinthians')
+    expect(resolveBook('First Corinthians', 'PROTESTANT')).toBe('1 Corinthians')
   })
 
   it('returns null for an unknown book', () => {
-    expect(resolveBook('Hezekiah')).toBeNull()
+    expect(resolveBook('Hezekiah', 'PROTESTANT')).toBeNull()
   })
 
   // Apocryphal books are in the upstream archive but not the seeded canon.
   it('returns null for apocrypha', () => {
-    expect(resolveBook('SIR')).toBeNull()
-    expect(resolveBook('Tobit')).toBeNull()
+    expect(resolveBook('SIR', 'PROTESTANT')).toBeNull()
+    expect(resolveBook('Tobit', 'PROTESTANT')).toBeNull()
   })
 })
 
@@ -72,15 +72,15 @@ describe('alias ambiguity', () => {
   // silently shadow Habakkuk -- a wrong confident answer, which is the one
   // failure mode this module exists to avoid.
   it('returns null for an ambiguous abbreviation rather than picking one', () => {
-    expect(resolveBook('hb')).toBeNull()
-    expect(resolveBook('Hb')).toBeNull()
+    expect(resolveBook('hb', 'PROTESTANT')).toBeNull()
+    expect(resolveBook('Hb', 'PROTESTANT')).toBeNull()
   })
 
   it('still resolves both books by their unambiguous forms', () => {
-    expect(resolveBook('Hab')).toBe('Habakkuk')
-    expect(resolveBook('HAB')).toBe('Habakkuk')
-    expect(resolveBook('Heb')).toBe('Hebrews')
-    expect(resolveBook('HEB')).toBe('Hebrews')
+    expect(resolveBook('Hab', 'PROTESTANT')).toBe('Habakkuk')
+    expect(resolveBook('HAB', 'PROTESTANT')).toBe('Habakkuk')
+    expect(resolveBook('Heb', 'PROTESTANT')).toBe('Hebrews')
+    expect(resolveBook('HEB', 'PROTESTANT')).toBe('Hebrews')
   })
 })
 
@@ -99,19 +99,19 @@ describe('ordinal spellings', () => {
     ['ii Timothy', '2 Timothy'],
     ['III John', '3 John'],
   ])('resolves %j to %s', (input, expected) => {
-    expect(resolveBook(input)).toBe(expected)
+    expect(resolveBook(input, 'PROTESTANT')).toBe(expected)
   })
 })
 
 describe('alternate names', () => {
   it('accepts Song of Songs', () => {
-    expect(resolveBook('Song of Songs')).toBe('Song of Solomon')
-    expect(resolveBook('SONG OF SONGS')).toBe('Song of Solomon')
-    expect(resolveBook('song of songs')).toBe('Song of Solomon')
+    expect(resolveBook('Song of Songs', 'PROTESTANT')).toBe('Song of Solomon')
+    expect(resolveBook('SONG OF SONGS', 'PROTESTANT')).toBe('Song of Solomon')
+    expect(resolveBook('song of songs', 'PROTESTANT')).toBe('Song of Solomon')
   })
 
   it('still accepts Song of Solomon in every case', () => {
-    expect(resolveBook('SONG OF SOLOMON')).toBe('Song of Solomon')
-    expect(resolveBook('song of solomon')).toBe('Song of Solomon')
+    expect(resolveBook('SONG OF SOLOMON', 'PROTESTANT')).toBe('Song of Solomon')
+    expect(resolveBook('song of solomon', 'PROTESTANT')).toBe('Song of Solomon')
   })
 })
