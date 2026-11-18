@@ -1,19 +1,30 @@
 /**
- * Retrieval over a church's own sermons.
+ * Retrieval over one library's own material.
  *
- * The churchId filter is the security boundary of this subsystem. MyVow's
- * promise to a church is that its preaching is never pooled with anyone
- * else's, and this function is the only thing standing behind that promise.
+ * The ownerId filter is the security boundary of this subsystem. MyVow's
+ * promise is that a library -- a congregation's, an institution's or a
+ * person's -- is never pooled with anyone else's, and this function is the
+ * only thing standing behind that promise.
+ *
+ * It used to filter on churchId. The move to ownerId is what lets a library
+ * belong to something other than a congregation; the shape of the guard is
+ * unchanged, and so is the reasoning for it.
  *
  * Two deliberate choices:
  *
- * The filter is applied to sermon_chunks.churchId -- the denormalised column
+ * The filter is applied to sermon_chunks.ownerId -- the denormalised column
  * -- rather than reached through a join, so no call site can omit it and no
- * later query rewrite can drop it silently.
+ * later query rewrite can drop it silently. The column is maintained by the
+ * sermon_chunks_owner_derived trigger rather than by whoever inserts, so a
+ * writer outside the app cannot leave it wrong.
  *
- * It is then applied AGAIN to sermons.churchId in the join condition. That is
+ * It is then applied AGAIN to sermons.ownerId in the join condition. That is
  * redundant by design: if the denormalised column were ever written wrong, the
- * join catches it, and a single wrong row is a cross-church leak.
+ * join catches it, and a single wrong row is a cross-library leak.
+ *
+ * churchId is still on both tables and is no longer read here. A later
+ * migration drops it; until then a stale value cannot affect retrieval, which
+ * is what the "follows ownerId, not a stale churchId" test pins.
  *
  * Written in raw SQL because Prisma has no vector type, which makes this the
  * one place the filter could be got wrong by hand. That is why the integration
@@ -48,7 +59,8 @@ export const DEFAULT_SEARCH_LIMIT = 6
 export const MAX_SEARCH_LIMIT = 50
 
 export async function searchSermons(input: {
-  churchId: string
+  /** The library to search. See src/lib/knowledge/owner.ts. */
+  ownerId: string
   queryEmbedding: number[]
   limit?: number
   /** Seam for tests. Defaults to the seeded corpus. */
@@ -81,8 +93,8 @@ export async function searchSermons(input: {
     FROM "sermon_chunks" c
     JOIN "sermons" s
       ON s."id" = c."sermonId"
-     AND s."churchId" = ${input.churchId}::uuid
-    WHERE c."churchId" = ${input.churchId}::uuid
+     AND s."ownerId" = ${input.ownerId}::uuid
+    WHERE c."ownerId" = ${input.ownerId}::uuid
       AND s."status" = 'READY'::"SermonStatus"
       AND s."takedownAt" IS NULL
       AND c."embedding" IS NOT NULL

@@ -170,6 +170,11 @@ describe('ownerId on sermons', () => {
     expect(sermon.ownerId).toBe(ownerId)
   })
 
+  // Scoped to this test's own sermon, deliberately. A scan of the whole table
+  // would also see rows another suite manufactured on purpose -- the backstop
+  // test in sermon-search.integration.test.ts disables the trigger to create
+  // exactly such a row -- and would fail for a reason that has nothing to do
+  // with the writer under test.
   it('a chunk and its sermon never disagree', async () => {
     const { sermonId, churchId } = await makeChurchWithSermon()
     await insertChunkLikeTheFunction(sermonId, churchId, 0)
@@ -177,7 +182,8 @@ describe('ownerId on sermons', () => {
     const disagreeing = await prisma.$queryRawUnsafe(
       `SELECT c."id" FROM "sermon_chunks" c
        JOIN "sermons" s ON s."id" = c."sermonId"
-       WHERE c."ownerId" <> s."ownerId"`
+       WHERE c."ownerId" <> s."ownerId" AND c."sermonId" = $1::uuid`,
+      sermonId
     )
     expect(disagreeing).toHaveLength(0)
   })

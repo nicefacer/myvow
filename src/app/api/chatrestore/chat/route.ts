@@ -12,6 +12,7 @@ import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
+import { ownerForChurch } from '@/lib/knowledge/owner';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { doctrinalGuidanceFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
@@ -394,7 +395,11 @@ export async function POST(req: Request) {
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
           // only what a member may be shown.
-          const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
+          // The library, not the congregation. ownerForChurch creates the
+          // church's owner on first use, so a church that has never uploaded
+          // still resolves rather than throwing into the catch below.
+          const ownerId = await ownerForChurch(churchIds[0]);
+          const hits = await searchSermons({ ownerId, queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');

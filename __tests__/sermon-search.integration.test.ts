@@ -32,7 +32,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
 const search = require('@/lib/sermons/search')
-const { ownerForChurch } = require('@/lib/knowledge/owner')
+const { ownerForChurch, ownerForInstitution, ownerForIndividual } = require('@/lib/knowledge/owner')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
@@ -57,6 +57,8 @@ const B_VECTOR = vectorAt(1)
 
 let churchAId: string
 let churchBId: string
+let ownerAId: string
+let ownerBId: string
 let aSermonId: string
 let bSermonId: string
 
@@ -109,6 +111,23 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
   return sermon.id
 }
 
+/**
+ * A chunk whose churchId names one church while its owner is another's.
+ *
+ * Nothing legitimate produces this. It exists to tell the two filters apart:
+ * if retrieval still keys on churchId it follows the stale column, and if it
+ * keys on ownerId it follows the library. The trigger polices ownerId against
+ * the sermon, and deliberately says nothing about churchId, so this row is
+ * writable.
+ */
+async function mislabelChunkChurch(sermonId: string, wrongChurchId: string): Promise<void> {
+  await prisma.$executeRawUnsafe(
+    `UPDATE "sermon_chunks" SET "churchId" = $1::uuid WHERE "sermonId" = $2::uuid`,
+    wrongChurchId,
+    sermonId
+  )
+}
+
 beforeAll(async () => {
   const rows = (await prisma.$queryRawUnsafe('SELECT current_database()')) as {
     current_database: string
@@ -119,6 +138,9 @@ beforeAll(async () => {
 
   churchAId = await makeChurch('Alpha Chapel')
   churchBId = await makeChurch('Beta Chapel')
+
+  ownerAId = await ownerForChurch(churchAId)
+  ownerBId = await ownerForChurch(churchBId)
 
   aSermonId = await makeSermon(churchAId, 'Alpha sermon', A_VECTOR)
   bSermonId = await makeSermon(churchBId, 'Beta sermon', B_VECTOR)
@@ -133,7 +155,7 @@ describe('tenancy', () => {
   // to it, so any leak across churches would rank B first and unmistakably.
   it("REGRESSION: never returns another church's chunk, even when it is the nearer match", async () => {
     const hits = await search.searchSermons({
-      churchId: churchAId,
+      ownerId: ownerAId,
       queryEmbedding: B_VECTOR,
       limit: 10,
     })
@@ -144,7 +166,7 @@ describe('tenancy', () => {
 
   it("returns the church's own chunk for its own query", async () => {
     const hits = await search.searchSermons({
-      churchId: churchAId,
+      ownerId: ownerAId,
       queryEmbedding: A_VECTOR,
       limit: 10,
     })
@@ -158,7 +180,7 @@ describe('tenancy', () => {
   it('returns nothing for a church that has ingested nothing', async () => {
     const emptyChurchId = await makeChurch('Empty Chapel')
     const hits = await search.searchSermons({
-      churchId: emptyChurchId,
+      ownerId: await ownerForChurch(emptyChurchId),
       queryEmbedding: A_VECTOR,
       limit: 10,
     })
@@ -174,7 +196,7 @@ describe('visibility gating', () => {
     await prisma.sermon.update({ where: { id: aSermonId }, data: { status: 'EMBEDDING' } })
     try {
       const hits = await search.searchSermons({
-        churchId: churchAId,
+        ownerId: ownerAId,
         queryEmbedding: A_VECTOR,
         limit: 10,
       })
@@ -193,7 +215,7 @@ describe('visibility gating', () => {
     })
     try {
       const hits = await search.searchSermons({
-        churchId: churchAId,
+        ownerId: ownerAId,
         queryEmbedding: A_VECTOR,
         limit: 10,
       })
@@ -210,13 +232,13 @@ describe('visibility gating', () => {
 describe('input guards', () => {
   it('rejects a wrong-width embedding rather than querying with it', async () => {
     await expect(
-      search.searchSermons({ churchId: churchAId, queryEmbedding: [0.1, 0.2], limit: 5 })
+      search.searchSermons({ ownerId: ownerAId, queryEmbedding: [0.1, 0.2], limit: 5 })
     ).rejects.toThrow(new RegExp(String(EMBEDDING_DIMENSIONS)))
   })
 
   it('caps the limit so one query cannot pull the whole corpus', async () => {
     const hits = await search.searchSermons({
-      churchId: churchAId,
+      ownerId: ownerAId,
       queryEmbedding: A_VECTOR,
       limit: 5000,
     })
@@ -227,3 +249,121 @@ describe('input guards', () => {
 // Marks this file a module rather than a global script, so its top-level
 // names do not collide with the other integration suites under tsc.
 export {}
+
+/**
+ * Tenancy, expressed as the library rather than the congregation.
+ *
+ * Task 4 moves the filter from churchId to ownerId. These cases are written to
+ * fail against a churchId filter and pass against an ownerId one, so they
+ * describe the move rather than merely surviving it.
+ */
+describe('owner tenancy', () => {
+  it("REGRESSION: never returns another library's chunk, even when it is the nearer match", async () => {
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: B_VECTOR })
+
+    for (const hit of hits) expect(hit.sermonId).not.toBe(bSermonId)
+  })
+
+  it("returns the library's own chunk for its own query", async () => {
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
+
+    expect(hits.map((h: { sermonId: string }) => h.sermonId)).toContain(aSermonId)
+  })
+
+  // An institution and an individual own no sermons here. A filter that leaked
+  // would hand them somebody else's, which is the shape of the bug that
+  // matters once libraries stop being churches.
+  it('REGRESSION: an institution library with nothing in it stays empty', async () => {
+    const institution = await prisma.institution.create({
+      data: { name: `Inst ${Date.now()}`, slug: `in-${Date.now()}`, institutionKind: 'SEMINARY' },
+      select: { id: true },
+    })
+    const ownerId = await ownerForInstitution(institution.id)
+
+    expect(await search.searchSermons({ ownerId, queryEmbedding: A_VECTOR })).toEqual([])
+  })
+
+  it('REGRESSION: an individual library with nothing in it stays empty', async () => {
+    const user = await prisma.user.create({
+      data: { email: `${Date.now()}@example.test`, firstName: 'Lone', lastName: 'Reader' },
+      select: { id: true },
+    })
+    const ownerId = await ownerForIndividual(user.id)
+
+    expect(await search.searchSermons({ ownerId, queryEmbedding: A_VECTOR })).toEqual([])
+  })
+
+  // The case that tells the two filters apart. The chunk's churchId is made to
+  // name church B while its owner remains church A's library. Retrieval must
+  // follow the library.
+  it('REGRESSION: follows ownerId, not a stale churchId', async () => {
+    await mislabelChunkChurch(aSermonId, churchBId)
+
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
+    expect(hits.map((h: { sermonId: string }) => h.sermonId)).toContain(aSermonId)
+
+    const bHits = await search.searchSermons({ ownerId: ownerBId, queryEmbedding: A_VECTOR })
+    expect(bHits.map((h: { sermonId: string }) => h.sermonId)).not.toContain(aSermonId)
+  })
+})
+
+/**
+ * The redundancy, proved load-bearing.
+ *
+ * searchSermons filters sermon_chunks.ownerId AND re-checks sermons.ownerId in
+ * the join. Either alone excludes another library's passage, so removing one
+ * and watching the ordinary leak tests is not a test of the second -- they
+ * pass, which is how this redundancy hid its own untestedness until it was
+ * mutated.
+ *
+ * The join exists for one case: the denormalised column written wrong. The
+ * sermon_chunks_owner_derived trigger makes that unreachable through any
+ * normal path, so the trigger is disabled here to manufacture exactly the row
+ * it prevents. That is the point -- the join is the backstop for the day the
+ * trigger is dropped, altered, or bypassed by a superuser restore.
+ *
+ * A corrupted row must be reachable from NO library: not the one its chunk
+ * claims, and not the one its sermon belongs to.
+ */
+describe('denormalisation backstop', () => {
+  it('REGRESSION: a chunk whose ownerId disagrees with its sermon reaches nobody', async () => {
+    const churchCId = await makeChurch('Gamma Chapel')
+    const ownerCId = await ownerForChurch(churchCId)
+    const cSermonId = await makeSermon(churchCId, 'Gamma sermon', vectorAt(2))
+
+    // Manufacture the row the trigger exists to prevent: sermon C's passage,
+    // labelled as belonging to church B's library.
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "sermon_chunks" DISABLE TRIGGER "sermon_chunks_owner_derived"`
+    )
+    try {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "sermon_chunks" SET "ownerId" = $1::uuid WHERE "sermonId" = $2::uuid`,
+        ownerBId,
+        cSermonId
+      )
+    } finally {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE "sermon_chunks" ENABLE TRIGGER "sermon_chunks_owner_derived"`
+      )
+    }
+
+    // Church B must not receive it: the chunk claims B, but the join sees that
+    // its sermon belongs to C. This is the assertion the join alone carries.
+    const bHits = await search.searchSermons({ ownerId: ownerBId, queryEmbedding: vectorAt(2) })
+    expect(bHits.map((h: { sermonId: string }) => h.sermonId)).not.toContain(cSermonId)
+
+    // Church C must not receive it either: the chunk no longer claims C. This
+    // is the assertion the WHERE clause alone carries.
+    const cHits = await search.searchSermons({ ownerId: ownerCId, queryEmbedding: vectorAt(2) })
+    expect(cHits.map((h: { sermonId: string }) => h.sermonId)).not.toContain(cSermonId)
+
+    // Leave no corrupted row behind: this database is shared with the other
+    // integration suites, and one of them asserts the invariant this test
+    // breaks on purpose.
+    await prisma.$executeRawUnsafe(
+      `DELETE FROM "sermon_chunks" WHERE "sermonId" = $1::uuid`,
+      cSermonId
+    )
+  })
+})
