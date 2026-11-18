@@ -239,6 +239,7 @@ export const RLS_ELEVATED_ONLY = [
   'listing_fees',
   'marriage_milestone_ledger',
   'media',
+  'member_corpus_preferences',
   'order_items',
   'package_purchases',
   'pastoral_extensions',

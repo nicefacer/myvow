@@ -7657,6 +7657,8 @@ model Denomination {
   authors      KnowledgeAuthor[]
   prospects    AcquisitionProspect[]
   churches     Church[]
+  /// Members who have switched this library on or off for their assistant.
+  memberPreferences MemberCorpusPreference[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -8507,4 +8509,50 @@ model AcquisitionProspect {
   @@index([denominationId, stage])
   @@index([denominationId, kind])
   @@map("acquisition_prospects")
+}
+
+/// Which contributed libraries one member's assistant may draw on.
+///
+/// The product decision this table records, made deliberately rather than
+/// inherited: a member CHOOSES which fellowship libraries they want, and their
+/// own congregation's fellowship is the default.
+///
+/// Why a choice rather than a fixed rule. Keying reach to the member's church
+/// alone would have been the narrowest reading of what contributors granted,
+/// but it leaves every member without a church -- every individual, every
+/// ChatRestore app user -- with no retrieval at all, which is exactly the gap
+/// this corpus was built to close. Pooling every library for everyone would
+/// have been the widest, but a congregation that contributed to the Churches
+/// of Christ library did not plainly consent to being quoted at members of
+/// another tradition, and the grant terms name one corpus by name.
+///
+/// So reach is resolved as (the church's fellowship, unless switched off)
+/// plus (whatever the member switched on) -- see
+/// src/lib/knowledge/reach.ts. A row is an explicit act either way, which is
+/// why `enabled` is a column rather than presence being the signal: switching
+/// your own congregation's library OFF has to be expressible, and a deleted
+/// row would silently re-enable it.
+///
+/// Keyed on the pseudonymous subject token, like every other row read during
+/// an AI turn, so this configuration can be read, exported or handed to an
+/// auditor without carrying identity.
+model MemberCorpusPreference {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous subject token. No relation, deliberately: the AI path has
+  /// the subject and has no business joining the user table to answer "may I
+  /// read this library".
+  subjectId String @db.Uuid
+
+  denominationId String       @db.Uuid
+  denomination   Denomination @relation(fields: [denominationId], references: [id], onDelete: Cascade)
+
+  enabled Boolean
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([subjectId, denominationId])
+  @@index([subjectId, enabled])
+  @@map("member_corpus_preferences")
 }
