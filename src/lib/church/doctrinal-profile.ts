@@ -101,3 +101,30 @@ export async function upsertDoctrinalProfile(
   })
   return row
 }
+
+/**
+ * The guidance block and the tradition name, from one read.
+ *
+ * The Scripture Intelligence Engine needs the tradition name as additive
+ * context on a contested passage, while the prompt needs the fenced
+ * guidance block. Both come from the same row, so they are fetched
+ * together rather than in two queries that could disagree if a church
+ * admin saved an edit between them.
+ *
+ * The tradition is a label a church admin typed. It is passed to SIE as
+ * context about the member, never as an instruction: SIE may add a
+ * tradition's reading to a contested passage but can never use it to
+ * remove a position or the referral. See src/lib/sie/disagreements.ts.
+ */
+export async function doctrinalContextFor(
+  churchId: string
+): Promise<{ guidance: string; tradition: string | null }> {
+  const profile = await activeDoctrinalProfile(churchId)
+  return {
+    guidance: doctrinalGuidanceBlock(profile),
+    // Bounded like the guidance text: a label is a label, and an admin who
+    // pasted an essay into it must not be able to reach the prompt through
+    // this field either.
+    tradition: profile?.tradition?.trim().slice(0, 120) || null,
+  }
+}
