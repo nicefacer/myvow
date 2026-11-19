@@ -136,10 +136,21 @@ describe('RLS coverage contract', () => {
     expect(unexpected).toEqual([])
   })
 
-  // 212 before the knowledge acquisition network added fifteen, and one more
-  // for the member corpus preference that wired it into the answer path.
-  it('covers all 228 application tables', () => {
-    expect(RLS_COVERED_TABLES.length).toBe(228)
+  it('covers all 237 application tables', () => {
+    // A hard number on purpose. A new table reaching the database without a
+    // decision about row security fails here, and this line is the only thing
+    // that catches it.
+    //
+    // 212, then the knowledge acquisition network added fifteen, the member
+    // corpus preference that wired it into the answer path added one, and
+    // 20261118120000_theological_source_comparison added nine.
+    //
+    // This line has now conflicted on every merge between those features, and
+    // each time for the same reason: each side counted its own tables and not
+    // the other's. That is the assertion working, not failing. Anyone adding a
+    // table has to come here and do the arithmetic by hand, which is cheaper
+    // than finding out later that a table shipped with no row security.
+    expect(RLS_COVERED_TABLES.length).toBe(237)
   })
 })
 

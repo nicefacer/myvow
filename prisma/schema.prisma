@@ -5068,6 +5068,24 @@ model Church {
   doctrinalProfile            ChurchDoctrinalProfile?
   crisisContacts              ChurchCrisisContact[]
 
+  /// Theological Source Comparison Engine (src/lib/theology).
+  theologyOrganisation SourceOrganisation?
+  theologicalSources   TheologicalSource[]
+  theologicalQuestions TheologicalQuestion[]
+
+  /// How wide a comparison brief reaches for this church's members.
+  ///
+  /// 'SHARED' (the default) lets them read every source other organisations
+  /// have published for research, which is the point of the engine. 'OWN_ONLY'
+  /// limits them to this congregation's own material -- a real request from a
+  /// church that wants its people studying its own teaching first, and cheaper
+  /// to honour than to argue with.
+  ///
+  /// It governs only what this church's members READ. What this church
+  /// contributes is decided per source, by SourceVisibility, and is not
+  /// affected by this column. A CHECK constraint holds it to the two values.
+  theologyComparisonScope String @default("SHARED") @db.VarChar(20)
+
   /// Repeat-infringer count. 17 U.S.C. 512(i) conditions every safe harbour on
   /// the policy being actually implemented, not merely published, so the count
   /// lives here rather than only in a terms document.
@@ -5409,6 +5427,11 @@ model Sermon {
   chunks      SermonChunk[]
   attestation SermonAttestation?
   jobs        SermonJob[]
+
+  /// Set only once a church deliberately publishes this sermon as comparable
+  /// material. Its absence is the default and means the sermon is reachable
+  /// only by this church's own members, as before.
+  publishedSource TheologicalSource?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -8555,4 +8578,544 @@ model MemberCorpusPreference {
   @@unique([subjectId, denominationId])
   @@index([subjectId, enabled])
   @@map("member_corpus_preferences")
+}
+
+// ============================================================================
+// Theological Source Comparison Engine
+// ============================================================================
+//
+// The research instrument. A preacher asks "what is the biblical position on
+// divorce and remarriage?" and gets back the passages, the positions people
+// actually hold, who holds them, the arguments they make, and where the real
+// disagreement sits -- not one retrieved sermon presented as the final answer.
+//
+// Multi-tenant by construction, and NOT only for Churches of Christ. A source
+// belongs to an organisation (a congregation, a college, a journal, a
+// lectureship, a publisher) which optionally belongs to a tradition, and the
+// engine compares ACROSS organisations and traditions. The Restoration
+// Movement is one tradition row among many.
+//
+// The tenancy rule, which is the whole reason this is a separate graph from
+// sermons: the existing promise is that a church's preaching is never pooled
+// with anyone else's, and that promise is kept. A sermon becomes comparable
+// material only when its church publishes it on purpose, at a visibility it
+// chooses, with its own rights attestation. Nothing is opted in by default.
+// SourceVisibility is enforced in SQL, in one place (src/lib/theology/
+// visibility.ts), for the same reason sermon retrieval filters on a
+// denormalised churchId: a boundary that depends on every call site writing
+// the same clause correctly is not a boundary.
+
+/// How far a theological source may travel.
+///
+/// Deliberately ordered from narrowest outwards, and deliberately not a
+/// boolean. "Shared with the platform's research surface" and "readable by
+/// anyone on the internet" are different decisions for a church to make, and
+/// collapsing them would have churches publishing further than they meant to.
+enum SourceVisibility {
+  /// The owner's own management views only. Never comparable material.
+  PRIVATE
+  /// The owning church's own members. The default for anything a church adds.
+  TENANT
+  /// Every signed-in researcher on the platform, always attributed. This is
+  /// the visibility that makes cross-organisation comparison possible.
+  SHARED_RESEARCH
+  /// Readable without an account, e.g. a published journal article.
+  PUBLIC
+}
+
+/// What kind of work a source is.
+///
+/// Churches of Christ have a rich history of lectures, debates and periodicals
+/// alongside sermons, and a debate is a genuinely different kind of evidence
+/// from a Sunday sermon: it states a position against a named opponent. The
+/// kind is carried so a brief can say which it is rather than flattening
+/// everything into "a sermon said".
+enum TheologicalSourceKind {
+  SERMON
+  LECTURE
+  DEBATE
+  CLASS
+  BOOK
+  ARTICLE
+  COMMENTARY
+  PERIODICAL
+  POSITION_PAPER
+}
+
+/// What kind of institution owns a source.
+enum SourceOrganisationKind {
+  CONGREGATION
+  COLLEGE
+  SCHOOL_OF_PREACHING
+  LECTURESHIP
+  JOURNAL
+  PUBLISHER
+  PARACHURCH
+  OTHER
+}
+
+/// Whether a source's passages are indexed and comparable yet.
+enum TheologicalSourceStatus {
+  DRAFT
+  INDEXING
+  READY
+  FAILED
+  WITHDRAWN
+}
+
+/// What an argument actually is.
+///
+/// This enum IS requirement 6 -- "distinguish direct Scripture from
+/// interpretation" -- and it is why this engine is worth building. A verse and
+/// a reading of that verse are not the same kind of claim, and a research tool
+/// that presents them in one undifferentiated list teaches a young preacher
+/// precisely the habit it should be breaking.
+///
+/// SCRIPTURE rows are special: their text is served from scripture_verses at
+/// read time, never from anything an author typed, so a row of this kind
+/// cannot display wording the corpus does not hold.
+enum TheologicalEvidenceKind {
+  /// The verse itself. Text comes from the corpus, not from this row.
+  SCRIPTURE
+  /// A reading of a named passage. Somebody's claim about what it means.
+  INTERPRETATION
+  /// A conclusion drawn from several passages read together.
+  INFERENCE
+  /// An argument from the original language.
+  LEXICAL
+  /// An appeal to historic practice, consensus or a confession.
+  TRADITION
+}
+
+/// Whether a curated question is ready to be read.
+enum TheologicalQuestionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+/// A tradition or denominational family a source can be read as belonging to.
+///
+/// Reference data, shared by every tenant, which is what makes the comparison
+/// cross-denominational rather than a single movement talking to itself. A
+/// tradition is a LABEL on a source, never a gate on one: nothing here decides
+/// who may read what.
+model TheologicalTradition {
+  id   String @id @default(uuid()) @db.Uuid
+  slug String @unique @db.VarChar(80)
+  name String @db.VarChar(160)
+
+  /// The wider family, e.g. "Restoration Movement" for Churches of Christ, so
+  /// a brief can group three closely related positions without claiming they
+  /// are the same.
+  family String? @db.VarChar(120)
+
+  summary String? @db.Text
+
+  organisations SourceOrganisation[]
+  sources       TheologicalSource[]
+  positions     TheologicalPosition[]
+  holders       PositionHolder[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([family])
+  @@map("theological_traditions")
+}
+
+/// The institution a source came from.
+///
+/// Every source hangs off one of these, including a congregation's own
+/// sermons, so that "compare across organisations" is one query shape rather
+/// than a special case per owner type. A platform church tenant gets exactly
+/// one organisation row, linked by churchId; a college or a journal that is
+/// not a tenant has churchId null and is simply reference data somebody with
+/// platform authority added.
+model SourceOrganisation {
+  id   String @id @default(uuid()) @db.Uuid
+  slug String @unique @db.VarChar(100)
+  name String @db.VarChar(200)
+
+  kind SourceOrganisationKind @default(OTHER)
+
+  /// Set only when this organisation IS a church on the platform. One row per
+  /// church, so publishing cannot fork into two organisations for the same
+  /// congregation.
+  churchId String? @unique @db.Uuid
+  church   Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  traditionId String?               @db.Uuid
+  tradition   TheologicalTradition? @relation(fields: [traditionId], references: [id], onDelete: SetNull)
+
+  city    String? @db.VarChar(120)
+  region  String? @db.VarChar(120)
+  country String? @db.VarChar(2)
+  website String? @db.VarChar(300)
+
+  /// Real user id of whoever added the institution, for attribution of the
+  /// reference data itself. No relation, matching the other attribution-only
+  /// columns in this schema.
+  addedByUserId String?
+
+  sources  TheologicalSource[]
+  holders  PositionHolder[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([traditionId])
+  @@index([kind])
+  @@map("source_organisations")
+}
+
+/// One citable work: a sermon, a lecture, a debate, a book, an article.
+///
+/// Two kinds of row, kept apart by sermonId and held apart by a CHECK
+/// constraint in the migration:
+///
+///   sermonId SET   -- a church published one of its own sermons. The text is
+///                     NOT copied here. Retrieval reads sermon_chunks, so the
+///                     existing takedown path, which purges those chunks,
+///                     keeps working untouched and there is no second copy to
+///                     forget.
+///   sermonId NULL  -- an institutional work. Its text lives in
+///                     source_passages, which only rows of this kind may have.
+///
+/// churchId is denormalised from the organisation on purpose, exactly as
+/// sermon_chunks denormalises it: the visibility predicate must not depend on
+/// a join being written correctly at every call site.
+model TheologicalSource {
+  id String @id @default(uuid()) @db.Uuid
+
+  organisationId String             @db.Uuid
+  organisation   SourceOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  /// The owning church, when one owns it. Null for an institutional source
+  /// with no tenant behind it. The tenancy half of the visibility predicate.
+  churchId String? @db.Uuid
+  church   Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  traditionId String?               @db.Uuid
+  tradition   TheologicalTradition? @relation(fields: [traditionId], references: [id], onDelete: SetNull)
+
+  /// Set when this source IS a published sermon. Unique: a sermon is published
+  /// once, at one visibility, and changing the decision edits this row.
+  sermonId String? @unique @db.Uuid
+  sermon   Sermon? @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+
+  kind       TheologicalSourceKind
+  status     TheologicalSourceStatus @default(DRAFT)
+  visibility SourceVisibility        @default(TENANT)
+
+  title String @db.VarChar(300)
+  /// The preacher or author, by name. Requirement 4 of the brief rests on this
+  /// column being filled, so the write path refuses a blank one.
+  author      String  @db.VarChar(200)
+  authorRole  String? @db.VarChar(160)
+  publishedOn DateTime? @db.Date
+
+  sourceUrl   String? @db.VarChar(500)
+  /// Attribution and licence terms, carried per row so a licensed work sits
+  /// beside a public-domain one without a migration -- the same reasoning as
+  /// ScriptureVerse.licenseNote.
+  licenseNote String? @db.VarChar(255)
+
+  /// Publishing beyond the owning tenant is a rights decision, so it is
+  /// evidenced rather than assumed. The write path refuses SHARED_RESEARCH or
+  /// PUBLIC without these, and a CHECK constraint refuses it again.
+  rightsAttestedByUserId String?   @db.VarChar(64)
+  rightsAttestedAt       DateTime? @db.Timestamptz(6)
+
+  /// Tombstone, matching Sermon.takedownAt. A withdrawn source keeps its row
+  /// and loses its passages, which is what proves compliance later.
+  withdrawnAt     DateTime? @db.Timestamptz(6)
+  withdrawnReason String?   @db.VarChar(500)
+
+  passages SourcePassage[]
+  holders  PositionHolder[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([visibility, status])
+  @@index([churchId, visibility])
+  @@index([organisationId])
+  @@index([traditionId])
+  @@map("theological_sources")
+}
+
+/// One passage of an institutional source, embedded for retrieval.
+///
+/// The non-sermon half of the comparison index. Mirrors SermonChunk down to
+/// the vector width, because the comparison query reads both in one UNION and
+/// two widths would make that query impossible to write correctly.
+///
+/// visibility and churchId are denormalised from the source for the same
+/// reason SermonChunk denormalises churchId: the filter is applied to the row
+/// being ranked, not to a row reached through a join.
+model SourcePassage {
+  id       String            @id @default(uuid()) @db.Uuid
+  sourceId String            @db.Uuid
+  source   TheologicalSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  /// Denormalised from the source. Kept in step by the write path and checked
+  /// again in the join condition of every read.
+  visibility SourceVisibility
+  churchId   String?          @db.Uuid
+
+  ordinal Int
+  content String
+
+  /// vector(384), self-hosted BAAI/bge-small-en-v1.5, the same model and width
+  /// as SermonChunk.embedding. Prisma has no vector type, so reads and writes
+  /// go through raw SQL. The width must equal EMBEDDING_DIMENSIONS in
+  /// src/lib/sermons/embedding-config.ts.
+  embedding Unsupported("vector(384)")?
+
+  /// A human locator for a citation: "p. 142", "minute 31", "question 4".
+  locator String? @db.VarChar(80)
+
+  /// Scripture in this passage the corpus could not vouch for, as
+  /// ChunkFinding[] (src/lib/scripture/sermon-scan.ts), written by the same
+  /// screening the sermon pipeline uses. Read at answer time to cut those
+  /// sentences; the stored content is never altered.
+  scriptureFindings      Json?
+  scriptureFindingCount  Int       @default(0)
+  scriptureCheckRevision Int?
+  scriptureCheckedAt     DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([sourceId, ordinal])
+  @@index([visibility])
+  @@index([churchId])
+  @@index([scriptureCheckRevision])
+  @@map("source_passages")
+}
+
+/// A research subject: "What is the biblical position on divorce and
+/// remarriage?"
+///
+/// Curated, not generated. A question is the unit a brief is assembled around,
+/// and the positions hanging off it are the ones somebody checked are really
+/// held by someone, in a named work. The alternative -- asking a model to
+/// invent the landscape of views at request time -- is the exact failure this
+/// whole feature exists to correct.
+///
+/// churchId null means a platform-curated question every tenant can read. A
+/// church may also write its own, visible to its own people, which is how a
+/// congregation studies a subject nobody has curated yet.
+model TheologicalQuestion {
+  id   String @id @default(uuid()) @db.Uuid
+  slug String @unique @db.VarChar(120)
+
+  title   String  @db.VarChar(300)
+  summary String? @db.Text
+
+  /// Set when a church wrote this question for its own people.
+  churchId String? @db.Uuid
+  church   Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  visibility SourceVisibility          @default(SHARED_RESEARCH)
+  status     TheologicalQuestionStatus @default(DRAFT)
+
+  /// The editorial half of requirement 7, and labelled as editorial wherever
+  /// it is shown.
+  ///
+  /// The engine also computes which passages more than one position argues
+  /// from (src/lib/theology/analysis.ts), but it deliberately does NOT infer
+  /// agreement from that overlap: two positions citing Matthew 19:9 are
+  /// usually disagreeing about Matthew 19:9. Where a real shared conviction or
+  /// a real open dispute can be stated, a curator states it here and signs it
+  /// with curatedByUserId.
+  sharedConvictions  String[]
+  openDisagreements  String[]
+
+  /// Real user id of the curator. No relation, matching the other
+  /// attribution-only columns.
+  curatedByUserId String?
+
+  /// Scripture the question turns on regardless of position, as canonical
+  /// "Book C:V" strings. Resolved against scripture_verses at read time; a
+  /// citation with no row is dropped rather than shown unverified.
+  anchorCitations String[]
+
+  positions TheologicalPosition[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, visibility])
+  @@index([churchId, status])
+  @@map("theological_questions")
+}
+
+/// One interpretation of a question, as its holders would state it.
+///
+/// The label and claim are written in the position's own terms rather than an
+/// opponent's. A brief that describes every view but one in language that view
+/// would reject is not a research instrument, it is advocacy with footnotes.
+model TheologicalPosition {
+  id         String              @id @default(uuid()) @db.Uuid
+  questionId String              @db.Uuid
+  question   TheologicalQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  /// Unique within the question, so a brief can be linked to by a stable name.
+  slug  String @db.VarChar(120)
+  label String @db.VarChar(200)
+
+  /// The position in one sentence, as its holders would put it.
+  claim   String  @db.Text
+  summary String? @db.Text
+
+  /// The tradition most associated with the position, where there is one. Null
+  /// is the honest answer more often than not: positions on divorce and
+  /// remarriage cut across traditions rather than following them.
+  traditionId String?               @db.Uuid
+  tradition   TheologicalTradition? @relation(fields: [traditionId], references: [id], onDelete: SetNull)
+
+  sortOrder Int @default(0)
+
+  holders  PositionHolder[]
+  evidence PositionEvidence[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([questionId, slug])
+  @@index([questionId, sortOrder])
+  @@map("theological_positions")
+}
+
+/// A named preacher or author who holds a position, in a named work.
+///
+/// Requirement 4. One row is one attribution: this person, in this source,
+/// holds this position. It carries a sourceId because an attribution with no
+/// work behind it is hearsay, and this feature's whole value is that a young
+/// preacher can go and read the thing for themselves.
+model PositionHolder {
+  id         String              @id @default(uuid()) @db.Uuid
+  positionId String              @db.Uuid
+  position   TheologicalPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  /// The work in which they hold it. Required: see above.
+  sourceId String            @db.Uuid
+  source   TheologicalSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  /// Carried here rather than only read through the source, because an author
+  /// is not always the source's primary author -- a debate has two.
+  holderName String  @db.VarChar(200)
+  holderRole String? @db.VarChar(160)
+
+  organisationId String?             @db.Uuid
+  organisation   SourceOrganisation? @relation(fields: [organisationId], references: [id], onDelete: SetNull)
+
+  traditionId String?               @db.Uuid
+  tradition   TheologicalTradition? @relation(fields: [traditionId], references: [id], onDelete: SetNull)
+
+  /// How firmly, in their own framing: "holds it as a matter of fellowship",
+  /// "allows it as a permissible reading". Flattening these to "holds" would
+  /// misrepresent people.
+  stanceNote String? @db.VarChar(300)
+
+  /// Where in the work the position is stated, so a reader can find it.
+  excerpt        String? @db.Text
+  excerptLocator String? @db.VarChar(80)
+
+  evidence PositionEvidence[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([positionId, sourceId, holderName])
+  @@index([sourceId])
+  @@index([organisationId])
+  @@map("position_holders")
+}
+
+/// One argument a position rests on.
+///
+/// Requirements 5 and 6 together. `kind` says what sort of claim it is, and
+/// SCRIPTURE is treated differently from every other value: its text is served
+/// from scripture_verses, so a SCRIPTURE row cannot put wording in front of a
+/// reader that the corpus does not hold. Everything else is somebody's
+/// reasoning and is shown as theirs, attributed through holderId.
+model PositionEvidence {
+  id         String              @id @default(uuid()) @db.Uuid
+  positionId String              @db.Uuid
+  position   TheologicalPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  /// Whose argument this is. Null means the position's stock argument, the one
+  /// every holder makes.
+  holderId String?         @db.Uuid
+  holder   PositionHolder? @relation(fields: [holderId], references: [id], onDelete: Cascade)
+
+  kind TheologicalEvidenceKind
+
+  /// Canonical "Book C:V" strings the argument turns on, verified against
+  /// scripture_verses when the row is written. An array rather than a child
+  /// table because an argument from several verses is one argument, and
+  /// splitting it into a row per verse would multiply the same reasoning
+  /// across the brief.
+  citations String[]
+
+  /// The reasoning, in the holder's terms. Empty for a SCRIPTURE row, whose
+  /// content is the verse text from the corpus.
+  argument String @db.Text
+
+  /// Set when every citation on this row resolved against the corpus. Null
+  /// means at least one did not, and the read path shows the row without the
+  /// unresolved reference rather than dropping the argument.
+  citationsVerifiedAt DateTime? @db.Timestamptz(6)
+
+  sortOrder Int @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([positionId, sortOrder])
+  @@index([holderId])
+  @@index([kind])
+  @@map("position_evidence")
+}
+
+/// That a brief was assembled, and how wide it reached. No question text.
+///
+/// Deliberately holds a HASH of the query rather than the query. A member
+/// asking "can I remarry after what my husband did" has told the platform
+/// something about their marriage, and this table is read for product
+/// analytics by people with no business knowing that. The hash still answers
+/// the questions analytics actually asks -- how often the same subject is
+/// researched, whether briefs return anything -- without storing the sentence.
+model ComparisonBriefRun {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Pseudonymous subject token, matching User.subjectId. No FK, by design,
+  /// as everywhere else a subject appears.
+  subjectId String? @db.Uuid
+  /// Which tenant's scope the brief was assembled under.
+  churchId String? @db.Uuid
+
+  questionId String? @db.Uuid
+
+  /// SHA-256 hex of the normalised query. Never the query.
+  queryHash String @db.VarChar(64)
+
+  /// What the brief reached, for the research-value question: is the corpus
+  /// deep enough to be worth consulting?
+  positionCount  Int @default(0)
+  holderCount    Int @default(0)
+  sourceCount    Int @default(0)
+  traditionCount Int @default(0)
+  passageCount   Int @default(0)
+
+  /// Which visibility bands the scope allowed, e.g. "TENANT,SHARED_RESEARCH".
+  scopeBands String @db.VarChar(80)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([churchId, createdAt])
+  @@index([queryHash])
+  @@map("comparison_brief_runs")
 }
