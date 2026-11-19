@@ -173,6 +173,101 @@ portal makes.
 The row stays as a tombstone with the reason, the requester and the moment.
 That is what proves the withdrawal was honoured.
 
+## Reach: whose library a member's assistant may draw on
+
+The product decision `20261114120000` deliberately left open, settled on
+2026-11-18 and recorded in `member_corpus_preferences`:
+
+```
+reach = (the member's church's fellowship, unless they switched it off)
+      U (every fellowship the member switched on)
+```
+
+Resolved in one place, `src/lib/knowledge/reach.ts`, so no call site decides it
+for itself.
+
+**Why the church half is the default.** A congregation's own fellowship is the
+library its members are likeliest to want and the one its contributors most
+plainly consented to serve: the grant terms name a corpus ("the Churches of
+Christ knowledge library"), not the platform.
+
+**Why there is a chosen half at all.** Keying reach to the church alone would
+leave every member without a congregation -- every individual, every
+ChatRestore app user -- with no retrieval whatsoever, which is the gap this
+corpus was built to close.
+
+**Why a union rather than "explicit wins outright".** A member who switches on
+a second library must not silently lose their congregation's. Losing it has to
+be the thing they asked for, which is what an `enabled: false` row is -- and
+why `enabled` is a column rather than the row's presence being the signal. A
+presence-only design would make "switch my congregation's library off" and
+"delete the row that is holding it off" the same act.
+
+A library switched off platform-side (`Denomination.isActive`) leaves every
+member's reach without anyone editing a preference.
+
+Members choose at **Account settings -> Fellowship libraries**, served by
+`GET`/`PUT /api/knowledge/my-corpus`. The screen shows three states, not a
+checkbox: on because of your congregation, on because you asked, and off. A
+member whose library disappeared when they left a church can then see why.
+
+## In the answer path
+
+`src/app/api/chatrestore/chat/route.ts`, in the retrieval block that already
+grounds a member's own church's sermons:
+
+```
+guardChatRequest  (safety + firewall perimeter -- retrieval NEVER runs ahead of it)
+      |
+      v
+reachFor(subjectId) ------------------> the libraries this member chose
+      |
+      v
+one embedding, shared ---------------> searchSermons   (their own church)
+                             \-------> searchKnowledge (per library, merged by similarity)
+      |
+      v
+buildKnowledgeGrounding  -> prompt, and every passage into the scripture allowlist
+      |
+      v
+the model, then guardTurn (the scripture gate)
+      |
+      v
+usedPassages(final answer) -> recordAttributions
+```
+
+Three things about that shape are deliberate.
+
+**One embedding.** Both corpora use the same model and width, so a second
+encode would be a round trip to say the same thing.
+
+**The library block is not the sermon block.** `buildKnowledgeGrounding` may
+not say "this member's own church's preaching", because the material came from
+another congregation, a university library or a family archive. It instructs
+the grant's stored credit line *word for word*, because that wording is what
+the contributor agreed to and what their attribution report will show them; a
+paraphrased credit would make the report disagree with what the reader saw.
+
+**Attribution is recorded from the final answer, after the scripture gate.**
+This is the honesty property, and `src/lib/knowledge/quoted.ts` exists for it
+alone. Counting every passage that reached a prompt would inflate every
+contributor's report, because the grounding block tells the model to ignore
+what is irrelevant and most turns it does. So a use is recorded only on
+evidence in the gated answer: the credit line appears, or eight consecutive
+words of the passage do. The test deliberately **under-counts** -- a model that
+paraphrases without crediting leaves no evidence and that use goes unrecorded.
+A contributor who sees fewer uses than really happened is disappointed; one who
+sees more has been told something false about how their father's preaching is
+being handled.
+
+Recording after the gate matters for the same reason: if the verifier cut the
+sentence that quoted a contributor, the contributor was not credited in front
+of anyone, and a row saying they were would be a lie the contributor could read.
+
+Retrieval stays wrapped in the existing try/catch. It is an enhancement: a
+member in distress must still get an answer when the corpus is empty, the
+embedding fails, or they have chosen no library.
+
 ## Storage
 
 Contributed files live in the same private Azure container as sermon audio,
@@ -282,6 +377,8 @@ contacting it.
 | `/knowledge/{denomination}/register` | contributor registration (needs an account) |
 | `/knowledge/portal` | the contributor's library: status, permissions, attribution, requests |
 | `/admin/knowledge` | the review queue, the counts, the programme report |
+| `GET`/`PUT /api/knowledge/my-corpus` | a member's own choice of libraries, keyed on their session's subject |
+| Account settings -> Fellowship libraries | where they choose (`CorpusChoices`, mounted in the shared `AccountSettings`) |
 | `POST /api/cron/knowledge-jobs` | transcription, embedding and the scripture sweep |
 
 `/knowledge/portal` is gated in the page rather than in `src/middleware.ts`,
@@ -296,6 +393,10 @@ them unreachable -- the same mismatch the `chatrestore-cases` entry exists to
 correct.
 
 ## Known gaps
+
+The ChatRestore wiring is no longer among these: it shipped on 2026-11-18, with
+the reach decision above. See
+`docs/superpowers/plans/2026-11-18-corpus-in-the-answer-path.md`.
 
 - **Document extraction.** PDF and DOCX are refused rather than parsed. Needs a
   parser dependency and a decision about which.

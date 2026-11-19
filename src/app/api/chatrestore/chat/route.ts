@@ -14,6 +14,11 @@ import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { comparisonContextForChat } from '@/lib/theology/chat';
+import { reachFor } from '@/lib/knowledge/reach';
+import { searchKnowledge, type KnowledgeHit } from '@/lib/knowledge/search';
+import { buildKnowledgeGrounding, MAX_GROUNDED_PASSAGES } from '@/lib/knowledge/grounding';
+import { usedPassages } from '@/lib/knowledge/quoted';
+import { recordAttributions } from '@/lib/knowledge/attribution';
 import { doctrinalContextFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
@@ -396,11 +401,30 @@ export async function POST(req: Request) {
     // The member's church tradition, when they have one. Reaches SIE as
     // additive context on a contested passage and nothing more.
     let churchTradition: string | null = null;
+    // Passages from the contributed libraries this member has in reach. Held
+    // for after the verifier: an attribution is recorded only for a passage
+    // the FINAL, gated answer actually used.
+    let knowledgeHits: KnowledgeHit[] = [];
+    let knowledgeGrounding: string | null = null;
     try {
       if (sessionUser?.subjectId) {
-        const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
-        if (churchIds.length > 0) {
-          const [queryEmbedding] = await sermonAiAdapter.embed([messageContent]);
+        const [churchIds, libraries] = await Promise.all([
+          activeChurchIdsForSubject(sessionUser.subjectId),
+          // Which contributed libraries this member chose, defaulting to their
+          // congregation's fellowship (src/lib/knowledge/reach.ts). Usually
+          // none or one; a member who belongs to no church can still have one.
+          reachFor(sessionUser.subjectId),
+        ]);
+
+        // Embedded once and shared. Both corpora use the same model and width
+        // (EMBEDDING_DIMENSIONS), so a second encode would cost a round trip
+        // to say the same thing.
+        const needsEmbedding = churchIds.length > 0 || libraries.length > 0;
+        const queryEmbedding = needsEmbedding
+          ? (await sermonAiAdapter.embed([messageContent]))[0]
+          : null;
+
+        if (churchIds.length > 0 && queryEmbedding) {
           // Hits arrive screened: any sentence carrying scripture the corpus
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
@@ -453,6 +477,42 @@ export async function POST(req: Request) {
               .filter(Boolean)
               .join('\n');
           }
+        }
+
+        if (libraries.length > 0 && queryEmbedding) {
+          // One search per library, then merged by similarity. Each search
+          // carries its own denominationId, so one library's passages can
+          // never be returned for another -- the tenancy boundary is inside
+          // searchKnowledge and is not re-implemented here.
+          const perLibrary = await Promise.all(
+            libraries.map((library) =>
+              searchKnowledge({
+                denominationId: library.denominationId,
+                queryEmbedding,
+                limit: MAX_GROUNDED_PASSAGES,
+              })
+            )
+          );
+          knowledgeHits = perLibrary
+            .flat()
+            .sort((a, b) => b.similarity - a.similarity)
+            .slice(0, MAX_GROUNDED_PASSAGES);
+
+          knowledgeGrounding = buildKnowledgeGrounding(knowledgeHits, {
+            // Named only when one library is in reach. With two, naming either
+            // would misdescribe half the passages.
+            libraryName:
+              libraries.length === 1
+                ? (libraries[0].shortName ?? libraries[0].name)
+                : undefined,
+          });
+
+          // Same treatment as a sermon passage: what the model was shown is
+          // what the verifier may allow, and what it labels echoes against.
+          for (const hit of knowledgeHits) allowlistSources.push({ body: hit.content });
+          sermonTextForTurn = [sermonTextForTurn, ...knowledgeHits.map((h) => h.content)]
+            .filter(Boolean)
+            .join('\n');
         }
       }
     } catch (err) {
@@ -570,6 +630,8 @@ approved blocks.
 ${modeInstruction}
 
 ${sermonGrounding ?? ''}
+
+${knowledgeGrounding ?? ''}
 
 ${comparisonGrounding ?? ''}
 
@@ -819,6 +881,35 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     }
 
     await persistAssistantTurn(object);
+
+    // Attribution, recorded from the FINAL answer and not from what was
+    // retrieved.
+    //
+    // Deliberately after the scripture gate. If the verifier cut the sentence
+    // that quoted a contributor, the contributor was not credited in front of
+    // anyone, and recording that they were would make their own attribution
+    // report disagree with what the member actually read.
+    //
+    // usedPassages under-counts rather than over-counts (see quoted.ts), and
+    // the whole persisted object is searched rather than one field, so a
+    // quotation is found wherever in the turn it landed. Best effort: a
+    // missing row is a gap in a report, a thrown error here would be a member
+    // not answered.
+    if (knowledgeHits.length > 0) {
+      const used = usedPassages(JSON.stringify(object), knowledgeHits);
+      if (used.length > 0) {
+        recordAttributions(
+          used.map((hit) => ({
+            resourceId: hit.resourceId,
+            chunkId: hit.chunkId,
+            denominationId: hit.denominationId,
+            contributorId: hit.contributorId,
+            surface: 'AI_ANSWER' as const,
+            attributedAs: hit.attributedAs,
+          }))
+        ).catch((err) => console.error('[chat] attribution not recorded', err));
+      }
+    }
 
     // Counted only now that the turn is confirmed both non-exempt by the
     // cheap pre-check AND not an emergency the full pipeline discovered on
