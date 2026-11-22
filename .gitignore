@@ -40,3 +40,6 @@ Thumbs.db
 playwright-report/
 test-results/
 .lighthouseci/
+
+# Chatwoot server secrets (deploy/chatwoot). The .example beside it is the template.
+deploy/chatwoot/chatwoot.env

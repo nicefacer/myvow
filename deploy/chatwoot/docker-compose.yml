@@ -1,0 +1,77 @@
+# Self-hosted Chatwoot: the open-source (MIT) support inbox behind the Myvow
+# Help Center. Live chat, email, WhatsApp, Telegram and Help Center tickets all
+# land here. See README.md in this directory for the full set-up.
+#
+#   cp deploy/chatwoot/chatwoot.env.example deploy/chatwoot/chatwoot.env   # then fill it in
+#   docker compose -f deploy/chatwoot/docker-compose.yml run --rm rails bundle exec rails db:chatwoot_prepare
+#   docker compose -f deploy/chatwoot/docker-compose.yml up -d
+#
+# Put a TLS-terminating reverse proxy in front of 127.0.0.1:3100 and serve it as
+# https://chat.myvow.online. WhatsApp and Telegram webhooks require public https.
+
+x-chatwoot: &chatwoot
+  # Pin this to the release you tested (https://github.com/chatwoot/chatwoot/releases)
+  # before production; "latest" moves under you.
+  image: chatwoot/chatwoot:${CHATWOOT_VERSION:-latest}
+  env_file: ./chatwoot.env
+  restart: unless-stopped
+  volumes:
+    - chatwoot_storage:/app/storage
+  depends_on:
+    - postgres
+    - redis
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  rails:
+    <<: *chatwoot
+    container_name: myvow-chatwoot-rails
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    # Loopback only. The reverse proxy is the one public way in.
+    ports:
+      - "127.0.0.1:3100:3000"
+
+  sidekiq:
+    <<: *chatwoot
+    container_name: myvow-chatwoot-sidekiq
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+
+  postgres:
+    # Chatwoot needs the pgvector extension.
+    image: pgvector/pgvector:pg16
+    container_name: myvow-chatwoot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chatwoot_production
+      POSTGRES_USER: chatwoot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD to the same value as in chatwoot.env}
+    volumes:
+      - chatwoot_postgres:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: myvow-chatwoot-redis
+    restart: unless-stopped
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD to the same value as in chatwoot.env}
+    volumes:
+      - chatwoot_redis:/data
+
+volumes:
+  chatwoot_storage:
+  chatwoot_postgres:
+  chatwoot_redis:

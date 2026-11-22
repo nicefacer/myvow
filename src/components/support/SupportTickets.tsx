@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate } from '@/lib/utils'
-import { FeatureLock } from '@/components/plans/FeatureLock'
+import { LiveChatButton } from '@/components/help/LiveChat'
+import Link from 'next/link'
 import { SupportAIChat } from '@/components/support/SupportAIChat'
 import type { Plan } from '@/lib/plans'
 
@@ -66,8 +67,8 @@ interface SupportTicketsProps {
 /**
  * Support tickets, shared by every role dashboard. Members submit a ticket
  * and follow the thread; staff additionally see the open queue and can
- * reply. Live chat and the instant AI agent are Slice 6 -- shown here as
- * "coming soon", gated by the 'support.livechat' feature for paid plans.
+ * reply. The instant AI agent is on every plan; live chat with a person runs in
+ * Chatwoot and is gated server-side by the 'support.livechat' feature.
  */
 export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: SupportTicketsProps) {
   const [tab, setTab] = useState('mine')
@@ -337,24 +338,26 @@ export function SupportTickets({ isStaff = false, currentPlan, upgradeHref }: Su
         }}
       />
 
-      <FeatureLock
-        plan={currentPlan}
-        feature="support.livechat"
-        upgradeHref={upgradeHref}
-        reason="Live chat support is available on Covenant Stander and Miracle Mirror."
-      >
-        <Card>
-          <CardContent className="p-5 flex items-center gap-3">
-            <LifeBuoy className="w-5 h-5 text-plum-500" />
+      {/* Live chat runs in Chatwoot (src/components/help/LiveChat.tsx). Who
+          may open it is decided on the server by /api/support/live-chat,
+          which follows the 'support.livechat' plan gate. */}
+      <Card>
+        <CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <LifeBuoy className="w-5 h-5 text-plum-500 shrink-0" />
             <div>
               <p className="font-medium text-slate-900">Live chat with a human</p>
               <p className="text-sm text-slate-500">
-                Real-time back-and-forth on your ticket below, with priority routing.
+                Real-time chat with the MyVow support team. Also reachable by email, WhatsApp and
+                Telegram -- see the <Link href="/help/contact" className="underline">Help Center</Link>.
               </p>
             </div>
-          </CardContent>
-        </Card>
-      </FeatureLock>
+          </div>
+          <div className="sm:max-w-xs">
+            <LiveChatButton upgradeHref={upgradeHref} />
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>
