@@ -119,6 +119,12 @@ const TEST_ONLY_ESM = [
   'ai',
   '@ai-sdk',
   '@workflow',
+  // pdfjs-dist ships only ESM: its legacy build, the one meant for Node, is
+  // pdf.mjs and there is no CJS alternative in the package. Imported by
+  // src/lib/knowledge/extract/pdf.ts, which is production code, so this is the
+  // same situation as the sanitize-html chain below rather than a test-only
+  // convenience.
+  'pdfjs-dist',
   'htmlparser2',
   'domhandler',
   'domutils',

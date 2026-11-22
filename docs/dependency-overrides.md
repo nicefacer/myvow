@@ -23,6 +23,12 @@ the reason is not visible from the version number alone:
 | `@azure/identity` | 4.14.1 | Pulls `@azure/msal-node` >= 7.1.0, which fixes GHSA-xcx6-jx8p-x3h5 (the authorization code flow may disclose parameters to an attacker-controlled endpoint). 4.13.2 pinned msal-node to ^5.1.5, so this could not be fixed by an override alone. |
 | `zod` | 4.6.7 | GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized constrained collections). There is no patched 3.x: the fix lands only in 4.6.6, so the major bump is forced. See the note at the bottom. |
 
+## Direct dependencies added for a capability
+
+| Package | Why | What it costs |
+| --- | --- | --- |
+| `pdfjs-dist` 4.10.38 | Reading text out of uploaded PDFs (`src/lib/knowledge/extract/pdf.ts`). A PDF's text is positioned glyph runs with their own font encodings, usually inside compressed streams; a hand-rolled reader works on the files you tested and silently returns nothing for the rest. Apache-2.0, so it passes the licence gate. | About 37MB installed, plus an optional dependency on `@napi-rs/canvas` (another 33MB of prebuilt native binaries for every platform). Canvas is only used to RASTERISE a page, which this code never does -- it reads `getTextContent()` and nothing else -- but `npm ci` in the Dockerfile installs optional dependencies, so both land in the image. Removing it would mean an override pointing the optional dependency at an empty package, which is the kind of trick that breaks confusingly on the next upgrade; the 33MB is recorded here instead as a known, deliberate cost. |
+
 ## The overrides
 
 | Entry | Advisory and reason |
