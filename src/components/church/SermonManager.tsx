@@ -22,7 +22,17 @@ export interface SermonRow {
   title: string
   preacher: string | null
   preachedOn: string | null
-  sourceType: 'AUDIO' | 'TEXT'
+  /**
+   * What the pipeline did with it.
+   *
+   * DOCUMENT covers an extracted file -- a PDF, a Word document, a
+   * presentation. This panel only UPLOADS audio and text, but it lists
+   * everything the library holds, so the type has to admit a row this form
+   * did not create. Narrowing it instead would mean a document uploaded
+   * elsewhere was missing from the church's own list of what it holds, which
+   * is the worst way to find out it exists.
+   */
+  sourceType: 'AUDIO' | 'TEXT' | 'DOCUMENT'
   status: 'PENDING' | 'READY' | 'FAILED'
   takedownAt: string | null
   createdAt: string

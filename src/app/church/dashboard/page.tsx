@@ -117,8 +117,8 @@ export default async function ChurchDashboardPage({
     select: {
       id: true,
       title: true,
-      preacher: true,
-      preachedOn: true,
+      author: true,
+      publishedOn: true,
       sourceType: true,
       status: true,
       takedownAt: true,
@@ -140,8 +140,11 @@ export default async function ChurchDashboardPage({
   const initialSermons: SermonRow[] = sermonRows.map((s) => ({
     id: s.id,
     title: s.title,
-    preacher: s.preacher,
-    preachedOn: s.preachedOn ? s.preachedOn.toISOString() : null,
+    // The row type this panel renders still calls it the preacher, which is
+    // the right word for a church reading its own sermons. Only the column
+    // was renamed, because the same column answers for a book's author.
+    preacher: s.author,
+    preachedOn: s.publishedOn ? s.publishedOn.toISOString() : null,
     sourceType: s.sourceType,
     status: s.status as 'PENDING' | 'READY' | 'FAILED',
     takedownAt: s.takedownAt ? s.takedownAt.toISOString() : null,

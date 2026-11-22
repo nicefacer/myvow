@@ -80,7 +80,7 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
       churchId,
       ownerId,
       title,
-      preacher: 'Pastor Test',
+      author: 'Pastor Test',
       sourceType: 'TEXT',
       status: 'READY',
     },
@@ -268,6 +268,20 @@ describe('owner tenancy', () => {
     const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
 
     expect(hits.map((h: { sermonId: string }) => h.sermonId)).toContain(aSermonId)
+  })
+
+  // The query is raw SQL, so tsc cannot see the column names inside it. When
+  // `preacher` was renamed to `author`, the SELECT still named the old column
+  // and every retrieval would have thrown at runtime with nothing in the type
+  // system to notice. Asserting the attribution actually arrives is what
+  // closes that gap, and it is the field grounding quotes a passage by.
+  it('REGRESSION: carries the attribution back, which only running the query proves', async () => {
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
+
+    const hit = hits.find((h: { sermonId: string }) => h.sermonId === aSermonId)
+    expect(hit).toBeDefined()
+    expect(hit.author).toBe('Pastor Test')
+    expect(hit.sermonTitle).toBe('Alpha sermon')
   })
 
   // An institution and an individual own no sermons here. A filter that leaked

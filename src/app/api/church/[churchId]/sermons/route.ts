@@ -55,8 +55,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ churchI
     select: {
       id: true,
       title: true,
-      preacher: true,
-      preachedOn: true,
+      author: true,
+      publishedOn: true,
       sourceType: true,
       status: true,
       durationSeconds: true,

@@ -90,7 +90,7 @@ async function indexedSermon(
       churchId,
       ownerId: await ownerForChurch(churchId),
       title,
-      preacher: 'Pastor Test',
+      author: 'Pastor Test',
       sourceType: 'TEXT',
       status: 'READY',
       ...(opts.transcript

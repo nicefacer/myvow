@@ -3,7 +3,7 @@ import { buildSermonGrounding } from '@/lib/sermons/grounding'
 const hit = {
   sermonId: 's1',
   sermonTitle: 'Covenant Love',
-  preacher: 'Pastor Ade',
+  author: 'Pastor Ade',
   ordinal: 3,
   content: 'Forgiveness is a decision before it is a feeling.',
   similarity: 0.91,
@@ -39,7 +39,7 @@ describe('buildSermonGrounding', () => {
   })
 
   it('handles a missing preacher without printing null', () => {
-    const text = buildSermonGrounding([{ ...hit, preacher: null }]) as string
+    const text = buildSermonGrounding([{ ...hit, author: null }]) as string
     expect(text).toContain('Covenant Love')
     expect(text).not.toMatch(/\bnull\b/)
   })

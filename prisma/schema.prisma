@@ -5523,9 +5523,33 @@ enum SermonStatus {
   TAKEN_DOWN
 }
 
+/// What the pipeline must DO with a document, not what the document is.
+///
+/// AUDIO is transcribed, TEXT is embedded as given, DOCUMENT goes through
+/// src/lib/knowledge/extract. ingest.ts and azure-pipeline.ts branch on this,
+/// which is why the genre lives in KnowledgeDocumentKind instead: a BOOK value
+/// here would say nothing about whether it arrived as a PDF or pasted text,
+/// and would fall through every one of those branches.
 enum SermonSourceType {
   AUDIO
   TEXT
+  DOCUMENT
+}
+
+/// What a document IS. Nothing in the pipeline branches on this; it shapes
+/// attribution and lets a reader filter a library.
+enum KnowledgeDocumentKind {
+  SERMON
+  LESSON
+  BIBLE_CLASS
+  BOOK
+  ARTICLE
+  LECTURE
+  COUNSELING_MATERIAL
+  DEBATE
+  PAPER
+  CONFERENCE
+  OTHER
 }
 
 enum SermonJobKind {
@@ -5552,9 +5576,26 @@ model Sermon {
   ownerId String         @db.Uuid
   owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
-  title      String    @db.VarChar(300)
-  preacher   String?   @db.VarChar(200)
-  preachedOn DateTime? @db.Date
+  title String @db.VarChar(300)
+
+  /// Who said or wrote it. Called author rather than preacher because a
+  /// library holds books and papers too, and one column answering for both is
+  /// better than two that can disagree.
+  author      String?   @db.VarChar(200)
+  publishedOn DateTime? @db.Date
+
+  /// What it is. Separate from sourceType, which is what the pipeline does
+  /// with it.
+  kind KnowledgeDocumentKind @default(SERMON)
+
+  /// Pages, where the format has them. Null for audio and pasted text, which
+  /// have no page a citation could name.
+  pageCount Int?
+  /// BCP 47, e.g. 'en', 'es', 'pt-BR'. Null means nobody has said.
+  language String? @db.VarChar(16)
+  /// Subject tags as a JSON array of strings. A join table is what this
+  /// becomes when something finally queries across documents by topic.
+  topics Json?
 
   sourceType SermonSourceType
   /// Blob storage key. Null for a pasted transcript, which has no object.
@@ -5586,6 +5627,7 @@ model Sermon {
 
   @@index([churchId, status])
   @@index([ownerId, status])
+  @@index([ownerId, kind])
   @@map("sermons")
 }
 
@@ -5621,7 +5663,13 @@ model SermonChunk {
   /// must equal EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
   embedding Unsupported("vector(384)")?
 
+  /// Where this passage sits in its document. A recording cites a timestamp
+  /// and a paginated document cites a page; a CHECK constraint in the
+  /// migration holds a chunk to at most one, because a passage carrying both
+  /// would make a citation ambiguous at the point a member is told where to
+  /// look.
   startsAtSeconds Int?
+  pageNumber      Int?
 
   /// Scripture in this passage the corpus could not vouch for, as
   /// ChunkFinding[] (src/lib/scripture/sermon-scan.ts). Read at answer time

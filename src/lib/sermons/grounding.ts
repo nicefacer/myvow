@@ -27,7 +27,7 @@ export function buildSermonGrounding(hits: SermonHit[]): string | null {
 
   const passages = hits
     .map((h, i) => {
-      const attribution = h.preacher ? `"${h.sermonTitle}" by ${h.preacher}` : `"${h.sermonTitle}"`
+      const attribution = h.author ? `"${h.sermonTitle}" by ${h.author}` : `"${h.sermonTitle}"`
       return `[${i + 1}] From ${attribution}:\n"${h.content}"`
     })
     .join('\n\n')

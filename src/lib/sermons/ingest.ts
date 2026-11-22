@@ -86,8 +86,11 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
         churchId: input.churchId,
         ownerId,
         title: input.title,
-        preacher: input.preacher ?? null,
-        preachedOn: input.preachedOn ?? null,
+        // The upload form speaks of a preacher and a date preached, which is
+        // what a church is filling in. The columns are author and publishedOn
+        // because the same row holds a book one day.
+        author: input.preacher ?? null,
+        publishedOn: input.preachedOn ?? null,
         sourceType: input.sourceType,
         mimeType: audio?.contentType ?? null,
         storageKey,

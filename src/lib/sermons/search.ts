@@ -44,7 +44,8 @@ import { screenSermonPassages, type VerseLookup } from '@/lib/sermons/scripture-
 export interface SermonHit {
   sermonId: string
   sermonTitle: string
-  preacher: string | null
+  /** Who said or wrote it. A sermon's preacher, a book's author. */
+  author: string | null
   ordinal: number
   content: string
   similarity: number
@@ -85,7 +86,7 @@ export async function searchSermons(input: {
     SELECT
       c."sermonId"                            AS "sermonId",
       s."title"                               AS "sermonTitle",
-      s."preacher"                            AS "preacher",
+      s."author"                              AS "author",
       c."ordinal"                             AS "ordinal",
       c."content"                             AS "content",
       c."scriptureFindings"                   AS "storedFindings",
