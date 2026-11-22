@@ -10,6 +10,7 @@ Nothing schedules the cron routes on the Contabo host except these units.
 | `POST /api/cron/release-escrow` | `myvow-cron-release-escrow.timer` | hourly, on the hour | The old Vercel schedule. `ledger.ts` assumes hourly batches of up to 200. If this never runs, funds stay held and counselors go unpaid. |
 | `POST /api/cron/dispute-deadlines` | `myvow-cron-dispute-deadlines.timer` | hourly, at ten past | Escalates a dispute claim whose 48 hours has run out to a named reviewer. Moves NO money and can move none (the claim state table gives SYSTEM no edge to RESOLVED): silence escalates, it never awards. If this never runs, a claim whose deadline passed waits for ever on somebody who has stopped answering, with the buyer's money frozen. |
 | `POST /api/cron/sermon-jobs` | `myvow-cron-sermon-jobs.timer` | every 2 minutes | `docs/sermon-ingestion.md`: "every minute or two". Takes up to 10 jobs per run. |
+| `POST /api/cron/knowledge-jobs` | `myvow-cron-knowledge-jobs.timer` | every 2 minutes, on odd minutes | `docs/knowledge-acquisition.md`. The contributed corpus's own queue, separate from sermon-jobs so that one runner can never reach both. Takes up to 10 jobs per run, and also sweeps passages the scripture checker has not judged. If it never runs, accepted contributions stay queued and the contributor watches a timeline that has stopped. |
 | `POST /api/cron/church-metrics` | `myvow-cron-church-metrics.timer` | daily, 00:30 UTC | Writes *yesterday* in UTC, so it must run after UTC midnight. |
 | `POST /api/cron/coach-product-payouts` | `myvow-cron-coach-product-payouts.timer` | hourly, at :40 | Accepts coach-product deliveries the buyer never answered (`COACH_PRODUCT_ACCEPTANCE_DAYS`, default 3), then credits each coach's wallet with their share once the refund hold (`COACH_PRODUCT_PAYOUT_HOLD_DAYS`, default 7) has passed, net of the platform take and Stripe's actual fee. It also credits the wallet for every paid course sale (and for older course sales once their original hold has passed). If it never runs, coaches are not paid for product or course sales. |
 | `POST /api/cron/course-ai-jobs` | `myvow-cron-course-ai-jobs.timer` | every minute | Resumes AI course builds and reviews that the queuing request did not finish (restart, deploy, a long course). Jobs are leased, so overlapping runs are harmless. If it never runs, a build interrupted by a restart stays stuck at its last step. |
@@ -60,6 +61,7 @@ sudo systemctl enable --now \
   myvow-cron-release-escrow.timer \
   myvow-cron-dispute-deadlines.timer \
   myvow-cron-sermon-jobs.timer \
+  myvow-cron-knowledge-jobs.timer \
   myvow-cron-church-metrics.timer \
   myvow-cron-media-cleanup.timer \
   myvow-cron-course-ai-jobs.timer \
@@ -79,6 +81,7 @@ systemctl list-timers 'myvow-cron-*'
 sudo systemctl start myvow-cron-release-escrow.service
 sudo systemctl start myvow-cron-dispute-deadlines.service
 sudo systemctl start myvow-cron-sermon-jobs.service
+sudo systemctl start myvow-cron-knowledge-jobs.service
 sudo systemctl start myvow-cron-church-metrics.service
 sudo systemctl start myvow-cron-media-cleanup.service
 sudo systemctl start myvow-cron-course-ai-jobs.service
@@ -100,7 +103,7 @@ systemctl --failed 'myvow-cron-*'
 What a failure in the journal usually means:
 
 - **HTTP 401**: `CRON_SECRET` in `/etc/myvow/cron.env` doesn't match the app's.
-- **HTTP 503 from sermon-jobs**: Azure Blob Storage isn't configured in the
+- **HTTP 503 from sermon-jobs or knowledge-jobs**: Azure Blob Storage isn't configured in the
   app (`AZURE_STORAGE_*`) and audio sermons are waiting to be transcribed; the
   body gives the count as `transcriptionWaiting`. Without storage the route
   still embeds pasted transcripts and answers 200 when no audio is waiting.

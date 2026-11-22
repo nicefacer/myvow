@@ -33,9 +33,14 @@ describe('ADMIN_PAGES', () => {
   // so a grant would hand the holder the team's salaries; the staff sidebar's
   // "My Payroll" was a different page from this one. Adding it back is for
   // whoever builds the version scoped to the signed-in person.
-  it('wires exactly the round-one pages, and not payroll', () => {
+  // knowledge-review joined the wired list when the knowledge acquisition
+  // network shipped, for the reason chatrestore-cases is on it: its handlers
+  // gate on STAFF_ROLES, so the ADMIN floor on /api/admin would have made
+  // every STAFF branch of them unreachable, and the review of a rights grant
+  // is staff work by design.
+  it('wires exactly the round-one pages and the knowledge queue, and not payroll', () => {
     expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'reports'])
+      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'knowledge-review', 'reports'])
     expect(adminPageByKey('payroll')?.wired).toBe(false)
   })
   // `wired` and `grantEnforced` are different claims and must stay different.

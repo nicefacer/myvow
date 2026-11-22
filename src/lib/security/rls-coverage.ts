@@ -128,10 +128,21 @@ export const RLS_POLICY_PARENT = [
  * The consequence, so nobody debugs it twice: point a withRls() path at one of
  * these and it returns NOTHING until a migration gives it a policy. Move the
  * table into the right list above when that happens.
+ *
+ * The Theological Source Comparison Engine's nine tables are here for a reason
+ * worth stating, because they look like the exception. They DO have a
+ * record-level access rule -- SourceVisibility -- and it is enforced in the
+ * application, in one place (src/lib/theology/visibility.ts), on the elevated
+ * connection. A database policy for them would have to re-express that rule in
+ * SQL against a GUC nothing sets, which is two implementations of a security
+ * boundary rather than one. Denying the restricted role outright is the
+ * fail-closed position and keeps the boundary in the file whose tests walk
+ * every band and owner across it.
  */
 export const RLS_ELEVATED_ONLY = [
   '_BeneficiaryToProgram',
   '_ProgramToStaff',
+  'acquisition_prospects',
   'add_on_requests',
   'affiliate_rewards',
   'ai_milestones',
@@ -190,12 +201,15 @@ export const RLS_ELEVATED_ONLY = [
   'coach_users',
   'community_groups',
   'community_posts',
+  'comparison_brief_runs',
   'conduct_reports',
   'contact_messages',
   'content_access_grants',
+  'contributor_memberships',
   'counseling_messages',
   'counseling_sessions',
   'counselor_training_records',
+  'denominations',
   'course_answers',
   'course_enrollments',
   'course_modules',
@@ -228,10 +242,15 @@ export const RLS_ELEVATED_ONLY = [
   'groups',
   'human_reviews',
   'identity_access_events',
+  'knowledge_authors',
   'knowledge_base_articles',
+  'knowledge_categories',
+  'knowledge_contributors',
+  'knowledge_resources',
   'listing_fees',
   'marriage_milestone_ledger',
   'media',
+  'member_corpus_preferences',
   'order_items',
   'package_purchases',
   'pastoral_extensions',
@@ -239,6 +258,8 @@ export const RLS_ELEVATED_ONLY = [
   'performance_reviews',
   'platform_fee_settings',
   'platform_goodwill_payments',
+  'position_evidence',
+  'position_holders',
   'prayer_circle_posts',
   'prayer_circle_sessions',
   'prayer_circles',
@@ -249,6 +270,14 @@ export const RLS_ELEVATED_ONLY = [
   'programs',
   'referral_attributions',
   'refund_requests',
+  'resource_attribution_events',
+  'resource_authorships',
+  'resource_category_links',
+  'resource_chunks',
+  'resource_jobs',
+  'resource_permission_grants',
+  'resource_processing_events',
+  'resource_requests',
   'retainer_subscriptions',
   'review_claim_events',
   'reviews',
@@ -265,8 +294,14 @@ export const RLS_ELEVATED_ONLY = [
   'shop_fee_settings',
   'shop_payouts',
   'shop_seller_ledger',
+  'source_organisations',
+  'source_passages',
   'support_messages',
   'testimonial_live_sessions',
+  'theological_positions',
+  'theological_questions',
+  'theological_sources',
+  'theological_traditions',
   'training_subscriptions',
   'verification_tokens',
   'webhook_nonces',] as const

@@ -5,6 +5,7 @@ import { COMPANY } from '@/lib/company'
 import { objectStoreOrigin } from '@/lib/storage/object-store-origin'
 import { imgSrcHostList } from '@/lib/security/image-sources'
 import { frameSrcHostList } from '@/lib/security/frame-sources'
+import { chatwootCspSources } from '@/lib/chatwoot/config'
 import { encodeNext } from '@/lib/callback-url'
 import { adminPageForDataPath, adminPageForPath } from '@/lib/admin-pages/registry'
 
@@ -161,6 +162,9 @@ const SHARED_PATHS = [
   '/forgot-password',
   '/unauthorized',
   '/contact',
+  // The Myvow Help Center. Shared so coach.<host> and chatrestore.<host>
+  // link to the one copy rather than rewriting it into their own trees.
+  '/help',
   '/legal',
   '/site-terms',
   '/terms',
@@ -335,7 +339,9 @@ function isStepUpExempt(pathname: string): boolean {
  * no third-party scripts: @stripe/stripe-js and @vercel/analytics are
  * installed but never imported, the Cap CAPTCHA is a bundled dynamic import,
  * and next/font/google self-hosts at build time. 'strict-dynamic' lets Next's
- * nonced bootstrap load the chunks it needs.
+ * nonced bootstrap load the chunks it needs. The one script from elsewhere --
+ * the Chatwoot live-chat SDK, from MyVow's own self-hosted instance -- is
+ * inserted by that trusted bundle, so it too needs no host entry here.
  *
  * `style-src` does need it: Next injects inline <style> during hydration and
  * next/font emits inline @font-face rules.
@@ -348,14 +354,22 @@ function contentSecurityPolicy(nonce: string): string {
   // uploads -- and for nothing else.
   const storage = objectStoreOrigin()
   const storageSrc = storage ? ` ${storage}` : ''
+  // The self-hosted Chatwoot instance behind live chat (src/lib/chatwoot).
+  // Its origin is allowed for the widget's iframe, its images and its live
+  // connection, and nothing else. The SDK script itself needs no entry: it is
+  // inserted by our own nonced bundle, which 'strict-dynamic' trusts. Empty
+  // when CHATWOOT_BASE_URL is unset, leaving the policy as it was.
+  const chat = chatwootCspSources()
+  const chatHttp = chat.http.map((o) => ` ${o}`).join('')
+  const chatSocket = chat.socket.map((o) => ` ${o}`).join('')
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
-    "style-src 'self' 'unsafe-inline'",
+    `style-src 'self' 'unsafe-inline'${chatHttp}`,
     // Unsplash serves the blog and marketing imagery. It is a third party that
     // sees a visitor's IP and referring page, so it is scoped to images only
     // and must not be extended to any other directive.
-    `img-src 'self' data: blob: ${imgSrcHostList().join(' ')}`,
+    `img-src 'self' data: blob: ${imgSrcHostList().join(' ')}${chatHttp}`,
     `media-src 'self' blob:${storageSrc}`,
     // The blog video library plays on MyVow pages, which needs a frame-src:
     // `default-src 'self'` above would otherwise block the player. The list
@@ -364,9 +378,9 @@ function contentSecurityPolicy(nonce: string): string {
     // for frames only -- see src/lib/security/frame-sources.ts. The frame is
     // inserted on press-play, so reading a page makes no request to the video
     // host.
-    `frame-src 'self' ${frameSrcHostList().join(' ')}`,
+    `frame-src 'self' ${frameSrcHostList().join(' ')}${chatHttp}`,
     "font-src 'self'",
-    `connect-src 'self'${storageSrc}`,
+    `connect-src 'self'${storageSrc}${chatHttp}${chatSocket}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
