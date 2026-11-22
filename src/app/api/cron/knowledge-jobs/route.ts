@@ -54,9 +54,12 @@ export async function POST(req: Request) {
     })
 
   const storage = blobConfigured()
-  // Transcription reads audio from storage. Without it, claiming a
-  // transcription job would only burn its attempts.
-  const kinds: ResourceJobKind[] = storage ? ['TRANSCRIBE', 'EMBED'] : ['EMBED']
+  // Transcription and extraction both read their file from storage. Without
+  // it, claiming either would only burn its attempts. Embedding reads the
+  // stored text and needs none.
+  const kinds: ResourceJobKind[] = storage
+    ? ['TRANSCRIBE', 'EXTRACT', 'EMBED']
+    : ['EMBED']
 
   let processed = 0
   let failed = 0
@@ -81,13 +84,14 @@ export async function POST(req: Request) {
 
   if (!storage) {
     const waiting = await prisma.resourceJob.count({
-      where: { kind: 'TRANSCRIBE', status: 'QUEUED' },
+      where: { kind: { in: ['TRANSCRIBE', 'EXTRACT'] }, status: 'QUEUED' },
     })
     if (waiting > 0) {
       return NextResponse.json(
         {
-          error: 'Blob storage is not configured; recordings cannot be transcribed.',
-          transcriptionWaiting: waiting,
+          error:
+            'Blob storage is not configured; recordings cannot be transcribed and documents cannot be read.',
+          storageWorkWaiting: waiting,
           processed,
           failed,
           scripture,

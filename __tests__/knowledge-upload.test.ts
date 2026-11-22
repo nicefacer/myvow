@@ -100,25 +100,28 @@ describe('validateTextUpload', () => {
     }
   })
 
-  // Named, not generic: the contributor is told it is a PDF problem and what
-  // to do instead.
-  it('REGRESSION: refuses a PDF by name and offers the alternative', () => {
-    expect(refusalNameFor('application/pdf')).toBe('PDF')
+  // PDF and .docx stopped being named refusals when extraction shipped: they
+  // are accepted now, through validateDocumentUpload rather than this
+  // function, and knowledge-extract.test.ts covers that side. What this still
+  // holds is that the TEXT validator does not quietly swallow one.
+  it('REGRESSION: a PDF is not text, and is refused here rather than read as one', () => {
+    expect(refusalNameFor('application/pdf')).toBeNull()
     const verdict = validate('%PDF-1.4', 'application/pdf', 'bulletin.pdf')
     expect(verdict.ok).toBe(false)
-    if (!verdict.ok) {
-      expect(verdict.status).toBe(415)
-      expect(verdict.error).toMatch(/PDF/)
-      expect(verdict.error).toMatch(/paste the text/i)
-    }
+    if (!verdict.ok) expect(verdict.status).toBe(415)
   })
 
-  it('REGRESSION: refuses Word and OpenDocument by name too', () => {
-    expect(refusalNameFor('application/msword')).toBe('Word')
-    expect(
-      refusalNameFor('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-    ).toBe('Word')
+  // The formats we genuinely cannot read are still named, because telling a
+  // librarian which format is the problem is worth more than "unsupported".
+  // 'Older Word (.doc)' rather than 'Word': the pre-2007 binary format is a
+  // different parser from .docx, and .docx is accepted, so calling both
+  // "Word" would tell somebody their Word file is unsupported when the one
+  // they have is fine.
+  it('REGRESSION: still names the formats we cannot read', () => {
+    expect(refusalNameFor('application/msword')).toBe('Older Word (.doc)')
+    expect(refusalNameFor('application/rtf')).toBe('RTF')
     expect(refusalNameFor('application/vnd.oasis.opendocument.text')).toBe('OpenDocument')
+    expect(refusalNameFor('application/epub+zip')).toBe('ePub')
   })
 
   // HTML is not in the named list and must not slip through as "text/...".

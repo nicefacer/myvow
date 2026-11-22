@@ -297,13 +297,53 @@ namespace cannot widen the other.
   to be text in fact: a NUL byte or an invalid sequence is refused, because a
   mojibake passage attributed to a named preacher is a small libel.
 
-**PDF and Word are refused, by name, with the alternative offered.** Reading
-them means shipping a document parser, which is a dependency decision this
-slice does not make. `ResourceSourceType.DOCUMENT` and `ResourceJobKind.EXTRACT`
-exist in the model so the catalogue can describe what exists and so that
-implementing extraction is one job kind rather than a rewrite -- but
-`createResource` refuses a DOCUMENT today, and `runKnowledgeJob` throws on
-EXTRACT rather than pretending.
+- **PDF and Word (.docx)**, 20 MB -- stored on upload and read by the EXTRACT
+  job, not in the request. Validated by their bytes like audio: a `.docx` is a
+  zip, so the signature alone cannot tell it from any other zip, and the
+  member names are what decide -- handing an arbitrary archive to a document
+  parser is how a zip bomb gets read.
+
+**Still refused, by name:** older binary `.doc`, RTF, OpenDocument and ePub.
+Naming the format is the point -- a librarian with a folder of `.doc` files
+deserves to be told which format is the problem, not that their file "is not
+supported".
+
+### Reading a document
+
+`src/lib/knowledge/extract.ts`, behind a `DocumentReaderPort` for two reasons:
+pdfjs-dist 4.x is ESM-only and uses `import.meta.url`, which Jest's CommonJS
+runtime cannot load at all, and the 37 MB parser should not be in any process
+that is not reading a document.
+
+The parsers are `pdfjs-dist@4.10.38` and `mammoth@1.13.0`, pinned to those
+majors because CI runs Node 20 while the Dockerfile ships Node 22 and a
+dependency has to satisfy the lower. The evidence is in
+`docs/superpowers/specs/2026-11-18-document-extraction-parser-choice.md`.
+
+Hardened for untrusted input: `isEvalSupported: false` (the documented
+mitigation for CVE-2024-4367, arbitrary script execution through a crafted
+font), no font faces, no system fonts, no canvas, a 400-page cap and a
+60-second timeout. No parser error leaves the module -- a pdfjs message can
+quote the bytes it choked on, and those bytes came from an upload.
+
+**A document we cannot read is not a document we accept.** A scanned bulletin
+-- a photograph of a page, and much of what a congregation's archive holds --
+is a valid PDF with no text layer: it parses *successfully* and yields nothing.
+So extraction requires 200 alphanumeric characters (letters and digits, so a
+page of layout dashes does not pass) and otherwise refuses by name.
+
+The refusal routes to **NEEDS_CHANGES, not FAILED**, and the distinction is
+the point. FAILED tells a contributor "something went wrong on our side; we can
+retry it; you do not need to upload it again" -- for a photographed bulletin
+every clause of that is false, and it would leave them waiting on a retry that
+cannot help. NEEDS_CHANGES already means "waiting on the contributor, with a
+note", and leads back to SUBMITTED when they send something readable.
+
+`npm run extract:verify` drives the REAL parsers over real fixtures and asserts
+those outcomes. It exists because the unit tests cannot: they drive the policy
+through a fake reader, so nothing there would notice if a future pdfjs started
+throwing for a scan instead of returning empty text -- which would turn "this
+looks like a scan" into "we could not read this file".
 
 ## Scripture
 
@@ -394,21 +434,12 @@ correct.
 
 ## Known gaps
 
-The ChatRestore wiring is no longer among these: it shipped on 2026-11-18, with
-the reach decision above. See
-`docs/superpowers/plans/2026-11-18-corpus-in-the-answer-path.md`.
+Two things have left this list. The ChatRestore wiring shipped on 2026-11-18
+with the reach decision above
+(`docs/superpowers/plans/2026-11-18-corpus-in-the-answer-path.md`), and
+document extraction shipped on 2026-11-19
+(`docs/superpowers/plans/2026-11-19-document-extraction.md`).
 
-- **Document extraction.** PDF and DOCX are refused rather than parsed. The
-  parser choice is now *made* and written up in
-  `docs/superpowers/specs/2026-11-18-document-extraction-parser-choice.md`:
-  `pdfjs-dist@4.10.38` and `mammoth@1.13.0`, pinned to those majors because CI
-  runs Node 20 while the Dockerfile ships `node:22-alpine` and a dependency has
-  to satisfy the lower. What remains is the implementation -- and one finding
-  that must survive into it: a **scanned** PDF with no text layer parses
-  *successfully* and yields zero characters, so an extraction with no usable
-  text has to FAIL the resource with a note the contributor can act on. Letting
-  it reach READY empty would look, to them, exactly like material that had been
-  accepted and indexed.
 - **No signed download URLs** for contributed files. Contributors have their
   own copy, and `allowRedistribution` is recorded but not yet acted on, so the
   surface is not built until something needs it.

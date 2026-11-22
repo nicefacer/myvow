@@ -11,8 +11,8 @@
  *      doing the one thing this network exists to avoid.
  *   3. a permission grant validates -- the exact wording, its hash, the name
  *      of the person granting it, and at least one permission ticked.
- *   4. the material itself is there: audio, an uploaded text file, or pasted
- *      text.
+ *   4. the material itself is there: audio, a PDF or Word document, an
+ *      uploaded text file, or pasted text.
  *
  * The resource, its authorships and its grant are written in ONE transaction.
  * A resource that existed without a grant, because a second insert failed,
@@ -33,6 +33,7 @@ import type {
 import { encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { objectKeyForResource, type BlobPort } from '@/lib/storage/blob'
 import { validateAudioUpload } from '@/lib/sermons/audio-upload'
+import { validateDocumentUpload } from '@/lib/knowledge/upload'
 import {
   buildGrantTerms,
   GRANT_TERMS_VERSION,
@@ -184,11 +185,8 @@ export async function createResource(
     )
   }
 
-  if (input.sourceType === 'DOCUMENT') {
-    throw new ResourceRejectedError(
-      415,
-      'Documents such as PDF and Word cannot be read yet. Paste the text, or upload audio or a .txt file.'
-    )
+  if (input.sourceType === 'DOCUMENT' && !input.file) {
+    throw new ResourceRejectedError(400, 'A document resource needs a file.')
   }
   if (input.sourceType === 'TEXT' && !input.text?.trim()) {
     throw new ResourceRejectedError(400, 'A text resource needs its text.')
@@ -199,7 +197,11 @@ export async function createResource(
 
   // Checked here as well as in the route: this is what every caller goes
   // through, and nothing downstream re-reads the bytes.
-  let audio: { buffer: Buffer; contentType: string; filename: string } | null = null
+  //
+  // One variable for both, because from this point on audio and a document
+  // are the same thing to the row: bytes to store under a key, with a
+  // content type, that a later job will read. Only the job kind differs.
+  let stored: { buffer: Buffer; contentType: string; filename: string } | null = null
   if (input.sourceType === 'AUDIO' && input.file) {
     const audioVerdict = validateAudioUpload({
       buffer: input.file.buffer,
@@ -209,22 +211,42 @@ export async function createResource(
     if (!audioVerdict.ok) {
       throw new ResourceRejectedError(audioVerdict.status, audioVerdict.error)
     }
-    audio = {
+    stored = {
       buffer: input.file.buffer,
       contentType: audioVerdict.contentType,
       filename: audioVerdict.filename,
+    }
+  }
+  if (input.sourceType === 'DOCUMENT' && input.file) {
+    // By its bytes, not its declared type -- and for a .docx that means
+    // checking it is really a Word package rather than any zip, because
+    // handing an arbitrary archive to a document parser is how a zip bomb
+    // gets read. Whether the document can be READ is not decided here: that
+    // needs the parser, which runs in the job.
+    const documentVerdict = validateDocumentUpload({
+      buffer: input.file.buffer,
+      declaredType: input.file.mimeType,
+      filename: input.file.filename,
+    })
+    if (!documentVerdict.ok) {
+      throw new ResourceRejectedError(documentVerdict.status, documentVerdict.error)
+    }
+    stored = {
+      buffer: input.file.buffer,
+      contentType: documentVerdict.contentType,
+      filename: documentVerdict.filename,
     }
   }
 
   // The id is chosen here so the storage key can be written with the row: a
   // key written after the upload would race anything watching the container.
   const newId = randomUUID()
-  const storageKey = audio
+  const storageKey = stored
     ? objectKeyForResource({
         denominationId: actor.denominationId,
         contributorId: actor.contributorId,
         resourceId: newId,
-        filename: audio.filename,
+        filename: stored.filename,
       })
     : null
 
@@ -247,7 +269,7 @@ export async function createResource(
         citation: input.citation?.trim() || null,
         sourceUrl: input.sourceUrl?.trim() || null,
         storageKey,
-        mimeType: audio?.contentType ?? null,
+        mimeType: stored?.contentType ?? null,
         byteSize: input.file?.buffer.byteLength ?? null,
         status: 'DRAFT',
         ...(input.sourceType === 'TEXT' && input.text
@@ -313,12 +335,12 @@ export async function createResource(
     return { resourceId: resource.id, grantId: grant.id }
   })
 
-  if (audio && storageKey) {
+  if (stored && storageKey) {
     // Uploaded after the row, and the row is marked FAILED if the object
     // cannot be stored. A resource left in DRAFT with no object would invite
     // the contributor to submit material that is not there.
     try {
-      await input.blob.putObject(storageKey, audio.buffer, audio.contentType)
+      await input.blob.putObject(storageKey, stored.buffer, stored.contentType)
     } catch (err) {
       await prisma.knowledgeResource.update({
         where: { id: resourceId },

@@ -20,12 +20,30 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/admin/to-do-next': ['./docs/to-do-next/**'],
     '/api/admin/to-do-next/[slug]': ['./docs/to-do-next/**'],
+    // The knowledge cron runs document extraction. pdfjs is reached by dynamic
+    // import of a deep path, which Next's tracing does not follow, so the
+    // standalone output would ship without the parser and every EXTRACT job
+    // would fail at require time in production and nowhere else.
+    '/api/cron/knowledge-jobs': [
+      './node_modules/pdfjs-dist/legacy/**',
+      './node_modules/pdfjs-dist/package.json',
+      // Metrics for the fourteen standard fonts. Nothing imports these -- the
+      // parser is handed the directory as a path at runtime -- so tracing
+      // would not find them, and a PDF naming Helvetica without embedding it
+      // would log a warning on every document in production and nowhere else.
+      './node_modules/pdfjs-dist/standard_fonts/**',
+    ],
   },
 
   // capjs-core lazily imports esbuild (optional, for minifying its
   // instrumentation script). Leaving it external stops webpack trying to
   // bundle esbuild's platform binaries into the server build.
-  serverExternalPackages: ['capjs-core', 'esbuild'],
+  // pdfjs-dist is left external for the same reason: it is a 37 MB parser with
+  // an optional native canvas it does not need for text extraction, loaded by
+  // dynamic import only when a contributed document is actually being read
+  // (src/lib/knowledge/extract.ts). Bundling it would pull the browser build
+  // and the canvas binaries into the server output.
+  serverExternalPackages: ['capjs-core', 'esbuild', 'pdfjs-dist'],
   // @auth/prisma-adapter ships ESM-only ("type": "module", no CJS build).
   // next/jest derives its Jest transformIgnorePatterns from this list, so
   // without it the first test to import a route handler (which pulls in

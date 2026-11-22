@@ -48,7 +48,13 @@ export const ALLOWED_TRANSITIONS: Readonly<Record<ResourceStatus, readonly Resou
   // Back to the contributor. They fix it and submit again.
   NEEDS_CHANGES: ['SUBMITTED', 'WITHDRAWN'],
   ACCEPTED: ['EXTRACTING', 'TRANSCRIBING', 'CHUNKING', 'FAILED', 'WITHDRAWN'],
-  EXTRACTING: ['CHUNKING', 'FAILED', 'WITHDRAWN'],
+  // NEEDS_CHANGES, not just FAILED. A document we could open but found no
+  // text in is a scan, and a scan is the contributor's to fix rather than
+  // ours to retry -- FAILED promises them "we can retry it; you do not need
+  // to upload it again", which would be false here. NEEDS_CHANGES already
+  // means "waiting on the contributor, with a note", and leads back to
+  // SUBMITTED when they send something readable.
+  EXTRACTING: ['CHUNKING', 'NEEDS_CHANGES', 'FAILED', 'WITHDRAWN'],
   TRANSCRIBING: ['CHUNKING', 'FAILED', 'WITHDRAWN'],
   CHUNKING: ['EMBEDDING', 'FAILED', 'WITHDRAWN'],
   EMBEDDING: ['READY', 'FAILED', 'WITHDRAWN'],
