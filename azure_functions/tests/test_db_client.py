@@ -64,7 +64,7 @@ class FakeDb:
         return FakeConn(self)
 
     def inserts(self):
-        return [p for s, p in self.statements if s.startswith('INSERT INTO "sermon_chunks"')]
+        return [p for s, p in self.statements if s.startswith('INSERT INTO "document_chunks"')]
 
 
 def chunks(n=2):
@@ -82,7 +82,7 @@ def test_replaces_passages_under_the_path_church_in_one_transaction():
     assert db.outcome == "commit" and db.closed
     sql = [s for s, _ in db.statements]
     assert sql[0].startswith('SELECT "churchId"')
-    assert sql[2].startswith('DELETE FROM "sermon_chunks"')
+    assert sql[2].startswith('DELETE FROM "document_chunks"')
     rows = db.inserts()
     assert len(rows) == 2
     for i, row in enumerate(rows):

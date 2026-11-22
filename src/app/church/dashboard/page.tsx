@@ -110,7 +110,7 @@ export default async function ChurchDashboardPage({
     joinedAt: string | null
   }[]
 
-  const sermonRows = await prisma.sermon.findMany({
+  const sermonRows = await prisma.knowledgeDocument.findMany({
     where: { churchId: membership.churchId },
     orderBy: { createdAt: 'desc' },
     take: 50,

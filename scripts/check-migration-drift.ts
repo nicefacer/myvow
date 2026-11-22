@@ -32,7 +32,7 @@ const SHADOW_DB = 'myvow_drift_check'
  */
 const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
   {
-    statement: 'DROP INDEX "sermon_chunks_embedding_idx";',
+    statement: 'DROP INDEX "document_chunks_embedding_idx";',
     reason:
       "pgvector's ivfflat index type. Prisma's @@index(type:) accepts only " +
       'Gin, Gist, BTree, Hash, SpGist and Brin, so the index can live in the ' +

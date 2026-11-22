@@ -80,7 +80,7 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
   const ownerId = await ownerForChurch(input.churchId)
 
   const sermonId = await prisma.$transaction(async (tx) => {
-    const sermon = await tx.sermon.create({
+    const sermon = await tx.knowledgeDocument.create({
       data: {
         id: newId,
         churchId: input.churchId,
@@ -127,7 +127,7 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
       await input.blob.putObject(storageKey, audio.buffer, audio.contentType)
     } catch (err) {
       // Visibly failed rather than pending forever with no object and no job.
-      await prisma.sermon.update({
+      await prisma.knowledgeDocument.update({
         where: { id: sermonId },
         data: { status: 'FAILED', lastError: 'The audio could not be stored. Upload it again.' },
       })

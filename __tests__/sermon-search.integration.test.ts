@@ -75,7 +75,7 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
   // owner on first use, so a fixture needs no separate setup step.
   const ownerId = await ownerForChurch(churchId)
 
-  const sermon = await prisma.sermon.create({
+  const sermon = await prisma.knowledgeDocument.create({
     data: {
       churchId,
       ownerId,
@@ -87,12 +87,12 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
     select: { id: true },
   })
 
-  const chunkId = await prisma.sermonChunk
+  const chunkId = await prisma.documentChunk
     .create({
       data: {
-        sermonId: sermon.id,
+        documentId: sermon.id,
         churchId,
-        // The sermon_chunks_owner_derived trigger would set this from the
+        // The document_chunks_owner_derived trigger would set this from the
         // sermon anyway; supplying it keeps the fixture explicit about which
         // library the passage lands in, which is what this file tests.
         ownerId,
@@ -105,7 +105,7 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
 
   // Prisma cannot write the vector column, so the embedding goes in raw.
   await prisma.$executeRawUnsafe(
-    `UPDATE sermon_chunks SET embedding = '${toSqlVector(vector)}'::vector WHERE id = '${chunkId}'`
+    `UPDATE document_chunks SET embedding = '${toSqlVector(vector)}'::vector WHERE id = '${chunkId}'`
   )
 
   return sermon.id
@@ -122,7 +122,7 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
  */
 async function mislabelChunkChurch(sermonId: string, wrongChurchId: string): Promise<void> {
   await prisma.$executeRawUnsafe(
-    `UPDATE "sermon_chunks" SET "churchId" = $1::uuid WHERE "sermonId" = $2::uuid`,
+    `UPDATE "document_chunks" SET "churchId" = $1::uuid WHERE "documentId" = $2::uuid`,
     wrongChurchId,
     sermonId
   )
@@ -193,7 +193,7 @@ describe('visibility gating', () => {
   // retrievable: answering from three chunks of a twelve-chunk sermon is worse
   // than not answering from it at all.
   it('REGRESSION: excludes a sermon that is not READY', async () => {
-    await prisma.sermon.update({ where: { id: aSermonId }, data: { status: 'EMBEDDING' } })
+    await prisma.knowledgeDocument.update({ where: { id: aSermonId }, data: { status: 'EMBEDDING' } })
     try {
       const hits = await search.searchSermons({
         ownerId: ownerAId,
@@ -202,14 +202,14 @@ describe('visibility gating', () => {
       })
       expect(hits.some((h: { sermonId: string }) => h.sermonId === aSermonId)).toBe(false)
     } finally {
-      await prisma.sermon.update({ where: { id: aSermonId }, data: { status: 'READY' } })
+      await prisma.knowledgeDocument.update({ where: { id: aSermonId }, data: { status: 'READY' } })
     }
   })
 
   // A taken-down sermon is unreachable from the moment of takedown, even in
   // the window before its chunks are purged.
   it('REGRESSION: excludes a taken-down sermon', async () => {
-    await prisma.sermon.update({
+    await prisma.knowledgeDocument.update({
       where: { id: aSermonId },
       data: { status: 'TAKEN_DOWN', takedownAt: new Date() },
     })
@@ -221,7 +221,7 @@ describe('visibility gating', () => {
       })
       expect(hits.some((h: { sermonId: string }) => h.sermonId === aSermonId)).toBe(false)
     } finally {
-      await prisma.sermon.update({
+      await prisma.knowledgeDocument.update({
         where: { id: aSermonId },
         data: { status: 'READY', takedownAt: null },
       })
@@ -324,14 +324,14 @@ describe('owner tenancy', () => {
 /**
  * The redundancy, proved load-bearing.
  *
- * searchSermons filters sermon_chunks.ownerId AND re-checks sermons.ownerId in
+ * searchSermons filters document_chunks.ownerId AND re-checks sermons.ownerId in
  * the join. Either alone excludes another library's passage, so removing one
  * and watching the ordinary leak tests is not a test of the second -- they
  * pass, which is how this redundancy hid its own untestedness until it was
  * mutated.
  *
  * The join exists for one case: the denormalised column written wrong. The
- * sermon_chunks_owner_derived trigger makes that unreachable through any
+ * document_chunks_owner_derived trigger makes that unreachable through any
  * normal path, so the trigger is disabled here to manufacture exactly the row
  * it prevents. That is the point -- the join is the backstop for the day the
  * trigger is dropped, altered, or bypassed by a superuser restore.
@@ -348,17 +348,17 @@ describe('denormalisation backstop', () => {
     // Manufacture the row the trigger exists to prevent: sermon C's passage,
     // labelled as belonging to church B's library.
     await prisma.$executeRawUnsafe(
-      `ALTER TABLE "sermon_chunks" DISABLE TRIGGER "sermon_chunks_owner_derived"`
+      `ALTER TABLE "document_chunks" DISABLE TRIGGER "document_chunks_owner_derived"`
     )
     try {
       await prisma.$executeRawUnsafe(
-        `UPDATE "sermon_chunks" SET "ownerId" = $1::uuid WHERE "sermonId" = $2::uuid`,
+        `UPDATE "document_chunks" SET "ownerId" = $1::uuid WHERE "documentId" = $2::uuid`,
         ownerBId,
         cSermonId
       )
     } finally {
       await prisma.$executeRawUnsafe(
-        `ALTER TABLE "sermon_chunks" ENABLE TRIGGER "sermon_chunks_owner_derived"`
+        `ALTER TABLE "document_chunks" ENABLE TRIGGER "document_chunks_owner_derived"`
       )
     }
 
@@ -376,7 +376,7 @@ describe('denormalisation backstop', () => {
     // integration suites, and one of them asserts the invariant this test
     // breaks on purpose.
     await prisma.$executeRawUnsafe(
-      `DELETE FROM "sermon_chunks" WHERE "sermonId" = $1::uuid`,
+      `DELETE FROM "document_chunks" WHERE "documentId" = $1::uuid`,
       cSermonId
     )
   })

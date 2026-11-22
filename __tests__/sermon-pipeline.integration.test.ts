@@ -128,9 +128,9 @@ beforeAll(async () => {
   // objects that only existed in that run's in-memory fake, so a drain would
   // fail on them for reasons that have nothing to do with this run.
   await prisma.sermonJob.deleteMany({})
-  await prisma.sermonChunk.deleteMany({})
+  await prisma.documentChunk.deleteMany({})
   await prisma.sermonAttestation.deleteMany({})
-  await prisma.sermon.deleteMany({})
+  await prisma.knowledgeDocument.deleteMany({})
 
   const church = await prisma.church.create({
     data: { name: 'Pipeline Chapel', slug: `pipeline-${Date.now()}` },
@@ -161,7 +161,7 @@ async function createText(title: string) {
 describe('the attestation gate', () => {
   // Without this the whole attestation design is decorative.
   it('REGRESSION: refuses to create a sermon when the box was not ticked', async () => {
-    const before = await prisma.sermon.count({ where: { churchId } })
+    const before = await prisma.knowledgeDocument.count({ where: { churchId } })
     const storedBefore = shared.stored.size
 
     await expect(
@@ -179,7 +179,7 @@ describe('the attestation gate', () => {
     ).rejects.toThrow(/rights confirmation/i)
 
     // Nothing written, nothing uploaded.
-    expect(await prisma.sermon.count({ where: { churchId } })).toBe(before)
+    expect(await prisma.knowledgeDocument.count({ where: { churchId } })).toBe(before)
     expect(shared.stored.size).toBe(storedBefore)
   })
 
@@ -241,11 +241,11 @@ describe('the text pipeline', () => {
     const { sermonId } = await createText('Text sermon')
     await drainAll()
 
-    const sermon = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    const sermon = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
     expect(sermon.status).toBe('READY')
 
-    const chunks = await prisma.sermonChunk.findMany({
-      where: { sermonId },
+    const chunks = await prisma.documentChunk.findMany({
+      where: { documentId: sermonId },
       orderBy: { ordinal: 'asc' },
     })
     expect(chunks.length).toBeGreaterThan(0)
@@ -256,7 +256,7 @@ describe('the text pipeline', () => {
     expect(ordinals).toEqual(ordinals.map((_: number, i: number) => i))
 
     const withVectors = (await prisma.$queryRawUnsafe(
-      `SELECT count(*)::int AS n FROM sermon_chunks WHERE "sermonId" = '${sermonId}' AND embedding IS NOT NULL`
+      `SELECT count(*)::int AS n FROM document_chunks WHERE "documentId" = '${sermonId}' AND embedding IS NOT NULL`
     )) as { n: number }[]
     expect(withVectors[0].n).toBe(chunks.length)
   }, 60000)
@@ -278,7 +278,7 @@ describe('the audio pipeline', () => {
 
     // The object is uploaded under the church's own prefix, in the layout the
     // Azure pipeline watches, and the row points at exactly that object.
-    const row = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    const row = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
     expect(row.storageKey).toBe(`churches/${churchId}/sermons/${sermonId}/sunday.mp3`)
     expect(shared.stored.has(row.storageKey)).toBe(true)
     expect(row.mimeType).toBe('audio/mpeg')
@@ -286,7 +286,7 @@ describe('the audio pipeline', () => {
     const transcribedBefore = sharedAi.calls.transcribed
     await drainAll()
 
-    const sermon = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    const sermon = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
     expect(sermon.status).toBe('READY')
     expect(sermon.durationSeconds).toBe(120)
     expect(sharedAi.calls.transcribed).toBeGreaterThan(transcribedBefore)
@@ -315,8 +315,8 @@ describe('takedown', () => {
 
     await drainAll()
 
-    expect(await prisma.sermonChunk.count({ where: { sermonId } })).toBeGreaterThan(0)
-    const before = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    expect(await prisma.documentChunk.count({ where: { documentId: sermonId } })).toBeGreaterThan(0)
+    const before = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
     expect(before.encryptedTranscript).not.toBeNull()
 
     await takedown.takedownSermon({
@@ -327,12 +327,12 @@ describe('takedown', () => {
     })
 
     // Everything derived is gone.
-    expect(await prisma.sermonChunk.count({ where: { sermonId } })).toBe(0)
+    expect(await prisma.documentChunk.count({ where: { documentId: sermonId } })).toBe(0)
     expect(shared.deleted).toContain(before.storageKey)
     expect(shared.stored.has(before.storageKey)).toBe(false)
 
     // The tombstone remains.
-    const after = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    const after = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
     expect(after.status).toBe('TAKEN_DOWN')
     expect(after.encryptedTranscript).toBeNull()
     expect(after.keyVersion).toBeNull()
@@ -380,7 +380,7 @@ describe('failure handling', () => {
     expect(after.status).toBe('QUEUED')
     expect(after.runAfter.getTime()).toBeGreaterThan(Date.now())
 
-    const sermon = await prisma.sermon.findUnique({ where: { id: sermonId } })
+    const sermon = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
     expect(sermon.status).not.toBe('READY')
   }, 60000)
 })

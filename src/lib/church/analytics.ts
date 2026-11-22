@@ -165,7 +165,7 @@ export function suppressEngagement(counts: ChurchEngagementCounts): {
 
 /** Sermons are the church's own uploads, not member data: no suppression. */
 async function sermonsIndexed(churchId: string): Promise<number> {
-  return prisma.sermon.count({ where: { churchId, status: 'READY', takedownAt: null } })
+  return prisma.knowledgeDocument.count({ where: { churchId, status: 'READY', takedownAt: null } })
 }
 
 /** Everything the church dashboard may show about engagement, live. */

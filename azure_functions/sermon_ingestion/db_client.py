@@ -15,7 +15,7 @@ Passages are replaced, not appended, so a retry leaves one set. They are not
 searchable until the app grants READY after its scripture scan.
 
 The connection string is SERMON_INGEST_DATABASE_URL: a role that may only
-SELECT sermons and sermon_jobs and INSERT/DELETE sermon_chunks (SQL in
+SELECT knowledge_documents and sermon_jobs and INSERT/DELETE document_chunks (SQL in
 docs/sermon-ingestion.md), over TLS.
 """
 import math
@@ -79,7 +79,7 @@ def save_chunks(church_id: str, sermon_id: str, chunks: list, connect=psycopg2.c
             with conn.cursor() as cur:
                 cur.execute(
                     'SELECT "churchId"::text, "status"::text, "sourceType"::text '
-                    'FROM "sermons" WHERE "id" = %s::uuid FOR UPDATE',
+                    'FROM "knowledge_documents" WHERE "id" = %s::uuid FOR UPDATE',
                     (sermon_id,),
                 )
                 row = cur.fetchone()
@@ -94,10 +94,10 @@ def save_chunks(church_id: str, sermon_id: str, chunks: list, connect=psycopg2.c
                 if cur.fetchone() is not None:
                     raise OwnershipError("Sermon is owned by the in-app pipeline.")
 
-                cur.execute('DELETE FROM "sermon_chunks" WHERE "sermonId" = %s::uuid', (sermon_id,))
+                cur.execute('DELETE FROM "document_chunks" WHERE "documentId" = %s::uuid', (sermon_id,))
                 for r in rows:
                     cur.execute(
-                        'INSERT INTO "sermon_chunks" ("id", "sermonId", "churchId", "ordinal", "content", "embedding") '
+                        'INSERT INTO "document_chunks" ("id", "documentId", "churchId", "ordinal", "content", "embedding") '
                         "VALUES (%s::uuid, %s::uuid, %s::uuid, %s, %s, %s::vector)",
                         r,
                     )

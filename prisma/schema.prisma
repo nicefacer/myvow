@@ -5042,7 +5042,7 @@ model Church {
   dashboardMetrics   ChurchDashboardMetric[]
   discountCodes      DiscountCode[]
   pastoralExtensions PastoralExtension[]
-  sermons            Sermon[]
+  sermons            KnowledgeDocument[]
 
   businessAssociateAgreements BusinessAssociateAgreement[]
   scimTokens                  ScimToken[]
@@ -5395,8 +5395,8 @@ model KnowledgeOwner {
   displayName String  @db.VarChar(200)
   isActive    Boolean @default(true)
 
-  sermons          Sermon[]
-  sermonChunks     SermonChunk[]
+  documents      KnowledgeDocument[]
+  documentChunks DocumentChunk[]
   traditionProfile OwnerTraditionProfile?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -5565,7 +5565,13 @@ enum SermonJobStatus {
 }
 
 /// A sermon belongs to exactly one church and is never shared with another.
-model Sermon {
+/// One item in a knowledge library: a sermon, a lesson, a book, a paper.
+///
+/// Was `Sermon` until the library stopped being only sermons. The word
+/// survives where it is still correct -- the grounding a member reads, the
+/// sermon-structure rule in the chunker, the church's own upload panel --
+/// because a sermon is still a sermon.
+model KnowledgeDocument {
   id       String @id @default(uuid()) @db.Uuid
   churchId String @db.Uuid
   church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
@@ -5618,7 +5624,7 @@ model Sermon {
 
   lastError String? @db.VarChar(1000)
 
-  chunks      SermonChunk[]
+  chunks      DocumentChunk[]
   attestation SermonAttestation?
   jobs        SermonJob[]
 
@@ -5628,18 +5634,18 @@ model Sermon {
   @@index([churchId, status])
   @@index([ownerId, status])
   @@index([ownerId, kind])
-  @@map("sermons")
+  @@map("knowledge_documents")
 }
 
-/// One passage of a sermon.
+/// One passage of a document.
 ///
 /// churchId is denormalised deliberately: the tenancy filter must not depend
 /// on a join being written correctly at every call site.
-model SermonChunk {
-  id       String @id @default(uuid()) @db.Uuid
-  sermonId String @db.Uuid
-  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
-  churchId String @db.Uuid
+model DocumentChunk {
+  id         String            @id @default(uuid()) @db.Uuid
+  documentId String            @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  churchId   String            @db.Uuid
 
   /// The library this passage belongs to, denormalised like churchId so the
   /// tenancy filter never depends on a join written correctly at a call site.
@@ -5684,18 +5690,18 @@ model SermonChunk {
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  @@unique([sermonId, ordinal])
+  @@unique([documentId, ordinal])
   @@index([churchId])
   @@index([ownerId])
   @@index([scriptureCheckRevision])
-  @@map("sermon_chunks")
+  @@map("document_chunks")
 }
 
 /// Append-only evidence that a named person confirmed the church holds rights.
 model SermonAttestation {
   id       String @id @default(uuid()) @db.Uuid
   sermonId String @unique @db.Uuid
-  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+  sermon   KnowledgeDocument @relation(fields: [sermonId], references: [id], onDelete: Cascade)
 
   attestedByUserId String @db.VarChar(64)
 
@@ -5715,7 +5721,7 @@ model SermonAttestation {
 model SermonJob {
   id       String @id @default(uuid()) @db.Uuid
   sermonId String @db.Uuid
-  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+  sermon   KnowledgeDocument @relation(fields: [sermonId], references: [id], onDelete: Cascade)
 
   kind   SermonJobKind
   status SermonJobStatus @default(QUEUED)

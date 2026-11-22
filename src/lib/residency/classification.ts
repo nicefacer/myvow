@@ -423,8 +423,11 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // circumstances -- a pastor illustrating with "a couple in this church came
   // to me last month" is personal data about identifiable people. It moves
   // with the congregation it belongs to.
-  Sermon: 'REGIONAL',
-  SermonChunk: 'REGIONAL',
+  // Was Sermon and SermonChunk until the library stopped holding only
+  // sermons; the classification is unchanged, because what the rows describe
+  // is unchanged.
+  KnowledgeDocument: 'REGIONAL',
+  DocumentChunk: 'REGIONAL',
   // Names the person who attested and is legal evidence about them.
   SermonAttestation: 'REGIONAL',
   // Points at one church's sermon and nothing else.

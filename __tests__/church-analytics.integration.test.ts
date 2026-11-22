@@ -242,7 +242,7 @@ beforeAll(async () => {
     ['pending', 'PENDING', null],
     ['taken down', 'READY', new Date()],
   ] as const) {
-    await prisma.sermon.create({
+    await prisma.knowledgeDocument.create({
       data: {
         churchId: churchA,
         ownerId: await ownerForChurch(churchA),

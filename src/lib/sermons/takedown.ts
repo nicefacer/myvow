@@ -25,7 +25,7 @@ export async function takedownSermon(input: {
   requester: string
   blob: BlobPort
 }): Promise<void> {
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: input.sermonId },
     select: { id: true, churchId: true, storageKey: true, status: true },
   })
@@ -33,7 +33,7 @@ export async function takedownSermon(input: {
 
   // Status first, so the sermon stops being searchable immediately rather than
   // after the purge finishes.
-  await prisma.sermon.update({
+  await prisma.knowledgeDocument.update({
     where: { id: sermon.id },
     data: {
       status: 'TAKEN_DOWN',
@@ -49,9 +49,9 @@ export async function takedownSermon(input: {
     data: { status: 'FAILED', lastError: 'Cancelled: sermon taken down.' },
   })
 
-  await prisma.sermonChunk.deleteMany({ where: { sermonId: sermon.id } })
+  await prisma.documentChunk.deleteMany({ where: { documentId: sermon.id } })
 
-  await prisma.sermon.update({
+  await prisma.knowledgeDocument.update({
     where: { id: sermon.id },
     data: { encryptedTranscript: null, keyVersion: null },
   })

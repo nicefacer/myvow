@@ -45,7 +45,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ churchI
   const auth = await requireChurchAdmin(churchId)
   if ('error' in auth) return auth.error
 
-  const sermons = await prisma.sermon.findMany({
+  const sermons = await prisma.knowledgeDocument.findMany({
     where: { churchId },
     orderBy: { createdAt: 'desc' },
     take: 200,

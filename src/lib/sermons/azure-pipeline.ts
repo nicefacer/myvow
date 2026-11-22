@@ -2,7 +2,7 @@
  * Progress reports from the Azure Functions sermon pipeline.
  *
  * The Function transcribes and embeds a sermon outside this app and writes its
- * passages straight into sermon_chunks. This file is the only way it can move
+ * passages straight into document_chunks. This file is the only way it can move
  * a sermon's status, and READY -- the status that makes passages searchable --
  * is granted only after this app has checked what the Function wrote:
  *
@@ -96,7 +96,7 @@ export async function applyAzureSermonUpdate(
     return { http: 409, body: { applied: false, reason: 'The Azure pipeline is not enabled.' } }
   }
 
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: update.sermonId },
     select: { id: true, churchId: true, status: true, sourceType: true, storageKey: true },
   })
@@ -109,7 +109,7 @@ export async function applyAzureSermonUpdate(
   if (sermon.status === 'TAKEN_DOWN') {
     // The Function may have written passages after the takedown purged them.
     // The takedown's promise wins.
-    await prisma.sermonChunk.deleteMany({ where: { sermonId: sermon.id } })
+    await prisma.documentChunk.deleteMany({ where: { documentId: sermon.id } })
     return { http: 200, body: { status: 'TAKEN_DOWN', applied: false, reason: 'Sermon was taken down.' } }
   }
 
@@ -135,7 +135,7 @@ export async function applyAzureSermonUpdate(
   }
 
   if (update.status === 'FAILED') {
-    const res = await prisma.sermon.updateMany({
+    const res = await prisma.knowledgeDocument.updateMany({
       where: { id: sermon.id, status: { notIn: ['READY', 'TAKEN_DOWN'] } },
       data: { status: 'FAILED', lastError: update.error.slice(0, 1000) },
     })
@@ -164,7 +164,7 @@ export async function applyAzureSermonUpdate(
   // place, they would look to finalizePendingAzureSermons like a finished run
   // and could be promoted while the new attempt is still writing.
   const res = await prisma.$transaction(async (tx) => {
-    const moved = await tx.sermon.updateMany({
+    const moved = await tx.knowledgeDocument.updateMany({
       where: { id: sermon.id, status: sermon.status },
       data: {
         status: update.status,
@@ -172,7 +172,7 @@ export async function applyAzureSermonUpdate(
       },
     })
     if (restart && moved.count > 0) {
-      await tx.sermonChunk.deleteMany({ where: { sermonId: sermon.id } })
+      await tx.documentChunk.deleteMany({ where: { documentId: sermon.id } })
     }
     return moved
   })
@@ -196,7 +196,7 @@ async function requestReady(
 
   // Stored first: it is what the church's report and the cron's retry need,
   // and storing it is harmless if READY is then refused.
-  await prisma.sermon.updateMany({
+  await prisma.knowledgeDocument.updateMany({
     where: { id: sermon.id, status: 'EMBEDDING' },
     data: {
       encryptedTranscript: encryptToBytes(update.transcript),
@@ -216,7 +216,7 @@ export async function finalizeAzureSermon(
   sermonId: string,
   deps: AzurePipelineDeps = {}
 ): Promise<UpdateOutcome> {
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: sermonId },
     select: { id: true, churchId: true, status: true, encryptedTranscript: true },
   })
@@ -225,8 +225,8 @@ export async function finalizeAzureSermon(
     return { http: 409, body: { status: sermon.status, applied: false, reason: 'Not awaiting READY.' } }
   }
 
-  const chunks = await prisma.sermonChunk.findMany({
-    where: { sermonId },
+  const chunks = await prisma.documentChunk.findMany({
+    where: { documentId: sermonId },
     select: { id: true, churchId: true },
   })
   if (chunks.length === 0) {
@@ -234,12 +234,12 @@ export async function finalizeAzureSermon(
   }
   if (chunks.some((c) => c.churchId !== sermon.churchId)) {
     // Another church's id on this sermon's passages. Removed, never searchable.
-    await prisma.sermonChunk.deleteMany({ where: { sermonId } })
+    await prisma.documentChunk.deleteMany({ where: { documentId: sermonId } })
     return fail(sermonId, 'Passages were written under the wrong church and were removed.')
   }
   const missing = await prisma.$queryRaw<{ n: bigint }[]>`
-    SELECT COUNT(*)::bigint AS n FROM "sermon_chunks"
-    WHERE "sermonId" = ${sermonId}::uuid AND "embedding" IS NULL
+    SELECT COUNT(*)::bigint AS n FROM "document_chunks"
+    WHERE "documentId" = ${sermonId}::uuid AND "embedding" IS NULL
   `
   if (Number(missing[0]?.n ?? 0) > 0) {
     return fail(sermonId, 'Some passages were stored without an embedding.')
@@ -253,9 +253,9 @@ export async function finalizeAzureSermon(
     return pending('Scripture check could not run; the sermon-jobs cron will retry.')
   }
 
-  const unchecked = await prisma.sermonChunk.count({
+  const unchecked = await prisma.documentChunk.count({
     where: {
-      sermonId,
+      documentId: sermonId,
       OR: [
         { scriptureCheckRevision: null },
         { scriptureCheckRevision: { lt: SCRIPTURE_CHECK_REVISION } },
@@ -267,14 +267,14 @@ export async function finalizeAzureSermon(
   }
 
   // Conditional: a takedown between the checks and here must win.
-  const promoted = await prisma.sermon.updateMany({
+  const promoted = await prisma.knowledgeDocument.updateMany({
     where: { id: sermonId, status: 'EMBEDDING' },
     data: { status: 'READY', lastError: null },
   })
   if (promoted.count === 0) {
-    const now = await prisma.sermon.findUnique({ where: { id: sermonId }, select: { status: true } })
+    const now = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId }, select: { status: true } })
     if (now?.status === 'TAKEN_DOWN') {
-      await prisma.sermonChunk.deleteMany({ where: { sermonId } })
+      await prisma.documentChunk.deleteMany({ where: { documentId: sermonId } })
     }
     return { http: 409, body: { status: now?.status, applied: false, reason: 'Sermon changed concurrently.' } }
   }
@@ -287,7 +287,7 @@ function pending(reason: string): UpdateOutcome {
 }
 
 async function fail(sermonId: string, reason: string): Promise<UpdateOutcome> {
-  await prisma.sermon.updateMany({
+  await prisma.knowledgeDocument.updateMany({
     where: { id: sermonId, status: { notIn: ['READY', 'TAKEN_DOWN'] } },
     data: { status: 'FAILED', lastError: reason },
   })
@@ -303,7 +303,7 @@ export async function finalizePendingAzureSermons(
   opts: { max?: number; lookupVerses?: VerseLookup; now?: Date } = {}
 ): Promise<{ promoted: number; waiting: number; stalled: number }> {
   const stalled = await failStalledAzureSermons(opts.now ?? new Date())
-  const candidates = await prisma.sermon.findMany({
+  const candidates = await prisma.knowledgeDocument.findMany({
     where: {
       status: 'EMBEDDING',
       sourceType: 'AUDIO',
@@ -346,14 +346,14 @@ async function failStalledAzureSermons(now: Date): Promise<number> {
   if (audioPipeline() !== 'azure-functions') return 0
   const before = new Date(now.getTime() - AZURE_STALL_AFTER_MS)
   const base = { sourceType: 'AUDIO' as const, jobs: { none: {} }, updatedAt: { lt: before } }
-  const neverStarted = await prisma.sermon.updateMany({
+  const neverStarted = await prisma.knowledgeDocument.updateMany({
     where: { ...base, status: 'PENDING', storageKey: { not: null } },
     data: {
       status: 'FAILED',
       lastError: 'The Azure pipeline never picked this sermon up. Check the Event Grid subscription, then upload again.',
     },
   })
-  const stopped = await prisma.sermon.updateMany({
+  const stopped = await prisma.knowledgeDocument.updateMany({
     where: {
       ...base,
       OR: [

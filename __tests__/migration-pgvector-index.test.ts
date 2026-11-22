@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 
 /**
- * The pgvector index on sermon_chunks lives only in a migration: Prisma's
+ * The pgvector index on document_chunks lives only in a migration: Prisma's
  * @@index cannot express ivfflat, so `prisma migrate diff` proposes dropping it
  * on every run and the drop has to be removed from each generated file by hand.
  *
@@ -26,7 +26,21 @@ import path from 'path'
  */
 
 const MIGRATIONS_DIR = path.join(process.cwd(), 'prisma', 'migrations')
-const INDEX = 'sermon_chunks_embedding_idx'
+/**
+ * The index has had two names.
+ *
+ * 20261122140000 renamed sermon_chunks to document_chunks and the index with
+ * it, so every migration before that point names it the old way and every one
+ * after names it the new way. Both are the same index, and the invariant
+ * below -- no migration may leave it dropped -- has to hold across the rename.
+ *
+ * The migrations themselves are untouched: a migration describes the schema
+ * at ITS point in history, and rewriting one to use a name that did not exist
+ * yet would make the history a lie.
+ */
+const INDEX_NAMES = ['sermon_chunks_embedding_idx', 'document_chunks_embedding_idx'] as const
+const INDEX = 'document_chunks_embedding_idx'
+const ANY_INDEX = `(?:${INDEX_NAMES.join('|')})`
 
 /** Every migration.sql, with SQL line comments removed. */
 function migrations(): { name: string; sql: string }[] {
@@ -47,14 +61,14 @@ function migrations(): { name: string; sql: string }[] {
     })
 }
 
-describe('sermon_chunks pgvector index', () => {
+describe('document_chunks pgvector index', () => {
   it('finds the migration history', () => {
     // Guards the tests below against passing because nothing was read.
     expect(migrations().length).toBeGreaterThan(40)
   })
 
-  const DROP = new RegExp(`DROP\\s+INDEX[^;]*${INDEX}`, 'i')
-  const CREATE = new RegExp(`CREATE\\s+INDEX\\s+"${INDEX}"`, 'i')
+  const DROP = new RegExp(`DROP\\s+INDEX[^;]*${ANY_INDEX}`, 'i')
+  const CREATE = new RegExp(`CREATE\\s+INDEX\\s+"${ANY_INDEX}"`, 'i')
 
   it('REGRESSION: no migration leaves the index dropped', () => {
     // A migration that drops the index must recreate it in the same file. An
@@ -81,13 +95,17 @@ describe('sermon_chunks pgvector index', () => {
     // create -- including a re-index -- uses the same method and opclass, so
     // retrieval behaves identically at any vector width.
     expect(creating.map(({ name }) => name)).toContain('20260909000000_add_sermon_ingestion')
+    // Matched as a pattern rather than a literal because the index and its
+    // table were renamed partway through the history. The method, the opclass
+    // and the list count are what must not vary: they are what make retrieval
+    // behave identically at any vector width.
+    const SHAPE = new RegExp(
+      `CREATE INDEX "${ANY_INDEX}" ON "(?:sermon_chunks|document_chunks)" ` +
+        `USING ivfflat \\("embedding" vector_cosine_ops\\) WITH \\(lists = 100\\);`,
+      'i'
+    )
     for (const { name, sql } of creating) {
-      expect({ name, uses: sql.replace(/\s+/g, ' ') }).toEqual({
-        name,
-        uses: expect.stringContaining(
-          `CREATE INDEX "${INDEX}" ON "sermon_chunks" USING ivfflat ("embedding" vector_cosine_ops) WITH (lists = 100);`
-        ),
-      })
+      expect({ name, shaped: SHAPE.test(sql.replace(/\s+/g, ' ')) }).toEqual({ name, shaped: true })
     }
   })
 })

@@ -48,7 +48,7 @@ async function library(): Promise<{ churchId: string; ownerId: string }> {
 
 async function document(over: Record<string, unknown> = {}) {
   const { churchId, ownerId } = await library()
-  return prisma.sermon.create({
+  return prisma.knowledgeDocument.create({
     data: {
       churchId,
       ownerId,
@@ -107,9 +107,9 @@ describe('what a document is, and what the pipeline does with it', () => {
 describe('a passage says where it is, once', () => {
   async function chunk(over: Record<string, unknown>) {
     const doc = await document()
-    return prisma.sermonChunk.create({
+    return prisma.documentChunk.create({
       data: {
-        sermonId: doc.id,
+        documentId: doc.id,
         churchId: doc.churchId,
         ownerId: doc.ownerId,
         ordinal: 0,
@@ -132,7 +132,7 @@ describe('a passage says where it is, once', () => {
   // a member is told where to look.
   it('REGRESSION: refuses a passage that claims both a page and a timestamp', async () => {
     await expect(chunk({ pageNumber: 42, startsAtSeconds: 905 })).rejects.toThrow(
-      /sermon_chunks_one_locator/
+      /document_chunks_one_locator/
     )
   })
 

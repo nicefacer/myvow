@@ -44,8 +44,15 @@ import { decryptFromBytes } from '@/lib/encryption'
  * Bump whenever sermon-scan.ts or quotes.ts changes what it finds. Every
  * passage checked under an older revision is then re-checked by the sweep,
  * so the church's report never reflects a checker that no longer runs.
+ *
+ * 2 (2026-11-22): the scanner resolves books within a canon now
+ * (Phase B Task 5), so a passage checked under revision 1 was judged against
+ * the 66-book list whatever its library reads. For a Protestant library the
+ * verdicts are identical; for any other, a deuterocanonical citation was
+ * recorded as unresolvable and would stay that way in the stored findings
+ * until the sweep re-judges it.
  */
-export const SCRIPTURE_CHECK_REVISION = 1
+export const SCRIPTURE_CHECK_REVISION = 2
 
 /** Sermons re-checked per sweep, so one cron call stays short. */
 export const SWEEP_MAX_SERMONS = 25
@@ -155,14 +162,14 @@ export async function checkSermonScripture(
   sermonId: string,
   opts: { lookup?: VerseLookup; transcript?: string | null } = {}
 ): Promise<{ passages: number; findings: number }> {
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: sermonId },
     select: { id: true, takedownAt: true, encryptedTranscript: true },
   })
   if (!sermon || sermon.takedownAt) return { passages: 0, findings: 0 }
 
-  const chunks = await prisma.sermonChunk.findMany({
-    where: { sermonId },
+  const chunks = await prisma.documentChunk.findMany({
+    where: { documentId: sermonId },
     orderBy: { ordinal: 'asc' },
     select: { id: true, ordinal: true, content: true },
   })
@@ -191,7 +198,7 @@ export async function checkSermonScripture(
       findings += found.length
       // updateMany, not update: a re-embed may have replaced these rows
       // since they were read, and a vanished row is not an error here.
-      return prisma.sermonChunk.updateMany({
+      return prisma.documentChunk.updateMany({
         where: { id: c.id },
         data: {
           scriptureFindings: found.map((f) => ({ ...f })),
@@ -220,16 +227,16 @@ const STALE = {
 export async function checkPendingSermonScripture(
   opts: { maxSermons?: number; lookup?: VerseLookup } = {}
 ): Promise<{ checked: number; failed: number }> {
-  const pending = await prisma.sermonChunk.findMany({
-    where: { ...STALE, sermon: { takedownAt: null } },
-    select: { sermonId: true },
-    distinct: ['sermonId'],
+  const pending = await prisma.documentChunk.findMany({
+    where: { ...STALE, document: { takedownAt: null } },
+    select: { documentId: true },
+    distinct: ['documentId'],
     take: opts.maxSermons ?? SWEEP_MAX_SERMONS,
   })
 
   let checked = 0
   let failed = 0
-  for (const { sermonId } of pending) {
+  for (const { documentId: sermonId } of pending) {
     try {
       await checkSermonScripture(sermonId, { lookup: opts.lookup })
       checked += 1
@@ -267,21 +274,21 @@ export async function sermonScriptureReport(
 ): Promise<Map<string, SermonScriptureReport>> {
   const scope = {
     churchId,
-    sermon: { churchId, takedownAt: null },
+    document: { churchId, takedownAt: null },
     ...(sermonIds ? { sermonId: { in: sermonIds } } : {}),
   }
 
   const [all, stale, flagged] = await Promise.all([
-    prisma.sermonChunk.groupBy({ by: ['sermonId'], where: scope, _count: { _all: true } }),
-    prisma.sermonChunk.groupBy({ by: ['sermonId'], where: { ...scope, ...STALE }, _count: { _all: true } }),
-    prisma.sermonChunk.findMany({
+    prisma.documentChunk.groupBy({ by: ['documentId'], where: scope, _count: { _all: true } }),
+    prisma.documentChunk.groupBy({ by: ['documentId'], where: { ...scope, ...STALE }, _count: { _all: true } }),
+    prisma.documentChunk.findMany({
       where: { ...scope, scriptureFindingCount: { gt: 0 } },
-      orderBy: [{ sermonId: 'asc' }, { ordinal: 'asc' }],
-      select: { sermonId: true, scriptureFindings: true },
+      orderBy: [{ documentId: 'asc' }, { ordinal: 'asc' }],
+      select: { documentId: true, scriptureFindings: true },
     }),
   ])
 
-  const pending = new Set(stale.map((s) => s.sermonId))
+  const pending = new Set(stale.map((s) => s.documentId))
   const found = new Map<string, Map<string, { kind: SermonFindingKind; citation: string; excerpt: string }>>()
   for (const row of flagged) {
     let list: ChunkFinding[]
@@ -292,7 +299,7 @@ export async function sermonScriptureReport(
       // rather than show the sermon as clear.
       list = [{ kind: 'WORDING_MISMATCH', citation: 'unknown', excerpt: 'A passage could not be read back.', at: 0 }]
     }
-    const bySermon = found.get(row.sermonId) ?? new Map()
+    const bySermon = found.get(row.documentId) ?? new Map()
     // Passages overlap, so one misquote is often stored on two of them.
     for (const f of list) {
       bySermon.set(`${f.kind}|${f.citation}|${f.excerpt}`, {
@@ -301,11 +308,11 @@ export async function sermonScriptureReport(
         excerpt: f.excerpt,
       })
     }
-    found.set(row.sermonId, bySermon)
+    found.set(row.documentId, bySermon)
   }
 
   const out = new Map<string, SermonScriptureReport>()
-  for (const { sermonId } of all) {
+  for (const { documentId: sermonId } of all) {
     const list = Array.from(found.get(sermonId)?.values() ?? [])
     out.set(sermonId, {
       status: list.length > 0 ? 'NEEDS_REVIEW' : pending.has(sermonId) ? 'PENDING' : 'CLEAR',

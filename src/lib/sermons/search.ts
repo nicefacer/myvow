@@ -12,7 +12,7 @@
  *
  * Two deliberate choices:
  *
- * The filter is applied to sermon_chunks.ownerId -- the denormalised column
+ * The filter is applied to document_chunks.ownerId -- the denormalised column
  * -- rather than reached through a join, so no call site can omit it and no
  * later query rewrite can drop it silently. The column is maintained by the
  * sermon_chunks_owner_derived trigger rather than by whoever inserts, so a
@@ -84,16 +84,16 @@ export async function searchSermons(input: {
   // taken-down one is unreachable from the moment of takedown.
   const rows = await prisma.$queryRaw<Array<SermonHit & { storedFindings: unknown }>>(Prisma.sql`
     SELECT
-      c."sermonId"                            AS "sermonId",
+      c."documentId"                          AS "sermonId",
       s."title"                               AS "sermonTitle",
       s."author"                              AS "author",
       c."ordinal"                             AS "ordinal",
       c."content"                             AS "content",
       c."scriptureFindings"                   AS "storedFindings",
       1 - (c."embedding" <=> ${vector}::vector) AS "similarity"
-    FROM "sermon_chunks" c
-    JOIN "sermons" s
-      ON s."id" = c."sermonId"
+    FROM "document_chunks" c
+    JOIN "knowledge_documents" s
+      ON s."id" = c."documentId"
      AND s."ownerId" = ${input.ownerId}::uuid
     WHERE c."ownerId" = ${input.ownerId}::uuid
       AND s."status" = 'READY'::"SermonStatus"
