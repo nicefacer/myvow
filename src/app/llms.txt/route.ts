@@ -56,6 +56,8 @@ const SECTIONS: { heading: string; links: [path: string, label: string, note: st
       ['/privacy', 'Privacy policy', 'What is collected and why'],
       ['/site-terms', 'Site terms', 'Terms of use for this website, including Section 4 on automated collection'],
       ['/refund', 'Refund policy', 'Refunds for courses, sessions and products'],
+      ['/help', 'Myvow Help Center', 'Step-by-step guides to every MyVow feature, and every support channel'],
+      ['/help/contact', 'Contact support', 'Live chat, tickets, email, WhatsApp and Telegram'],
       ['/contact', 'Contact', 'How to reach MyVow'],
     ],
   },
