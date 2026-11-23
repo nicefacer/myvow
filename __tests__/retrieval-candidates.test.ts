@@ -25,10 +25,18 @@ function mockHits(hits: SermonHit[]) {
   ;(searchSermons as jest.Mock).mockResolvedValue(hits)
 }
 
+const ORIGINAL_ENV = process.env
+
 describe('sermonCandidates', () => {
   beforeEach(() => {
+    process.env = { ...ORIGINAL_ENV }
+    delete process.env.RETRIEVAL_CANDIDATE_POOL
     jest.clearAllMocks()
     mockHits([])
+  })
+
+  afterEach(() => {
+    process.env = ORIGINAL_ENV
   })
 
   it('asks searchSermons for the whole candidate pool, not the final k', async () => {
@@ -53,14 +61,17 @@ describe('sermonCandidates', () => {
   })
 
   it('preserves the order searchSermons returned', async () => {
-    // Scores are deliberately out of order and the texts are not alphabetical,
-    // so a stage that sorts by score or by text would fail this test.
+    // Scores run 0.4, 0.9, 0.6: neither ascending nor descending. Texts run
+    // b, a, c: not alphabetical. Any sort by score (asc 'b,c,a', desc 'a,c,b')
+    // or by text (asc 'a,b,c', desc 'c,b,a') yields a different order, so only
+    // preserving the input order passes.
     mockHits([
       { ...hit, content: 'b', similarity: 0.4 },
       { ...hit, content: 'a', similarity: 0.9 },
+      { ...hit, content: 'c', similarity: 0.6 },
     ])
     const out = await sermonCandidates({ churchId: CHURCH, queryEmbedding: VEC })
-    expect(out.map((c) => c.text)).toEqual(['b', 'a'])
+    expect(out.map((c) => c.text)).toEqual(['b', 'a', 'c'])
   })
 
   it('returns an empty list for a church with nothing ingested', async () => {
