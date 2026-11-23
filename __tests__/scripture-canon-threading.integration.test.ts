@@ -279,3 +279,132 @@ describe('the profile cannot name an edition of another canon', () => {
     ).rejects.toThrow()
   })
 })
+
+/**
+ * The ingest side of the same agreement, which was missing.
+ *
+ * The tests above cover the answering path: the allowlist, the corpus filter,
+ * the verse lookup and the verifier all agree about which Bible a turn is
+ * checked against. The storing and retrieving path did not. The scanner has
+ * accepted a canon since Phase B, but nothing on that path passed one, so
+ * every passage was judged against the 66-book list whatever its library
+ * reads.
+ *
+ * What that cost a parish, concretely: a sermon quoting Sirach 3:12 faithfully
+ * had the citation recorded as unresolvable at ingest, and the sentence
+ * carrying it cut out of the passage on the way out of search. The answering
+ * path would have accepted the same words. So the two halves disagreed, the
+ * member saw teaching with a hole in it, and the church's own report said the
+ * passage needed review -- for quoting its own Bible correctly.
+ *
+ * Both halves are asserted here, because they fail independently: the check
+ * writes the findings and the screen applies them, and threading the canon
+ * into one and not the other leaves the bug in place with half the evidence
+ * pointing the other way.
+ */
+describe('a deuterocanonical citation through ingest and retrieval', () => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const check = require('@/lib/sermons/scripture-check')
+  const search = require('@/lib/sermons/search')
+  const { makeIndexable } = require('./helpers/indexable-document')
+  const { EMBEDDING_DIMENSIONS } = require('@/lib/sermons/embedding-config')
+  /* eslint-enable @typescript-eslint/no-var-requires */
+
+  const PASSAGE = `Sirach 3:12 says "${SIRACH_312}" Honour your parents while you can.`
+  const QUERY = new Array(EMBEDDING_DIMENSIONS).fill(0)
+  QUERY[0] = 1
+
+  async function parishSermon(ownerId: string): Promise<{ sermonId: string; churchId: string }> {
+    const row = await prisma.knowledgeOwner.findUnique({
+      where: { id: ownerId },
+      select: { churchId: true },
+    })
+    const churchId = row.churchId as string
+    const sermon = await prisma.knowledgeDocument.create({
+      data: {
+        churchId,
+        ownerId,
+        title: `Honour your father ${suffix()}`,
+        author: 'Fr Test',
+        sourceType: 'TEXT',
+        status: 'READY',
+      },
+      select: { id: true },
+    })
+    await makeIndexable(prisma, sermon.id)
+    const chunk = await prisma.documentChunk.create({
+      data: { documentId: sermon.id, churchId, ownerId, ordinal: 0, content: PASSAGE },
+      select: { id: true },
+    })
+    await prisma.$executeRawUnsafe(
+      `UPDATE document_chunks SET embedding = '[${QUERY.join(',')}]'::vector WHERE id = $1::uuid`,
+      chunk.id
+    )
+    return { sermonId: sermon.id, churchId }
+  }
+
+  it('REGRESSION: the check records no finding against a parish quoting Sirach faithfully', async () => {
+    const ownerId = await catholicLibrary()
+    const { sermonId } = await parishSermon(ownerId)
+
+    const result = await check.checkSermonScripture(sermonId)
+    expect(result.passages).toBe(1)
+    // Before the canon reached this path: one UNRESOLVED_CITATION, because
+    // Sirach is not one of the 66 books the default list knows.
+    expect(result.findings).toBe(0)
+
+    const stored = await prisma.documentChunk.findFirst({
+      where: { documentId: sermonId },
+      select: { scriptureFindings: true, scriptureFindingCount: true },
+    })
+    expect(stored.scriptureFindingCount).toBe(0)
+    expect(stored.scriptureFindings).toEqual([])
+  })
+
+  it('REGRESSION: the parish gets its own sentence back out of search, Sirach and all', async () => {
+    const ownerId = await catholicLibrary()
+    const { sermonId } = await parishSermon(ownerId)
+    await check.checkSermonScripture(sermonId)
+
+    const hits = await search.searchSermons({
+      ownerId,
+      queryEmbedding: QUERY,
+      queryText: 'honour your father Sirach',
+      limit: 5,
+    })
+    const hit = hits.find((h: { sermonId: string }) => h.sermonId === sermonId)
+    expect(hit).toBeDefined()
+    // The whole sentence, not the passage with its citation cut away.
+    expect(hit.content).toContain('Sirach 3:12')
+    expect(hit.content).toContain(SIRACH_312)
+  })
+
+  // The guardrail has to keep working for the library that reads a canon
+  // without Sirach in it. Threading the canon must not have turned the check
+  // into a check of nothing.
+  it('REGRESSION: a Protestant library still has an unresolvable Sirach citation cut', async () => {
+    const church = await prisma.church.create({
+      data: { name: `Chapel ${suffix()}`, slug: `c-${suffix()}` },
+      select: { id: true },
+    })
+    const ownerId = await owner.ownerForChurch(church.id)
+    // No tradition profile: the platform's own canon, which has 66 books.
+    const { sermonId } = await parishSermon(ownerId)
+
+    const result = await check.checkSermonScripture(sermonId)
+    expect(result.findings).toBeGreaterThan(0)
+
+    const hits = await search.searchSermons({
+      ownerId,
+      queryEmbedding: QUERY,
+      queryText: 'honour your father Sirach',
+      limit: 5,
+    })
+    const hit = hits.find((h: { sermonId: string }) => h.sermonId === sermonId)
+    // The teaching survives; the sentence carrying the citation this library
+    // cannot vouch for does not.
+    expect(hit).toBeDefined()
+    expect(hit.content).not.toContain(SIRACH_312)
+    expect(hit.content).toContain('Honour your parents while you can.')
+  })
+})

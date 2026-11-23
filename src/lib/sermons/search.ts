@@ -45,6 +45,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { screenSermonPassages, type VerseLookup } from '@/lib/sermons/scripture-check'
+import { scriptureContextFor } from '@/lib/knowledge/tradition'
 
 /** Which retrieval path found a passage. More than one is the common case. */
 export type SearchArm = 'vector' | 'keyword'
@@ -336,7 +337,15 @@ export async function searchSermons(input: {
     { arm: 'keyword', rows: keyword },
   ]).slice(0, limit)
 
+  // Screened against the library's OWN canon AND edition, resolved here rather
+  // than taken as arguments: this function already knows which library it is
+  // searching, and a context passed in is a thing that can disagree with it.
+  // Without this the screening ran against the 66-book list and the platform's
+  // edition whatever the library read, so a Catholic library's faithful Sirach
+  // quotation was cut out of its own passage.
+  //
   // A passage left with nothing after screening is dropped, so a caller may
   // receive fewer hits than the limit.
-  return screenSermonPassages(fused, input.lookupVerses)
+  const scripture = await scriptureContextFor(input.ownerId)
+  return screenSermonPassages(fused, { lookup: input.lookupVerses, scripture })
 }

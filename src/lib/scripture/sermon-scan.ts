@@ -293,7 +293,8 @@ export interface ChunkFinding {
 export function planChunkFindings(
   transcript: string | null,
   chunks: Array<{ ordinal: number; content: string }>,
-  verses: Map<string, string>
+  verses: Map<string, string>,
+  canon: CanonId = PLATFORM_CANON
 ): Map<number, ChunkFinding[]> {
   const out = new Map<number, ChunkFinding[]>()
   for (const c of chunks) out.set(c.ordinal, [])
@@ -302,7 +303,7 @@ export function planChunkFindings(
     for (const c of chunks) {
       out.set(
         c.ordinal,
-        scanSermonText(c.content, verses).map((f) => ({
+        scanSermonText(c.content, verses, canon).map((f) => ({
           kind: f.kind,
           citation: f.citation,
           excerpt: f.excerpt,
@@ -326,7 +327,7 @@ export function planChunkFindings(
     from = at + 1
   }
 
-  for (const f of scanSermonText(normalised, verses)) {
+  for (const f of scanSermonText(normalised, verses, canon)) {
     const sentence = sentenceRange(normalised, f.start)
     for (const c of located) {
       if (sentence.end <= c.start || sentence.start >= c.end) continue
