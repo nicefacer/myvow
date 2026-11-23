@@ -87,6 +87,21 @@ const STAFF_ONLY: readonly AdminPagePortal[] = ['STAFF']
 const BOTH_PORTALS: readonly AdminPagePortal[] = ['STAFF', 'VOLUNTEER']
 
 export const ADMIN_PAGES: readonly AdminPage[] = [
+  {
+    key: 'knowledge-review',
+    href: '/admin/knowledge-review',
+    label: 'Knowledge: Submission Review',
+    description:
+      'Documents awaiting approval before they can be indexed, with the rights each uploader granted.',
+    icon: 'FileCheck',
+    dataPaths: ['/api/admin/knowledge-review'],
+    portals: STAFF_ONLY,
+    wired: true,
+    // The page calls requireAdminPage and the route calls adminPageActorFrom,
+    // so a grant here is what admits a reviewer and unticking one removes
+    // their access.
+    grantEnforced: true,
+  },
   // Round one: broken for the people they were built for today, so wiring
   // these takes nobody's access away.
   {

@@ -29,15 +29,48 @@ import { prisma } from '@/lib/prisma'
 import { COMPANY } from '@/lib/company'
 import { hashTerms } from '@/lib/pricing/rosca'
 
-export const RIGHTS_TERMS_VERSION = 2
+// 3: the individual's wording was ungrammatical ("You confirms ... material
+// it uploads"). The text an uploader accepts changed, so the version did too;
+// grants already stored keep the version they were accepted under, which is
+// what makes them evidence of what that person actually read.
+export const RIGHTS_TERMS_VERSION = 3
 
 /** What the uploader is called in the terms, by owner kind. */
 export type UploaderKind = 'CHURCH' | 'INSTITUTION' | 'INDIVIDUAL'
 
-function uploaderNoun(kind: UploaderKind): string {
-  if (kind === 'CHURCH') return 'The church named above'
-  if (kind === 'INSTITUTION') return 'The institution named above'
-  return 'You'
+/**
+ * How the terms address one kind of uploader, with verbs that agree.
+ *
+ * A single noun is not enough: an institution is "it" and takes "confirms",
+ * a person is "you" and takes "confirm". Carrying the agreeing forms together
+ * is what stops the two being combined into "You confirms ... material it
+ * uploads", which is what version 2 said to every individual who signed it.
+ */
+type Voice = {
+  subject: string
+  pronoun: string
+  confirms: string
+  accepts: string
+  uploads: string
+}
+
+function voiceFor(kind: UploaderKind): Voice {
+  if (kind === 'INDIVIDUAL') {
+    return {
+      subject: 'You',
+      pronoun: 'you',
+      confirms: 'confirm',
+      accepts: 'accept',
+      uploads: 'upload',
+    }
+  }
+  return {
+    subject: kind === 'CHURCH' ? 'The church named above' : 'The institution named above',
+    pronoun: 'it',
+    confirms: 'confirms',
+    accepts: 'accepts',
+    uploads: 'uploads',
+  }
 }
 
 /**
@@ -48,19 +81,23 @@ function uploaderNoun(kind: UploaderKind): string {
  * and a terms document naming the wrong entity protects nobody.
  */
 export function buildRightsTerms(input: { uploaderName: string; kind: UploaderKind }): string {
-  const who = uploaderNoun(input.kind)
+  const v = voiceFor(input.kind)
   const company = `${COMPANY.legalName}`
 
+  // Phrased with a gerund ("confirms holding") rather than a subordinate
+  // clause ("confirms that it holds") so the sentence needs one agreeing verb
+  // instead of three, and so has/have does not appear at all.
   return [
     `Uploader: ${input.uploaderName}`,
     '',
-    `${who} confirms that it holds, or has written permission from the rights`,
-    'holder for, every document it uploads, including any guest preaching,',
-    'music, quotations, images or third-party material the document contains.',
+    `${v.subject} ${v.confirms} holding, or having written permission from the`,
+    `rights holder for, every document ${v.pronoun} ${v.uploads}, including any guest`,
+    'preaching, music, quotations, images or third-party material the document',
+    'contains.',
     '',
-    `${who} accepts responsibility for any copyright claim arising from`,
-    'material it uploads, whether or not that material is later approved by a',
-    `reviewer, and will indemnify ${company} against any such claim.`,
+    `${v.subject} ${v.accepts} responsibility for any copyright claim arising from`,
+    `material ${v.pronoun} ${v.uploads}, whether or not that material is later approved`,
+    `by a reviewer, and will indemnify ${company} against any such claim.`,
     '',
     'Approval by a reviewer records only that a submission appeared proper. It',
     'does not verify ownership and does not transfer responsibility for',

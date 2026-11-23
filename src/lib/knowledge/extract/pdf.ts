@@ -25,7 +25,10 @@ import {
   type ExtractedPage,
 } from '@/lib/knowledge/extract/types'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+// pdf.js is loaded through a bare require below, so its document and page
+// handles arrive untyped and are annotated `any` where they are held. The
+// shapes this file actually reads are named properly instead (PdfTextItem),
+// which is where a wrong assumption would bite.
 type PdfTextItem = { str?: string; hasEOL?: boolean }
 
 /**
@@ -133,4 +136,3 @@ export async function extractPdf(buf: Buffer): Promise<ExtractedDocument> {
     looksScanned: perPage < EXTRACTION_LIMITS.scannedCharsPerPage,
   }
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */

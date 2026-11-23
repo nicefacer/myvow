@@ -123,10 +123,16 @@ describe('the terms an uploader accepts', () => {
   // The requirement, in the words it was asked for: responsibility sits with
   // the uploader whether or not a reviewer later approves the material.
   it('REGRESSION: places copyright responsibility on the uploader, approved or not', () => {
-    const terms = rights.buildRightsTerms({ uploaderName: 'A Person', kind: 'INDIVIDUAL' })
-    expect(terms).toContain('accepts responsibility for any copyright claim')
-    expect(terms).toContain('whether or not that material is later approved')
-    expect(terms).toContain('indemnify')
+    // Checked for all three kinds, and matched on the substance rather than
+    // the conjugation: an individual "accept"s where a church "accepts", and
+    // the requirement is that each of them is told they carry the claim --
+    // not that the sentence is spelled one particular way.
+    for (const kind of ['CHURCH', 'INSTITUTION', 'INDIVIDUAL'] as const) {
+      const terms = rights.buildRightsTerms({ uploaderName: 'A Party', kind })
+      expect(terms).toMatch(/accepts? responsibility for any copyright claim/)
+      expect(terms).toContain('whether or not that material is later approved')
+      expect(terms).toContain('indemnify')
+    }
   })
 
   // Nobody can tell from a PDF whether it was lawfully obtained, so the terms
@@ -139,7 +145,31 @@ describe('the terms an uploader accepts', () => {
 
   it('addresses each kind of uploader in its own words', () => {
     expect(rights.buildRightsTerms({ uploaderName: 'x', kind: 'CHURCH' })).toContain('The church named above')
-    expect(rights.buildRightsTerms({ uploaderName: 'x', kind: 'INDIVIDUAL' })).toContain('You confirms')
+    expect(rights.buildRightsTerms({ uploaderName: 'x', kind: 'INSTITUTION' })).toContain('The institution named above')
+    expect(rights.buildRightsTerms({ uploaderName: 'x', kind: 'INDIVIDUAL' })).toContain('You confirm holding')
+  })
+
+  // Version 2 told every individual "You confirms ... material it uploads".
+  // Addressing a person as "you" and then conjugating for "it" is the mistake
+  // a second noun invites, so this checks the pairing for each kind rather
+  // than one phrase: a subject and a verb that disagree fail here, whichever
+  // sentence they are put in.
+  it('REGRESSION: conjugates for the uploader it is addressing', () => {
+    const singular = ['confirms', 'accepts', 'uploads']
+    const plural = ['confirm', 'accept', 'upload']
+
+    const you = rights.buildRightsTerms({ uploaderName: 'x', kind: 'INDIVIDUAL' })
+    for (const verb of singular) expect(you).not.toMatch(new RegExp(`\\b(You|you) ${verb}\\b`))
+    for (const verb of plural) expect(you).toMatch(new RegExp(`\\b(You|you) ${verb}\\b`))
+    // A person is never "it".
+    expect(you).not.toMatch(/\bit (uploads|holds)\b/)
+
+    for (const kind of ['CHURCH', 'INSTITUTION'] as const) {
+      const org = rights.buildRightsTerms({ uploaderName: 'x', kind })
+      for (const verb of plural) expect(org).not.toMatch(new RegExp(`\\bit ${verb}\\b`))
+      expect(org).toMatch(/\bit uploads\b/)
+      expect(org).not.toMatch(/\b(You|you)\b/)
+    }
   })
 
   it('refuses an unticked box and tampered terms', () => {

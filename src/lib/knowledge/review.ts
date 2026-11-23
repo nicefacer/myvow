@@ -137,6 +137,24 @@ export async function sweepLapsedGrants(input: {
  * message here is the one a reviewer reads, and "reason required" is more
  * useful than a constraint violation.
  */
+/**
+ * Raised when the reviewer's own input is wrong, as against the operation
+ * failing.
+ *
+ * A distinct type rather than a plain Error so a caller can tell the two apart
+ * without reading the message. Matching on text looked equivalent and was not:
+ * Prisma puts a listing of the surrounding source into its own error messages,
+ * so the excerpt of this very check -- "needs a reason" and all -- appeared
+ * inside the message for an unrelated database failure, and a route keyed on
+ * those words reported a server fault as the reviewer's mistake.
+ */
+export class ReviewDecisionError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ReviewDecisionError'
+  }
+}
+
 export async function recordReviewDecision(input: {
   documentId: string
   decision: ReviewDecision
@@ -145,7 +163,9 @@ export async function recordReviewDecision(input: {
 }): Promise<void> {
   const note = input.note?.trim() || null
   if (input.decision !== 'APPROVED' && !note) {
-    throw new Error('Rejecting or returning a document needs a reason the uploader can act on.')
+    throw new ReviewDecisionError(
+      'Rejecting or returning a document needs a reason the uploader can act on.'
+    )
   }
 
   await prisma.knowledgeDocument.update({

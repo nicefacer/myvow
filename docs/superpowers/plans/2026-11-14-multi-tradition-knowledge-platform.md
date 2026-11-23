@@ -753,27 +753,56 @@ the document, its uploader, the exact terms they accepted and when, the
 declared rights holder, and the declared licence. They approve, reject with a
 reason, or request more detail.
 
-- [ ] **Step 1:** `reviewStatus` on the document (`PENDING_REVIEW`, `APPROVED`,
+- [x] **Step 1:** `reviewStatus` on the document (`PENDING_REVIEW`, `APPROVED`,
       `REJECTED`, `CHANGES_REQUESTED`) with the reviewer, the timestamp and the
       reason stored. Rejection reasons are shown to the uploader; they are the
       only way the gate teaches anyone anything.
-- [ ] **Step 2:** Indexing refuses anything not `APPROVED`, alongside the
+- [x] **Step 2:** Indexing refuses anything not `APPROVED`, alongside the
       existing refusal for a grant that does not permit AI processing. Two
       independent conditions, both checked at the indexing call, not at the
       route -- a second upload path added later must not be able to skip them.
-- [ ] **Step 3:** The same queue reviews submitted **corpora** (Task 6): a
+- [x] **Step 3:** The same queue reviews submitted **corpora** (Task 6): a
       translation stays `isAvailable = false` until its provenance, licence and
       checksum have been approved here.
-- [ ] **Step 4: Say plainly what review is not.** The panel states, where the
+- [x] **Step 4: Say plainly what review is not.** The panel states, where the
       reviewer can see it, that approval records a judgement that the
       submission looked proper, and does not verify that the uploader owned the
       material or transfer responsibility to MyVow. A reviewer cannot tell by
       looking whether a PDF was lawfully obtained, and a UI that implies
       otherwise would turn a queue into a false assurance.
-- [ ] **Step 5:** Test that a `PENDING_REVIEW` and a `REJECTED` document are
+- [x] **Step 5:** Test that a `PENDING_REVIEW` and a `REJECTED` document are
       both unindexed and unretrievable, that approval alone does not index one
       whose grant forbids AI processing, and that an upload without the
       accepted tick is refused before anything is stored.
+
+**Done 2026-11-23.** The queue is `/admin/knowledge-review`, guarded by a
+`layout.tsx` beside the page as the other grant-enforced pages are, so anything
+added beneath the path is guarded without anyone remembering to. Step 4's
+wording sits above the queue rather than in a footnote, so it is read before
+the first click rather than after it.
+
+Three defects were found by testing rather than by reading, and each is pinned
+by a REGRESSION test:
+
+- The route classified failures by matching the words "needs a reason" in the
+  error message. Prisma embeds a listing of the surrounding source in its own
+  messages, so the excerpt of that very check travelled inside the message for
+  a failed update, and a database fault was reported to the reviewer as their
+  own mistake. Now a typed `ReviewDecisionError` carries that case.
+- The same handler returned `err.message` to the browser, which published an
+  absolute server path and the source of the function that failed. Only the
+  reviewer-facing message is passed through now; everything else gets a fixed
+  sentence and a server-side log.
+- Version 2 of the rights terms told every individual "You confirms ...
+  material it uploads". A person was addressed as "you" and conjugated for
+  "it". Fixed, and the version bumped to 3, since the text an uploader accepts
+  changed; grants already stored keep the version they were accepted under,
+  which is what makes them evidence of what that person read.
+
+`grantEnforced` is no longer only a line in a list: `admin-page-registry.test`
+now reads the guard off disk and fails if a page claims the flag without a
+layout calling `requireAdminPage` with its own key, or with another page's key
+in it.
 
 ---
 
