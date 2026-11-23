@@ -12,7 +12,7 @@ import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
-import { ownerForChurch } from '@/lib/knowledge/owner';
+import { ownerForChurch, ownerKindFor } from '@/lib/knowledge/owner';
 import { scriptureContextFor, traditionGuidanceFor } from '@/lib/knowledge/tradition';
 import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
@@ -408,7 +408,13 @@ export async function POST(req: Request) {
           const ownerId = await ownerForChurch(churchIds[0]);
           scripture = await scriptureContextFor(ownerId);
           const hits = await searchSermons({ ownerId, queryEmbedding });
-          sermonGrounding = buildSermonGrounding(hits);
+          // What the collection is called in the prompt follows the kind of
+          // library it is. Only churches reach this branch today, so this is
+          // always CHURCH in practice; it is read rather than hardcoded so the
+          // wording is already right when an institution or an individual
+          // library is wired in, instead of calling a person's own reading
+          // their congregation's preaching.
+          sermonGrounding = buildSermonGrounding(hits, await ownerKindFor(ownerId));
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
 

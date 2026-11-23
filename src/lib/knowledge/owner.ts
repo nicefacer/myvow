@@ -166,3 +166,27 @@ export async function ownerForIndividual(userId: string): Promise<string> {
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || 'My library'
   return findOrCreateOwner({ kind: 'INDIVIDUAL', userId }, name, true)
 }
+
+/**
+ * What kind of library this is, or null when that cannot be established.
+ *
+ * Returns null rather than throwing, and rather than guessing a kind. The one
+ * caller that needs this is the wording of a prompt, where a wrong answer is
+ * worse than a vague one: telling a member "your congregation's preaching"
+ * when they have no congregation is a claim about their life, while "your own
+ * library" is true of every kind of owner. So an owner that has gone missing,
+ * and a database that will not answer, both come back as null and the caller
+ * falls back to wording that is correct either way.
+ */
+export async function ownerKindFor(ownerId: string): Promise<KnowledgeOwnerKind | null> {
+  try {
+    const row = await prisma.knowledgeOwner.findUnique({
+      where: { id: ownerId },
+      select: { kind: true },
+    })
+    return (row?.kind as KnowledgeOwnerKind) ?? null
+  } catch (err) {
+    console.error('[knowledge] owner kind unavailable; using neutral wording', err)
+    return null
+  }
+}

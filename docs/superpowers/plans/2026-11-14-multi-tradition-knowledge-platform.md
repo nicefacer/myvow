@@ -812,22 +812,46 @@ in it.
 
 **Files:** `src/lib/prompts/*`, `src/lib/knowledge/grounding.ts`, `src/locales/*.json`
 
-- [ ] **Step 1:** `buildSermonGrounding`'s "this member's OWN church's
+- [x] **Step 1:** `buildSermonGrounding`'s "this member's OWN church's
       preaching" becomes owner-kind aware: "your congregation's teaching", "your
       institution's library", "your own library". The two rules the comment
       defends -- quote and attribute, never blend; pastoral not clinical --
       stay untouched.
-- [ ] **Step 2:** Scrub tradition-specific assumptions from the system prompts.
+- [x] **Step 2:** Scrub tradition-specific assumptions from the system prompts.
       The blueprint's master prompt is a good source for wording that works
       across traditions: do not present one teacher's interpretation as the
       tradition's settled position; name disagreement where it exists; never
       fabricate a citation, a title or an author.
-- [ ] **Step 3:** Every safety behaviour stays exactly as it is -- crisis
+- [x] **Step 3:** Every safety behaviour stays exactly as it is -- crisis
       detection, the abuse and safety screen, referral, "never diagnose".
       Those are not denominational and must not become configurable. A tradition
       profile that tried to soften them is already powerless (the fence, plus
       the pipeline running regardless of the prompt); add a test that proves it
       for the new profile shape.
+
+**Done 2026-11-23.** `buildSermonGrounding` now takes the owner kind, and takes
+it as a required argument: a default would be one kind's wording applied
+silently to the other two, and the compiler asking at each call site is the only
+thing that reliably gets it asked. `ownerKindFor` returns null for a missing
+owner and for a database that will not answer, and null selects wording that is
+true of any library -- a failed lookup costs precision, never accuracy, because
+telling a member "your congregation's preaching" when they have no congregation
+is a claim about their life.
+
+Rule 14 was appended rather than inserted: rules 4 and 5 are cross-referenced
+by number inside the prompt, and renumbering would repoint those silently. A
+test pins the references along with the rule. Rule 2 now also forbids inventing
+a document title, an author, or an attribution -- newly reachable material now
+that libraries hold documents by named people, and unlike a fabricated verse it
+is caught by nothing but the instruction, since the corpus verifier only checks
+scripture.
+
+Step 3 is tested structurally rather than by wording. The fence tells the model
+it cannot weaken safety, but a sentence in a prompt is a request; the guarantee
+is that no safety module reads a profile at all. The test walks the import
+closure of the six safety entry points, so a profile wired in three modules
+deep fails it as surely as one imported directly, and it fails if either
+profile module is renamed out from under it.
 
 ---
 

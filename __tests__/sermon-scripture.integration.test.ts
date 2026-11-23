@@ -183,7 +183,7 @@ describe('a passage indexed before the check existed', () => {
 
   it('never reaches the model, the allowlist, or the member through an answer', async () => {
     const hits = await hitsFor(churchId)
-    const grounding = buildSermonGrounding(hits) as string
+    const grounding = buildSermonGrounding(hits, 'CHURCH') as string
     expect(grounding).not.toContain('rule your wives')
 
     // The citation lived only in the cut sentence, so it is no longer one the

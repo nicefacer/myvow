@@ -239,3 +239,70 @@ describe('wrapWebContext', () => {
     expect(wrapped.match(/<\s*\/?\s*web_context\s*>/gi)).toHaveLength(2)
   })
 })
+
+/**
+ * The platform serves churches, institutions and individuals across traditions,
+ * so the prompt must not assume one.
+ *
+ * These are pins on wording, which is unusual, and worth saying why: this text
+ * is the only instruction the model gets about whose teaching it is handling.
+ * A prompt that calls every library "the church's" tells a seminary and a
+ * person reading alone something untrue, and a prompt that lets one preacher's
+ * reading be reported as what Christians believe misrepresents every tradition
+ * that reads the passage differently -- including the ones whose members are
+ * asking.
+ */
+describe('system_instruction does not assume one tradition', () => {
+  it('REGRESSION: does not call every library a church', () => {
+    // Rule 1 names where quotable material comes from. It said "church sermon
+    // passage", which is one kind of library out of three.
+    expect(prompt).toContain('pathway module or library passage supplied below')
+    expect(prompt).not.toMatch(/church sermon passage/i)
+  })
+
+  // Rule 3 sends a member to prayer and to their church. A member with no
+  // congregation was being pointed at something they do not have.
+  it('points to a congregation only where the member has one', () => {
+    expect(prompt).toMatch(/their own pastor or congregation where they have one/)
+  })
+
+  // One library is usually one congregation, one institution, or one person's
+  // own reading. Reporting its teaching as a tradition's settled position is
+  // the specific failure strict per-owner isolation makes easy: the model sees
+  // one view and has no way to know it is one view.
+  it('REGRESSION: keeps one teacher from standing for a whole tradition', () => {
+    expect(prompt).toMatch(/Never present a teacher's interpretation as what Christians, a denomination, or a tradition settled on/)
+    expect(prompt).toMatch(/say who taught it and leave it theirs/)
+  })
+
+  it('REGRESSION: names disagreement instead of resolving or blending it', () => {
+    expect(prompt).toMatch(/Where the passages you were given disagree with each other, say so/)
+    expect(prompt).toMatch(/attribute each position to the person who holds it/)
+    expect(prompt).toMatch(/blending them into a view nobody holds/)
+  })
+
+  it('says a disputed question is disputed rather than picking a side', () => {
+    expect(prompt).toMatch(/genuinely disputed among Christians[\s\S]*say that it is disputed/)
+  })
+
+  // Libraries hold documents by named people, so an invented author is now as
+  // reachable as an invented verse -- and worse in one way: a fabricated verse
+  // is caught by the corpus verifier, while a fabricated attribution is not
+  // checked by anything but this instruction.
+  it('REGRESSION: forbids inventing a title, an author or an attribution', () => {
+    expect(prompt).toMatch(/Never invent a document title, an author, or a quotation from either/)
+    expect(prompt).toMatch(/never attribute a view to a named teacher whose words were not supplied to you/)
+    expect(prompt).toMatch(/you do not know what it says or who wrote it/)
+  })
+
+  // Numbered rules are cross-referenced inside the prompt ("rule 4 still
+  // holds", "never delays rule 5"). Inserting a rule would repoint those
+  // silently, so new rules go on the end -- and the references have to keep
+  // pointing at the rules they name.
+  it('REGRESSION: keeps the numbered cross-references pointing at the right rules', () => {
+    expect(prompt).toMatch(/4\. NO PROMISES OF RESTORATION/)
+    expect(prompt).toMatch(/5\. PROACTIVE CRISIS PROTECTION/)
+    expect(prompt).toMatch(/rule 4 still holds/)
+    expect(prompt).toMatch(/never delays rule 5/)
+  })
+})
