@@ -907,18 +907,47 @@ each one named a missing test.
 
 **Files:** `src/lib/knowledge/comparison.ts`, tests.
 
-- [ ] **Step 1:** Group retrieved passages by document and author, and surface
+- [x] **Step 1:** Group retrieved passages by document and author, and surface
       "these sources differ" with each position attributed and its own
       supporting citations, rather than flattening to one answer.
-- [ ] **Step 2:** The model's comparison output is parsed into a bounded schema
+- [x] **Step 2:** The model's comparison output is parsed into a bounded schema
       and every citation in it goes through the same verifier. A disagreement
       summary is not exempt from scripture checking; it is a place where
       misattribution is *more* costly, because it puts words in a named
       teacher's mouth.
-- [ ] **Step 3: State the limit in the UI.** Under strict isolation, comparison
+- [x] **Step 3: State the limit in the UI.** Under strict isolation, comparison
       ranges over one owner's library only. A congregation that has uploaded one
       preacher will see no disagreement, and must not read that as "there is
       none". The panel says what was compared.
+
+**Done 2026-11-23.** Passages are grouped by document, so two passages from one
+sermon are one voice, and the prompt presents sources numbered and separate
+rather than flat -- a flat list is what invites the model to average several
+voices into a position none of them holds.
+
+Attribution is narrowed to an enum of the sources retrieval actually returned,
+so an invented preacher is unrepresentable rather than discouraged. That matters
+more here than for a verse: a fabricated citation is caught by the corpus, and a
+fabricated position in a named pastor's mouth has no corpus to catch it.
+A position's citations are narrowed to the allowlist the same way, and the prose
+-- which no enum can narrow -- goes through the verifier, which walks every
+string in the response rather than a list of fields. That last point is covered
+by construction, which is exactly why it has a test: a claim that something is
+handled automatically is the kind that is wrong without anyone noticing. The
+sanitiser cuts the offending sentence and leaves every source label standing,
+because a position whose source was cut away is a view with nobody behind it.
+
+Step 3 is enforced, not documented. The scope sentence is server-authored --
+pinned to null in the generated schema, so a model cannot widen "one
+congregation's two sermons" into "the whole of Christian teaching" -- and the
+panel returns null without it. Leaving the sentence out is not a tidier version
+of the panel; it is a different and larger claim.
+
+Two test fixtures had drifted behind the response schema, the second time in
+exactly the way a comment in one of them already described. A guard now
+compares the fixture's keys against the schema's required keys, so the next
+drift fails by naming the field instead of as four confusing assertion
+failures elsewhere.
 
 ---
 

@@ -22,6 +22,11 @@
  * because the verifier judges any quotation beside a citation as that verse,
  * and a correctly attributed quotation should not be lost to that.
  *
+ * Sources are grouped rather than listed flat, and the block says what was
+ * compared and what was not. Both belong here rather than in a UI, because
+ * this is the text the model reads before it decides whether to report a
+ * disagreement or quietly resolve one.
+ *
  * What DOES vary is what the collection is called. A congregation's preaching,
  * a seminary's library and a person's own reading are three different things,
  * and calling all of them "your church's preaching" tells two of those three
@@ -29,6 +34,7 @@
  */
 import type { SermonHit } from '@/lib/sermons/search'
 import type { KnowledgeOwnerKind } from '@/lib/knowledge/owner'
+import { comparisonScope, groupBySource, sourcesBlock } from '@/lib/knowledge/comparison'
 
 /**
  * How one kind of library is described to its own member.
@@ -98,17 +104,16 @@ export function buildSermonGrounding(
   if (hits.length === 0) return null
   const v = libraryVoice(ownerKind)
 
-  const passages = hits
-    .map((h, i) => {
-      const attribution = h.author ? `"${h.sermonTitle}" by ${h.author}` : `"${h.sermonTitle}"`
-      return `[${i + 1}] From ${attribution}:\n"${h.content}"`
-    })
-    .join('\n\n')
+  // Grouped by source, not listed flat. Two passages from one sermon are one
+  // voice; a flat list invites the model to average several voices into a
+  // position none of them holds.
+  const groups = groupBySource(hits)
+  const scope = comparisonScope(groups)
 
   return [
     `The following passages are from ${v.source}.`,
     '',
-    passages,
+    sourcesBlock(groups),
     '',
     'How to use these:',
     '- Quote or cite a passage only when it genuinely speaks to what they asked.',
@@ -120,6 +125,11 @@ export function buildSermonGrounding(
     '  sentence of their own, with no Bible reference in it. A quotation that',
     '  shares a sentence with a Bible reference is checked as that verse and',
     '  removed if it is not the exact wording.',
+    '- Where two sources above say different things, say so. Attribute each',
+    '  position to its own source, with that source\'s own citations. Do not',
+    '  choose between them, and do not blend them into a position neither',
+    '  source holds.',
+    `- ${scope.statement}`,
     `- This is ${v.belongs}. It is not clinical guidance, and it never replaces`,
     '  professional care where that is what they need.',
   ].join('\n')

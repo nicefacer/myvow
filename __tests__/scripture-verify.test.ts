@@ -18,6 +18,35 @@ describe('every rendered field is scanned', () => {
     ['avoid_actions', { avoid_actions: ['Do not quote Proverbs 21:9 at him.'] }],
     ['human_escalation.reason', { human_escalation: { required: true, category: null, reason: 'See James 1:19.' } }],
     ['follow_up_questions', { follow_up_questions: ['Have you read Hosea 3:1?'] }],
+    // Nested two levels inside an array of objects. The verifier walks every
+    // string in the response rather than consulting a list of fields, so this
+    // is covered by construction -- which is exactly why it needs a test: a
+    // claim that something is covered automatically is the kind that is wrong
+    // without anyone noticing.
+    //
+    // And a disagreement summary is where misattribution costs most. A
+    // fabricated verse here is put in a named pastor's mouth, in a panel whose
+    // whole purpose is to say who holds which view.
+    [
+      'source_comparison position prose',
+      {
+        source_comparison: {
+          differs: true,
+          positions: [
+            { source: '"A" by Pastor Ade', position: 'He rests it on Genesis 3:16.', citations: [] },
+          ],
+        },
+      },
+    ],
+    [
+      'source_comparison citations',
+      {
+        source_comparison: {
+          differs: true,
+          positions: [{ source: '"A" by Pastor Ade', position: 'He says forgive.', citations: ['Jude 1:4'] }],
+        },
+      },
+    ],
   ])('catches an unlisted citation in %s', (_label, response) => {
     const result = judge(response as Record<string, unknown>)
     expect(result.ok).toBe(false)
@@ -306,5 +335,62 @@ describe('being in the sermon shields nothing', () => {
     )
     expect(result.ok).toBe(false)
     expect(result.violations[0].echoesSermon).toBeUndefined()
+  })
+})
+
+/**
+ * A disagreement summary is not exempt from scripture checking.
+ *
+ * The response schema narrows a position's `citations` to the allowlist, so an
+ * unsupplied reference cannot be generated there. It cannot narrow the prose,
+ * and the prose is where a verse actually gets misquoted -- so the sentence
+ * carrying it has to be cut like any other, and the rest of the comparison has
+ * to survive that cut. A sanitiser that dropped the whole comparison would
+ * turn one bad sentence into a silent loss of the attribution the panel exists
+ * for.
+ */
+describe('a comparison that misquotes', () => {
+  const comparison = (position: string) => ({
+    acknowledgement: 'I hear you.',
+    source_comparison: {
+      differs: true,
+      positions: [
+        { source: '"A" by Pastor Ade', position, citations: ['Ephesians 5:25'] },
+        { source: '"B" by Pastor Bo', position: 'She counsels waiting.', citations: [] },
+      ],
+    },
+  })
+
+  it('REGRESSION: cuts a misquoted sentence from inside a position', () => {
+    const response = comparison(
+      `He rests it on Ephesians 5:25: "Husbands, rule your wives." That is his reading.`
+    )
+    const verdict = judge(response)
+    expect(verdict.ok).toBe(false)
+
+    const clean = sanitiseResponse(response, verdict.violations, ALLOW) as typeof response
+    const first = clean.source_comparison.positions[0]
+    expect(first.position).not.toContain('rule your wives')
+    // The rest of the position, and the other source's position, survive.
+    expect(first.position).toContain('That is his reading.')
+    expect(clean.source_comparison.positions[1].position).toBe('She counsels waiting.')
+    expect(clean.acknowledgement).toBe('I hear you.')
+  })
+
+  it('leaves a faithful quotation inside a position alone', () => {
+    const response = comparison(`He rests it on Ephesians 5:25: "${EPH}" That is his reading.`)
+    expect(judge(response).ok).toBe(true)
+  })
+
+  // The attribution itself must not be rewritten by the sanitiser: a position
+  // whose source was cut away would be a view with nobody behind it.
+  it('REGRESSION: keeps every source label, even on a turn that lost a sentence', () => {
+    const response = comparison('He rests it on Ephesians 5:25: "Husbands, rule your wives."')
+    const verdict = judge(response)
+    const clean = sanitiseResponse(response, verdict.violations, ALLOW) as typeof response
+    expect(clean.source_comparison.positions.map((p) => p.source)).toEqual([
+      '"A" by Pastor Ade',
+      '"B" by Pastor Bo',
+    ])
   })
 })

@@ -13,6 +13,7 @@ import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { ownerForChurch, ownerKindFor } from '@/lib/knowledge/owner';
+import { comparisonScope, groupBySource, withSourceScope } from '@/lib/knowledge/comparison';
 import { scriptureContextFor, traditionGuidanceFor } from '@/lib/knowledge/tradition';
 import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
@@ -385,6 +386,8 @@ export async function POST(req: Request) {
     // member in distress must still get an answer if embedding fails, the
     // corpus is empty, or they belong to no church.
     let sermonGrounding: string | null = null;
+    let comparisonSources: string[] = [];
+    let comparisonScopeStatement: string | null = null;
     let sermonTextForTurn = '';
     let doctrinalGuidance = '';
     // Which canon decides what counts as a book, and which edition decides
@@ -423,6 +426,20 @@ export async function POST(req: Request) {
           // library is wired in, instead of calling a person's own reading
           // their congregation's preaching.
           sermonGrounding = buildSermonGrounding(hits, await ownerKindFor(ownerId));
+          // The sources the model may attribute a position to, which are
+          // exactly the documents retrieval returned. Narrowing the field to
+          // these makes an invented preacher unrepresentable rather than
+          // discouraged -- the same move the allowlist makes for a verse, and
+          // more necessary here, because there is no corpus against which a
+          // fabricated attribution could be caught.
+          const sourceGroups = groupBySource(hits);
+          comparisonSources = sourceGroups.map((g) => g.label);
+          // Authored here, not by the model, and merged before the verifier
+          // like everything else that reaches a member. It names the library
+          // searched and says that nothing outside it was, which is the
+          // difference between "these sources agree" and "there is no
+          // disagreement about this".
+          comparisonScopeStatement = comparisonScope(sourceGroups).statement;
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
 
@@ -682,7 +699,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       // Qwen3.6-35B-A3B on Together AI: the full-guidance SKU. This is the reply
       // a woman in crisis reads, so it is the larger model, not the triage one.
       model: restoreModel(RESTORE_70B),
-      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls),
+      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls, comparisonSources),
       // Pinned, not left to the provider default. Without strict decoding the
       // allowlist enum stops constraining generation at all. The Together
       // provider keeps the 'openai' provider id (see src/lib/ai/together.ts),
@@ -715,7 +732,10 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // object is exactly what the verifier now reads -- and sanitiseResponse
     // rebuilds every key it is given, so these two survive a turn that had
     // citations cut out of it.
-    const merged = withPredictiveEscalation(generated?.object, predictiveEscalation);
+    const merged = withSourceScope(
+      withPredictiveEscalation(generated?.object, predictiveEscalation),
+      comparisonScopeStatement
+    );
 
     const outcome = await verifyAndSanitiseTurn({
       object: merged,

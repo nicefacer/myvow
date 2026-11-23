@@ -110,7 +110,25 @@ describe('generation-time constraint', () => {
     },
     agreements: [],
     web_sources: [],
+    // Added 2026-11-23, when the fixture drifted behind the schema a second
+    // time in the same way. See the guard below.
+    source_comparison: null,
+    source_comparison_scope: null,
   }
+
+  // The drift above happened twice, and both times it was invisible: the
+  // assertions expecting a VALID object failed, and the ones expecting an
+  // INVALID object kept passing for a reason the test was not about. This
+  // names it instead. Every key the live schema requires must be in the
+  // fixture, so adding a required field to the schema fails here with the
+  // field's name rather than as four confusing assertion failures elsewhere.
+  it('REGRESSION: the fixture carries every key the live schema requires', async () => {
+    const schema = covenantResponseSchemaFor(await retrievedAllowlist())
+    const required = Object.entries(schema.shape)
+      .filter(([, def]) => !(def as { isOptional?: () => boolean }).isOptional?.())
+      .map(([key]) => key)
+    expect(required.filter((key) => !(key in base))).toEqual([])
+  })
 
   it('accepts a retrieved citation', async () => {
     const schema = covenantResponseSchemaFor(await retrievedAllowlist())

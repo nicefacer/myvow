@@ -12,6 +12,7 @@ import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 import { CounselorOffer } from '@/components/chatrestore/CounselorOffer'
 import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
 import { WebSources } from '@/components/chatrestore/WebSources'
+import { SourceComparison } from '@/components/chatrestore/SourceComparison'
 import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 /**
@@ -340,6 +341,11 @@ export function ChatInterface({
                       &ldquo; {msg.structured.personalised_prayer} &rdquo;
                     </div>
                   )}
+
+                  <SourceComparison
+                    comparison={msg.structured?.source_comparison}
+                    scope={msg.structured?.source_comparison_scope}
+                  />
 
                   <WebSources sources={msg.structured?.web_sources} />
                 </div>

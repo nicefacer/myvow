@@ -89,6 +89,52 @@ export const webSourceSchema = z.object({
   url: z.string(),
 })
 
+/**
+ * One source's position, when an answer reports that a library's sources
+ * differ.
+ *
+ * Bounded in every field. The length caps are a prompt budget, like everything
+ * else here; what matters more is that `source` and `citations` are narrowed to
+ * enums in the per-request version below, so neither an invented preacher nor
+ * an unsupplied verse can be generated at all.
+ *
+ * The attribution is the part worth being strict about. A fabricated verse is
+ * caught by the corpus -- there is a text to check it against. A fabricated
+ * position in a named pastor's mouth has no corpus, and their congregation
+ * would be right to complain. So the only sources nameable are the ones
+ * retrieval actually returned.
+ */
+export const sourcePositionSchema = z.object({
+  source: z.string().describe('Exactly one of the sources supplied this turn.'),
+  position: z
+    .string()
+    .max(600)
+    .describe("What this source says, in one or two sentences, in the source's own sense."),
+  citations: z
+    .array(z.string())
+    .max(8)
+    .describe('The references this source gives for its position. May be empty.'),
+})
+
+/**
+ * Whether a library's own sources differ on what was asked, and how.
+ *
+ * `differs: false` is a real answer and the common one: a congregation with
+ * one preacher on file will never have sources that differ. What it must not
+ * be read as is "there is no disagreement about this" -- the comparison ranged
+ * over one library. comparisonScope in src/lib/knowledge/comparison.ts carries
+ * that sentence, the prompt states it, and the UI renders it.
+ */
+export const sourceComparisonSchema = z.object({
+  differs: z
+    .boolean()
+    .describe('True only when the supplied sources genuinely say different things.'),
+  positions: z
+    .array(sourcePositionSchema)
+    .max(8)
+    .describe('One entry per source that holds a distinct position. Empty when they agree.'),
+})
+
 export const covenantResponseSchema = z.object({
   acknowledgement: z.string(),
   situation_summary: z.string(),
@@ -127,6 +173,20 @@ export const covenantResponseSchema = z.object({
   handoff: handoffSchema.optional(),
   agreements: z.array(agreementSchema).optional(),
   web_sources: z.array(webSourceSchema).optional(),
+  // nullable AND optional: a generated turn carries null when the sources did
+  // not differ, and a scripted turn carries nothing at all. Accepting only
+  // undefined would reject the very object the per-request schema produces.
+  source_comparison: sourceComparisonSchema.nullable().optional(),
+  /**
+   * What was compared, and what was not. Set by the server, never generated.
+   *
+   * The per-request schema below pins this to null, so a model cannot author
+   * it. That is the point: the sentence is a statement of fact about which
+   * library was searched, and a model writing its own version of it could
+   * widen the claim to the whole of Christian teaching in a turn where one
+   * congregation's two sermons were read.
+   */
+  source_comparison_scope: z.string().nullable().optional(),
 })
 
 export type CovenantResponse = z.infer<typeof covenantResponseSchema>
@@ -145,7 +205,11 @@ export type CovenantResponse = z.infer<typeof covenantResponseSchema>
  * crisis and firewall turns are authored by us, not generated, and are not
  * subject to this check.
  */
-export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[] = []) {
+export function covenantResponseSchemaFor(
+  allowlist: string[],
+  webUrls: string[] = [],
+  sourceLabels: string[] = []
+) {
   // The web sources get the scripture treatment: the only URLs that can be
   // generated are the ones this turn's search actually fetched.
   const sources =
@@ -167,6 +231,22 @@ export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[]
     allowlist.length === 0
       ? z.array(z.string()).max(0)
       : z.array(z.enum(allowlist as [string, ...string[]]))
+
+  // Attribution gets the scripture treatment too: the only sources nameable are
+  // the ones retrieval returned this turn. With none, the field can only be the
+  // empty array, for the reason given above about z.never.
+  const comparison = z.object({
+    differs: z.boolean(),
+    positions:
+      sourceLabels.length === 0
+        ? z.array(sourcePositionSchema).max(0)
+        : z.array(
+            sourcePositionSchema.extend({
+              source: z.enum(sourceLabels as [string, ...string[]]),
+              citations: references,
+            })
+          ),
+  })
 
   return covenantResponseSchema.extend({
     scripture_references: references.describe(
@@ -201,5 +281,20 @@ export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[]
     web_sources: sources.describe(
       'The pages from the web_context block that you relied on. Empty when there is no block or you used none.'
     ),
+    // Pinned to null: the server states what was compared. See the field's
+    // note on the base schema.
+    source_comparison_scope: z
+      .null()
+      .describe('Always null; the server states what was compared.'),
+    // Required and nullable, for the strict-decoding reason given above.
+    source_comparison: comparison
+      .nullable()
+      .describe(
+        'Set this only when the supplied sources genuinely differ on what was asked. ' +
+          'Attribute each position to exactly one supplied source' +
+          (sourceLabels.length === 0
+            ? '. No sources were supplied this turn, so leave positions empty.'
+            : `: ${sourceLabels.join('; ')}`)
+      ),
   })
 }
