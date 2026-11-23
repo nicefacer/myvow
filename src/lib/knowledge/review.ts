@@ -21,6 +21,35 @@ import { type BlobPort } from '@/lib/storage/blob'
 export type ReviewDecision = 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED'
 
 /**
+ * Whether a new upload waits for a reviewer, decided by who is uploading.
+ *
+ * CHURCH uploads are approved on arrival. A congregation uploading its own
+ * preaching is the one path where the uploader IS the rights holder of the
+ * material: it is their pulpit, their preacher, and under the per-library
+ * boundary it never leaves the congregation that heard it preached. Queueing
+ * it would put a MyVow administrator between a church and its own sermons
+ * every week, which is a real cost paid for a risk that is largely absent --
+ * and it was the behaviour churches already had.
+ *
+ * INSTITUTION and INDIVIDUAL uploads wait. These are the paths where the
+ * copyright assertion is least verifiable: a seminary uploading a faculty
+ * lecture may hold the rights, and a person uploading a book they bought does
+ * not, and nothing in the upload distinguishes them. Open question 1 in
+ * docs/superpowers/plans/2026-11-14-multi-tradition-knowledge-platform.md is
+ * about exactly this, and review is the part of the answer that does not need
+ * counsel first.
+ *
+ * What review does NOT do, in either case, is move responsibility. The terms
+ * say so in those words, and auto-approving a church changes nothing about
+ * who carries a copyright claim: the uploader does.
+ */
+export function initialReviewStatus(
+  ownerKind: 'CHURCH' | 'INSTITUTION' | 'INDIVIDUAL'
+): 'APPROVED' | 'PENDING_REVIEW' {
+  return ownerKind === 'CHURCH' ? 'APPROVED' : 'PENDING_REVIEW'
+}
+
+/**
  * Withdraws a grant and removes everything derived from the document.
  *
  * The grant row SURVIVES, deliberately, as the sermon attestation survives a

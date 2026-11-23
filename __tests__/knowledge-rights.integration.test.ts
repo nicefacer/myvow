@@ -372,3 +372,56 @@ describe('waiting for a reviewer is not a failure', () => {
     expect(doc.status).not.toBe('FAILED')
   })
 })
+
+describe('who waits for a reviewer', () => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const ingest = require('@/lib/sermons/ingest')
+  const { hashTerms } = require('@/lib/pricing/rosca')
+  const { buildSermonAttestationTerms } = require('@/lib/sermons/attestation')
+  /* eslint-enable @typescript-eslint/no-var-requires */
+
+  // A congregation uploading its own preaching is the one path where the
+  // uploader IS the rights holder: their pulpit, their preacher, and under
+  // the per-library boundary it never leaves the congregation that heard it.
+  // Queueing it would put an administrator between a church and its own
+  // sermons every week.
+  it('REGRESSION: a church sermon is approved on arrival and indexes with no reviewer', async () => {
+    const church = await prisma.church.create({
+      data: { name: `Grace ${suffix()}`, slug: `g-${suffix()}` },
+      select: { id: true, name: true },
+    })
+    const termsText = buildSermonAttestationTerms({ churchName: church.name })
+
+    const { sermonId } = await ingest.createSermon({
+      churchId: church.id,
+      attestedByUserId: 'usr_admin',
+      title: 'On patience',
+      sourceType: 'TEXT',
+      transcript: 'Grace and peace. '.repeat(50),
+      attestation: { termsText, termsHash: hashTerms(termsText), acknowledged: true },
+      ipAddress: '127.0.0.1',
+      userAgent: 'jest',
+    })
+
+    const doc = await prisma.knowledgeDocument.findUnique({ where: { id: sermonId } })
+    expect(doc.reviewStatus).toBe('APPROVED')
+
+    // And the gate lets it through without anybody deciding anything.
+    await indexPassage(sermonId, church.id)
+    expect(await prisma.documentChunk.count({ where: { documentId: sermonId } })).toBe(1)
+  })
+
+  it('REGRESSION: an institution or individual library waits', () => {
+    expect(review.initialReviewStatus('CHURCH')).toBe('APPROVED')
+    expect(review.initialReviewStatus('INSTITUTION')).toBe('PENDING_REVIEW')
+    expect(review.initialReviewStatus('INDIVIDUAL')).toBe('PENDING_REVIEW')
+  })
+
+  // Auto-approval is about who reviews, not about who is responsible. The
+  // terms say so, and they say it for every uploader.
+  it('does not soften the copyright responsibility for a church', () => {
+    const terms = rights.buildRightsTerms({ uploaderName: 'Grace Church', kind: 'CHURCH' })
+    expect(terms).toContain('accepts responsibility for any copyright claim')
+    expect(terms).toContain('whether or not that material is later approved')
+  })
+})

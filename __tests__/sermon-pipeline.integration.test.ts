@@ -25,7 +25,6 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
-const { makeIndexable } = require('./helpers/indexable-document')
 const ingest = require('@/lib/sermons/ingest')
 const jobs = require('@/lib/sermons/jobs')
 const takedown = require('@/lib/sermons/takedown')
@@ -96,24 +95,7 @@ const shared = fakeBlob()
 const sharedAi = fakeAi()
 
 /** Runs every queued job to completion with the working fakes. */
-/**
- * Approves everything awaiting review, then drains.
- *
- * createSermon leaves a document PENDING_REVIEW -- Task 10 made approval a
- * gate on indexing -- and the embed job defers rather than failing while it
- * waits. These tests are about the pipeline, not the queue, so they stand in
- * for the administrator.
- */
-async function approveAll(): Promise<void> {
-  const waiting = await prisma.knowledgeDocument.findMany({
-    where: { reviewStatus: 'PENDING_REVIEW' },
-    select: { id: true },
-  })
-  for (const doc of waiting) await makeIndexable(prisma, doc.id)
-}
-
 async function drainAll(): Promise<void> {
-  await approveAll()
   for (let i = 0; i < 50; i += 1) {
     const job = await jobs.claimNextJob()
     if (!job) return
@@ -386,11 +368,6 @@ describe('failure handling', () => {
         throw new Error('provider unavailable')
       },
     }
-
-    // Approved first: this test is about retry and backoff when the provider
-    // fails, and the embed job defers before it reaches the provider while a
-    // document is still awaiting review.
-    await approveAll()
 
     const job = await jobs.claimNextJob()
     await expect(jobs.runJob(job, { ai: failing, blob: shared.blob })).rejects.toThrow(

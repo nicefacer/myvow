@@ -99,6 +99,17 @@ and a measured acceptance bar (Task 15).
   material before it is indexed. Approval does not transfer responsibility
   from the uploader, and the terms say so in those words: a reviewer can see
   that a document was submitted, not that the submitter owned it.
+- **Who waits for a reviewer, revised 2026-11-23.** A CHURCH upload is
+  approved on arrival; INSTITUTION and INDIVIDUAL uploads queue. A
+  congregation uploading its own preaching is the one path where the uploader
+  IS the rights holder -- their pulpit, their preacher, and under the
+  per-library boundary it never leaves the congregation that heard it
+  preached. Queueing it would put a MyVow administrator between a church and
+  its own sermons every week, for a risk that is largely absent, and it was
+  the behaviour churches already had. The paths where the copyright assertion
+  is least verifiable are exactly the ones that still queue. The policy lives
+  in one function, `initialReviewStatus` in `src/lib/knowledge/review.ts`, and
+  changes nothing about who carries a claim.
 - **Staged migrations.** Add column nullable, backfill, constrain, switch reads,
   drop the old column in a *later* release. Never add-and-drop in one migration:
   a rollback then loses data.

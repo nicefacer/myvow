@@ -8,6 +8,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import { ownerForChurch } from '@/lib/knowledge/owner'
+import { initialReviewStatus } from '@/lib/knowledge/review'
 import type { SermonSourceType } from '@prisma/client'
 import { validateSermonAttestation, SERMON_TERMS_VERSION } from '@/lib/sermons/attestation'
 import { objectKeyFor, type BlobPort } from '@/lib/storage/blob'
@@ -79,6 +80,20 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
   // than as a foreign-key violation inside it.
   const ownerId = await ownerForChurch(input.churchId)
 
+  // A church uploading its own preaching is approved on arrival; see
+  // initialReviewStatus for why, and for why that changes nothing about who
+  // carries a copyright claim. This path only ever serves churches, so the
+  // kind is read from the owner rather than assumed: if a non-church library
+  // ever reaches createSermon, it queues rather than slipping through a
+  // constant written here.
+  const ownerKind = (
+    await prisma.knowledgeOwner.findUniqueOrThrow({
+      where: { id: ownerId },
+      select: { kind: true },
+    })
+  ).kind
+  const reviewStatus = initialReviewStatus(ownerKind)
+
   const sermonId = await prisma.$transaction(async (tx) => {
     const sermon = await tx.knowledgeDocument.create({
       data: {
@@ -92,6 +107,7 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
         author: input.preacher ?? null,
         publishedOn: input.preachedOn ?? null,
         sourceType: input.sourceType,
+        reviewStatus,
         mimeType: audio?.contentType ?? null,
         storageKey,
         status: 'PENDING',
