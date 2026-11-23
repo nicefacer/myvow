@@ -58,12 +58,14 @@ describe('retrieval rerank', () => {
       const out = await rerankCandidates('q', cands(3))
       expect(out.reranked).toBe(false)
       expect(out.candidates.map((c) => c.text)).toEqual(['c0', 'c1', 'c2'])
+      expect(warn).not.toHaveBeenCalled()
     })
 
     it('REGRESSION: never reaches a vendor when no base URL is set', async () => {
       const fetchSpy = jest.spyOn(globalThis, 'fetch')
       await rerankCandidates('q', cands(2))
       expect(fetchSpy).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
     })
 
     it('reorders by score and records each score on its own candidate', async () => {
@@ -223,7 +225,7 @@ describe('retrieval rerank', () => {
     it('rejects a non-array response body', async () => {
       process.env.RERANK_BASE_URL = 'http://rerank.internal'
       mockFetchJson({ scores: [0.1, 0.2] })
-      await expect(teiRerankAdapter.score('q', ['a', 'b'])).rejects.toThrow()
+      await expect(teiRerankAdapter.score('q', ['a', 'b'])).rejects.toThrow('non-array body')
     })
 
     it('rejects a pair whose score is not a finite number', async () => {

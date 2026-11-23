@@ -62,7 +62,10 @@ export const teiRerankAdapter: RerankAdapter = {
     // one score per input: a mis-paired score would credit one sermon's text
     // to another.
     const body = (await res.json()) as unknown
-    if (!Array.isArray(body) || body.length !== texts.length) {
+    if (!Array.isArray(body)) {
+      throw new RerankFailure('shape', 'Reranker returned a non-array body.')
+    }
+    if (body.length !== texts.length) {
       throw new RerankFailure('shape', 'Reranker returned an unexpected number of scores.')
     }
     const scores: number[] = new Array(texts.length)
