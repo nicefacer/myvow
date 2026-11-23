@@ -7,6 +7,11 @@ const hit = {
   ordinal: 3,
   content: 'Forgiveness is a decision before it is a feeling.',
   similarity: 0.91,
+  // Retrieval is hybrid: a hit carries the fused score it was ordered by and
+  // the arms that found it. The grounding builder reads neither, which is why
+  // these are a constant here rather than varied per case.
+  fusedScore: 0.032,
+  foundBy: ['vector' as const, 'keyword' as const],
 }
 
 describe('buildSermonGrounding', () => {

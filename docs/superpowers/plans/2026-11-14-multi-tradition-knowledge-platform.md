@@ -862,21 +862,21 @@ a hymn title, "Ephesians 5:25".
 
 **Files:** `src/lib/knowledge/search.ts`, migration, `__tests__/knowledge-search.integration.test.ts`
 
-- [ ] **Step 1:** A generated `tsvector` column on `document_chunks.content`
+- [x] **Step 1:** A generated `tsvector` column on `document_chunks.content`
       with a GIN index, in a migration (raw SQL; invisible to `migrate diff`, so
       hand-write it and `db:check` after).
-- [ ] **Step 2:** Keyword arm filtered by `ownerId` identically to the vector
+- [x] **Step 2:** Keyword arm filtered by `ownerId` identically to the vector
       arm. **Run the leak test against the keyword arm on its own**, before
       fusing: a second retrieval path is a second chance to leak.
-- [ ] **Step 3:** Fuse with Reciprocal Rank Fusion (`1/(k+rank)`, `k=60`) rather
+- [x] **Step 3:** Fuse with Reciprocal Rank Fusion (`1/(k+rank)`, `k=60`) rather
       than score addition -- cosine distance and `ts_rank` are not on comparable
       scales and adding them silently favours whichever arm has the wider range.
 - [ ] **Step 4:** A citation arm. Chunks already get their citations extracted
       at ingest; index them so "what has been taught on Ephesians 5:25" is an
       exact lookup rather than a semantic guess.
-- [ ] **Step 5:** Keep `MAX_SEARCH_LIMIT`. Fusion widens candidates, never the
+- [x] **Step 5:** Keep `MAX_SEARCH_LIMIT`. Fusion widens candidates, never the
       number of passages that reach a prompt.
-- [ ] **Step 6:** Reranking is deliberately *not* in this task. Measure first
+- [x] **Step 6:** Reranking is deliberately *not* in this task. Measure first
       (Task 15); a cross-encoder on CPU costs latency that the numbers may not
       justify.
 

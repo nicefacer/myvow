@@ -407,7 +407,15 @@ export async function POST(req: Request) {
           // still resolves rather than throwing into the catch below.
           const ownerId = await ownerForChurch(churchIds[0]);
           scripture = await scriptureContextFor(ownerId);
-          const hits = await searchSermons({ ownerId, queryEmbedding });
+          // Both arms get the member's own words: the vector arm as the
+          // embedding above, the keyword arm as the text itself, so a question
+          // naming a preacher, a hymn or "Ephesians 5:25" is found by the
+          // words rather than guessed at semantically.
+          const hits = await searchSermons({
+            ownerId,
+            queryEmbedding,
+            queryText: messageContent,
+          });
           // What the collection is called in the prompt follows the kind of
           // library it is. Only churches reach this branch today, so this is
           // always CHURCH in practice; it is read rather than hardcoded so the

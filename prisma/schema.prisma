@@ -5695,6 +5695,16 @@ model DocumentChunk {
   /// must equal EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
   embedding Unsupported("vector(384)")?
 
+  /// tsvector over `content`, for the keyword arm of hybrid retrieval.
+  ///
+  /// GENERATED ALWAYS ... STORED in 20261123140000_chunk_fulltext_search, so
+  /// Postgres refuses an INSERT that supplies a value and no writer -- the app
+  /// or the Azure Function -- can store a vector that disagrees with the
+  /// content beside it. Prisma cannot express a generated column, so it is
+  /// Unsupported here and never read or written through the client; the
+  /// keyword arm in src/lib/sermons/search.ts queries it in raw SQL.
+  contentSearch Unsupported("tsvector")?
+
   /// Where this passage sits in its document. A recording cites a timestamp
   /// and a paginated document cites a page; a CHECK constraint in the
   /// migration holds a chunk to at most one, because a passage carrying both
@@ -5720,6 +5730,11 @@ model DocumentChunk {
   @@index([churchId])
   @@index([ownerId])
   @@index([scriptureCheckRevision])
+  /// The keyword arm's index. Named here so the migration history rebuilds the
+  /// schema exactly: GIN is one of the types Prisma can express, so unlike the
+  /// ivfflat index on `embedding` this one does not have to be an exception in
+  /// scripts/check-migration-drift.ts.
+  @@index([contentSearch], map: "document_chunks_content_search_idx", type: Gin)
   @@map("document_chunks")
 }
 

@@ -129,7 +129,20 @@ async function hitsFor(churchId: string, lookup?: unknown) {
   // churchId here -- it simply returns nothing, which is why this call is
   // written out rather than left to look obviously right.
   const ownerId = await ownerForChurch(churchId)
-  return search.searchSermons({ ownerId, queryEmbedding: QUERY, limit: 20, lookupVerses: lookup })
+  // Retrieval is hybrid, so the query text is supplied as well as the
+  // embedding -- and supplied as words that genuinely appear in these
+  // fixtures, so the keyword arm contributes rather than sitting idle. The
+  // screening this suite is about happens once, on the fused set; running it
+  // over passages the keyword arm found is the part that would otherwise go
+  // untested, and a passage retrieved by its exact words is exactly the case
+  // where an unverified quotation would be most convincing.
+  return search.searchSermons({
+    ownerId,
+    queryEmbedding: QUERY,
+    queryText: 'husbands wives love church',
+    limit: 20,
+    lookupVerses: lookup,
+  })
 }
 
 beforeAll(async () => {
@@ -245,6 +258,16 @@ describe('what survives', () => {
     await check.checkSermonScripture(sermon.id)
     const report = await check.sermonScriptureReport(churchId)
     expect(report.get(sermon.id)).toEqual({ status: 'CLEAR', totalFindings: 0, findings: [] })
+  })
+
+  // hitsFor supplies query text so the keyword arm takes part, which is how
+  // this suite covers screening of a passage retrieved by its exact words.
+  // Asserted rather than left to the comment: if the fixtures and that query
+  // text ever drift apart, the keyword arm goes quiet and every screening test
+  // here silently narrows to the vector arm without a single failure.
+  it('REGRESSION: screens passages the keyword arm found, not only the vector arm', async () => {
+    const hits = await hitsFor(churchId)
+    expect(hits.some((h: { foundBy: string[] }) => h.foundBy.includes('keyword'))).toBe(true)
   })
 })
 

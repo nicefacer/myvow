@@ -39,6 +39,17 @@ const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
       'migration but not in schema.prisma.',
   },
   {
+    statement: 'ALTER TABLE "document_chunks" ALTER COLUMN "contentSearch" DROP DEFAULT;',
+    reason:
+      'A GENERATED ALWAYS ... STORED column. Prisma has no syntax for a ' +
+      'generated column, so it reads the generation expression as a plain ' +
+      'DEFAULT and proposes dropping it. Dropping it would turn the keyword ' +
+      'index into an ordinary column that every writer must remember to fill ' +
+      '-- and the Azure Function, which inserts passages with its own role, ' +
+      'would not fill it, leaving the rows a search is expected to find ' +
+      'silently unsearchable.',
+  },
+  {
     statement: 'DROP INDEX "finance_input_sets_one_live";',
     reason:
       'A partial unique index: at most one finance_input_sets row may have ' +

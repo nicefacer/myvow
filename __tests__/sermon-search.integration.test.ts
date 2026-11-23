@@ -157,6 +157,7 @@ describe('tenancy', () => {
   // to it, so any leak across churches would rank B first and unmistakably.
   it("REGRESSION: never returns another church's chunk, even when it is the nearer match", async () => {
     const hits = await search.searchSermons({
+      queryText: '',
       ownerId: ownerAId,
       queryEmbedding: B_VECTOR,
       limit: 10,
@@ -168,6 +169,7 @@ describe('tenancy', () => {
 
   it("returns the church's own chunk for its own query", async () => {
     const hits = await search.searchSermons({
+      queryText: '',
       ownerId: ownerAId,
       queryEmbedding: A_VECTOR,
       limit: 10,
@@ -182,6 +184,7 @@ describe('tenancy', () => {
   it('returns nothing for a church that has ingested nothing', async () => {
     const emptyChurchId = await makeChurch('Empty Chapel')
     const hits = await search.searchSermons({
+      queryText: '',
       ownerId: await ownerForChurch(emptyChurchId),
       queryEmbedding: A_VECTOR,
       limit: 10,
@@ -198,6 +201,7 @@ describe('visibility gating', () => {
     await prisma.knowledgeDocument.update({ where: { id: aSermonId }, data: { status: 'EMBEDDING' } })
     try {
       const hits = await search.searchSermons({
+        queryText: '',
         ownerId: ownerAId,
         queryEmbedding: A_VECTOR,
         limit: 10,
@@ -217,6 +221,7 @@ describe('visibility gating', () => {
     })
     try {
       const hits = await search.searchSermons({
+        queryText: '',
         ownerId: ownerAId,
         queryEmbedding: A_VECTOR,
         limit: 10,
@@ -234,12 +239,13 @@ describe('visibility gating', () => {
 describe('input guards', () => {
   it('rejects a wrong-width embedding rather than querying with it', async () => {
     await expect(
-      search.searchSermons({ ownerId: ownerAId, queryEmbedding: [0.1, 0.2], limit: 5 })
+      search.searchSermons({ ownerId: ownerAId, queryEmbedding: [0.1, 0.2], queryText: '', limit: 5 })
     ).rejects.toThrow(new RegExp(String(EMBEDDING_DIMENSIONS)))
   })
 
   it('caps the limit so one query cannot pull the whole corpus', async () => {
     const hits = await search.searchSermons({
+      queryText: '',
       ownerId: ownerAId,
       queryEmbedding: A_VECTOR,
       limit: 5000,
@@ -261,13 +267,13 @@ export {}
  */
 describe('owner tenancy', () => {
   it("REGRESSION: never returns another library's chunk, even when it is the nearer match", async () => {
-    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: B_VECTOR })
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: B_VECTOR, queryText: '' })
 
     for (const hit of hits) expect(hit.sermonId).not.toBe(bSermonId)
   })
 
   it("returns the library's own chunk for its own query", async () => {
-    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR, queryText: '' })
 
     expect(hits.map((h: { sermonId: string }) => h.sermonId)).toContain(aSermonId)
   })
@@ -278,7 +284,7 @@ describe('owner tenancy', () => {
   // system to notice. Asserting the attribution actually arrives is what
   // closes that gap, and it is the field grounding quotes a passage by.
   it('REGRESSION: carries the attribution back, which only running the query proves', async () => {
-    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR, queryText: '' })
 
     const hit = hits.find((h: { sermonId: string }) => h.sermonId === aSermonId)
     expect(hit).toBeDefined()
@@ -296,7 +302,7 @@ describe('owner tenancy', () => {
     })
     const ownerId = await ownerForInstitution(institution.id)
 
-    expect(await search.searchSermons({ ownerId, queryEmbedding: A_VECTOR })).toEqual([])
+    expect(await search.searchSermons({ ownerId, queryEmbedding: A_VECTOR, queryText: '' })).toEqual([])
   })
 
   it('REGRESSION: an individual library with nothing in it stays empty', async () => {
@@ -306,7 +312,7 @@ describe('owner tenancy', () => {
     })
     const ownerId = await ownerForIndividual(user.id)
 
-    expect(await search.searchSermons({ ownerId, queryEmbedding: A_VECTOR })).toEqual([])
+    expect(await search.searchSermons({ ownerId, queryEmbedding: A_VECTOR, queryText: '' })).toEqual([])
   })
 
   // The case that tells the two filters apart. The chunk's churchId is made to
@@ -315,10 +321,10 @@ describe('owner tenancy', () => {
   it('REGRESSION: follows ownerId, not a stale churchId', async () => {
     await mislabelChunkChurch(aSermonId, churchBId)
 
-    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR })
+    const hits = await search.searchSermons({ ownerId: ownerAId, queryEmbedding: A_VECTOR, queryText: '' })
     expect(hits.map((h: { sermonId: string }) => h.sermonId)).toContain(aSermonId)
 
-    const bHits = await search.searchSermons({ ownerId: ownerBId, queryEmbedding: A_VECTOR })
+    const bHits = await search.searchSermons({ ownerId: ownerBId, queryEmbedding: A_VECTOR, queryText: '' })
     expect(bHits.map((h: { sermonId: string }) => h.sermonId)).not.toContain(aSermonId)
   })
 })
@@ -366,12 +372,12 @@ describe('denormalisation backstop', () => {
 
     // Church B must not receive it: the chunk claims B, but the join sees that
     // its sermon belongs to C. This is the assertion the join alone carries.
-    const bHits = await search.searchSermons({ ownerId: ownerBId, queryEmbedding: vectorAt(2) })
+    const bHits = await search.searchSermons({ ownerId: ownerBId, queryEmbedding: vectorAt(2), queryText: '' })
     expect(bHits.map((h: { sermonId: string }) => h.sermonId)).not.toContain(cSermonId)
 
     // Church C must not receive it either: the chunk no longer claims C. This
     // is the assertion the WHERE clause alone carries.
-    const cHits = await search.searchSermons({ ownerId: ownerCId, queryEmbedding: vectorAt(2) })
+    const cHits = await search.searchSermons({ ownerId: ownerCId, queryEmbedding: vectorAt(2), queryText: '' })
     expect(cHits.map((h: { sermonId: string }) => h.sermonId)).not.toContain(cSermonId)
 
     // Leave no corrupted row behind: this database is shared with the other
@@ -381,5 +387,507 @@ describe('denormalisation backstop', () => {
       `DELETE FROM "document_chunks" WHERE "documentId" = $1::uuid`,
       cSermonId
     )
+  })
+})
+
+/**
+ * Adds extra passages to a document, each with its own embedding and content.
+ *
+ * Used to build a library wider than one arm's candidate window, which is the
+ * only way to show that the keyword arm contributes something the vector arm
+ * could not have returned. In a library of two passages the vector arm returns
+ * both whatever the query is, so a fused result containing the right one
+ * proves nothing.
+ */
+async function addChunks(
+  sermonId: string,
+  churchId: string,
+  ownerId: string,
+  chunks: Array<{ ordinal: number; content: string; vector: number[] }>
+): Promise<void> {
+  for (const c of chunks) {
+    const row = await prisma.documentChunk.create({
+      data: { documentId: sermonId, churchId, ownerId, ordinal: c.ordinal, content: c.content },
+      select: { id: true },
+    })
+    await prisma.$executeRawUnsafe(
+      `UPDATE document_chunks SET embedding = '${toSqlVector(c.vector)}'::vector WHERE id = '${row.id}'`
+    )
+  }
+}
+
+/**
+ * The keyword arm, leak-tested on its own before anything is fused.
+ *
+ * A second retrieval path is a second chance to leak, and a fused result that
+ * happens not to leak says nothing about whether one of its inputs did -- the
+ * other arm's correct output would hide it. So every tenancy and visibility
+ * property the vector arm has is asserted again here, against this arm alone.
+ *
+ * The leak test is built the same way as the vector one: church B's passage is
+ * made the ONLY possible keyword match for the query, so a leak would be the
+ * single result rather than something buried in a list.
+ */
+describe('keyword arm tenancy', () => {
+  const CANDIDATES = 10
+
+  it("REGRESSION: never returns another library's passage, even as the only keyword match", async () => {
+    // "Beta" appears in church B's passage and nowhere in church A's.
+    const rows = await search.keywordArm({
+      ownerId: ownerAId,
+      queryText: 'Beta',
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(rows.map((r: { sermonId: string }) => r.sermonId)).not.toContain(bSermonId)
+    expect(rows).toEqual([])
+  })
+
+  it("returns the library's own passage for a word in it", async () => {
+    const rows = await search.keywordArm({
+      ownerId: ownerAId,
+      queryText: 'Alpha',
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(rows.map((r: { sermonId: string }) => r.sermonId)).toContain(aSermonId)
+  })
+
+  it('finds nothing for a library that has ingested nothing', async () => {
+    const emptyChurchId = await makeChurch('Keyword Empty Chapel')
+    const rows = await search.keywordArm({
+      ownerId: await ownerForChurch(emptyChurchId),
+      queryText: 'covenant',
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(rows).toEqual([])
+  })
+
+  // The same gating as the vector arm, asserted separately: a second query is
+  // where a WHERE clause gets forgotten.
+  it('REGRESSION: excludes a document that is not READY', async () => {
+    await prisma.knowledgeDocument.update({
+      where: { id: aSermonId },
+      data: { status: 'EMBEDDING' },
+    })
+    try {
+      const rows = await search.keywordArm({
+        ownerId: ownerAId,
+        queryText: 'Alpha',
+        queryEmbedding: A_VECTOR,
+        candidates: CANDIDATES,
+      })
+      expect(rows).toEqual([])
+    } finally {
+      await prisma.knowledgeDocument.update({
+        where: { id: aSermonId },
+        data: { status: 'READY' },
+      })
+    }
+  })
+
+  it('REGRESSION: excludes a taken-down document', async () => {
+    await prisma.knowledgeDocument.update({
+      where: { id: aSermonId },
+      data: { status: 'TAKEN_DOWN', takedownAt: new Date() },
+    })
+    try {
+      const rows = await search.keywordArm({
+        ownerId: ownerAId,
+        queryText: 'Alpha',
+        queryEmbedding: A_VECTOR,
+        candidates: CANDIDATES,
+      })
+      expect(rows).toEqual([])
+    } finally {
+      await prisma.knowledgeDocument.update({
+        where: { id: aSermonId },
+        data: { status: 'READY', takedownAt: null },
+      })
+    }
+  })
+
+  // The redundant filter, proved load-bearing for this arm too. The trigger is
+  // disabled to manufacture the row it exists to prevent: a passage whose
+  // ownerId disagrees with its document's.
+  it('REGRESSION: a passage whose ownerId disagrees with its document reaches nobody', async () => {
+    const churchId = await makeChurch('Keyword Delta Chapel')
+    const ownerId = await ownerForChurch(churchId)
+    const sermonId = await makeSermon(churchId, 'Delta keyword sermon', vectorAt(3))
+
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "document_chunks" DISABLE TRIGGER "document_chunks_owner_derived"`
+    )
+    try {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "document_chunks" SET "ownerId" = $1::uuid WHERE "documentId" = $2::uuid`,
+        ownerBId,
+        sermonId
+      )
+    } finally {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE "document_chunks" ENABLE TRIGGER "document_chunks_owner_derived"`
+      )
+    }
+
+    // The chunk claims B; the join sees its document belongs to Delta.
+    const bRows = await search.keywordArm({
+      ownerId: ownerBId,
+      queryText: 'Delta',
+      queryEmbedding: vectorAt(3),
+      candidates: CANDIDATES,
+    })
+    expect(bRows.map((r: { sermonId: string }) => r.sermonId)).not.toContain(sermonId)
+
+    // Delta's own library no longer matches the chunk's ownerId.
+    const ownRows = await search.keywordArm({
+      ownerId,
+      queryText: 'Delta',
+      queryEmbedding: vectorAt(3),
+      candidates: CANDIDATES,
+    })
+    expect(ownRows.map((r: { sermonId: string }) => r.sermonId)).not.toContain(sermonId)
+
+    await prisma.$executeRawUnsafe(
+      `DELETE FROM "document_chunks" WHERE "documentId" = $1::uuid`,
+      sermonId
+    )
+  })
+
+  // websearch_to_tsquery is used rather than to_tsquery precisely because a
+  // member's question is prose. to_tsquery raises a syntax error on an
+  // ampersand or an unbalanced bracket, which would turn an ordinary question
+  // into a 500 at the one point a member is asking for help.
+  it('REGRESSION: survives punctuation that would make to_tsquery raise', async () => {
+    for (const text of [
+      'What about 1 Cor 13:4 & 5?',
+      'he said "covenant" (and then left',
+      '!!! ??? &&& |||',
+      "it's: <not> [valid] tsquery!",
+    ]) {
+      const rows = await search.keywordArm({
+        ownerId: ownerAId,
+        queryText: text,
+        queryEmbedding: A_VECTOR,
+        candidates: CANDIDATES,
+      })
+      expect(Array.isArray(rows)).toBe(true)
+    }
+  })
+
+  // The decision that makes this arm work at all, and the one most likely to
+  // be undone by someone reaching for the obvious function.
+  // websearch_to_tsquery and plainto_tsquery both join terms with AND, which
+  // turns a member's forty-word message into a demand for all forty words in
+  // one passage. It matches nothing, the arm contributes nothing, and nothing
+  // looks broken because the vector arm still answers. That is how it was
+  // built first, and only a fixture whose wording did not all appear in one
+  // passage caught it.
+  it('REGRESSION: matches any of the query terms, not all of them', async () => {
+    // "Alpha" is in church A's passage. None of the other words are anywhere.
+    const rows = await search.keywordArm({
+      ownerId: ownerAId,
+      queryText: 'Alpha zebra umbrella saxophone quarantine',
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(rows.map((r: { sermonId: string }) => r.sermonId)).toContain(aSermonId)
+  })
+
+  // A long question is the normal input from the chat route, so it is the case
+  // the arm has to survive rather than an edge one.
+  it('REGRESSION: a long question still reaches a passage sharing a word with it', async () => {
+    const rows = await search.keywordArm({
+      ownerId: ownerAId,
+      queryText:
+        'My husband and I have been arguing for months about money and the children ' +
+        'and I do not know whether our covenant can survive another year of this',
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(rows.map((r: { sermonId: string }) => r.sermonId)).toContain(aSermonId)
+  })
+
+  // Every lexeme reaching to_tsquery comes out of to_tsvector, so the parser
+  // never sees raw text; a query of nothing but stopwords yields no lexemes at
+  // all, which must match nothing rather than raise.
+  it('matches nothing, without raising, for a query of only stopwords', async () => {
+    for (const text of ['the and of', 'a an the', 'is it to be']) {
+      const rows = await search.keywordArm({
+        ownerId: ownerAId,
+        queryText: text,
+        queryEmbedding: A_VECTOR,
+        candidates: CANDIDATES,
+      })
+      expect(rows).toEqual([])
+    }
+  })
+
+  // A chunk mid-ingest has no embedding yet. Both arms require one, so a
+  // document becomes retrievable at a single moment rather than by word first
+  // and by meaning a minute later, which would make results depend on how far
+  // a background job had got.
+  it('REGRESSION: a passage with no embedding is in neither arm', async () => {
+    const churchId = await makeChurch('Keyword Unembedded Chapel')
+    const ownerId = await ownerForChurch(churchId)
+    const sermon = await prisma.knowledgeDocument.create({
+      data: {
+        churchId,
+        ownerId,
+        title: 'Unembedded sermon',
+        author: 'Pastor Test',
+        sourceType: 'TEXT',
+        status: 'READY',
+      },
+      select: { id: true },
+    })
+    await makeIndexable(prisma, sermon.id)
+    await prisma.documentChunk.create({
+      data: {
+        documentId: sermon.id,
+        churchId,
+        ownerId,
+        ordinal: 0,
+        content: 'Unembedded passage mentioning zarephath.',
+      },
+    })
+
+    const keyword = await search.keywordArm({
+      ownerId,
+      queryText: 'zarephath',
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(keyword).toEqual([])
+
+    const vector = await search.vectorArm({
+      ownerId,
+      queryEmbedding: A_VECTOR,
+      candidates: CANDIDATES,
+    })
+    expect(vector).toEqual([])
+  })
+})
+
+/**
+ * What hybrid retrieval buys, demonstrated rather than assumed.
+ *
+ * The library here is deliberately wider than one arm's candidate window: 20
+ * passages, with the one carrying the distinctive phrase placed at the far end
+ * of the vector space. The vector arm's LIMIT therefore cannot reach it, so a
+ * fused result that contains it can only have got it from the keyword arm.
+ */
+describe('hybrid retrieval', () => {
+  let wideOwnerId: string
+  let wideSermonId: string
+  const PHRASE = 'zarephath widow'
+
+  beforeAll(async () => {
+    const churchId = await makeChurch('Wide Chapel')
+    wideOwnerId = await ownerForChurch(churchId)
+    wideSermonId = await makeSermon(churchId, 'Wide sermon', vectorAt(10))
+
+    // Nineteen passages clustered on the query's own axis, plus one carrying
+    // the phrase, orthogonal to it.
+    const filler = Array.from({ length: 19 }, (_, i) => ({
+      ordinal: i + 1,
+      content: `Filler passage ${i + 1} about covenant and restoration.`,
+      vector: vectorAt(10),
+    }))
+    await addChunks(wideSermonId, churchId, wideOwnerId, [
+      ...filler,
+      { ordinal: 100, content: `The ${PHRASE} gave her last meal away.`, vector: vectorAt(200) },
+    ])
+  }, 60000)
+
+  it('REGRESSION: surfaces a passage the vector arm could not have reached', async () => {
+    // First, the premise: the vector arm's window really does miss it.
+    const vector = await search.vectorArm({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      candidates: 18,
+    })
+    expect(vector.map((r: { content: string }) => r.content).join(' ')).not.toContain(PHRASE)
+
+    // Then the result: fused retrieval has it, so the keyword arm supplied it.
+    const hits = await search.searchSermons({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      queryText: PHRASE,
+      limit: 6,
+    })
+    const found = hits.find((h: { content: string }) => h.content.includes(PHRASE))
+    expect(found).toBeDefined()
+    expect(found.foundBy).toContain('keyword')
+  })
+
+  it('marks a passage both arms found as found by both', async () => {
+    const hits = await search.searchSermons({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      queryText: 'covenant restoration',
+      limit: 6,
+    })
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits.some((h: { foundBy: string[] }) => h.foundBy.length === 2)).toBe(true)
+  })
+
+  // Fusion widens the candidate pool, not what reaches a prompt. A wider pool
+  // is a performance decision; the number of passages a model is handed is a
+  // cost and a prompt-crowding decision, and it does not move.
+  it('REGRESSION: fusion widens candidates and never the returned count', async () => {
+    const hits = await search.searchSermons({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      queryText: 'covenant restoration passage filler',
+      limit: 4,
+    })
+    expect(hits.length).toBeLessThanOrEqual(4)
+
+    const capped = await search.searchSermons({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      queryText: 'covenant restoration passage filler',
+      limit: 5000,
+    })
+    expect(capped.length).toBeLessThanOrEqual(search.MAX_SEARCH_LIMIT)
+  })
+
+  // An empty query text is a decision, not an omission, and it must leave
+  // vector-only retrieval working exactly as before.
+  it('still answers from the vector arm alone when there is no query text', async () => {
+    const hits = await search.searchSermons({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      queryText: '',
+      limit: 6,
+    })
+    expect(hits.length).toBeGreaterThan(0)
+    for (const hit of hits) expect(hit.foundBy).toEqual(['vector'])
+  })
+
+  // Every hit carries a similarity, including one only the keyword arm found,
+  // because both arms require a stored embedding and compute it the same way.
+  it('reports a similarity for a keyword-only hit, not a zero or a null', async () => {
+    const hits = await search.searchSermons({
+      ownerId: wideOwnerId,
+      queryEmbedding: vectorAt(10),
+      queryText: PHRASE,
+      limit: 6,
+    })
+    const found = hits.find((h: { content: string }) => h.content.includes(PHRASE))
+    expect(typeof found.similarity).toBe('number')
+    expect(Number.isFinite(found.similarity)).toBe(true)
+  })
+})
+
+/**
+ * A unit vector at `radians` from the query axis, in one fixed plane.
+ *
+ * Cosine similarity to `vectorAt(AXIS)` is then exactly cos(radians), so a
+ * fixture can place a passage at a chosen vector rank instead of hoping the
+ * embeddings happen to order the way the test assumes.
+ */
+const PLANE_AXIS = 20
+function vectorAtAngle(radians: number): number[] {
+  const v = new Array(DIMENSIONS).fill(0)
+  v[PLANE_AXIS] = Math.cos(radians)
+  v[PLANE_AXIS + 1] = Math.sin(radians)
+  return v
+}
+
+/**
+ * Why each arm fetches more candidates than the search returns.
+ *
+ * Without the extra width, fusion can only reorder what each arm already put
+ * in its top `limit` -- which means a passage both arms rank moderately never
+ * gets the chance to beat a passage one arm ranked first and the other never
+ * saw. Agreement between a semantic and a lexical match is the better
+ * evidence, and the widening is what lets it win.
+ *
+ * The fixture places one passage (X) outside each arm's top `limit` and inside
+ * each arm's widened window, with the arms' own leaders disjoint so nothing
+ * else collects two contributions. The ranks that makes necessary are asserted
+ * as premises rather than assumed: if the fixture ever stops producing them,
+ * those assertions fail loudly instead of the conclusion passing for the
+ * wrong reason.
+ */
+describe('candidate width', () => {
+  let ownerId: string
+  let xChunkContent: string
+  const LIMIT = 3
+  const WIDENED = LIMIT * 3 // CANDIDATE_MULTIPLIER
+  const TERM = 'zarephath'
+
+  beforeAll(async () => {
+    const churchId = await makeChurch('Width Chapel')
+    ownerId = await ownerForChurch(churchId)
+    const sermonId = await makeSermon(churchId, 'Width sermon', vectorAtAngle(0.01))
+
+    xChunkContent = `A passage mentioning ${TERM} once.`
+
+    // Nearer than X and carrying none of the search term: these take the
+    // vector arm's first three places.
+    const nearer = [0.02, 0.03].map((angle, i) => ({
+      ordinal: i + 1,
+      content: `Covenant passage ${i + 1} about restoration.`,
+      vector: vectorAtAngle(angle),
+    }))
+
+    // X: fourth by vector, and -- because every K below repeats the term --
+    // fifth by keyword.
+    const x = { ordinal: 10, content: xChunkContent, vector: vectorAtAngle(0.1) }
+
+    // Between X and the K passages, so the K passages fall outside the
+    // vector arm's widened window and collect one contribution each.
+    const between = [0.2, 0.3, 0.4, 0.5, 0.6].map((angle, i) => ({
+      ordinal: 20 + i,
+      content: `Filler passage ${i + 1} about covenant.`,
+      vector: vectorAtAngle(angle),
+    }))
+
+    // Far from the query by vector, and the keyword arm's leaders by term
+    // frequency.
+    const keywordLeaders = [0, 1, 2, 3].map((i) => ({
+      ordinal: 30 + i,
+      content: `${`${TERM} `.repeat(6)}and the widow of that town.`,
+      vector: vectorAtAngle(1.4),
+    }))
+
+    await addChunks(sermonId, churchId, ownerId, [...nearer, x, ...between, ...keywordLeaders])
+  }, 60000)
+
+  it('places X outside each arm top-limit and inside each widened window', async () => {
+    const narrowVector = await search.vectorArm({ ownerId, queryEmbedding: vectorAt(PLANE_AXIS), candidates: LIMIT })
+    const narrowKeyword = await search.keywordArm({
+      ownerId,
+      queryText: TERM,
+      queryEmbedding: vectorAt(PLANE_AXIS),
+      candidates: LIMIT,
+    })
+    expect(narrowVector.map((r: { content: string }) => r.content)).not.toContain(xChunkContent)
+    expect(narrowKeyword.map((r: { content: string }) => r.content)).not.toContain(xChunkContent)
+
+    const wideVector = await search.vectorArm({ ownerId, queryEmbedding: vectorAt(PLANE_AXIS), candidates: WIDENED })
+    const wideKeyword = await search.keywordArm({
+      ownerId,
+      queryText: TERM,
+      queryEmbedding: vectorAt(PLANE_AXIS),
+      candidates: WIDENED,
+    })
+    expect(wideVector.map((r: { content: string }) => r.content)).toContain(xChunkContent)
+    expect(wideKeyword.map((r: { content: string }) => r.content)).toContain(xChunkContent)
+  })
+
+  it('REGRESSION: a passage both arms rank moderately beats either arms leader', async () => {
+    const hits = await search.searchSermons({
+      ownerId,
+      queryEmbedding: vectorAt(PLANE_AXIS),
+      queryText: TERM,
+      limit: LIMIT,
+    })
+    expect(hits[0].content).toBe(xChunkContent)
+    expect(hits[0].foundBy).toEqual(['vector', 'keyword'])
   })
 })
