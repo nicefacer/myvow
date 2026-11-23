@@ -5719,6 +5719,21 @@ model DocumentChunk {
   /// be corrected. The stored content itself is never altered.
   scriptureFindings      Json?
   scriptureFindingCount  Int       @default(0)
+
+  /// Canonical citations this passage legitimately carries, for the citation
+  /// arm of hybrid retrieval. Written by checkSermonScripture from the passage
+  /// with its unverifiable sentences already cut, under the library's own
+  /// canon -- so a misquoted reference is absent, and whether Sirach appears
+  /// depends on which canon the library reads.
+  ///
+  /// Deliberately NOT derived from scriptureFindings, which records only
+  /// failures: an index built from that column would retrieve exactly the
+  /// passages whose scripture was removed.
+  /// The default is kept in the database on purpose: azure_functions inserts
+  /// passages directly, with its own role, and would hit a NOT NULL violation
+  /// on a column it does not know about. It is declared here so the migration
+  /// history still rebuilds this file exactly.
+  citations String[] @default([])
   /// Which revision of the check produced the findings; null means the
   /// passage has never been checked. A newer checker re-judges older rows.
   scriptureCheckRevision Int?
@@ -5735,6 +5750,7 @@ model DocumentChunk {
   /// ivfflat index on `embedding` this one does not have to be an exception in
   /// scripts/check-migration-drift.ts.
   @@index([contentSearch], map: "document_chunks_content_search_idx", type: Gin)
+  @@index([citations], map: "document_chunks_citations_idx", type: Gin)
   @@map("document_chunks")
 }
 

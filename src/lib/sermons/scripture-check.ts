@@ -38,6 +38,7 @@ import {
   type SermonFindingKind,
 } from '@/lib/scripture/sermon-scan'
 import { cutSentencesAt } from '@/lib/scripture/verify'
+import { formatCitation } from '@/lib/scripture/citations'
 import { decryptFromBytes } from '@/lib/encryption'
 import { scriptureContextFor } from '@/lib/knowledge/tradition'
 import { type ScriptureContext } from '@/lib/scripture/context'
@@ -186,6 +187,32 @@ function screenOne(
 }
 
 /**
+ * The citations a passage will still carry once it has been screened.
+ *
+ * Parsed from the passage with its unverifiable sentences already cut, which
+ * is the whole point: a sermon that misquoted Ephesians 5:25 loses that
+ * sentence on the way to a member, so it must not be findable by that
+ * reference either. Indexing the citations present in the raw content would
+ * make the index disagree with what anyone can actually read.
+ *
+ * Parsed under the library's own canon, so a parish's Sirach citation is
+ * indexed and a Protestant chapel's is not. The same passage uploaded to two
+ * libraries indexes differently, which is what reading a different canon
+ * means.
+ */
+export function visibleCitations(
+  content: string,
+  found: ChunkFinding[],
+  canon: CanonId
+): string[] {
+  const visible = cutSentencesAt(
+    content,
+    found.map((f) => f.at).filter((at) => at < content.length)
+  )
+  return sermonCitations([visible], canon).map(formatCitation)
+}
+
+/**
  * Checks one sermon's passages and stores what was found.
  *
  * Throws when the corpus cannot be read, leaving the passages unchecked for
@@ -254,6 +281,7 @@ export async function checkSermonScripture(
         data: {
           scriptureFindings: found.map((f) => ({ ...f })),
           scriptureFindingCount: found.length,
+          citations: visibleCitations(c.content, found, canon),
           scriptureCheckRevision: SCRIPTURE_CHECK_REVISION,
           scriptureCheckedAt: now,
         },

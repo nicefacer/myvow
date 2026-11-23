@@ -379,6 +379,66 @@ describe('a deuterocanonical citation through ingest and retrieval', () => {
     expect(hit.content).toContain(SIRACH_312)
   })
 
+  // The citation index is written under the library's canon too, so the same
+  // passage uploaded to two libraries indexes differently. That is not a
+  // quirk: for a Protestant library Sirach is not a book, so "what has been
+  // taught on Sirach 3:12" has no answer there and must not be given one.
+  it('REGRESSION: indexes Sirach as a citation for a parish and not for a chapel', async () => {
+    const parishOwner = await catholicLibrary()
+    const parish = await parishSermon(parishOwner)
+    await check.checkSermonScripture(parish.sermonId)
+
+    const chapel = await prisma.church.create({
+      data: { name: `Chapel ${suffix()}`, slug: `cc-${suffix()}` },
+      select: { id: true },
+    })
+    const chapelOwner = await owner.ownerForChurch(chapel.id)
+    const chapelSermon = await parishSermon(chapelOwner)
+    await check.checkSermonScripture(chapelSermon.sermonId)
+
+    const parishRow = await prisma.documentChunk.findFirst({
+      where: { documentId: parish.sermonId },
+      select: { citations: true },
+    })
+    const chapelRow = await prisma.documentChunk.findFirst({
+      where: { documentId: chapelSermon.sermonId },
+      select: { citations: true },
+    })
+    expect(parishRow.citations).toEqual(['Sirach 3:12'])
+    expect(chapelRow.citations).toEqual([])
+
+    // And the arm follows the index: the parish can look the reference up.
+    const found = await search.citationArm({
+      ownerId: parishOwner,
+      citations: ['Sirach 3:12'],
+      queryEmbedding: QUERY,
+      candidates: 10,
+    })
+    expect(found.map((r: { sermonId: string }) => r.sermonId)).toContain(parish.sermonId)
+  })
+
+  // The query side of the same canon, which is a separate place to get it
+  // wrong. searchSermons parses the member's words into citations before the
+  // arm runs; parsed under the platform canon, "Sirach 3:12" is not a
+  // reference at all, so the arm receives an empty list and the parish's
+  // lookup silently falls back to the other two arms -- which is the failure
+  // that looks like poor relevance rather than a bug.
+  it('REGRESSION: parses a parish question naming Sirach as a citation', async () => {
+    const parishOwner = await catholicLibrary()
+    const parish = await parishSermon(parishOwner)
+    await check.checkSermonScripture(parish.sermonId)
+
+    const hits = await search.searchSermons({
+      ownerId: parishOwner,
+      queryEmbedding: QUERY,
+      queryText: 'What has been taught on Sirach 3:12?',
+      limit: 5,
+    })
+    const hit = hits.find((h: { sermonId: string }) => h.sermonId === parish.sermonId)
+    expect(hit).toBeDefined()
+    expect(hit.foundBy).toContain('citation')
+  })
+
   // The guardrail has to keep working for the library that reads a canon
   // without Sirach in it. Threading the canon must not have turned the check
   // into a check of nothing.

@@ -46,9 +46,10 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { screenSermonPassages, type VerseLookup } from '@/lib/sermons/scripture-check'
 import { scriptureContextFor } from '@/lib/knowledge/tradition'
+import { formatCitation, parseCitations } from '@/lib/scripture/citations'
 
 /** Which retrieval path found a passage. More than one is the common case. */
-export type SearchArm = 'vector' | 'keyword'
+export type SearchArm = 'vector' | 'keyword' | 'citation'
 
 export interface SermonHit {
   sermonId: string
@@ -257,6 +258,63 @@ export async function keywordArm(input: {
 }
 
 /**
+ * A reference, matched as a reference.
+ *
+ * "What has been taught on Ephesians 5:25" is a lookup, and neither other arm
+ * answers it. The vector arm returns passages thematically about marriage. The
+ * keyword arm matches the tokens "ephesians", "5" and "25" wherever they fall,
+ * so Ephesians 5:2 and a sermon mentioning twenty-five people both qualify. A
+ * citation is structured data, so it is compared as a canonical string against
+ * an index of canonical strings.
+ *
+ * The query's citations are parsed under the library's OWN canon, the same
+ * canon the index was written under. Parsing under one canon and matching
+ * against an index built under another would silently answer nothing for every
+ * deuterocanonical reference a parish asked about.
+ *
+ * Ordered by how many of the query's citations a passage carries, so a sermon
+ * covering the whole of a member's question outranks one touching a corner of
+ * it.
+ */
+export async function citationArm(input: {
+  ownerId: string
+  citations: string[]
+  queryEmbedding: number[]
+  candidates: number
+}): Promise<ArmRow[]> {
+  if (input.citations.length === 0) return []
+  const vector = `[${input.queryEmbedding.join(',')}]`
+  const wanted = Prisma.sql`ARRAY[${Prisma.join(input.citations)}]::text[]`
+
+  return prisma.$queryRaw<ArmRow[]>(Prisma.sql`
+    SELECT
+      c."id"                                  AS "chunkId",
+      c."documentId"                          AS "sermonId",
+      s."title"                               AS "sermonTitle",
+      s."author"                              AS "author",
+      c."ordinal"                             AS "ordinal",
+      c."content"                             AS "content",
+      c."scriptureFindings"                   AS "storedFindings",
+      1 - (c."embedding" <=> ${vector}::vector) AS "similarity"
+    FROM "document_chunks" c
+    JOIN "knowledge_documents" s
+      ON s."id" = c."documentId"
+     AND s."ownerId" = ${input.ownerId}::uuid
+    WHERE c."ownerId" = ${input.ownerId}::uuid
+      AND s."status" = 'READY'::"SermonStatus"
+      AND s."takedownAt" IS NULL
+      AND c."embedding" IS NOT NULL
+      AND c."citations" && ${wanted}
+    ORDER BY
+      cardinality(ARRAY(
+        SELECT unnest(c."citations") INTERSECT SELECT unnest(${wanted})
+      )) DESC,
+      c."id"
+    LIMIT ${input.candidates}
+  `)
+}
+
+/**
  * Reciprocal Rank Fusion over the arms' orderings.
  *
  * Fused on RANK, never on the arms' own scores. Cosine similarity runs roughly
@@ -322,11 +380,24 @@ export async function searchSermons(input: {
   const limit = clampLimit(input.limit)
   const candidates = candidatesFor(limit)
 
-  const [vector, keyword] = await Promise.all([
+  // Resolved once, before the arms run, and used by both the citation arm and
+  // the screening below. The citation arm must parse the member's references
+  // under the same canon the index was written under, or every
+  // deuterocanonical reference a parish asks about silently matches nothing.
+  const scripture = await scriptureContextFor(input.ownerId)
+  const queryCitations = parseCitations(input.queryText, scripture.canon).map(formatCitation)
+
+  const [vector, keyword, citation] = await Promise.all([
     vectorArm({ ownerId: input.ownerId, queryEmbedding: input.queryEmbedding, candidates }),
     keywordArm({
       ownerId: input.ownerId,
       queryText: input.queryText,
+      queryEmbedding: input.queryEmbedding,
+      candidates,
+    }),
+    citationArm({
+      ownerId: input.ownerId,
+      citations: queryCitations,
       queryEmbedding: input.queryEmbedding,
       candidates,
     }),
@@ -335,6 +406,7 @@ export async function searchSermons(input: {
   const fused = fuseRrf([
     { arm: 'vector', rows: vector },
     { arm: 'keyword', rows: keyword },
+    { arm: 'citation', rows: citation },
   ]).slice(0, limit)
 
   // Screened against the library's OWN canon AND edition, resolved here rather
@@ -346,6 +418,5 @@ export async function searchSermons(input: {
   //
   // A passage left with nothing after screening is dropped, so a caller may
   // receive fewer hits than the limit.
-  const scripture = await scriptureContextFor(input.ownerId)
   return screenSermonPassages(fused, { lookup: input.lookupVerses, scripture })
 }
