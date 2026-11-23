@@ -188,6 +188,12 @@ const ROOT_DIR_PATTERN = pathAsPattern(__dirname)
  * and the parent repo need no pattern at all: `roots` above is an allowlist of
  * `<rootDir>` subdirectories, so nothing outside the running checkout is ever
  * a candidate.
+ *
+ * Do not repeat these patterns in the `test:unit` script in package.json. A
+ * CLI `--testPathIgnorePatterns` REPLACES this list rather than extending it,
+ * so unanchored copies there defeat the anchoring above and bring back the
+ * silent "No tests found" run inside a worktree. The script passes only the
+ * integration and node_modules exclusions; this config adds the rest.
  */
 const EDITOR_WORKTREES = [
   String.raw`${ROOT_DIR_PATTERN}[/\\]\.claude[/\\]worktrees[/\\]`,

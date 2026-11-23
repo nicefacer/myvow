@@ -42,7 +42,7 @@
     "coaches:backfill-profiles": "npx ts-node --project scripts/tsconfig.json -r ./scripts/load-env.ts scripts/backfill-coach-profiles.ts",
     "test:db:reset": "npx ts-node --project scripts/tsconfig.json scripts/reset-test-db.ts",
     "test:integration": "npx jest --testPathPattern=integration",
-    "test:unit": "jest --testPathIgnorePatterns \"\\.integration\\.test\\.\" \"/node_modules/\" \"[/\\\\]\\.claude[/\\\\]worktrees[/\\\\]\" \"[/\\\\]\\.kilo[/\\\\]\"",
+    "test:unit": "jest --testPathIgnorePatterns \"\\.integration\\.test\\.\" \"/node_modules/\"",
     "test:e2e": "playwright test --project=e2e --project=e2e-mobile",
     "test:perf": "playwright test --project=perf",
     "seo:indexnow": "npx ts-node --project scripts/tsconfig.json scripts/indexnow-submit.ts",
