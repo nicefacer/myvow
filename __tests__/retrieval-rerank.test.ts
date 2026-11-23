@@ -92,6 +92,7 @@ describe('retrieval rerank', () => {
       expect(out.reranked).toBe(false)
       expect(out.candidates.map((c) => c.text)).toEqual(['c0', 'c1', 'c2'])
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('shape'))
+      expect(warn).toHaveBeenCalledTimes(1)
     })
 
     it.each([[NaN], [Infinity], [null as unknown as number]])(
@@ -101,6 +102,7 @@ describe('retrieval rerank', () => {
         expect(out.reranked).toBe(false)
         expect(out.candidates.map((c) => c.text)).toEqual(['c0', 'c1', 'c2'])
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('non-finite'))
+        expect(warn).toHaveBeenCalledTimes(1)
       }
     )
 
@@ -113,15 +115,22 @@ describe('retrieval rerank', () => {
       expect(out.reranked).toBe(false)
       expect(out.candidates).toHaveLength(2)
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('error'))
+      expect(warn).toHaveBeenCalledTimes(1)
     })
 
     it('degrades when the adapter exceeds the timeout', async () => {
+      let slowTimer: ReturnType<typeof setTimeout> | undefined
       process.env.RERANK_TIMEOUT_MS = '10'
       const out = await rerankCandidates('q', cands(2), {
-        score: () => new Promise((resolve) => setTimeout(() => resolve([0.9, 0.1]), 200)),
+        score: () =>
+          new Promise((resolve) => {
+            slowTimer = setTimeout(() => resolve([0.9, 0.1]), 200)
+          }),
       })
+      clearTimeout(slowTimer)
       expect(out.reranked).toBe(false)
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('timeout'))
+      expect(warn).toHaveBeenCalledTimes(1)
     })
 
     it('logs the failure class only, never the query or passage text', async () => {
@@ -160,6 +169,7 @@ describe('retrieval rerank', () => {
       const out = await rerankCandidates('q', cands(2))
       expect(out.reranked).toBe(false)
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('http'))
+      expect(warn).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -206,6 +216,21 @@ describe('retrieval rerank', () => {
       mockFetchJson([
         { index: 5, score: 0.2 },
         { index: 0, score: 0.3 },
+      ])
+      await expect(teiRerankAdapter.score('q', ['a', 'b'])).rejects.toThrow()
+    })
+
+    it('rejects a non-array response body', async () => {
+      process.env.RERANK_BASE_URL = 'http://rerank.internal'
+      mockFetchJson({ scores: [0.1, 0.2] })
+      await expect(teiRerankAdapter.score('q', ['a', 'b'])).rejects.toThrow()
+    })
+
+    it('rejects a pair whose score is not a finite number', async () => {
+      process.env.RERANK_BASE_URL = 'http://rerank.internal'
+      mockFetchJson([
+        { index: 0, score: 'x' },
+        { index: 1, score: 0.3 },
       ])
       await expect(teiRerankAdapter.score('q', ['a', 'b'])).rejects.toThrow()
     })

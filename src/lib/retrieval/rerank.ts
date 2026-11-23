@@ -22,7 +22,7 @@ export interface RerankAdapter {
   score(query: string, texts: string[]): Promise<number[]>
 }
 
-type FailureClass = 'disabled' | 'timeout' | 'http' | 'shape' | 'non-finite' | 'error'
+type FailureClass = 'timeout' | 'http' | 'shape' | 'non-finite' | 'error'
 
 /** A failure with a known class. Its message never carries query or passage text. */
 class RerankFailure extends Error {
@@ -39,7 +39,7 @@ class RerankFailure extends Error {
 export const teiRerankAdapter: RerankAdapter = {
   async score(query: string, texts: string[]): Promise<number[]> {
     const base = rerankBaseUrl()
-    if (!base) throw new RerankFailure('disabled', 'No reranker base URL is configured.')
+    if (!base) throw new Error('No reranker base URL is configured.')
 
     const url = `${base.replace(/\/+$/, '')}/rerank`
     const headers: Record<string, string> = { 'content-type': 'application/json' }
@@ -78,8 +78,12 @@ export const teiRerankAdapter: RerankAdapter = {
       ) {
         throw new RerankFailure('shape', 'Reranker returned an invalid index.')
       }
+      const score = item.score
+      if (typeof score !== 'number' || !Number.isFinite(score)) {
+        throw new RerankFailure('shape', 'Reranker returned an invalid score.')
+      }
       seen.add(index)
-      scores[index] = item.score as number
+      scores[index] = score
     }
     return scores
   },
@@ -101,7 +105,7 @@ function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
 function classify(err: unknown): FailureClass {
   if (err instanceof RerankFailure) return err.failureClass
   // AbortSignal.timeout surfaces as a TimeoutError DOMException.
-  if (err instanceof Error && err.name === 'TimeoutError') return 'timeout'
+  if ((err as { name?: string } | null)?.name === 'TimeoutError') return 'timeout'
   return 'error'
 }
 
