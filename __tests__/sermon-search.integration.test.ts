@@ -31,6 +31,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
+const { makeIndexable } = require('./helpers/indexable-document')
 const search = require('@/lib/sermons/search')
 const { ownerForChurch, ownerForInstitution, ownerForIndividual } = require('@/lib/knowledge/owner')
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -86,6 +87,7 @@ async function makeSermon(churchId: string, title: string, vector: number[]): Pr
     },
     select: { id: true },
   })
+  await makeIndexable(prisma, sermon.id)
 
   const chunkId = await prisma.documentChunk
     .create({

@@ -428,8 +428,10 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // is unchanged.
   KnowledgeDocument: 'REGIONAL',
   DocumentChunk: 'REGIONAL',
-  // Names the person who attested and is legal evidence about them.
-  SermonAttestation: 'REGIONAL',
+  // Names the person who granted the rights and is legal evidence about
+  // them. Was SermonAttestation; the classification is unchanged, because
+  // what the row describes is unchanged.
+  DocumentRightsGrant: 'REGIONAL',
   // Points at one church's sermon and nothing else.
   SermonJob: 'REGIONAL',
   // A caller name and a random nonce. Names, describes and belongs to nobody.

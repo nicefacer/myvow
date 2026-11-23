@@ -32,6 +32,7 @@ const fs = require('fs')
 const path = require('path')
 const { randomUUID } = require('crypto')
 const { prisma } = require('@/lib/prisma')
+const { makeIndexable } = require('./helpers/indexable-document')
 const azure = require('@/lib/sermons/azure-pipeline')
 const { ownerForChurch } = require('@/lib/knowledge/owner')
 const signed = require('@/lib/webhooks/signed-request')
@@ -93,6 +94,10 @@ async function azureSermon(
       status: opts.status ?? 'PENDING',
     },
   })
+  // The Function writes passages for this document, and the indexing trigger
+  // refuses anything unreviewed or ungranted. A real upload gets both; this
+  // fixture stands in for that.
+  await makeIndexable(prisma, id)
   return id
 }
 

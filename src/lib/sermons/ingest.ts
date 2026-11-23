@@ -105,15 +105,20 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
       select: { id: true },
     })
 
-    await tx.sermonAttestation.create({
+    await tx.documentRightsGrant.create({
       data: {
-        sermonId: sermon.id,
-        attestedByUserId: input.attestedByUserId,
+        documentId: sermon.id,
+        grantedByUserId: input.attestedByUserId,
         termsText: input.attestation.termsText,
-        termsHash: input.attestation.termsHash,
+        termsSha256: input.attestation.termsHash,
         termsVersion: SERMON_TERMS_VERSION,
-        ipAddress: input.ipAddress,
-        userAgent: input.userAgent,
+        agreedIp: input.ipAddress,
+        agreedUserAgent: input.userAgent,
+        // The sermon upload form's terms describe indexing and quoting, which
+        // is what the church is agreeing to. A grant that did not permit AI
+        // processing would be stored and never indexed; this path has no way
+        // to express that yet, so it says plainly what these terms grant.
+        aiProcessingPermitted: true,
       },
     })
 

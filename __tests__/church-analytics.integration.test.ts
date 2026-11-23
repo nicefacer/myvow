@@ -36,6 +36,7 @@ jest.mock('next/navigation', () => ({
 const { renderToStaticMarkup } = require('react-dom/server')
 const { getServerSession } = require('next-auth')
 const { prisma } = require('@/lib/prisma')
+const { makeIndexable } = require('./helpers/indexable-document')
 const analytics = require('@/lib/church/analytics')
 const { ownerForChurch } = require('@/lib/knowledge/owner')
 const ChurchDashboardPage = require('@/app/church/dashboard/page').default

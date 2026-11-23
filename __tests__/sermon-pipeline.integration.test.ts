@@ -25,6 +25,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
+const { makeIndexable } = require('./helpers/indexable-document')
 const ingest = require('@/lib/sermons/ingest')
 const jobs = require('@/lib/sermons/jobs')
 const takedown = require('@/lib/sermons/takedown')
@@ -95,7 +96,24 @@ const shared = fakeBlob()
 const sharedAi = fakeAi()
 
 /** Runs every queued job to completion with the working fakes. */
+/**
+ * Approves everything awaiting review, then drains.
+ *
+ * createSermon leaves a document PENDING_REVIEW -- Task 10 made approval a
+ * gate on indexing -- and the embed job defers rather than failing while it
+ * waits. These tests are about the pipeline, not the queue, so they stand in
+ * for the administrator.
+ */
+async function approveAll(): Promise<void> {
+  const waiting = await prisma.knowledgeDocument.findMany({
+    where: { reviewStatus: 'PENDING_REVIEW' },
+    select: { id: true },
+  })
+  for (const doc of waiting) await makeIndexable(prisma, doc.id)
+}
+
 async function drainAll(): Promise<void> {
+  await approveAll()
   for (let i = 0; i < 50; i += 1) {
     const job = await jobs.claimNextJob()
     if (!job) return
@@ -129,7 +147,7 @@ beforeAll(async () => {
   // fail on them for reasons that have nothing to do with this run.
   await prisma.sermonJob.deleteMany({})
   await prisma.documentChunk.deleteMany({})
-  await prisma.sermonAttestation.deleteMany({})
+  await prisma.documentRightsGrant.deleteMany({})
   await prisma.knowledgeDocument.deleteMany({})
 
   const church = await prisma.church.create({
@@ -202,12 +220,12 @@ describe('the attestation gate', () => {
   it('stores the attestation alongside the sermon', async () => {
     const { sermonId } = await createText('Attested sermon')
 
-    const row = await prisma.sermonAttestation.findUnique({ where: { sermonId } })
+    const row = await prisma.documentRightsGrant.findUnique({ where: { documentId: sermonId } })
     expect(row).not.toBeNull()
-    expect(row.attestedByUserId).toBe('user-1')
-    expect(row.termsHash).toBe(hashTerms(terms))
+    expect(row.grantedByUserId).toBe('user-1')
+    expect(row.termsSha256).toBe(hashTerms(terms))
     expect(row.termsVersion).toBeGreaterThanOrEqual(1)
-    expect(row.ipAddress).toBe('127.0.0.1')
+    expect(row.agreedIp).toBe('127.0.0.1')
   })
 })
 
@@ -341,7 +359,7 @@ describe('takedown', () => {
     expect(after.takedownRequester).toBe('agent@example.com')
 
     // And the attestation survives -- it is the evidence of who authorised it.
-    expect(await prisma.sermonAttestation.findUnique({ where: { sermonId } })).not.toBeNull()
+    expect(await prisma.documentRightsGrant.findUnique({ where: { documentId: sermonId } })).not.toBeNull()
   }, 60000)
 
   it('increments the church strike count, so the repeat-infringer policy is real', async () => {
@@ -368,6 +386,11 @@ describe('failure handling', () => {
         throw new Error('provider unavailable')
       },
     }
+
+    // Approved first: this test is about retry and backoff when the provider
+    // fails, and the embed job defers before it reaches the provider while a
+    // document is still awaiting review.
+    await approveAll()
 
     const job = await jobs.claimNextJob()
     await expect(jobs.runJob(job, { ai: failing, blob: shared.blob })).rejects.toThrow(

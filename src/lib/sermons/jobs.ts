@@ -138,14 +138,50 @@ async function runTranscribe(job: SermonJob, deps: JobDeps): Promise<void> {
   await prisma.sermonJob.create({ data: { sermonId: sermon.id, kind: 'EMBED' } })
 }
 
-async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
+/**
+ * 'deferred' means the job was requeued and must NOT be completed.
+ *
+ * Returning normally would have runJob mark it DONE, which is how the first
+ * version of this defer silently dropped the work: the job looked finished
+ * and the document was never indexed after its review came through.
+ */
+type EmbedOutcome = 'done' | 'deferred'
+
+async function runEmbed(job: SermonJob, deps: JobDeps): Promise<EmbedOutcome> {
   const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: job.sermonId },
-    select: { id: true, churchId: true, ownerId: true, encryptedTranscript: true, status: true },
+    select: {
+      id: true,
+      churchId: true,
+      ownerId: true,
+      encryptedTranscript: true,
+      status: true,
+      reviewStatus: true,
+    },
   })
   if (!sermon) throw new Error(`Unknown sermon ${job.sermonId}`)
-  if (sermon.status === 'TAKEN_DOWN') return
+  if (sermon.status === 'TAKEN_DOWN') return 'done'
   if (!sermon.encryptedTranscript) throw new Error('Sermon has no transcript to embed.')
+
+  // Waiting on a reviewer is not a failure, and must not be spent as one.
+  //
+  // The indexing trigger would refuse every chunk, the job would exhaust its
+  // three attempts, and the document would be marked FAILED -- telling the
+  // church its sermon broke when the truth is that nobody has looked at it
+  // yet. Returning leaves the job for the cron to pick up again once the
+  // decision is made.
+  if (sermon.reviewStatus !== 'APPROVED') {
+    await prisma.sermonJob.update({
+      where: { id: job.id },
+      data: {
+        status: 'QUEUED',
+        // Not immediately: a queue of unreviewed documents should not spin.
+        runAfter: new Date(Date.now() + 15 * 60_000),
+        lastError: 'Waiting for review.',
+      },
+    })
+    return 'deferred'
+  }
 
   await prisma.knowledgeDocument.update({ where: { id: sermon.id }, data: { status: 'EMBEDDING' } })
 
@@ -204,12 +240,18 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
   // partially embedded sermon can never answer a member's question with three
   // chunks of twelve.
   await prisma.knowledgeDocument.update({ where: { id: sermon.id }, data: { status: 'READY' } })
-}
 
+  return 'done'
+}
 export async function runJob(job: SermonJob, deps: JobDeps): Promise<void> {
   try {
-    if (job.kind === 'TRANSCRIBE') await runTranscribe(job, deps)
-    else await runEmbed(job, deps)
+    if (job.kind === 'TRANSCRIBE') {
+      await runTranscribe(job, deps)
+    } else if ((await runEmbed(job, deps)) === 'deferred') {
+      // Requeued, not finished. Completing it here would mark the job DONE
+      // and the document would never be indexed once its review came through.
+      return
+    }
     await completeJob(job.id)
   } catch (err) {
     await failJob(job, err)

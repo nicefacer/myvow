@@ -32,6 +32,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { prisma } = require('@/lib/prisma')
+const { makeIndexable } = require('./helpers/indexable-document')
 const { ensureWebEdition } = require('./helpers/web-edition')
 const search = require('@/lib/sermons/search')
 const { ownerForChurch } = require('@/lib/knowledge/owner')
@@ -99,6 +100,7 @@ async function indexedSermon(
     },
     select: { id: true, ownerId: true },
   })
+  await makeIndexable(prisma, sermon.id)
   for (let i = 0; i < passages.length; i++) {
     const chunk = await prisma.documentChunk.create({
       // ownerId would be set by the document_chunks_owner_derived trigger
@@ -395,6 +397,10 @@ describe('the embed job', () => {
       },
       async deleteObject() {},
     }
+    // Approved first: the embed job defers while a document awaits review, so
+    // without this the job requeues and this test would be asserting the
+    // review gate rather than the scripture scan it is about.
+    await makeIndexable(prisma, sermon.id)
     await jobs.runJob(job, { ai, blob })
 
     const after = await prisma.knowledgeDocument.findUnique({ where: { id: sermon.id } })

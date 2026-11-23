@@ -32,6 +32,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
+const { makeIndexable } = require('./helpers/indexable-document')
 const owner = require('@/lib/knowledge/owner')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -107,6 +108,7 @@ describe('what a document is, and what the pipeline does with it', () => {
 describe('a passage says where it is, once', () => {
   async function chunk(over: Record<string, unknown>) {
     const doc = await document()
+    await makeIndexable(prisma, doc.id)
     return prisma.documentChunk.create({
       data: {
         documentId: doc.id,

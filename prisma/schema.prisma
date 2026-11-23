@@ -5538,6 +5538,14 @@ enum SermonSourceType {
 
 /// What a document IS. Nothing in the pipeline branches on this; it shapes
 /// attribution and lets a reader filter a library.
+/// Where a document is in the review queue.
+enum KnowledgeReviewStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+}
+
 enum KnowledgeDocumentKind {
   SERMON
   LESSON
@@ -5624,8 +5632,25 @@ model KnowledgeDocument {
 
   lastError String? @db.VarChar(1000)
 
+  /// Whether an administrator has approved this document for indexing.
+  ///
+  /// The second of two independent gates, the other being the rights grant's
+  /// aiProcessingPermitted. Both are enforced by a trigger on the chunk table
+  /// rather than at a write path, because the app is not the only writer.
+  ///
+  /// Approval records a judgement that the submission looked proper. It does
+  /// NOT verify that the uploader owned the material, and it transfers no
+  /// responsibility to MyVow -- nobody can tell from a PDF whether it was
+  /// lawfully obtained. A rejection must carry a reason; a CHECK constraint
+  /// enforces that, because telling an uploader no without saying why is the
+  /// only part of review that teaches anybody anything.
+  reviewStatus     KnowledgeReviewStatus @default(PENDING_REVIEW)
+  reviewedByUserId String?
+  reviewedAt       DateTime?             @db.Timestamptz(6)
+  reviewNote       String?               @db.VarChar(500)
+
   chunks      DocumentChunk[]
-  attestation SermonAttestation?
+  rightsGrant DocumentRightsGrant?
   jobs        SermonJob[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -5634,6 +5659,7 @@ model KnowledgeDocument {
   @@index([churchId, status])
   @@index([ownerId, status])
   @@index([ownerId, kind])
+  @@index([ownerId, reviewStatus])
   @@map("knowledge_documents")
 }
 
@@ -5698,22 +5724,50 @@ model DocumentChunk {
 }
 
 /// Append-only evidence that a named person confirmed the church holds rights.
-model SermonAttestation {
-  id       String @id @default(uuid()) @db.Uuid
-  sermonId String @unique @db.Uuid
-  sermon   KnowledgeDocument @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+/// What the uploader granted, and what they accepted.
+///
+/// Was SermonAttestation: the same rows, carried forward, with the fields a
+/// rights record needs beyond "somebody ticked a box". The evidence is
+/// unchanged and is the point of the table -- the exact wording shown, its
+/// SHA-256, the version, who agreed, when and from where. Without the hash,
+/// "they agreed to our terms" is unprovable the moment the wording changes.
+///
+/// aiProcessingPermitted is a gate, not a label. A document may be stored and
+/// read by its owner with it false; it may never be chunked, embedded or
+/// retrieved. Storing and indexing are different acts and the uploader is
+/// asked about them separately.
+model DocumentRightsGrant {
+  id         String            @id @default(uuid()) @db.Uuid
+  documentId String            @unique @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
-  attestedByUserId String @db.VarChar(64)
+  /// Null on a grant agreed before this field existed. Inventing a rights
+  /// holder for those rows would be a claim nobody made.
+  rightsHolder    String? @db.VarChar(200)
+  permittedUses   String? @db.VarChar(500)
+  grantedByUserId String  @db.VarChar(64)
+
+  aiProcessingPermitted  Boolean @default(true)
+  commercialUsePermitted Boolean @default(false)
+  attributionRequired    Boolean @default(true)
+
+  /// Null means no expiry. Withdrawal and expiry both purge derivatives
+  /// through the takedown path; see src/lib/knowledge/rights.ts.
+  expiresAt       DateTime? @db.Timestamptz(6)
+  withdrawnAt     DateTime? @db.Timestamptz(6)
+  withdrawnReason String?   @db.VarChar(500)
 
   termsText    String
-  termsHash    String @db.VarChar(64)
+  termsSha256  String @db.VarChar(64)
   termsVersion Int
 
-  attestedAt DateTime @default(now()) @db.Timestamptz(6)
-  ipAddress  String?  @db.VarChar(45)
-  userAgent  String?  @db.VarChar(300)
+  agreedAt        DateTime @default(now()) @db.Timestamptz(6)
+  agreedIp        String?  @db.VarChar(45)
+  agreedUserAgent String?  @db.VarChar(300)
 
-  @@map("sermon_attestations")
+  @@index([expiresAt])
+  @@index([withdrawnAt])
+  @@map("document_rights_grants")
 }
 
 /// The work queue. A 45-minute sermon cannot transcribe inside a request, and

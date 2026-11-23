@@ -38,6 +38,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
+const { makeIndexable } = require('./helpers/indexable-document')
 const ownerLib = require('@/lib/knowledge/owner')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -65,6 +66,7 @@ async function makeChurchWithSermon(): Promise<{
     },
     select: { id: true },
   })
+  await makeIndexable(prisma, sermon.id)
   return { churchId: church.id, ownerId, sermonId: sermon.id }
 }
 
@@ -159,7 +161,13 @@ describe('document_chunks_owner_derived', () => {
          VALUES (gen_random_uuid(), '11111111-0000-4000-8000-00000000dead'::uuid,
                  '22222222-0000-4000-8000-00000000beef'::uuid, 0, 'orphan')`
       )
-    ).rejects.toThrow(/has no ownerId|violates foreign key/)
+      // Two triggers guard this table and Postgres fires them in name order,
+      // so document_chunks_indexing_permitted answers before
+      // document_chunks_owner_derived gets the chance. Both refusals are
+      // correct; the test asserts the row is refused, not which guard spoke
+      // first, because the order is Postgres's business and not a property
+      // worth pinning.
+    ).rejects.toThrow(/has no ownerId|violates foreign key|does not exist/)
   })
 })
 
