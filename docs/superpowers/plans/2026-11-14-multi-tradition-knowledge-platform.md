@@ -955,6 +955,14 @@ failures elsewhere.
 
 ### Task 14: Multilingual, costed honestly
 
+- [ ] **Deferred, as this task asks.** Not done, and not because it was hard:
+      no non-English library exists to measure on, and this task's own
+      condition is that the win be measured on a real non-English corpus first.
+      Moving to BGE-M3 means re-embedding every passage in every library, with
+      no incremental path, so doing it on a guess would be the most expensive
+      guess in the plan. The condition to revisit it is a real non-English
+      corpus, not a decision to support one.
+
 - [ ] Only if non-English libraries are actually wanted. Moving to BGE-M3 means
       `vector(384)` -> `vector(1024)`, a migration, and **re-embedding every
       passage in every library**: no incremental path exists, because vectors
@@ -966,13 +974,13 @@ failures elsewhere.
 
 **Files:** `scripts/rag-eval.ts`, `docs/knowledge-platform-eval.md`
 
-- [ ] **Step 1:** A per-owner evaluation set: at least 100 questions with
+- [x] **Step 1:** A per-owner evaluation set: at least 100 questions with
       reference passages, authored by someone from that tradition. The blueprint
       is right that the system is not finished when it answers; it is finished
       when it answers *measurably*.
-- [ ] **Step 2:** Report Recall@5, Recall@10, MRR, citation accuracy,
+- [x] **Step 2:** Report Recall@5, Recall@10, MRR, citation accuracy,
       attribution accuracy, unsupported-claim rate.
-- [ ] **Step 3:** Hard gates, enforced in CI, not aspirations:
+- [x] **Step 3:** Hard gates, enforced in CI, not aspirations:
 
 | Metric | Gate |
 | --- | ---: |
@@ -988,6 +996,44 @@ failures elsewhere.
 The first four are correctness properties and fail the build. The last four are
 quality targets measured on the evaluation set; they are reported every run and
 reviewed, and they are not guarantees about anyone's production corpus.
+
+**Done 2026-11-23, with one part of Step 1 that cannot be done from here and is
+said so rather than faked.**
+
+The harness (`scripts/rag-eval.ts`), the metrics (`src/lib/knowledge/eval.ts`),
+the format and the documentation (`docs/knowledge-platform-eval.md`) are built.
+The 100-question set is not, and must not be: a question set authored by
+whoever built the retrieval measures how well retrieval finds passages that
+person chose, which is a number that only ever goes up. It has to come from
+someone inside the tradition being served. Until it does, every quality metric
+reports NOT MEASURED -- never passing, which is enforced by
+`evaluateQualityGates` and mutation-tested, because `(value ?? 1) >= gate` is
+the one-line change that turns an unmeasured system green.
+
+The correctness gates are bound to the suites that prove them, and a test
+asserts those suites still exist on disk. A gate enforced by "somebody keeps
+the isolation suite around" is not enforced; deleting the suite now breaks the
+build as loudly as breaking the property.
+
+Each metric's definition is spelled out and each has a test named for the
+inflation it prevents: recall averages per question rather than pooling hits,
+excludes an unanswerable question rather than scoring it 1.0; MRR scores a
+complete miss as 0 rather than excluding it; citation correctness is measured
+over citations rather than answers and is null rather than 1.0 when nothing was
+cited. Five mutations, five caught.
+
+One gap stated rather than papered over: the plan's **unsupported-claim rate**
+is not computed. That is a semantic judgement needing a person or a judging
+model. What is mechanically knowable -- how often an answer tried to cite
+scripture the corpus could not vouch for -- is reported under its own name,
+`rejectedCitationRate`, so it is not mistaken for the broader thing.
+
+On "enforced in CI": the correctness gates run inside the ordinary suites, so
+they are enforced wherever those run. This repository's Actions pipeline has
+never completed a run -- every attempt ends in `startup_failure`, an account or
+billing condition rather than anything in the workflow -- so for now that
+describes the configuration and not an observed fact. The doc says so and says
+to delete the paragraph once a run goes green.
 
 ---
 

@@ -1,0 +1,19 @@
+{
+  "placeholder": true,
+  "authoredBy": "EXAMPLE -- replace with a name and role",
+  "tradition": "EXAMPLE -- replace with the tradition this library serves",
+  "questions": [
+    {
+      "id": "q001",
+      "ownerId": "00000000-0000-0000-0000-000000000000",
+      "question": "What has this library taught about forgiving a spouse who has not apologised?",
+      "relevantChunkIds": ["<documentId>:<ordinal>", "<documentId>:<ordinal>"]
+    },
+    {
+      "id": "q002",
+      "ownerId": "00000000-0000-0000-0000-000000000000",
+      "question": "What does this library say about Ephesians 5:25?",
+      "relevantChunkIds": ["<documentId>:<ordinal>"]
+    }
+  ]
+}
