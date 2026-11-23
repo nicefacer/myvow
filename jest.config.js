@@ -189,11 +189,14 @@ const ROOT_DIR_PATTERN = pathAsPattern(__dirname)
  * `<rootDir>` subdirectories, so nothing outside the running checkout is ever
  * a candidate.
  *
- * Do not repeat these patterns in the `test:unit` script in package.json. A
- * CLI `--testPathIgnorePatterns` REPLACES this list rather than extending it,
- * so unanchored copies there defeat the anchoring above and bring back the
- * silent "No tests found" run inside a worktree. The script passes only the
- * integration and node_modules exclusions; this config adds the rest.
+ * Do not repeat these patterns in the `test:unit` script in package.json;
+ * unanchored copies there are what broke it, bringing back the silent "No
+ * tests found" run inside a worktree. A CLI `--testPathIgnorePatterns`
+ * REPLACES the whole testPathIgnorePatterns array, so the script's flag (the
+ * integration and node_modules exclusions only) drops EDITOR_WORKTREES from
+ * that option. Worktree copies are still kept out, by `roots` (an allowlist the
+ * flag cannot replace) plus the module and watch ignore lists, which the flag
+ * does not touch.
  */
 const EDITOR_WORKTREES = [
   String.raw`${ROOT_DIR_PATTERN}[/\\]\.claude[/\\]worktrees[/\\]`,
