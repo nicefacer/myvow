@@ -102,6 +102,21 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     // their access.
     grantEnforced: true,
   },
+  {
+    key: 'knowledge-eval',
+    href: '/admin/knowledge-eval',
+    label: 'Knowledge: Answer Quality',
+    description:
+      "Questions members asked this library, with candidate passages to mark as answering or not. What the acceptance bar's recall is measured against.",
+    icon: 'ClipboardCheck',
+    dataPaths: ['/api/admin/knowledge-eval'],
+    portals: STAFF_ONLY,
+    wired: true,
+    // Guarded by the layout beside the page and by adminPageActorFrom in the
+    // route. The grant matters more here than on most pages: the queue shows
+    // the words members typed to a counselling assistant.
+    grantEnforced: true,
+  },
   // Round one: broken for the people they were built for today, so wiring
   // these takes nobody's access away.
   {

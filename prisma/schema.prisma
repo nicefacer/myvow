@@ -217,6 +217,8 @@ model User {
   bookingRequestsAsCoach  BookingRequest[]    @relation("BookingRequestCoach")
   bookingRequestsAsClient BookingRequest[]    @relation("BookingRequestClient")
 
+  evalJudgements EvalJudgement[]
+
   @@index([dataRegion])
 }
 
@@ -5402,6 +5404,8 @@ model KnowledgeOwner {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
+  evalQuestions EvalQuestion[]
+
   @@index([kind, isActive])
   @@map("knowledge_owners")
 }
@@ -5504,6 +5508,83 @@ model TrainingSubscription {
 
   @@index([counselorId, status])
   @@map("training_subscriptions")
+}
+
+/// A member's consent to their questions being kept for evaluating retrieval.
+///
+/// Evidence rather than a flag: the exact wording, its hash and the moment,
+/// the same shape training_subscriptions uses, because "they agreed" is
+/// unprovable the moment the wording changes.
+///
+/// Withdrawal purges the questions already captured. That is the same rule
+/// document rights grants follow and for the same reason -- consent that
+/// cannot be taken back is not consent.
+model EvalConsent {
+  /// The pseudonymous proxy token, not the user id. See User.subjectId.
+  subjectId   String    @id @db.Uuid
+  termsText   String
+  termsSha256 String    @db.VarChar(64)
+  consentedAt DateTime  @db.Timestamptz(6)
+  withdrawnAt DateTime? @db.Timestamptz(6)
+
+  @@map("eval_consents")
+}
+
+/// A question a member actually asked, kept to evaluate retrieval against.
+///
+/// Real questions rather than authored ones, because a set written by whoever
+/// built the retrieval measures how well retrieval finds passages that person
+/// chose. See docs/knowledge-platform-eval.md.
+///
+/// subjectId is stored only so a withdrawal can find what to purge. The
+/// judging queue never selects it, and
+/// __tests__/eval-judging.integration.test.ts holds that.
+model EvalQuestion {
+  id      String         @id @default(uuid()) @db.Uuid
+  ownerId String         @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  subjectId    String   @db.Uuid
+  questionText String
+  capturedAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  judgements EvalJudgement[]
+
+  @@index([ownerId, capturedAt], map: "eval_questions_owner_captured_idx")
+  @@index([subjectId], map: "eval_questions_subject_idx")
+  @@map("eval_questions")
+}
+
+/// One leader's verdict on whether a passage answers a question.
+///
+/// A judgement's document and its question must belong to the same library.
+/// That is enforced by the eval_judgements_same_owner trigger rather than at a
+/// write path, for the reason every other tenancy invariant here is a trigger:
+/// the app is not the only thing that connects to this database.
+model EvalJudgement {
+  id         String       @id @default(uuid()) @db.Uuid
+  questionId String       @db.Uuid
+  question   EvalQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  /// documentId:ordinal, the passage identity the harness uses. Not the
+  /// chunk's own id: re-embedding replaces chunk rows, so judgements keyed on
+  /// one would be silently discarded by an ordinary re-index.
+  passageKey String
+
+  /// Carried separately so a takedown cascades: a judgement about a withdrawn
+  /// document's passage is a derivative of it.
+  documentId String            @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  relevant       Boolean
+  judgedByUserId String
+  judgedBy       User     @relation(fields: [judgedByUserId], references: [id], onDelete: Restrict)
+  judgedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([questionId, passageKey], map: "eval_judgements_one_per_passage")
+  @@index([questionId], map: "eval_judgements_question_idx")
+  @@index([documentId], map: "eval_judgements_document_idx")
+  @@map("eval_judgements")
 }
 
 /// Deployment targets. A value is added when a deployment is, not before --
@@ -5655,6 +5736,8 @@ model KnowledgeDocument {
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  evalJudgements EvalJudgement[]
 
   @@index([churchId, status])
   @@index([ownerId, status])

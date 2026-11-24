@@ -236,6 +236,29 @@ export const CORRECTNESS_GATES: ReadonlyArray<{
     gate: 'Takedown propagation: 100%',
     suites: ['__tests__/sermon-search.integration.test.ts'],
   },
+  // The evaluation set is built from members' own questions, so the gates that
+  // protect them are correctness properties of the same kind as the tenancy
+  // ones -- and they fail the build for the same reason. A measurement
+  // apparatus that leaked what it measured would not be worth the recall
+  // figure it produced.
+  {
+    gate: 'Questions kept without the member consenting: 0',
+    suites: [
+      '__tests__/eval-judging.integration.test.ts',
+      '__tests__/eval-consent-route.integration.test.ts',
+    ],
+  },
+  {
+    gate: 'Questions surviving a withdrawn consent: 0',
+    suites: [
+      '__tests__/eval-judging.integration.test.ts',
+      '__tests__/eval-consent-route.integration.test.ts',
+    ],
+  },
+  {
+    gate: 'Who asked reaching a judging queue: 0',
+    suites: ['__tests__/eval-judging.integration.test.ts'],
+  },
 ]
 
 /** Quality targets. Reported every run, reviewed, and never a guarantee. */

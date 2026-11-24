@@ -432,6 +432,18 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // them. Was SermonAttestation; the classification is unchanged, because
   // what the row describes is unchanged.
   DocumentRightsGrant: 'REGIONAL',
+  // A member's own consent, keyed on their subject token: evidence about one
+  // person, which moves with them.
+  EvalConsent: 'REGIONAL',
+  // A member's own words, kept with their consent to evaluate retrieval. Among
+  // the most personal rows in this schema: a question typed to a marriage
+  // counselling assistant. Not arguable.
+  EvalQuestion: 'REGIONAL',
+  // A verdict on whether a passage answers one of those questions. It hangs
+  // off a REGIONAL question, cascades with it, and names the staff member who
+  // judged. Leaving it behind would leave a fragment of a member's
+  // conversation in a region their data had left.
+  EvalJudgement: 'REGIONAL',
   // Points at one church's sermon and nothing else.
   SermonJob: 'REGIONAL',
   // A caller name and a random nonce. Names, describes and belongs to nobody.

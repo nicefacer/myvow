@@ -14,6 +14,7 @@ import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { ownerForChurch, ownerKindFor } from '@/lib/knowledge/owner';
 import { comparisonScope, groupBySource, withSourceScope } from '@/lib/knowledge/comparison';
+import { captureEvalQuestion } from '@/lib/knowledge/eval-consent';
 import { scriptureContextFor, traditionGuidanceFor } from '@/lib/knowledge/tradition';
 import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
@@ -388,6 +389,7 @@ export async function POST(req: Request) {
     let sermonGrounding: string | null = null;
     let comparisonSources: string[] = [];
     let comparisonScopeStatement: string | null = null;
+    let evalOwnerId: string | null = null;
     let sermonTextForTurn = '';
     let doctrinalGuidance = '';
     // Which canon decides what counts as a book, and which edition decides
@@ -440,6 +442,11 @@ export async function POST(req: Request) {
           // difference between "these sources agree" and "there is no
           // disagreement about this".
           comparisonScopeStatement = comparisonScope(sourceGroups).statement;
+          // The library this question was asked of, kept for the capture at
+          // the end of the turn. Set only here, so a turn where retrieval did
+          // not run captures nothing: a question with no library behind it
+          // cannot be judged by anyone.
+          evalOwnerId = ownerId;
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
 
@@ -782,6 +789,27 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // escalation -- and only ever lowers a boolean. The emergency path is
     // untouched by it.
     gateCounselorOffer(object);
+
+    // Keep the member's question for evaluation, if they have agreed to it.
+    //
+    // Placed here and not earlier on purpose. By this point the turn has
+    // passed the safety guard (which returns before retrieval, so a crisis
+    // message never reaches this line at all) and has a final risk grade and
+    // escalation decision, which are what captureEvalQuestion withholds on.
+    //
+    // Not awaited, and it never throws: a member asked for help, not to
+    // contribute to a dataset, and failing their turn because an evaluation
+    // row could not be written would be the wrong way round. evalOwnerId is
+    // null unless retrieval ran, so a turn with no library keeps nothing.
+    if (evalOwnerId) {
+      void captureEvalQuestion({
+        ownerId: evalOwnerId,
+        subjectId: sessionUser?.subjectId ?? null,
+        questionText: messageContent,
+        riskLevel: typeof object.risk_level === 'string' ? object.risk_level : null,
+        escalated: escalation.emergency === true,
+      });
+    }
 
     if (escalation.emergency) {
       await lockConversationForSafety(userId, threadId ?? undefined);

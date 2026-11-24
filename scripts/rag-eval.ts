@@ -28,6 +28,7 @@ import {
   type EvalResult,
   type EvalSet,
 } from '../src/lib/knowledge/eval'
+import { exportEvalSet, MIN_JUDGED_QUESTIONS } from '../src/lib/knowledge/eval-judging'
 import { searchSermons } from '../src/lib/sermons/search'
 import { sermonAiAdapter } from '../src/lib/sermons/ai'
 
@@ -47,19 +48,36 @@ function format(value: number | null): string {
 
 async function run(): Promise<number> {
   const path = argOf('set')
-  if (!path) {
-    console.error('Usage: rag-eval.ts --set path/to/set.json')
-    console.error('See docs/knowledge-platform-eval.md for the format.')
+  const ownerId = argOf('owner')
+
+  if (!path && !ownerId) {
+    console.error('Usage:')
+    console.error('  rag-eval.ts --owner <knowledge owner id>   (from recorded judgements)')
+    console.error('  rag-eval.ts --set path/to/set.json         (from a file)')
+    console.error('See docs/knowledge-platform-eval.md.')
+    return 2
+  }
+  if (path && ownerId) {
+    console.error('Give --owner or --set, not both.')
     return 2
   }
 
-  const set = loadSet(path)
-  console.log(`Set: ${path}`)
+  // The usual path is --owner: the set is built from what a library's own
+  // leaders judged in the admin queue, so there is no file to keep in step
+  // with the judgements. --set stays for a set authored by hand.
+  const set = ownerId ? await exportEvalSet(ownerId) : loadSet(path as string)
+  console.log(`Set: ${ownerId ? `recorded judgements for owner ${ownerId}` : path}`)
   console.log(`Authored by: ${set.authoredBy} (${set.tradition})`)
   console.log(`Questions: ${set.questions.length}`)
   if (set.placeholder) {
     console.log('')
-    console.log('This set is marked as a placeholder, so no quality metric will be scored.')
+    console.log('This set is a placeholder, so no quality metric will be scored.')
+    if (ownerId) {
+      console.log(
+        `Fewer than ${MIN_JUDGED_QUESTIONS} questions have been judged for this library. ` +
+          'Judge more at /admin/knowledge-eval.'
+      )
+    }
   }
   console.log('')
 

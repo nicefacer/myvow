@@ -974,6 +974,20 @@ failures elsewhere.
 
 **Files:** `scripts/rag-eval.ts`, `docs/knowledge-platform-eval.md`
 
+- [x] **Step 1 (2026-11-24): the set is now collected, not authored.** The
+      requirement as written -- a hundred questions with reference passages,
+      written by a tradition insider -- is homework no church will do, so the
+      gates would read NOT MEASURED forever and the bar would be decorative.
+      Members ask real questions every turn, and judging is far cheaper than
+      authoring, so questions are captured from real turns (opt-in, evidenced,
+      withdrawal purges, crisis turns never kept) and a library's own leaders
+      judge them at `/admin/knowledge-eval`. Candidates are pooled from all
+      three arms at depth 25, well past what an answer returns, because judging
+      only what the system returned can never reveal what it missed -- recall
+      would be near 100% by construction. `exportEvalSet` keeps the set a
+      placeholder until 100 questions are judged, so the ramp reports NOT
+      MEASURED rather than a figure off a handful.
+
 - [x] **Step 1:** A per-owner evaluation set: at least 100 questions with
       reference passages, authored by someone from that tradition. The blueprint
       is right that the system is not finished when it answers; it is finished

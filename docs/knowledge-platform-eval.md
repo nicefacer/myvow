@@ -25,6 +25,9 @@ named test suites, and they **fail the build**.
 | Chunks surviving a withdrawn or expired grant: 0 | `knowledge-rights.integration` |
 | Document attribution correct: 100% | `source-comparison`, `sermon-grounding` |
 | Takedown propagation: 100% | `sermon-search.integration` |
+| Questions kept without the member consenting: 0 | `eval-judging.integration`, `eval-consent-route.integration` |
+| Questions surviving a withdrawn consent: 0 | `eval-judging.integration`, `eval-consent-route.integration` |
+| Who asked reaching a judging queue: 0 | `eval-judging.integration` |
 
 The mapping lives in `CORRECTNESS_GATES` in `src/lib/knowledge/eval.ts`, and
 `__tests__/knowledge-eval.test.ts` asserts every suite named there still exists.
@@ -106,10 +109,91 @@ one with a guardrail behind it. That is reported, under its own name
 Closing the gap properly means a judged evaluation, and that is not pretended at
 here.
 
-## Authoring a set
+## Where a set comes from
 
-One file per library, because questions are never pooled across libraries any
-more than passages are.
+Not from authoring one. The requirement as first written — a hundred questions
+with reference passages, written by someone from the tradition — is homework no
+church will do, so the gates would read NOT MEASURED forever and the acceptance
+bar would be decorative. Two facts change the economics:
+
+- **Real questions already exist.** Members ask them every turn, and they are
+  better data than invented ones: real phrasing, real ambiguity, real
+  distribution.
+- **Judging is far cheaper than authoring.** "Here are 25 candidate passages —
+  which answer this?" is about twenty seconds. Writing a question and hunting
+  its reference passages is minutes.
+
+So questions are captured from real turns and a library's own leaders judge
+them at `/admin/knowledge-eval`. The verdicts become `relevantChunkIds`,
+authored by people inside the tradition.
+
+### What the member agreed to
+
+Capture is **opt-in and off by default**, in account settings. What is being
+asked for is not small: a leader of the member's own congregation may read a
+question they typed to a marriage counselling assistant. So:
+
+- The full wording is on the page, not behind a link. "Help us improve answers"
+  would not be consent to that.
+- The consent is **evidence**: the exact wording, its hash and the moment, the
+  same shape the rights grants use. When the wording changes, the old consent
+  stops permitting capture and the member is asked again — treating an old
+  agreement as covering new terms is how a consent record stops being evidence
+  of anything.
+- **Withdrawal deletes.** Every question already captured goes, and the
+  judgements with them. A leader's work is lost, and that is the right trade:
+  the alternative is keeping someone's private question because somebody had
+  done something useful with it.
+- **A crisis turn is never captured**, and not by a flag check: the safety
+  guard returns before retrieval runs, so the capture call is not reached at
+  all. A turn the guard allowed and the answer then graded high or urgent, or
+  that asked for a person, is withheld too.
+- Questions key off `subjectId`, the pseudonymous token every clinical record
+  already uses. It is stored only so a withdrawal can find what to purge, and
+  the judging queue never selects it.
+
+### Why the candidate pool is deeper than an answer
+
+Judging only what the system **returned** can never reveal a passage retrieval
+missed, because a missed passage is never put in front of anyone. Recall would
+then measure "of the passages we found and a leader liked, how many did we
+find" — near 100% by construction.
+
+So candidates are pooled from **all three arms at depth 25**, far beyond the six
+an answer returns and the ten Recall@10 needs. It is cheap here precisely
+because the arms fail differently: the keyword arm surfaces exact phrases the
+vector arm buries, and the citation arm surfaces references neither would rank.
+The page tells the judge that some candidates were never shown to the member,
+and that this is deliberate.
+
+The pool is built with the arms directly rather than through `searchSermons`,
+for two reasons. Fusion would collapse them into one list and cut it to a limit,
+which is the bias this avoids. And screening would remove sentences the verifier
+could not vouch for — right for an answer a member reads, wrong here: a passage
+whose scripture was cut might still be the right one, and hiding that would bias
+the set toward passages that happen to quote cleanly.
+
+**The honest limit:** a passage no arm surfaces at depth 25 stays invisible to
+the measurement. Pooling reduces the bias; it does not remove it.
+
+### The ramp
+
+`exportEvalSet` marks a set `placeholder: true` until **100 questions** have
+been judged, and the harness refuses to score a placeholder. So a library
+filling its set up reports NOT MEASURED rather than a figure off twelve
+questions — below a hundred, one question moves Recall@10 by a full percentage
+point and the gate is noise. The admin page shows the count against that
+threshold.
+
+A question judged and found to have **no** relevant passage is kept, with an
+empty list. That is a real result about the corpus, and `recallAt` excludes it
+rather than scoring it.
+
+## Authoring a set by hand
+
+Still supported, for a library that would rather write one. One file per
+library, because questions are never pooled across libraries any more than
+passages are.
 
 ```json
 {
@@ -142,8 +226,16 @@ the tradition.
 
 ## Running it
 
+From the judgements a library's leaders have recorded, which is the usual way:
+
 ```bash
-npx ts-node --project scripts/tsconfig.json scripts/rag-eval.ts --set path/to/set.json
+npm run eval:rag -- --owner <knowledge owner id>
+```
+
+From a hand-authored file:
+
+```bash
+npm run eval:rag -- --set path/to/set.json
 ```
 
 It prints every metric, each quality gate as met / missed / not measured, and

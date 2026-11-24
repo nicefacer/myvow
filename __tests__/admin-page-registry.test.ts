@@ -37,7 +37,14 @@ describe('ADMIN_PAGES', () => {
   // whoever builds the version scoped to the signed-in person.
   it('wires exactly the round-one pages and the review queue, and not payroll', () => {
     expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'knowledge-review', 'reports'])
+      .toEqual([
+        'beneficiaries',
+        'chatrestore-cases',
+        'events',
+        'knowledge-eval',
+        'knowledge-review',
+        'reports',
+      ])
     expect(adminPageByKey('payroll')?.wired).toBe(false)
   })
   // `wired` and `grantEnforced` are different claims and must stay different.
@@ -47,7 +54,7 @@ describe('ADMIN_PAGES', () => {
   // grant that opens nothing and whose removal closes nothing.
   it('enforces a grant on exactly the pages whose guards ask for one', () => {
     expect(ADMIN_PAGES.filter((p) => p.grantEnforced).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'events', 'knowledge-review', 'reports'])
+      .toEqual(['beneficiaries', 'events', 'knowledge-eval', 'knowledge-review', 'reports'])
   })
   // The list above is a claim about code that lives elsewhere, and a list can
   // be edited to say anything. This reads the guard off disk instead: a page
