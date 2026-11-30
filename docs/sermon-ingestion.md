@@ -226,6 +226,109 @@ Known limits: a reference spoken as words ("Ephesians chapter five, verse
 twenty-five") is not recognised as a citation, and an unmarked paraphrase that
 only talks about a verse is deliberately not judged.
 
+## Retrieval and reranking
+
+The chat route (`src/app/api/chatrestore/chat/route.ts`) does not call
+`searchSermons` directly. It calls `retrieve()` (`src/lib/retrieval/`), which
+runs three stages: gather a wide pool of candidates by cosine distance, rescore
+them with a self-hosted cross-encoder reranker, and assemble the final
+passages with a cap per sermon.
+
+**Settings.** None is required. With nothing set the pipeline runs with the
+reranking stage off.
+
+- `RERANK_BASE_URL`: the reranker host root. Unset turns the stage off.
+- `RERANK_MODEL`: the model id sent in the request body. A Text Embeddings
+  Inference server serving one model ignores it. Default
+  `BAAI/bge-reranker-base`, the companion to the `BAAI/bge-small-en-v1.5`
+  embedding model.
+- `RERANK_API_KEY`: sent as a bearer token. Omit it for a self-hosted server
+  that needs no auth.
+- `RERANK_TIMEOUT_MS`: how long to wait for the reranker. Default 2000.
+- `RETRIEVAL_CANDIDATE_POOL`: candidates fetched. Default 20, clamped to
+  `MAX_SEARCH_LIMIT` (50).
+- `RETRIEVAL_FINAL_K`: passages returned. Default 6, clamped to the pool.
+- `RETRIEVAL_PER_SERMON_CAP`: most passages one sermon may contribute.
+  Default 2.
+
+The numeric settings take positive integers; anything else falls back to the
+default. They are read on every request, so no rebuild is needed, but the
+process must be restarted to see a changed environment.
+
+The adapter calls `POST {RERANK_BASE_URL}/rerank`, the native Text Embeddings
+Inference route, with `{ query, texts, model }`. It does not call an
+OpenAI-style rerank endpoint.
+
+**There is deliberately no vendor fallback.** With `RERANK_BASE_URL` unset the
+stage is off and nothing is called; no path sends an unconfigured environment
+to a third-party reranker. Sermon chunk text is `REGIONAL` in
+`src/lib/residency/classification.ts`: a transcript names identifiable people
+and describes their circumstances. A hosted reranker would therefore be a new
+subprocessor and a cross-border transfer. Pointing `RERANK_BASE_URL` at one is
+not a config change. It needs an entry in the business associate ledger and a
+residency note (`docs/data-residency.md`) first. This is the opposite of
+`clientFor` in `src/lib/sermons/ai.ts`, which falls back to OpenAI for
+embeddings when `EMBEDDINGS_BASE_URL` is unset; that shape was not copied.
+
+**Turning it on is one variable, and so is turning it off.** Set
+`RERANK_BASE_URL` and restart; unset it and restart. Every reranker failure
+(timeout, non-2xx, a malformed body, a wrong number of scores, a duplicate or
+out-of-range index, a non-finite score) degrades to the first-stage cosine
+order instead of failing the member's request. A failure logs one line,
+`[retrieval] rerank degraded to first-stage order: <class>`, where the class is
+`timeout`, `http`, `shape`, `non-finite` or `error`. It never logs the query or
+passage text. The reranker has never been run against a live server from this
+repository; its tests use fakes.
+
+**The stage-off path is not the previous behaviour.** Even with no reranker
+configured:
+
+- The candidate pool widens to 20, and scripture screening now runs across all
+  20 instead of across the final 6. Before, screening culled the final set with
+  no backfill, so an answer could be thinned to two passages. It can now
+  receive six. This is a deliberate fix, but it is a behaviour change that
+  arrives before any reranker exists.
+- Ordering is unchanged: cosine distance.
+- The per-sermon cap does **not** apply while the stage is off. It applies only
+  to a reranked result.
+
+**Confirming the stage is live is the weak spot.** An unset `RERANK_BASE_URL`
+is silent by design: off is normal operation, and a log line on every
+counselling request would be noise. A deploy that accidentally lost the
+variable, or set it under a misspelt name, therefore looks exactly like one
+deliberately run without a reranker. No error in the logs does not mean the
+stage is on. What exists:
+
+- Check the variable is present, spelled exactly, in the deployed environment.
+- Reach the host's `/rerank` route directly from the app host and confirm it
+  answers a POST with one `{ index, score }` per text.
+- A configured but wrong or unreachable host is not silent: each request logs
+  the degraded line above.
+
+`RetrievalResult.reranked` records the truth for each answer, but the chat
+route discards it and nothing logs or surfaces it. There is no runtime signal
+that the stage ran. That is a known gap.
+
+**The HNSW index.** Migration `20261130120000_sermon_chunks_hnsw` replaces the
+ivfflat index on `sermon_chunks.embedding`. ivfflat searched only
+`ivfflat.probes` lists, and probes was never set, so every query scanned about
+a hundredth of the corpus. HNSW searches far more of it, a real improvement
+for the unfiltered ranking, with no per-query setting.
+
+It does not fully lift the cap for per-church search. `searchSermons` filters
+by church (and status, takedown and non-null embedding) *after* the index scan.
+`hnsw.ef_search` (default 40) still bounds how many nearest neighbours the scan
+fetches before filtering, so a church holding a small fraction of the corpus
+can still get fewer candidates than the pipeline expects, possibly none.
+ivfflat had the same flaw, so this is not a regression. The follow-up is to
+confirm the installed pgvector version and, if it is 0.8 or later, consider
+`hnsw.iterative_scan` set at database or role level, which needs no change to
+`searchSermons`. Nothing sets it yet.
+
+**Deploy cost of that migration:** `DROP INDEX` takes an ACCESS EXCLUSIVE lock
+and the rebuild is not concurrent, so reads and writes on `sermon_chunks` block
+until it finishes. Run it in a quiet window.
+
 ## Rights and takedown
 
 The uploader ticks one box. What is stored is the evidentiary record: the exact
