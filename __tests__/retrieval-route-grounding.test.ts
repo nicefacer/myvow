@@ -258,12 +258,35 @@ describe('sermon grounding through the pipeline', () => {
 
     const res = await send()
     const body = await res.json()
+    const logged = errSpy.mock.calls.flat().map(String).join(' ')
     errSpy.mockRestore()
 
     expect(res.status).toBe(200)
     expect(body.acknowledgement).toBe('generated answer')
     expect(generateObject).toHaveBeenCalledTimes(1)
     expect(buildSermonGrounding).not.toHaveBeenCalled()
+    // The failure was logged (so the spy proves something), and the log
+    // carries the failure class only: no member words, no passage text.
+    expect(logged).toContain('church grounding unavailable')
+    expect(logged).not.toContain(QUESTION)
+    expect(logged).not.toContain('PASSAGE-')
+  })
+
+  it('still answers when embedding fails, so the whole grounding block is guarded, not one call in it', async () => {
+    ;(sermonAiAdapter.embed as jest.Mock).mockRejectedValue(new Error('embedding provider down'))
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const res = await send()
+    const body = await res.json()
+    const logged = errSpy.mock.calls.flat().map(String).join(' ')
+    errSpy.mockRestore()
+
+    expect(res.status).toBe(200)
+    expect(body.acknowledgement).toBe('generated answer')
+    expect(generateObject).toHaveBeenCalledTimes(1)
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(logged).toContain('church grounding unavailable')
+    expect(logged).not.toContain(QUESTION)
   })
 
   it('pushes exactly the passages the model was shown onto the citation allowlist', async () => {
