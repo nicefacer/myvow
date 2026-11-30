@@ -57,7 +57,7 @@ jest.mock('@/lib/biblical', () => ({
   buildBiblicalContextBlock: jest.fn(async () => ({ prompt: '', source: {} })),
 }))
 jest.mock('@/lib/church/membership', () => ({ activeChurchIdsForSubject: jest.fn(async () => []) }))
-jest.mock('@/lib/sermons/search', () => ({ searchSermons: jest.fn(async () => []) }))
+jest.mock('@/lib/retrieval/pipeline', () => ({ retrieve: jest.fn(async () => ({ hits: [], reranked: false })) }))
 jest.mock('@/lib/sermons/grounding', () => ({ buildSermonGrounding: jest.fn(() => null) }))
 jest.mock('@/lib/sermons/ai', () => ({ sermonAiAdapter: { embed: jest.fn(async () => [[]]) } }))
 jest.mock('@/lib/scripture/corpus', () => ({

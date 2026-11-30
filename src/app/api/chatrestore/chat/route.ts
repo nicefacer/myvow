@@ -11,7 +11,7 @@ import {
 import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
-import { searchSermons } from '@/lib/sermons/search';
+import { retrieve } from '@/lib/retrieval/pipeline';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { doctrinalGuidanceFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
@@ -394,7 +394,7 @@ export async function POST(req: Request) {
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
           // only what a member may be shown.
-          const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
+          const { hits } = await retrieve({ query: messageContent, churchId: churchIds[0], queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
