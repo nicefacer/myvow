@@ -263,8 +263,9 @@ OpenAI-style rerank endpoint.
 stage is off and nothing is called; no path sends an unconfigured environment
 to a third-party reranker. Sermon chunk text is `REGIONAL`
 (`src/lib/residency/classification.ts`, line 396): a transcript names
-identifiable people and describes their circumstances. A hosted reranker would therefore be a new
-subprocessor and a cross-border transfer. Pointing `RERANK_BASE_URL` at one is
+identifiable people and describes their circumstances. A hosted reranker would
+therefore be a new subprocessor and a cross-border transfer. Pointing
+`RERANK_BASE_URL` at one is
 not a config change. It needs an entry in the business associate ledger (the
 `BusinessAssociateAgreement` model, added by migration
 `20260913010000_business_associate_ledger`) and a residency note
