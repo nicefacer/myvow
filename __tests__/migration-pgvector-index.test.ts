@@ -75,22 +75,35 @@ describe('sermon_chunks pgvector index', () => {
     expect(CREATE.test(last.sql)).toBe(true)
   })
 
+  /** The text of each CREATE INDEX statement for this index, up to its semicolon. */
+  const createStatements = (sql: string): string[] =>
+    (sql.match(new RegExp(`CREATE\\s+INDEX\\s+"${INDEX}"[^;]*;`, 'gi')) ?? []).map((s) =>
+      s.replace(/\s+/g, ' ')
+    )
+
   it('is always created with cosine distance, and now as HNSW', () => {
     const creating = migrations().filter(({ sql }) => CREATE.test(sql))
     expect(creating.map(({ name }) => name)).toContain('20260909000000_add_sermon_ingestion')
 
-    // Every create, at any point in the history, uses the cosine opclass, so
-    // stored and query vectors are always compared the same way.
+    // Every create statement, at any point in the history, uses the cosine
+    // opclass, so stored and query vectors are always compared the same way.
+    // Scoped to the statement itself, not the file.
     for (const { name, sql } of creating) {
-      expect({ name, cosine: /vector_cosine_ops/.test(sql) }).toEqual({ name, cosine: true })
+      const statements = createStatements(sql)
+      expect({ name, count: statements.length > 0 }).toEqual({ name, count: true })
+      for (const statement of statements) {
+        expect({ name, statement, cosine: /vector_cosine_ops/i.test(statement) }).toEqual({
+          name,
+          statement,
+          cosine: true,
+        })
+      }
     }
 
-    // The live index is the last one created, and it is HNSW: ivfflat at the
-    // default probes = 1 scanned a single list of 100, which capped first-stage
-    // recall and therefore capped reranking.
-    const last = creating[creating.length - 1]
-    expect(last.sql.replace(/\s+/g, ' ')).toContain(
-      `USING hnsw ("embedding" vector_cosine_ops)`
-    )
+    // The live index is the last statement created, and it is HNSW: ivfflat at
+    // the default probes = 1 scanned a single list of 100, which capped
+    // first-stage recall and therefore capped reranking.
+    const live = createStatements(creating[creating.length - 1].sql).pop() as string
+    expect(live).toMatch(/USING hnsw \("embedding" vector_cosine_ops\)/i)
   })
 })
