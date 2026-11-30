@@ -252,8 +252,8 @@ reranking stage off.
   Default 2.
 
 The numeric settings take positive integers; anything else falls back to the
-default. They are read on every request, so no rebuild is needed, but the
-process must be restarted to see a changed environment.
+default. The readers in `src/lib/retrieval/config.ts` look at `process.env` on
+every call, so nothing inside the process caches a stale value.
 
 The adapter calls `POST {RERANK_BASE_URL}/rerank`, the native Text Embeddings
 Inference route, with `{ query, texts, model }`. It does not call an
@@ -261,17 +261,19 @@ OpenAI-style rerank endpoint.
 
 **There is deliberately no vendor fallback.** With `RERANK_BASE_URL` unset the
 stage is off and nothing is called; no path sends an unconfigured environment
-to a third-party reranker. Sermon chunk text is `REGIONAL` in
-`src/lib/residency/classification.ts`: a transcript names identifiable people
-and describes their circumstances. A hosted reranker would therefore be a new
+to a third-party reranker. Sermon chunk text is `REGIONAL`
+(`src/lib/residency/classification.ts`, line 396): a transcript names
+identifiable people and describes their circumstances. A hosted reranker would therefore be a new
 subprocessor and a cross-border transfer. Pointing `RERANK_BASE_URL` at one is
-not a config change. It needs an entry in the business associate ledger and a
-residency note (`docs/data-residency.md`) first. This is the opposite of
+not a config change. It needs an entry in the business associate ledger (the
+`BusinessAssociateAgreement` model, added by migration
+`20260913010000_business_associate_ledger`) and a residency note
+(`docs/data-residency.md`) first. This is the opposite of
 `clientFor` in `src/lib/sermons/ai.ts`, which falls back to OpenAI for
 embeddings when `EMBEDDINGS_BASE_URL` is unset; that shape was not copied.
 
 **Turning it on is one variable, and so is turning it off.** Set
-`RERANK_BASE_URL` and restart; unset it and restart. Every reranker failure
+`RERANK_BASE_URL`; unset it to turn it off. Every reranker failure
 (timeout, non-2xx, a malformed body, a wrong number of scores, a duplicate or
 out-of-range index, a non-finite score) degrades to the first-stage cosine
 order instead of failing the member's request. A failure logs one line,
