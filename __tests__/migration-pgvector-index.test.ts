@@ -75,19 +75,22 @@ describe('sermon_chunks pgvector index', () => {
     expect(CREATE.test(last.sql)).toBe(true)
   })
 
-  it('is always created as ivfflat with cosine distance', () => {
+  it('is always created with cosine distance, and now as HNSW', () => {
     const creating = migrations().filter(({ sql }) => CREATE.test(sql))
-    // Created at least once (the original ingestion migration), and every
-    // create -- including a re-index -- uses the same method and opclass, so
-    // retrieval behaves identically at any vector width.
     expect(creating.map(({ name }) => name)).toContain('20260909000000_add_sermon_ingestion')
+
+    // Every create, at any point in the history, uses the cosine opclass, so
+    // stored and query vectors are always compared the same way.
     for (const { name, sql } of creating) {
-      expect({ name, uses: sql.replace(/\s+/g, ' ') }).toEqual({
-        name,
-        uses: expect.stringContaining(
-          `CREATE INDEX "${INDEX}" ON "sermon_chunks" USING ivfflat ("embedding" vector_cosine_ops) WITH (lists = 100);`
-        ),
-      })
+      expect({ name, cosine: /vector_cosine_ops/.test(sql) }).toEqual({ name, cosine: true })
     }
+
+    // The live index is the last one created, and it is HNSW: ivfflat at the
+    // default probes = 1 scanned a single list of 100, which capped first-stage
+    // recall and therefore capped reranking.
+    const last = creating[creating.length - 1]
+    expect(last.sql.replace(/\s+/g, ' ')).toContain(
+      `USING hnsw ("embedding" vector_cosine_ops)`
+    )
   })
 })
