@@ -265,13 +265,12 @@ to a third-party reranker. Sermon chunk text is `REGIONAL`
 (`src/lib/residency/classification.ts`, line 396): a transcript names
 identifiable people and describes their circumstances. A hosted reranker would
 therefore be a new subprocessor and a cross-border transfer. Pointing
-`RERANK_BASE_URL` at one is
-not a config change. It needs an entry in the business associate ledger (the
-`BusinessAssociateAgreement` model, added by migration
-`20260913010000_business_associate_ledger`) and a residency note
-(`docs/data-residency.md`) first. This is the opposite of
-`clientFor` in `src/lib/sermons/ai.ts`, which falls back to OpenAI for
-embeddings when `EMBEDDINGS_BASE_URL` is unset; that shape was not copied.
+`RERANK_BASE_URL` at one is not a config change. It needs an entry in the
+business associate ledger (the `BusinessAssociateAgreement` model, added by
+migration `20260913010000_business_associate_ledger`) and a residency note
+(`docs/data-residency.md`) first. This is the opposite of `clientFor` in
+`src/lib/sermons/ai.ts`, which falls back to OpenAI for embeddings when
+`EMBEDDINGS_BASE_URL` is unset; that shape was not copied.
 
 **Turning it on is one variable, and so is turning it off.** Set
 `RERANK_BASE_URL`; unset it to turn it off. Every reranker failure
@@ -279,8 +278,10 @@ embeddings when `EMBEDDINGS_BASE_URL` is unset; that shape was not copied.
 out-of-range index, a non-finite score) degrades to the first-stage cosine
 order instead of failing the member's request. A failure logs one line,
 `[retrieval] rerank degraded to first-stage order: <class>`, where the class is
-`timeout`, `http`, `shape`, `non-finite` or `error`. It never logs the query or
-passage text. The reranker has never been run against a live server from this
+`timeout`, `http`, `shape` or `error`. A malformed or non-finite score from the
+reranker is logged as `shape`. (A `non-finite` class also exists, but only an
+adapter injected in tests can reach it.) It never logs the query or passage
+text. The reranker has never been run against a live server from this
 repository; its tests use fakes.
 
 **The stage-off path is not the previous behaviour.** Even with no reranker
@@ -293,7 +294,9 @@ configured:
   arrives before any reranker exists.
 - Ordering is unchanged: cosine distance.
 - The per-sermon cap does **not** apply while the stage is off. It applies only
-  to a reranked result.
+  to a reranked result, so it also stops applying when a configured reranker
+  is failing: a reranker that is up but degrading gives six passages with no
+  cap, which is the fallback working, not the cap being broken.
 
 **Confirming the stage is live is the weak spot.** An unset `RERANK_BASE_URL`
 is silent by design: off is normal operation, and a log line on every
