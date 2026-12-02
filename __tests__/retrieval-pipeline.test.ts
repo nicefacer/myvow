@@ -111,8 +111,12 @@ describe('retrieve', () => {
   it('assembles the reranker output, not the gathered pool, and returns those hits', async () => {
     const out = await retrieve({ query: 'q', churchId: CHURCH, queryEmbedding: VEC })
     expect((assemble as jest.Mock).mock.calls[0][0]).toBe(RERANKED)
-    // r2 is dropped by the per-sermon cap of 2 (s3 already holds r0 and r1).
-    expect(contents(out.hits)).toEqual(['r0', 'r1', 'r3'])
+    // r2 is skipped by the per-sermon cap of 2 in assemble's first pass (s3
+    // already holds r0 and r1), then back-filled by the second pass because
+    // the first reached only 3 of finalK 6. So it lands last rather than in
+    // its input position, and is not dropped -- withholding it would starve a
+    // thin corpus for no gain. See assemble.ts.
+    expect(contents(out.hits)).toEqual(['r0', 'r1', 'r3', 'r2'])
   })
 
   it('applies the per-sermon cap when reranking ran', async () => {
