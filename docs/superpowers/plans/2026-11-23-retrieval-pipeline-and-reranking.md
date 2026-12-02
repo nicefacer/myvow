@@ -325,6 +325,20 @@ Returns `SermonHit[]`, not a new type, so `buildSermonGrounding` and the route's
 
 The cap is applied while taking, not after: walk the candidates in the order given, skip one whose sermon already has `perSermonCap` passages taken, stop at `finalK`. A cap that starves the result yields fewer than `finalK` rather than back-filling from a capped sermon. `perSermonCap: Infinity` disables the cap, which is how Task 5 expresses "no cap when reranking did not run".
 
+> **REVERSED by the final whole-branch review (Ruling 19, commit 02133c48).**
+> The no-back-fill rule above was wrong and no longer describes the code.
+> Taken literally it meant that, once `RERANK_BASE_URL` was set, a church whose
+> READY corpus is a single sermon received 2 passages where it previously
+> received 6 -- recreating this plan's own motivating defect ("a member can
+> reach the model with two passages when six good ones existed") for the
+> churches least able to absorb it, and silently, since nothing distinguished
+> cap-starvation from a thin corpus. `assemble` is now two-pass: pass 1 takes
+> candidates whose sermon is under the cap and stops at `finalK`; pass 2, only
+> if short, appends the skipped candidates in input order until `finalK`.
+> Diversity is preserved wherever diversity exists, and nothing is withheld
+> when it does not. The step-1 test below that asserts "returns fewer than k
+> rather than exceeding the cap to fill it" was inverted accordingly.
+
 - [ ] **Step 1: Write the failing test**
 
 ```ts
