@@ -19,7 +19,7 @@ Sermon (PENDING) ──► Azure Blob Storage
         └── text  ─────────────────────────────────► transcript (encrypted)
         │
         ▼
-EMBEDDING ──► chunks + vector(1536) in pgvector
+EMBEDDING ──► chunks + vector(384) in pgvector
         │
         ▼
       READY ──► searchSermons({ churchId, queryEmbedding })
@@ -248,8 +248,12 @@ reranking stage off.
 - `RETRIEVAL_CANDIDATE_POOL`: candidates fetched. Default 20, clamped to
   `MAX_SEARCH_LIMIT` (50).
 - `RETRIEVAL_FINAL_K`: passages returned. Default 6, clamped to the pool.
-- `RETRIEVAL_PER_SERMON_CAP`: most passages one sermon may contribute.
-  Default 2.
+- `RETRIEVAL_PER_SERMON_CAP`: most passages one sermon may contribute while
+  other sermons can fill the set. Default 2. It is a preference, not a limit:
+  assembly makes two passes, the first honouring the cap, the second taking the
+  skipped passages in their original order only if the first fell short of
+  `RETRIEVAL_FINAL_K`. A church whose READY corpus is one sermon therefore
+  still gets six passages, not two.
 
 The numeric settings take positive integers; anything else falls back to the
 default. The readers in `src/lib/retrieval/config.ts` look at `process.env` on
@@ -296,14 +300,13 @@ configured:
 - The per-sermon cap does **not** apply while the stage is off. It applies only
   to a reranked result, so it also stops applying when a configured reranker
   is failing: a reranker that is up but degrading gives six passages with no
-  cap, which is the fallback working, not the cap being broken.
+  cap, which is the fallback working, not the cap being broken. When it does
+  apply, it never starves a small corpus: see `RETRIEVAL_PER_SERMON_CAP`.
 
-**Confirming the stage is live is the weak spot.** An unset `RERANK_BASE_URL`
-is silent by design: off is normal operation, and a log line on every
-counselling request would be noise. A deploy that accidentally lost the
-variable, or set it under a misspelt name, therefore looks exactly like one
-deliberately run without a reranker. No error in the logs does not mean the
-stage is on. What exists:
+**Confirming the stage is live.** An unset `RERANK_BASE_URL` produces no
+error, because off is normal operation, so a missing or misspelt variable
+cannot be told from a deliberate choice by the absence of errors. Read the
+per-answer line instead (below). Other checks:
 
 - Check the variable is present, spelled exactly, in the deployed environment.
 - Reach the host's `/rerank` route directly from the app host and confirm it
@@ -311,9 +314,17 @@ stage is on. What exists:
 - A configured but wrong or unreachable host is not silent: each request logs
   the degraded line above.
 
-`RetrievalResult.reranked` records the truth for each answer, but the chat
-route discards it and nothing logs or surfaces it. There is no runtime signal
-that the stage ran. That is a known gap.
+Each grounded answer logs one line from the chat route:
+`[chat] retrieval reranked=<true|false> hits=<n>`. `reranked=true` means the
+reranking stage ran and its scores were used for this answer. `reranked=false`
+means it did not: the variable is unset, or the reranker failed and the answer
+fell back to cosine order (a degraded request also logs the
+`[retrieval] rerank degraded` line above). After setting `RERANK_BASE_URL`,
+confirm `reranked=true` appears on live traffic; a deploy that still shows
+`reranked=false` with no degraded lines has not picked the variable up. The
+line carries a flag and a count only: never the member's words, passage text or
+a sermon title. It is emitted once per answer that reached retrieval, and not
+for a member in no church or a request that failed before retrieval.
 
 **The HNSW index.** Migration `20261130120000_sermon_chunks_hnsw` replaces the
 ivfflat index on `sermon_chunks.embedding`. ivfflat searched only
@@ -329,7 +340,10 @@ can still get fewer candidates than the pipeline expects, possibly none.
 ivfflat had the same flaw, so this is not a regression. The follow-up is to
 confirm the installed pgvector version and, if it is 0.8 or later, consider
 `hnsw.iterative_scan` set at database or role level, which needs no change to
-`searchSermons`. Nothing sets it yet.
+`searchSermons`. Nothing sets it yet. The integration environment is already
+known: pgvector 0.8.6 (see the verified-against list below), and CI pins
+`pgvector/pgvector:pg16` in `.github/workflows/pipeline.yml`. The open question
+is production only: confirm which version the production database runs.
 
 **Deploy cost of that migration:** `DROP INDEX` takes an ACCESS EXCLUSIVE lock
 and the rebuild is not concurrent, so reads and writes on `sermon_chunks` block

@@ -394,7 +394,11 @@ export async function POST(req: Request) {
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
           // only what a member may be shown.
-          const { hits } = await retrieve({ query: messageContent, churchId: churchIds[0], queryEmbedding });
+          const { hits, reranked } = await retrieve({ query: messageContent, churchId: churchIds[0], queryEmbedding });
+          // One line per grounded answer: counts and a flag, never the member's
+          // words, passage text or a title. It is how a deploy confirms the
+          // reranker variable took effect.
+          console.log(`[chat] retrieval reranked=${reranked} hits=${hits.length}`);
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');

@@ -272,6 +272,37 @@ describe('sermon grounding through the pipeline', () => {
     expect(logged).not.toContain('PASSAGE-')
   })
 
+  describe.each([
+    [true, 'reranked=true', 'reranked=false'],
+    [false, 'reranked=false', 'reranked=true'],
+  ])('records whether the reranking stage ran (reranked %s)', (reranked, present, absent) => {
+    it('logs one line with the flag and the hit count, and nothing of the member or the passages', async () => {
+      ;(retrieve as jest.Mock).mockResolvedValue({ hits: [HIT_A, HIT_B], reranked })
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+      const res = await send()
+      const lines = [logSpy, warnSpy, errSpy].flatMap((spy) => spy.mock.calls.map((c) => c.map(String).join(' ')))
+      logSpy.mockRestore()
+      warnSpy.mockRestore()
+      errSpy.mockRestore()
+
+      expect(res.status).toBe(200)
+      // Presence first, so a path that logged nothing cannot pass the absences.
+      const marked = lines.filter((l) => l.includes('[chat] retrieval'))
+      expect(marked).toHaveLength(1)
+      expect(marked[0]).toContain(present)
+      expect(marked[0]).not.toContain(absent)
+      expect(marked[0]).toContain('hits=2')
+      const all = lines.join(' ')
+      expect(all).not.toContain(QUESTION)
+      expect(all).not.toContain('PASSAGE-')
+      expect(all).not.toContain(HIT_A.sermonTitle)
+      expect(all).not.toContain(HIT_B.sermonTitle)
+    })
+  })
+
   it('still answers when embedding fails, so the whole grounding block is guarded, not one call in it', async () => {
     ;(sermonAiAdapter.embed as jest.Mock).mockRejectedValue(new Error('embedding provider down'))
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
