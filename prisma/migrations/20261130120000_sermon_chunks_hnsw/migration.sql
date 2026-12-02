@@ -22,6 +22,11 @@
 -- so needs no per-query setting and no change to searchSermons. No such setting
 -- is added here because it cannot be tested in this change.
 --
+-- Requires pgvector 0.5 or later, the first release with HNSW. Against an older
+-- extension the CREATE INDEX fails, and by then DROP INDEX has already taken
+-- its ACCESS EXCLUSIVE lock, so the migration aborts mid-flight. Check the
+-- extension version before deploying.
+--
 -- The column is untouched; its width stays whatever EMBEDDING_DIMENSIONS made
 -- it (vector(384) today). The opclass stays vector_cosine_ops, so stored and
 -- query vectors are compared exactly as before. HNSW build parameters are left

@@ -46,6 +46,12 @@ describe('sermonCandidates', () => {
     )
   })
 
+  it('takes the pool size from RETRIEVAL_CANDIDATE_POOL, not a hardcoded 20', async () => {
+    process.env.RETRIEVAL_CANDIDATE_POOL = '7'
+    await sermonCandidates({ churchId: CHURCH, queryEmbedding: VEC })
+    expect(searchSermons).toHaveBeenCalledWith(expect.objectContaining({ limit: 7 }))
+  })
+
   it('tags each hit with its provenance and first-stage score, and carries the hit', async () => {
     mockHits([{ ...hit, content: 'a', similarity: 0.7 }])
     const [c] = await sermonCandidates({ churchId: CHURCH, queryEmbedding: VEC })

@@ -13,9 +13,9 @@
  * stored findings are applied on top. That is the check the member actually
  * depends on: it covers passages indexed before this check existed, passages
  * written by another pipeline, and a checker or corpus that has changed since
- * ingestion. It costs one indexed corpus query for a handful of passages and
- * a scan measured in microseconds, which is small beside the model call it
- * precedes.
+ * ingestion. It is still one batched corpus lookup however many passages are
+ * screened: up to 20 now (the retrieval candidate pool), with the citation
+ * IN-list growing accordingly. The scan itself has not been measured here.
  *
  * Where scripture cannot be vouched for, the sentence carrying it is cut from
  * the passage -- the same surgery sanitiseResponse applies to a model answer

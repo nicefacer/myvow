@@ -43,6 +43,7 @@ describe('retrieval rerank', () => {
     delete process.env.RERANK_BASE_URL
     delete process.env.RERANK_API_KEY
     delete process.env.RERANK_TIMEOUT_MS
+    delete process.env.RERANK_MODEL
     // The degrade paths log a failure class; keep the test output clean and
     // let the tests assert on exactly what was logged.
     warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
@@ -192,6 +193,14 @@ describe('retrieval rerank', () => {
       })
       expect(init.headers.authorization).toBeUndefined()
       expect(init.signal).toBeDefined()
+    })
+
+    it('sends the model named by RERANK_MODEL, not a hardcoded default', async () => {
+      process.env.RERANK_BASE_URL = 'http://rerank.internal'
+      process.env.RERANK_MODEL = 'acme/custom-reranker-v9'
+      mockFetchJson([{ index: 0, score: 0.2 }])
+      await teiRerankAdapter.score('q', ['a'])
+      expect(JSON.parse(fetchCall()[1].body as string).model).toBe('acme/custom-reranker-v9')
     })
 
     it('sends a bearer token when an API key is set', async () => {

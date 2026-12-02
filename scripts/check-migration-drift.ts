@@ -34,9 +34,10 @@ const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
   {
     statement: 'DROP INDEX "sermon_chunks_embedding_idx";',
     reason:
-      "pgvector's ivfflat index type. Prisma's @@index(type:) accepts only " +
-      'Gin, Gist, BTree, Hash, SpGist and Brin, so the index can live in the ' +
-      'migration but not in schema.prisma.',
+      "a pgvector index (the statement is matched by index name, so it holds for " +
+      "any pgvector index type, currently HNSW). Prisma's @@index(type:) accepts " +
+      'only Gin, Gist, BTree, Hash, SpGist and Brin, so the index can live in ' +
+      'the migration but not in schema.prisma.',
   },
   {
     statement: 'DROP INDEX "finance_input_sets_one_live";',
