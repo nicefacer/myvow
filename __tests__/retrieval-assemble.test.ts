@@ -77,12 +77,38 @@ describe('assemble', () => {
     expect(out).not.toHaveProperty('rerankScore')
   })
 
-  it('allows no more than the cap from one sermon, and keeps the first of them', () => {
-    // A0, A1, A2, A3, then B4. k is 4, so cap-after-slice sees only A0-A3 and
-    // returns [A0, A1]. No-cap returns [A0, A1, A2, A3]. Keeping the last two A
+  it('allows no more than the cap from one sermon while others can fill, keeping the first of them', () => {
+    // A0, A1, A2, A3, then B4. k is 3, so cap-after-slice sees only A0-A2 and
+    // returns [A0, A1]. No-cap returns [A0, A1, A2]. Keeping the last two A
     // passages returns [A2, A3, B4].
-    const out = assemble(fromSermons(['A', 'A', 'A', 'A', 'B']), { finalK: 4, perSermonCap: 2 })
+    const out = assemble(fromSermons(['A', 'A', 'A', 'A', 'B']), { finalK: 3, perSermonCap: 2 })
     expect(contents(out)).toEqual(['A0', 'A1', 'B4'])
+  })
+
+  it('prefers diversity: capped extras follow every other sermon allowance', () => {
+    // A0 A1 A2 B3 A4 C5 B6 D7. k 6, cap 2. First pass takes A0 A1 B3 C5 B6 D7
+    // (A2 and A4 skipped), reaching 6, so the capped extras never appear. A
+    // plain input-order walk or a no-cap take would include A2.
+    const first = assemble(fromSermons(['A', 'A', 'A', 'B', 'A', 'C', 'B', 'D']), {
+      finalK: 6,
+      perSermonCap: 2,
+    })
+    expect(contents(first)).toEqual(['A0', 'A1', 'B3', 'C5', 'B6', 'D7'])
+
+    // k 7: the first pass yields the same six, and only then is one skipped A
+    // passage taken, the earliest in input order (A2), not A4.
+    const filled = assemble(fromSermons(['A', 'A', 'A', 'B', 'A', 'C', 'B', 'D']), {
+      finalK: 7,
+      perSermonCap: 2,
+    })
+    expect(contents(filled)).toEqual(['A0', 'A1', 'B3', 'C5', 'B6', 'D7', 'A2'])
+  })
+
+  it('back-fills skipped passages in input order, not by score', () => {
+    // Skipped A passages are A2 (score 0.6), A3 (0.2), A4 (0.8). Input order
+    // is A2, A3, A4; descending score would give A4 first, ascending A3.
+    const out = assemble(fromSermons(['A', 'A', 'A', 'A', 'A']), { finalK: 4, perSermonCap: 2 })
+    expect(contents(out)).toEqual(['A0', 'A1', 'A2', 'A3'])
   })
 
   it('skips past a capped sermon to reach a later one', () => {
@@ -99,9 +125,22 @@ describe('assemble', () => {
     expect(assemble([])).toEqual([])
   })
 
-  it('returns fewer than k rather than exceeding the cap to fill it', () => {
+  it('exceeds the cap to reach k when no other sermon can fill', () => {
     const out = assemble(fromSermons(['A', 'A', 'A', 'A']), { finalK: 4, perSermonCap: 2 })
-    expect(contents(out)).toEqual(['A0', 'A1'])
+    expect(contents(out)).toEqual(['A0', 'A1', 'A2', 'A3'])
+  })
+
+  it('does not starve a one-sermon corpus: finalK 6 with cap 2 yields 6, not 2', () => {
+    const out = assemble(fromSermons(['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A']), {
+      finalK: 6,
+      perSermonCap: 2,
+    })
+    expect(contents(out)).toEqual(['A0', 'A1', 'A2', 'A3', 'A4', 'A5'])
+  })
+
+  it('never exceeds finalK when back-filling', () => {
+    const out = assemble(fromSermons(['A', 'A', 'A', 'A', 'A', 'A']), { finalK: 3, perSermonCap: 1 })
+    expect(contents(out)).toEqual(['A0', 'A1', 'A2'])
   })
 
   it('applies no cap when the cap is Infinity', () => {
@@ -114,6 +153,6 @@ describe('assemble', () => {
   })
 
   it('defaults to a per-sermon cap of 2 when no cap is given', () => {
-    expect(contents(assemble(fromSermons(['A', 'A', 'A', 'B'])))).toEqual(['A0', 'A1', 'B3'])
+    expect(contents(assemble(fromSermons(['A', 'A', 'A', 'B'])))).toEqual(['A0', 'A1', 'B3', 'A2'])
   })
 })
