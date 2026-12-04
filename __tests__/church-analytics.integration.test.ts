@@ -36,7 +36,9 @@ jest.mock('next/navigation', () => ({
 const { renderToStaticMarkup } = require('react-dom/server')
 const { getServerSession } = require('next-auth')
 const { prisma } = require('@/lib/prisma')
+const { makeIndexable } = require('./helpers/indexable-document')
 const analytics = require('@/lib/church/analytics')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 const ChurchDashboardPage = require('@/app/church/dashboard/page').default
 const { POST: cronPost } = require('@/app/api/cron/church-metrics/route')
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -241,8 +243,15 @@ beforeAll(async () => {
     ['pending', 'PENDING', null],
     ['taken down', 'READY', new Date()],
   ] as const) {
-    await prisma.sermon.create({
-      data: { churchId: churchA, title, sourceType: 'TEXT', status, takedownAt },
+    await prisma.knowledgeDocument.create({
+      data: {
+        churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
+        title,
+        sourceType: 'TEXT',
+        status,
+        takedownAt,
+      },
     })
   }
 

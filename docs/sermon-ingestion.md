@@ -91,7 +91,7 @@ upload -> BlobCreated event -> Function
   Function -- TRANSCRIBING --> webhook   (refused? stop; nothing is paid for)
   Function: download (size/type checked) -> whisper-1
   Function -- CHUNKING, EMBEDDING --> webhook
-  Function: chunk (a port of chunking.ts) -> embed -> write sermon_chunks
+  Function: chunk (a port of chunking.ts) -> embed -> write document_chunks
   Function -- READY + transcript --> webhook
      app: every passage this church's and embedded?
      app: store the transcript encrypted
@@ -125,19 +125,29 @@ repeats are no-ops. Passages found under another church's id are deleted and
 the sermon failed. A report for a taken-down sermon deletes anything written
 late.
 
-**What the Function may touch.** It writes only `sermon_chunks`, in one
+**What the Function may touch.** It writes only `document_chunks`, in one
 transaction that locks the sermon row and checks church, status (EMBEDDING)
 and ownership (no in-app job) in the database first. Give it its own role:
+
+Its INSERT names `("id", "documentId", "churchId", "ordinal", "content",
+"embedding")` and deliberately not `"ownerId"`. That column is set by the
+`document_chunks_owner_derived` trigger from the chunk's own sermon, so the
+Function needs no knowledge of libraries and cannot file a passage under one
+that is not its sermon's. A writer added later gets the same treatment without
+having to know it exists.
 
 ```sql
 CREATE ROLE sermon_ingest LOGIN PASSWORD '<generated>';
 GRANT CONNECT ON DATABASE myvow TO sermon_ingest;
 GRANT USAGE ON SCHEMA public TO sermon_ingest;
-GRANT SELECT ("id", "churchId", "status", "sourceType") ON sermons TO sermon_ingest;
+-- "ownerId" is read by the document_chunks_owner_derived trigger, which runs
+-- with this role's rights (SECURITY INVOKER) when the Function inserts a
+-- chunk. Without it every insert fails with a permission error on sermons.
+GRANT SELECT ("id", "churchId", "ownerId", "status", "sourceType") ON knowledge_documents TO sermon_ingest;
 -- SELECT ... FOR UPDATE requires UPDATE privilege; the Function updates nothing.
-GRANT UPDATE ("status") ON sermons TO sermon_ingest;
+GRANT UPDATE ("status") ON knowledge_documents TO sermon_ingest;
 GRANT SELECT ("sermonId", "kind") ON sermon_jobs TO sermon_ingest;
-GRANT SELECT ("sermonId"), INSERT, DELETE ON sermon_chunks TO sermon_ingest;
+GRANT SELECT ("documentId"), INSERT, DELETE ON document_chunks TO sermon_ingest;
 ```
 
 Its connection string is `SERMON_INGEST_DATABASE_URL` and must use
@@ -178,9 +188,9 @@ shared test vector, so the two languages cannot drift apart unnoticed.
 That is the promise in the attestation terms, and it is enforced in code rather
 than by convention.
 
-`SermonChunk.churchId` is denormalised deliberately so the tenancy filter never
+`DocumentChunk.churchId` is denormalised deliberately so the tenancy filter never
 depends on a join being written correctly at a call site. `searchSermons`
-filters on it *and* re-checks `Sermon.churchId` in the join condition — if the
+filters on it *and* re-checks `KnowledgeDocument.churchId` in the join condition — if the
 denormalised value were ever wrong, the join catches it, and a single wrong row
 is a cross-church leak.
 
@@ -190,7 +200,7 @@ leak would rank B first and unmistakably. Verified by mutation: removing the
 filters fails three tests immediately.
 
 The isolation is logical, not physical: every church's passages live in the one
-`sermon_chunks` table and index, and every search is filtered by church. The
+`document_chunks` table and index, and every search is filtered by church. The
 church panel says "Searched for your members only", which is what this
 guarantees; it does not claim a separate index.
 
@@ -328,7 +338,20 @@ Sermons stuck in a processing state are the quiet failure of this subsystem.
 To find them:
 
 ```sql
-SELECT id, title, status, "lastError" FROM sermons
+SELECT id, title, status, "lastError" FROM knowledge_documents
 WHERE status NOT IN ('READY', 'TAKEN_DOWN')
   AND "createdAt" < now() - interval '1 hour';
 ```
+
+## A note on names
+
+The tables are `knowledge_documents` and `document_chunks`, renamed in
+`20261122140000_rename_to_knowledge_documents` when a library stopped holding
+only sermons. `sermon_jobs` and `sermon_attestations` kept their names: the
+attestation is rewritten as a rights grant rather than renamed, and the job
+queue belongs to this pipeline.
+
+This document still says "sermon" throughout, and that is correct. It
+describes the sermon pipeline: a church uploading its own preaching, a
+preacher attributed in an answer, the structure a sermon has that a book does
+not. A library holds books now; a sermon is still a sermon.

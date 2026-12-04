@@ -36,43 +36,72 @@ import { join } from 'path'
 
 const MIGRATIONS_DIR = join(process.cwd(), 'prisma', 'migrations')
 
-/** Every table any migration turns row security on for. */
-function tablesEnabledByMigrations(): Set<string> {
-  const found = new Set<string>()
-  for (const entry of readdirSync(MIGRATIONS_DIR, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
+/**
+ * Replays the migration history and reports the state it leaves behind.
+ *
+ * Following ALTER TABLE ... RENAME TO is the point. Row security and policies
+ * are table metadata, so a rename carries them to the new name and nothing
+ * re-enables them afterwards. A scanner that only collected ENABLE lines would
+ * go on reporting the dead name, which is what happened when sermons became
+ * knowledge_documents: this contract had to keep naming a table the database no
+ * longer has in order to stay green, while npm run db:rls went looking for that
+ * table and failed. Two checks disagreeing about the same claim is the bug, and
+ * replaying the renames is what removes it.
+ */
+function replayMigrations(): { enabled: Set<string>; withPolicy: Set<string> } {
+  const enabled = new Set<string>()
+  const withPolicy = new Set<string>()
+
+  // Sorted, because the directory names are timestamp-prefixed and that is the
+  // order Prisma applies them in. A rename has to be read after the ENABLE it
+  // moves, or it moves nothing.
+  const migrations = readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+
+  const carry = (set: Set<string>, from: string, to: string) => {
+    if (set.delete(from)) set.add(to)
+  }
+
+  for (const name of migrations) {
     let sql: string
     try {
-      sql = readFileSync(join(MIGRATIONS_DIR, entry.name, 'migration.sql'), 'utf8')
+      sql = readFileSync(join(MIGRATIONS_DIR, name, 'migration.sql'), 'utf8')
     } catch {
       continue
     }
     // Only real statements, never the prose above them.
     for (const line of sql.split('\n')) {
-      const match = /^\s*ALTER TABLE\s+"([^"]+)"\s+ENABLE\s+ROW LEVEL SECURITY/i.exec(line)
-      if (match) found.add(match[1])
+      const enables = /^\s*ALTER TABLE\s+"([^"]+)"\s+ENABLE\s+ROW LEVEL SECURITY/i.exec(line)
+      if (enables) {
+        enabled.add(enables[1])
+        continue
+      }
+      const policy = /^\s*CREATE POLICY\s+\S+\s+ON\s+"([^"]+)"/i.exec(line)
+      if (policy) {
+        withPolicy.add(policy[1])
+        continue
+      }
+      const rename = /^\s*ALTER TABLE\s+"([^"]+)"\s+RENAME TO\s+"([^"]+)"/i.exec(line)
+      if (rename) {
+        carry(enabled, rename[1], rename[2])
+        carry(withPolicy, rename[1], rename[2])
+      }
     }
   }
-  return found
+
+  return { enabled, withPolicy }
 }
 
-/** Every table any migration creates a policy for. */
+/** Every table row security is on for once every migration has run. */
+function tablesEnabledByMigrations(): Set<string> {
+  return replayMigrations().enabled
+}
+
+/** Every table that carries a policy once every migration has run. */
 function tablesWithPolicyInMigrations(): Set<string> {
-  const found = new Set<string>()
-  for (const entry of readdirSync(MIGRATIONS_DIR, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    let sql: string
-    try {
-      sql = readFileSync(join(MIGRATIONS_DIR, entry.name, 'migration.sql'), 'utf8')
-    } catch {
-      continue
-    }
-    for (const line of sql.split('\n')) {
-      const match = /^\s*CREATE POLICY\s+\S+\s+ON\s+"([^"]+)"/i.exec(line)
-      if (match) found.add(match[1])
-    }
-  }
-  return found
+  return replayMigrations().withPolicy
 }
 
 function state(partial: Partial<RlsTableState> & { table: string }): RlsTableState {

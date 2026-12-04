@@ -72,8 +72,13 @@ describe('SIE records against the committed corpus', () => {
   it('uses the canonical book name the corpus resolves to', () => {
     // 'Psalm 51:10' parses, but the corpus key is 'Psalms 51:10'. A record
     // spelling it the first way would never find its own verse.
+    //
+    // PROTESTANT because that is the canon the seeder builds this corpus in
+    // (scripts/seed-scripture.ts). resolveBook now requires the canon rather
+    // than defaulting to one, so calling it without makes every lookup return
+    // null -- which is what this assertion caught.
     for (const record of PASSAGE_RECORDS) {
-      expect(resolveBook(record.ref.book)).toBe(record.ref.book)
+      expect(resolveBook(record.ref.book, 'PROTESTANT')).toBe(record.ref.book)
     }
   })
 

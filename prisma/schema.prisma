@@ -135,6 +135,8 @@ model User {
   // Church affiliation. Keyed on User rather than subjectId, deliberately --
   // see the ChurchMembership model for why that is safe.
   churchMemberships    ChurchMembership[]
+  institutionMemberships InstitutionMembership[]
+  knowledgeOwner       KnowledgeOwner?
   savedPrompts         SavedPrompt[]
   // Identity/clinical separation (see the section at the foot of this file)
   phi                  UserPhi?
@@ -214,6 +216,8 @@ model User {
   appointmentsCreated    CoachAppointment[]  @relation("CoachAppointmentCreatedBy")
   bookingRequestsAsCoach  BookingRequest[]    @relation("BookingRequestCoach")
   bookingRequestsAsClient BookingRequest[]    @relation("BookingRequestClient")
+
+  evalJudgements EvalJudgement[]
 
   @@index([dataRegion])
 }
@@ -5060,13 +5064,14 @@ model Church {
   dashboardMetrics   ChurchDashboardMetric[]
   discountCodes      DiscountCode[]
   pastoralExtensions PastoralExtension[]
-  sermons            Sermon[]
+  sermons            KnowledgeDocument[]
 
   businessAssociateAgreements BusinessAssociateAgreement[]
   scimTokens                  ScimToken[]
   savedPrompts                SavedPrompt[]
   doctrinalProfile            ChurchDoctrinalProfile?
   crisisContacts              ChurchCrisisContact[]
+  knowledgeOwner              KnowledgeOwner?
 
   /// Theological Source Comparison Engine (src/lib/theology).
   theologyOrganisation SourceOrganisation?
@@ -5260,6 +5265,190 @@ model ChurchMembership {
 }
 
 // ===========================================================================
+// KNOWLEDGE OWNERSHIP
+//
+// The tenancy spine for knowledge libraries. A library used to belong to a
+// church and the filter was sermon_chunks.churchId; libraries are opening to
+// institutions and to individuals, so the filter needs one column with one
+// meaning rather than three nullable ones every call site must combine.
+//
+// The governing property lives in the migration, not here: a CHECK constraint
+// named knowledge_owners_one_subject holds every row to exactly one subject
+// that agrees with its kind. It is invisible to schema.prisma and to
+// `prisma migrate diff`, so it will not be regenerated if this file is ever
+// rebuilt from the datamodel. src/lib/knowledge/owner.ts names it for that
+// reason, and __tests__/knowledge-owner.integration.test.ts proves it is
+// still there.
+// ===========================================================================
+
+enum KnowledgeOwnerKind {
+  CHURCH
+  INSTITUTION
+  INDIVIDUAL
+}
+
+enum InstitutionKind {
+  SEMINARY
+  DENOMINATION_BODY
+  MINISTRY
+  PUBLISHER
+  SCHOOL
+  OTHER
+}
+
+/// Library roles, not organisational ones. CONTRIBUTOR may upload and follow
+/// its own uploads; READER may only retrieve.
+enum InstitutionMemberRole {
+  ADMIN
+  CONTRIBUTOR
+  READER
+}
+
+enum InstitutionMemberStatus {
+  INVITED
+  ACTIVE
+  REMOVED
+}
+
+/// A seminary, denominational body, ministry, publisher or school.
+///
+/// institutionKind is an enum because these are structural categories. A
+/// tradition is deliberately free text elsewhere in this schema, because a
+/// fixed list of traditions would be a statement about which ones are real;
+/// that reasoning does not apply to what kind of organisation something is.
+model Institution {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(200)
+  slug String @unique @db.VarChar(80)
+
+  institutionKind InstitutionKind @default(OTHER)
+  contactEmail    String?         @db.VarChar(200)
+  country         String?         @db.VarChar(2)
+  isActive        Boolean         @default(true)
+
+  knowledgeOwner KnowledgeOwner?
+  memberships    InstitutionMembership[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("institutions")
+}
+
+/// An institution's roster.
+///
+/// Keys on userId rather than subjectId, deliberately and for the same reason
+/// church_memberships does: a roster is a list of named people, and it is safe
+/// because the clinical tables key on subjectId with no foreign key back to
+/// User, so no join path runs from a membership to a counseling record.
+model InstitutionMembership {
+  id            String      @id @default(uuid()) @db.Uuid
+  institutionId String      @db.Uuid
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role   InstitutionMemberRole   @default(READER)
+  status InstitutionMemberStatus @default(INVITED)
+
+  invitedByUserId String?
+  invitedAt       DateTime  @default(now()) @db.Timestamptz(6)
+  acceptedAt      DateTime? @db.Timestamptz(6)
+
+  /// 32 random bytes as hex. Single-use: cleared on acceptance, so a forwarded
+  /// invitation cannot enrol a third person.
+  inviteToken String? @unique @db.VarChar(64)
+
+  @@unique([institutionId, userId])
+  @@index([userId, status])
+  @@index([institutionId, status])
+  @@map("institution_memberships")
+}
+
+/// A library's tradition: its canon, its edition, and its emphasis.
+///
+/// Replaces ChurchDoctrinalProfile in role, not in storage -- that model keeps
+/// its table until churchId is dropped from the sermon tables.
+///
+/// canon and translationCode travel together and the migration enforces that
+/// they agree, by trigger, because a CHECK cannot read another table. A
+/// profile naming the Catholic canon with a Protestant-only edition would
+/// resolve a citation to Sirach and then find no verse text for it, so every
+/// quotation would be reported as a misquote of a verse that is simply absent.
+model OwnerTraditionProfile {
+  id      String         @id @default(uuid()) @db.Uuid
+  ownerId String         @unique @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  /// Free text, deliberately: a fixed list of traditions would be a statement
+  /// about which ones are real. Shown as framing, never as instruction.
+  tradition String? @db.VarChar(120)
+
+  /// Which books exist for this library.
+  canon String @default("PROTESTANT") @db.VarChar(20)
+
+  /// Which edition's wording a quotation is judged against.
+  translationCode String               @default("WEB") @db.VarChar(16)
+  edition         ScriptureTranslation @relation(fields: [translationCode], references: [code], onDelete: Restrict)
+
+  /// The emphasis text. Bounded at the write path so it cannot crowd out the
+  /// rest of the prompt, and fenced so it reads as emphasis rather than as
+  /// instruction. It refines; it never overrides.
+  guidance String @db.Text
+
+  /// Off until an administrator turns it on, so an empty draft never reaches
+  /// a member.
+  active Boolean @default(false)
+
+  updatedByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("owner_tradition_profiles")
+}
+
+/// Who a knowledge library belongs to.
+///
+/// Exactly one of churchId, institutionId and userId is set, and it must agree
+/// with kind -- enforced by the knowledge_owners_one_subject CHECK constraint,
+/// because every retrieval filter in this subsystem trusts this row. A row
+/// with two subjects would belong to two tenants at once, and "whose library
+/// is this" would have two right answers at the point it is a security
+/// boundary.
+///
+/// Each subject owns at most one library: the three unique columns are what
+/// make "the owner for this church" a single row rather than a list.
+model KnowledgeOwner {
+  id   String             @id @default(uuid()) @db.Uuid
+  kind KnowledgeOwnerKind
+
+  churchId      String?      @unique @db.Uuid
+  church        Church?      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  institutionId String?      @unique @db.Uuid
+  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  userId        String?      @unique
+  user          User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Denormalised from the subject so grounding can attribute a passage
+  /// without joining three tables per answer. A label, not the authority on
+  /// the subject's name; a rename updates it through the write path.
+  displayName String  @db.VarChar(200)
+  isActive    Boolean @default(true)
+
+  documents      KnowledgeDocument[]
+  documentChunks DocumentChunk[]
+  traditionProfile OwnerTraditionProfile?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  evalQuestions EvalQuestion[]
+
+  @@index([kind, isActive])
+  @@map("knowledge_owners")
+}
+
+// ===========================================================================
 // PROVIDER TRAINING
 //
 // Reuses the course machinery behind an audience discriminator. The governing
@@ -5359,6 +5548,83 @@ model TrainingSubscription {
   @@map("training_subscriptions")
 }
 
+/// A member's consent to their questions being kept for evaluating retrieval.
+///
+/// Evidence rather than a flag: the exact wording, its hash and the moment,
+/// the same shape training_subscriptions uses, because "they agreed" is
+/// unprovable the moment the wording changes.
+///
+/// Withdrawal purges the questions already captured. That is the same rule
+/// document rights grants follow and for the same reason -- consent that
+/// cannot be taken back is not consent.
+model EvalConsent {
+  /// The pseudonymous proxy token, not the user id. See User.subjectId.
+  subjectId   String    @id @db.Uuid
+  termsText   String
+  termsSha256 String    @db.VarChar(64)
+  consentedAt DateTime  @db.Timestamptz(6)
+  withdrawnAt DateTime? @db.Timestamptz(6)
+
+  @@map("eval_consents")
+}
+
+/// A question a member actually asked, kept to evaluate retrieval against.
+///
+/// Real questions rather than authored ones, because a set written by whoever
+/// built the retrieval measures how well retrieval finds passages that person
+/// chose. See docs/knowledge-platform-eval.md.
+///
+/// subjectId is stored only so a withdrawal can find what to purge. The
+/// judging queue never selects it, and
+/// __tests__/eval-judging.integration.test.ts holds that.
+model EvalQuestion {
+  id      String         @id @default(uuid()) @db.Uuid
+  ownerId String         @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  subjectId    String   @db.Uuid
+  questionText String
+  capturedAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  judgements EvalJudgement[]
+
+  @@index([ownerId, capturedAt], map: "eval_questions_owner_captured_idx")
+  @@index([subjectId], map: "eval_questions_subject_idx")
+  @@map("eval_questions")
+}
+
+/// One leader's verdict on whether a passage answers a question.
+///
+/// A judgement's document and its question must belong to the same library.
+/// That is enforced by the eval_judgements_same_owner trigger rather than at a
+/// write path, for the reason every other tenancy invariant here is a trigger:
+/// the app is not the only thing that connects to this database.
+model EvalJudgement {
+  id         String       @id @default(uuid()) @db.Uuid
+  questionId String       @db.Uuid
+  question   EvalQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  /// documentId:ordinal, the passage identity the harness uses. Not the
+  /// chunk's own id: re-embedding replaces chunk rows, so judgements keyed on
+  /// one would be silently discarded by an ordinary re-index.
+  passageKey String
+
+  /// Carried separately so a takedown cascades: a judgement about a withdrawn
+  /// document's passage is a derivative of it.
+  documentId String            @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  relevant       Boolean
+  judgedByUserId String
+  judgedBy       User     @relation(fields: [judgedByUserId], references: [id], onDelete: Restrict)
+  judgedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([questionId, passageKey], map: "eval_judgements_one_per_passage")
+  @@index([questionId], map: "eval_judgements_question_idx")
+  @@index([documentId], map: "eval_judgements_document_idx")
+  @@map("eval_judgements")
+}
+
 /// Deployment targets. A value is added when a deployment is, not before --
 /// AFRICA_SOUTH currently holds no production rows, which is correct.
 enum DataRegion {
@@ -5376,9 +5642,41 @@ enum SermonStatus {
   TAKEN_DOWN
 }
 
+/// What the pipeline must DO with a document, not what the document is.
+///
+/// AUDIO is transcribed, TEXT is embedded as given, DOCUMENT goes through
+/// src/lib/knowledge/extract. ingest.ts and azure-pipeline.ts branch on this,
+/// which is why the genre lives in KnowledgeDocumentKind instead: a BOOK value
+/// here would say nothing about whether it arrived as a PDF or pasted text,
+/// and would fall through every one of those branches.
 enum SermonSourceType {
   AUDIO
   TEXT
+  DOCUMENT
+}
+
+/// What a document IS. Nothing in the pipeline branches on this; it shapes
+/// attribution and lets a reader filter a library.
+/// Where a document is in the review queue.
+enum KnowledgeReviewStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+}
+
+enum KnowledgeDocumentKind {
+  SERMON
+  LESSON
+  BIBLE_CLASS
+  BOOK
+  ARTICLE
+  LECTURE
+  COUNSELING_MATERIAL
+  DEBATE
+  PAPER
+  CONFERENCE
+  OTHER
 }
 
 enum SermonJobKind {
@@ -5394,14 +5692,43 @@ enum SermonJobStatus {
 }
 
 /// A sermon belongs to exactly one church and is never shared with another.
-model Sermon {
+/// One item in a knowledge library: a sermon, a lesson, a book, a paper.
+///
+/// Was `Sermon` until the library stopped being only sermons. The word
+/// survives where it is still correct -- the grounding a member reads, the
+/// sermon-structure rule in the chunker, the church's own upload panel --
+/// because a sermon is still a sermon.
+model KnowledgeDocument {
   id       String @id @default(uuid()) @db.Uuid
   churchId String @db.Uuid
   church   Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
 
-  title      String    @db.VarChar(300)
-  preacher   String?   @db.VarChar(200)
-  preachedOn DateTime? @db.Date
+  /// The library this sermon belongs to. Additive for now: retrieval still
+  /// filters on churchId, and a later migration moves it across and then drops
+  /// churchId. Set by createSermon from the church's owner.
+  ownerId String         @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  title String @db.VarChar(300)
+
+  /// Who said or wrote it. Called author rather than preacher because a
+  /// library holds books and papers too, and one column answering for both is
+  /// better than two that can disagree.
+  author      String?   @db.VarChar(200)
+  publishedOn DateTime? @db.Date
+
+  /// What it is. Separate from sourceType, which is what the pipeline does
+  /// with it.
+  kind KnowledgeDocumentKind @default(SERMON)
+
+  /// Pages, where the format has them. Null for audio and pasted text, which
+  /// have no page a citation could name.
+  pageCount Int?
+  /// BCP 47, e.g. 'en', 'es', 'pt-BR'. Null means nobody has said.
+  language String? @db.VarChar(16)
+  /// Subject tags as a JSON array of strings. A join table is what this
+  /// becomes when something finally queries across documents by topic.
+  topics Json?
 
   sourceType SermonSourceType
   /// Blob storage key. Null for a pasted transcript, which has no object.
@@ -5424,8 +5751,25 @@ model Sermon {
 
   lastError String? @db.VarChar(1000)
 
-  chunks      SermonChunk[]
-  attestation SermonAttestation?
+  /// Whether an administrator has approved this document for indexing.
+  ///
+  /// The second of two independent gates, the other being the rights grant's
+  /// aiProcessingPermitted. Both are enforced by a trigger on the chunk table
+  /// rather than at a write path, because the app is not the only writer.
+  ///
+  /// Approval records a judgement that the submission looked proper. It does
+  /// NOT verify that the uploader owned the material, and it transfers no
+  /// responsibility to MyVow -- nobody can tell from a PDF whether it was
+  /// lawfully obtained. A rejection must carry a reason; a CHECK constraint
+  /// enforces that, because telling an uploader no without saying why is the
+  /// only part of review that teaches anybody anything.
+  reviewStatus     KnowledgeReviewStatus @default(PENDING_REVIEW)
+  reviewedByUserId String?
+  reviewedAt       DateTime?             @db.Timestamptz(6)
+  reviewNote       String?               @db.VarChar(500)
+
+  chunks      DocumentChunk[]
+  rightsGrant DocumentRightsGrant?
   jobs        SermonJob[]
 
   /// Set only once a church deliberately publishes this sermon as comparable
@@ -5436,19 +5780,38 @@ model Sermon {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
+  evalJudgements EvalJudgement[]
+
   @@index([churchId, status])
-  @@map("sermons")
+  @@index([ownerId, status])
+  @@index([ownerId, kind])
+  @@index([ownerId, reviewStatus])
+  @@map("knowledge_documents")
 }
 
-/// One passage of a sermon.
+/// One passage of a document.
 ///
 /// churchId is denormalised deliberately: the tenancy filter must not depend
 /// on a join being written correctly at every call site.
-model SermonChunk {
-  id       String @id @default(uuid()) @db.Uuid
-  sermonId String @db.Uuid
-  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
-  churchId String @db.Uuid
+model DocumentChunk {
+  id         String            @id @default(uuid()) @db.Uuid
+  documentId String            @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  churchId   String            @db.Uuid
+
+  /// The library this passage belongs to, denormalised like churchId so the
+  /// tenancy filter never depends on a join written correctly at a call site.
+  ///
+  /// NOT supplied by writers: the sermon_chunks_owner_derived trigger sets it
+  /// from the chunk's sermon on every insert and raises if a supplied value
+  /// disagrees. The app is not the only writer -- the Azure Function inserts
+  /// passages from outside it -- so a column maintained by convention would be
+  /// NULL or wrong in exactly the rows the filter protects. The trigger is raw
+  /// SQL and invisible to `prisma migrate diff`; it lives in
+  /// 20261117140000_owner_id_on_sermons and is tested in
+  /// __tests__/sermon-owner-derivation.integration.test.ts.
+  ownerId String         @db.Uuid
+  owner   KnowledgeOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   ordinal Int
   content String
@@ -5458,7 +5821,23 @@ model SermonChunk {
   /// must equal EMBEDDING_DIMENSIONS in src/lib/sermons/embedding-config.ts.
   embedding Unsupported("vector(384)")?
 
+  /// tsvector over `content`, for the keyword arm of hybrid retrieval.
+  ///
+  /// GENERATED ALWAYS ... STORED in 20261123140000_chunk_fulltext_search, so
+  /// Postgres refuses an INSERT that supplies a value and no writer -- the app
+  /// or the Azure Function -- can store a vector that disagrees with the
+  /// content beside it. Prisma cannot express a generated column, so it is
+  /// Unsupported here and never read or written through the client; the
+  /// keyword arm in src/lib/sermons/search.ts queries it in raw SQL.
+  contentSearch Unsupported("tsvector")?
+
+  /// Where this passage sits in its document. A recording cites a timestamp
+  /// and a paginated document cites a page; a CHECK constraint in the
+  /// migration holds a chunk to at most one, because a passage carrying both
+  /// would make a citation ambiguous at the point a member is told where to
+  /// look.
   startsAtSeconds Int?
+  pageNumber      Int?
 
   /// Scripture in this passage the corpus could not vouch for, as
   /// ChunkFinding[] (src/lib/scripture/sermon-scan.ts). Read at answer time
@@ -5466,6 +5845,21 @@ model SermonChunk {
   /// be corrected. The stored content itself is never altered.
   scriptureFindings      Json?
   scriptureFindingCount  Int       @default(0)
+
+  /// Canonical citations this passage legitimately carries, for the citation
+  /// arm of hybrid retrieval. Written by checkSermonScripture from the passage
+  /// with its unverifiable sentences already cut, under the library's own
+  /// canon -- so a misquoted reference is absent, and whether Sirach appears
+  /// depends on which canon the library reads.
+  ///
+  /// Deliberately NOT derived from scriptureFindings, which records only
+  /// failures: an index built from that column would retrieve exactly the
+  /// passages whose scripture was removed.
+  /// The default is kept in the database on purpose: azure_functions inserts
+  /// passages directly, with its own role, and would hit a NOT NULL violation
+  /// on a column it does not know about. It is declared here so the migration
+  /// history still rebuilds this file exactly.
+  citations String[] @default([])
   /// Which revision of the check produced the findings; null means the
   /// passage has never been checked. A newer checker re-judges older rows.
   scriptureCheckRevision Int?
@@ -5473,29 +5867,64 @@ model SermonChunk {
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  @@unique([sermonId, ordinal])
+  @@unique([documentId, ordinal])
   @@index([churchId])
+  @@index([ownerId])
   @@index([scriptureCheckRevision])
-  @@map("sermon_chunks")
+  /// The keyword arm's index. Named here so the migration history rebuilds the
+  /// schema exactly: GIN is one of the types Prisma can express, so unlike the
+  /// ivfflat index on `embedding` this one does not have to be an exception in
+  /// scripts/check-migration-drift.ts.
+  @@index([contentSearch], map: "document_chunks_content_search_idx", type: Gin)
+  @@index([citations], map: "document_chunks_citations_idx", type: Gin)
+  @@map("document_chunks")
 }
 
 /// Append-only evidence that a named person confirmed the church holds rights.
-model SermonAttestation {
-  id       String @id @default(uuid()) @db.Uuid
-  sermonId String @unique @db.Uuid
-  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+/// What the uploader granted, and what they accepted.
+///
+/// Was SermonAttestation: the same rows, carried forward, with the fields a
+/// rights record needs beyond "somebody ticked a box". The evidence is
+/// unchanged and is the point of the table -- the exact wording shown, its
+/// SHA-256, the version, who agreed, when and from where. Without the hash,
+/// "they agreed to our terms" is unprovable the moment the wording changes.
+///
+/// aiProcessingPermitted is a gate, not a label. A document may be stored and
+/// read by its owner with it false; it may never be chunked, embedded or
+/// retrieved. Storing and indexing are different acts and the uploader is
+/// asked about them separately.
+model DocumentRightsGrant {
+  id         String            @id @default(uuid()) @db.Uuid
+  documentId String            @unique @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
-  attestedByUserId String @db.VarChar(64)
+  /// Null on a grant agreed before this field existed. Inventing a rights
+  /// holder for those rows would be a claim nobody made.
+  rightsHolder    String? @db.VarChar(200)
+  permittedUses   String? @db.VarChar(500)
+  grantedByUserId String  @db.VarChar(64)
+
+  aiProcessingPermitted  Boolean @default(true)
+  commercialUsePermitted Boolean @default(false)
+  attributionRequired    Boolean @default(true)
+
+  /// Null means no expiry. Withdrawal and expiry both purge derivatives
+  /// through the takedown path; see src/lib/knowledge/rights.ts.
+  expiresAt       DateTime? @db.Timestamptz(6)
+  withdrawnAt     DateTime? @db.Timestamptz(6)
+  withdrawnReason String?   @db.VarChar(500)
 
   termsText    String
-  termsHash    String @db.VarChar(64)
+  termsSha256  String @db.VarChar(64)
   termsVersion Int
 
-  attestedAt DateTime @default(now()) @db.Timestamptz(6)
-  ipAddress  String?  @db.VarChar(45)
-  userAgent  String?  @db.VarChar(300)
+  agreedAt        DateTime @default(now()) @db.Timestamptz(6)
+  agreedIp        String?  @db.VarChar(45)
+  agreedUserAgent String?  @db.VarChar(300)
 
-  @@map("sermon_attestations")
+  @@index([expiresAt])
+  @@index([withdrawnAt])
+  @@map("document_rights_grants")
 }
 
 /// The work queue. A 45-minute sermon cannot transcribe inside a request, and
@@ -5503,7 +5932,7 @@ model SermonAttestation {
 model SermonJob {
   id       String @id @default(uuid()) @db.Uuid
   sermonId String @db.Uuid
-  sermon   Sermon @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+  sermon   KnowledgeDocument @relation(fields: [sermonId], references: [id], onDelete: Cascade)
 
   kind   SermonJobKind
   status SermonJobStatus @default(QUEUED)
@@ -5652,9 +6081,65 @@ model MarriageMilestone {
 /// the whole guarantee is that a quoted verse matches this table exactly, and
 /// the WEB trademark permits any use of the public-domain text but not the
 /// name on altered text.
+/// A translation the platform may quote, and the terms it may be quoted under.
+///
+/// scripture_verses always carried a translation code, so more than one
+/// edition could be stored; this is what says which editions exist, which
+/// canon each contains, and whether it may be quoted yet.
+///
+/// Three properties live in the migration as CHECK constraints rather than
+/// here, because they must hold against any writer: canon is one this codebase
+/// knows, reviewStatus is one of the four, and isAvailable may be true only
+/// for an APPROVED edition with a recorded corpus checksum. The last is the
+/// gate -- a text nobody has checked must not become quotable merely by being
+/// present, and one boolean flipped in a psql session would otherwise do it.
+model ScriptureTranslation {
+  /// Matches ScriptureVerse.translation, e.g. 'WEB'.
+  code String @id @db.VarChar(16)
+  name String @db.VarChar(120)
+
+  /// PROTESTANT | CATHOLIC | ORTHODOX. Which canon this edition CONTAINS,
+  /// which is a property of the text, not of the owner who chooses it.
+  canon    String @db.VarChar(20)
+  language String @db.VarChar(8) @default("en")
+
+  /// A copyrighted translation is a licence question before it is a technical
+  /// one. False here means a licence record must exist before approval.
+  isPublicDomain Boolean
+  licenseNote    String  @db.VarChar(255)
+  sourceUrl      String? @db.VarChar(500)
+
+  /// Checksum of the file the verses were seeded from. Without it, "we checked
+  /// this text" is unprovable once the file is replaced -- the same reason the
+  /// sermon attestation stores its terms hash.
+  corpusSha256      String?   @db.VarChar(64)
+  submittedByUserId String?
+  submittedAt       DateTime? @db.Timestamptz(6)
+
+  /// PENDING_REVIEW | APPROVED | REJECTED | CHANGES_REQUESTED.
+  reviewStatus     String    @default("PENDING_REVIEW") @db.VarChar(20)
+  reviewedByUserId String?
+  reviewedAt       DateTime? @db.Timestamptz(6)
+  reviewNote       String?   @db.VarChar(500)
+
+  /// Whether retrieval and verification may use this edition at all.
+  isAvailable Boolean @default(false)
+
+  verses           ScriptureVerse[]
+  traditionProfiles OwnerTraditionProfile[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([canon, isAvailable])
+  @@index([reviewStatus])
+  @@map("scripture_translations")
+}
+
 model ScriptureVerse {
-  id          String @id @default(uuid()) @db.Uuid
-  translation String @db.VarChar(16)
+  id          String               @id @default(uuid()) @db.Uuid
+  translation String               @db.VarChar(16)
+  edition     ScriptureTranslation @relation(fields: [translation], references: [code], onDelete: Restrict)
   book        String @db.VarChar(32)
   chapter     Int
   verse       Int
@@ -8801,8 +9286,15 @@ model TheologicalSource {
 
   /// Set when this source IS a published sermon. Unique: a sermon is published
   /// once, at one visibility, and changing the decision edits this row.
-  sermonId String? @unique @db.Uuid
-  sermon   Sermon? @relation(fields: [sermonId], references: [id], onDelete: Cascade)
+  ///
+  /// KnowledgeDocument, not Sermon: the sermons table was renamed to
+  /// knowledge_documents, and a sermon is now a document whose kind is SERMON.
+  /// The field and the column keep the name sermon, because what this row
+  /// records is still the publishing of a sermon -- and because the rename was
+  /// carried out as a rename, so the foreign key followed the table and no
+  /// migration is owed here.
+  sermonId String?           @unique @db.Uuid
+  sermon   KnowledgeDocument? @relation(fields: [sermonId], references: [id], onDelete: Cascade)
 
   kind       TheologicalSourceKind
   status     TheologicalSourceStatus @default(DRAFT)

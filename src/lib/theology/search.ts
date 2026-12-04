@@ -11,7 +11,7 @@
  * =================================
  * Two kinds of source, with their text in two places on purpose:
  *
- *   a published sermon  -> sermon_chunks. The text is NOT copied into
+ *   a published sermon  -> document_chunks. The text is NOT copied into
  *                          source_passages. Copying it would create a second
  *                          place a takedown has to reach, and the existing
  *                          takedown path -- which purges chunks -- would then
@@ -48,6 +48,7 @@ import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
 import { screenSermonPassages, type VerseLookup } from '@/lib/sermons/scripture-check'
 import { visibilitySql, type ComparisonScope } from '@/lib/theology/visibility'
 import type { BriefPassage, SourceKind } from '@/lib/theology/types'
+import type { ScriptureContext } from '@/lib/scripture/context'
 
 export { EMBEDDING_DIMENSIONS }
 
@@ -81,6 +82,8 @@ export async function searchComparableSources(input: {
   limit?: number
   /** Restrict to these source ids, e.g. the works a question's holders cite. */
   sourceIds?: string[]
+  /** Which canon and edition the READER reads. See knowledge/search.ts. */
+  scripture: ScriptureContext
   /** Seam for tests. Defaults to the seeded corpus. */
   lookupVerses?: VerseLookup
 }): Promise<BriefPassage[]> {
@@ -171,11 +174,11 @@ export async function searchComparableSources(input: {
         c."scriptureFindings"                     AS "storedFindings",
         1 - (c."embedding" <=> ${vector}::vector) AS "similarity"
       FROM "theological_sources" src
-      JOIN "sermons" s
+      JOIN "knowledge_documents" s
         ON s."id" = src."sermonId"
        AND s."churchId" = src."churchId"
-      JOIN "sermon_chunks" c
-        ON c."sermonId" = s."id"
+      JOIN "document_chunks" c
+        ON c."documentId" = s."id"
        AND c."churchId" = s."churchId"
       LEFT JOIN "source_organisations" org ON org."id" = src."organisationId"
       LEFT JOIN "theological_traditions" trad ON trad."id" = src."traditionId"
@@ -202,7 +205,10 @@ export async function searchComparableSources(input: {
   // rows go through it unchanged and come back with the unvouched-for
   // sentences cut and the findings column stripped. A passage left with
   // nothing is dropped, so a caller may receive fewer hits than the limit.
-  const screened = await screenSermonPassages(rows, input.lookupVerses)
+  const screened = await screenSermonPassages(rows, {
+    lookup: input.lookupVerses,
+    scripture: input.scripture,
+  })
 
   return screened.map((row) => ({
     sourceId: row.sourceId,

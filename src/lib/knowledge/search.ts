@@ -38,6 +38,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { screenSermonPassages, type VerseLookup } from '@/lib/sermons/scripture-check'
 import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
+import type { ScriptureContext } from '@/lib/scripture/context'
 
 export { EMBEDDING_DIMENSIONS }
 export const DEFAULT_SEARCH_LIMIT = 6
@@ -76,6 +77,13 @@ export async function searchKnowledge(input: {
   limit?: number
   /** Restrict to one language. Omitted, every language is searched. */
   language?: string
+  /**
+   * Which canon and edition this library reads. Required, not defaulted:
+   * src/lib/scripture/context.ts forbids falling back to the platform
+   * context on the answer path, because a turn that did so silently would
+   * answer one tradition out of another's Bible.
+   */
+  scripture: ScriptureContext
   /** Seam for tests. Defaults to the seeded corpus. */
   lookupVerses?: VerseLookup
   /** Seam for tests. Defaults to the database clock via NOW(). */
@@ -145,7 +153,7 @@ export async function searchKnowledge(input: {
 
   // A passage left with nothing after screening is dropped, so a caller may
   // receive fewer hits than the limit.
-  return screenSermonPassages(rows, input.lookupVerses)
+  return screenSermonPassages(rows, { lookup: input.lookupVerses, scripture: input.scripture })
 }
 
 /**

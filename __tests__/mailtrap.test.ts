@@ -1,6 +1,12 @@
 /**
  * @jest-environment node
  */
+// Makes this file a module. Without a top-level import or export a test file
+// is a script, and its top-level declarations share one global scope with
+// every other script-shaped test file, so two of them declaring the same
+// name is a tsc error in a file neither author touched.
+export {}
+
 const constructed: Array<Record<string, unknown>> = []
 const sent: unknown[] = []
 jest.mock('mailtrap', () => ({

@@ -12,6 +12,11 @@ import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
+import { ownerForChurch, ownerKindFor } from '@/lib/knowledge/owner';
+import { comparisonScope, groupBySource, withSourceScope } from '@/lib/knowledge/comparison';
+import { captureEvalQuestion } from '@/lib/knowledge/eval-consent';
+import { scriptureContextFor, traditionGuidanceFor } from '@/lib/knowledge/tradition';
+import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
 import { comparisonContextForChat } from '@/lib/theology/chat';
 import { reachFor } from '@/lib/knowledge/reach';
@@ -395,8 +400,17 @@ export async function POST(req: Request) {
     // member in distress must still get an answer if embedding fails, the
     // corpus is empty, or they belong to no church.
     let sermonGrounding: string | null = null;
+    let comparisonSources: string[] = [];
+    let comparisonScopeStatement: string | null = null;
+    let evalOwnerId: string | null = null;
     let sermonTextForTurn = '';
     let doctrinalGuidance = '';
+    // Which canon decides what counts as a book, and which edition decides
+    // what the words are. Resolved from the member's own library and threaded
+    // through the allowlist, the corpus lookup and the verifier, so all three
+    // agree about which Bible this turn is being checked against. Defaults to
+    // the platform's canon for a member who belongs to no library.
+    let scripture = PLATFORM_SCRIPTURE_CONTEXT;
     let comparisonGrounding: string | null = null;
     // The member's church tradition, when they have one. Reaches SIE as
     // additive context on a contested passage and nothing more.
@@ -429,8 +443,46 @@ export async function POST(req: Request) {
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
           // only what a member may be shown.
-          const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
-          sermonGrounding = buildSermonGrounding(hits);
+          // The library, not the congregation. ownerForChurch creates the
+          // church's owner on first use, so a church that has never uploaded
+          // still resolves rather than throwing into the catch below.
+          const ownerId = await ownerForChurch(churchIds[0]);
+          scripture = await scriptureContextFor(ownerId);
+          // Both arms get the member's own words: the vector arm as the
+          // embedding above, the keyword arm as the text itself, so a question
+          // naming a preacher, a hymn or "Ephesians 5:25" is found by the
+          // words rather than guessed at semantically.
+          const hits = await searchSermons({
+            ownerId,
+            queryEmbedding,
+            queryText: messageContent,
+          });
+          // What the collection is called in the prompt follows the kind of
+          // library it is. Only churches reach this branch today, so this is
+          // always CHURCH in practice; it is read rather than hardcoded so the
+          // wording is already right when an institution or an individual
+          // library is wired in, instead of calling a person's own reading
+          // their congregation's preaching.
+          sermonGrounding = buildSermonGrounding(hits, await ownerKindFor(ownerId));
+          // The sources the model may attribute a position to, which are
+          // exactly the documents retrieval returned. Narrowing the field to
+          // these makes an invented preacher unrepresentable rather than
+          // discouraged -- the same move the allowlist makes for a verse, and
+          // more necessary here, because there is no corpus against which a
+          // fabricated attribution could be caught.
+          const sourceGroups = groupBySource(hits);
+          comparisonSources = sourceGroups.map((g) => g.label);
+          // Authored here, not by the model, and merged before the verifier
+          // like everything else that reaches a member. It names the library
+          // searched and says that nothing outside it was, which is the
+          // difference between "these sources agree" and "there is no
+          // disagreement about this".
+          comparisonScopeStatement = comparisonScope(sourceGroups).statement;
+          // The library this question was asked of, kept for the capture at
+          // the end of the turn. Set only here, so a turn where retrieval did
+          // not run captures nothing: a question with no library behind it
+          // cannot be judged by anyone.
+          evalOwnerId = ownerId;
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
 
@@ -439,8 +491,18 @@ export async function POST(req: Request) {
           // and it adds NO scripture to the allowlist, so it can shape tone but
           // can never make a verse citable that the corpus does not vouch for.
           const doctrinal = await doctrinalContextFor(churchIds[0]);
-          doctrinalGuidance = doctrinal.guidance;
+          // Only the tradition LABEL is taken from the church profile, which is
+          // the one place it is recorded: ownerTraditionProfile feeds the guidance
+          // block and surfaces no label of its own. SIE reads this below, so
+          // dropping it would quietly narrow the engine to tradition-neutral
+          // passages for every member of a church.
           churchTradition = doctrinal.tradition;
+          // The guidance text, though, is read from the library's own tradition
+          // profile rather than the congregation's. The fence, the bound and the
+          // marker-stripping are carried over unchanged from the church version:
+          // widening who may write an emphasis does not widen what an emphasis
+          // can do.
+          doctrinalGuidance = await traditionGuidanceFor(ownerId);
 
           // Step 3c: the Theological Source Comparison Engine, as a SOURCE.
           //
@@ -463,6 +525,10 @@ export async function POST(req: Request) {
             churchIds,
             message: messageContent,
             subjectId: sessionUser.subjectId,
+            // The member's own canon and edition, resolved above. The comparison
+            // corpus is shared, but the reader is not: their library decides
+            // which Bible its passages are screened against.
+            scripture,
           });
           if (comparison) {
             comparisonGrounding = comparison.grounding;
@@ -489,6 +555,7 @@ export async function POST(req: Request) {
               searchKnowledge({
                 denominationId: library.denominationId,
                 queryEmbedding,
+                scripture,
                 limit: MAX_GROUNDED_PASSAGES,
               })
             )
@@ -591,7 +658,10 @@ approved blocks.
     // SIE's own citations are already corpus-verified: the engine drops any
     // passage whose verse text it could not read, so a citation reaching
     // here has a row behind it. They are unioned in rather than re-checked.
-    const curatedAllowlist = await filterToCorpus(buildAllowlist(allowlistSources));
+    const curatedAllowlist = await filterToCorpus(
+      buildAllowlist(allowlistSources, scripture.canon),
+      scripture.translation
+    );
     const scriptureAllowlist = Array.from(
       new Set([...curatedAllowlist, ...(sie?.allowlist ?? [])])
     ).sort();
@@ -794,7 +864,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       // Qwen3.6-35B-A3B on Together AI: the full-guidance SKU. This is the reply
       // a woman in crisis reads, so it is the larger model, not the triage one.
       model: restoreModel(RESTORE_70B),
-      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls),
+      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls, comparisonSources),
       // Pinned, not left to the provider default. Without strict decoding the
       // allowlist enum stops constraining generation at all. The Together
       // provider keeps the 'openai' provider id (see src/lib/ai/together.ts),
@@ -827,13 +897,21 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // object is exactly what the verifier now reads -- and sanitiseResponse
     // rebuilds every key it is given, so these two survive a turn that had
     // citations cut out of it.
-    const merged = withPredictiveEscalation(generated?.object, predictiveEscalation);
+    const merged = withSourceScope(
+      withPredictiveEscalation(generated?.object, predictiveEscalation),
+      comparisonScopeStatement
+    );
 
     const outcome = await guardTurn({
       object: merged,
       allowlist: scriptureAllowlist,
-      lookupVerses,
+      // Bound to this library's edition. Passing the bare function would check
+      // a Catholic library's quotations against the Protestant corpus, so
+      // every faithful quotation of a deuterocanonical verse would be reported
+      // as a misquote of a verse that is simply absent.
+      lookupVerses: (citations) => lookupVerses(citations, scripture.translation),
       sermonText: sermonTextForTurn,
+      canon: scripture.canon,
     });
 
     for (const event of outcome.events) {
@@ -869,6 +947,27 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     // escalation -- and only ever lowers a boolean. The emergency path is
     // untouched by it.
     gateCounselorOffer(object);
+
+    // Keep the member's question for evaluation, if they have agreed to it.
+    //
+    // Placed here and not earlier on purpose. By this point the turn has
+    // passed the safety guard (which returns before retrieval, so a crisis
+    // message never reaches this line at all) and has a final risk grade and
+    // escalation decision, which are what captureEvalQuestion withholds on.
+    //
+    // Not awaited, and it never throws: a member asked for help, not to
+    // contribute to a dataset, and failing their turn because an evaluation
+    // row could not be written would be the wrong way round. evalOwnerId is
+    // null unless retrieval ran, so a turn with no library keeps nothing.
+    if (evalOwnerId) {
+      void captureEvalQuestion({
+        ownerId: evalOwnerId,
+        subjectId: sessionUser?.subjectId ?? null,
+        questionText: messageContent,
+        riskLevel: typeof object.risk_level === 'string' ? object.risk_level : null,
+        escalated: escalation.emergency === true,
+      });
+    }
 
     if (escalation.emergency) {
       await lockConversationForSafety(userId, threadId ?? undefined);

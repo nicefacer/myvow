@@ -15,7 +15,7 @@
  * with somebody else's material.
  */
 import { prisma } from '@/lib/prisma'
-import { lookupVerses, DEFAULT_TRANSLATION } from '@/lib/scripture/corpus'
+import { lookupVerses, PLATFORM_FALLBACK_TRANSLATION } from '@/lib/scripture/corpus'
 import { normaliseCitation, formatCitation } from '@/lib/scripture/citations'
 import { resolveEvidence, type VerseResolver } from '@/lib/theology/evidence'
 import {
@@ -53,7 +53,7 @@ export interface QuestionSummary {
  * lives on the verse row for exactly this reason.
  */
 export function corpusVerseResolver(
-  translation: string = DEFAULT_TRANSLATION
+  translation: string = PLATFORM_FALLBACK_TRANSLATION
 ): VerseResolver {
   return async (citations: string[]) => {
     const parsed = citations
@@ -390,7 +390,7 @@ export async function loadQuestionBrief(
  */
 export async function resolveAnchorScripture(
   citations: string[],
-  translation: string = DEFAULT_TRANSLATION
+  translation: string = PLATFORM_FALLBACK_TRANSLATION
 ): Promise<BriefVerse[]> {
   const parsed = citations
     .map((c) => normaliseCitation(c))

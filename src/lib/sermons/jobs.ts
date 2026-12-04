@@ -94,7 +94,7 @@ async function failJob(job: SermonJob, error: unknown): Promise<void> {
   })
 
   if (exhausted) {
-    await prisma.sermon.update({
+    await prisma.knowledgeDocument.update({
       where: { id: job.sermonId },
       data: { status: 'FAILED', lastError: truncated },
     })
@@ -102,7 +102,7 @@ async function failJob(job: SermonJob, error: unknown): Promise<void> {
 }
 
 async function runTranscribe(job: SermonJob, deps: JobDeps): Promise<void> {
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: job.sermonId },
     select: { id: true, churchId: true, storageKey: true, status: true },
   })
@@ -115,14 +115,14 @@ async function runTranscribe(job: SermonJob, deps: JobDeps): Promise<void> {
     throw new Error('Storage key does not belong to this sermon.')
   }
 
-  await prisma.sermon.update({ where: { id: sermon.id }, data: { status: 'TRANSCRIBING' } })
+  await prisma.knowledgeDocument.update({ where: { id: sermon.id }, data: { status: 'TRANSCRIBING' } })
 
   const audio = await deps.blob.getObject(sermon.storageKey)
   const { text, durationSeconds } = await deps.ai.transcribe(audio, sermon.storageKey)
 
   if (!text.trim()) throw new Error('Transcription returned no text.')
 
-  await prisma.sermon.update({
+  await prisma.knowledgeDocument.update({
     where: { id: sermon.id },
     data: {
       encryptedTranscript: encryptToBytes(text),
@@ -138,16 +138,52 @@ async function runTranscribe(job: SermonJob, deps: JobDeps): Promise<void> {
   await prisma.sermonJob.create({ data: { sermonId: sermon.id, kind: 'EMBED' } })
 }
 
-async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
-  const sermon = await prisma.sermon.findUnique({
+/**
+ * 'deferred' means the job was requeued and must NOT be completed.
+ *
+ * Returning normally would have runJob mark it DONE, which is how the first
+ * version of this defer silently dropped the work: the job looked finished
+ * and the document was never indexed after its review came through.
+ */
+type EmbedOutcome = 'done' | 'deferred'
+
+async function runEmbed(job: SermonJob, deps: JobDeps): Promise<EmbedOutcome> {
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: job.sermonId },
-    select: { id: true, churchId: true, encryptedTranscript: true, status: true },
+    select: {
+      id: true,
+      churchId: true,
+      ownerId: true,
+      encryptedTranscript: true,
+      status: true,
+      reviewStatus: true,
+    },
   })
   if (!sermon) throw new Error(`Unknown sermon ${job.sermonId}`)
-  if (sermon.status === 'TAKEN_DOWN') return
+  if (sermon.status === 'TAKEN_DOWN') return 'done'
   if (!sermon.encryptedTranscript) throw new Error('Sermon has no transcript to embed.')
 
-  await prisma.sermon.update({ where: { id: sermon.id }, data: { status: 'EMBEDDING' } })
+  // Waiting on a reviewer is not a failure, and must not be spent as one.
+  //
+  // The indexing trigger would refuse every chunk, the job would exhaust its
+  // three attempts, and the document would be marked FAILED -- telling the
+  // church its sermon broke when the truth is that nobody has looked at it
+  // yet. Returning leaves the job for the cron to pick up again once the
+  // decision is made.
+  if (sermon.reviewStatus !== 'APPROVED') {
+    await prisma.sermonJob.update({
+      where: { id: job.id },
+      data: {
+        status: 'QUEUED',
+        // Not immediately: a queue of unreviewed documents should not spin.
+        runAfter: new Date(Date.now() + 15 * 60_000),
+        lastError: 'Waiting for review.',
+      },
+    })
+    return 'deferred'
+  }
+
+  await prisma.knowledgeDocument.update({ where: { id: sermon.id }, data: { status: 'EMBEDDING' } })
 
   const transcript = decryptFromBytes(Buffer.from(sermon.encryptedTranscript))
   const chunks = chunkTranscript(transcript)
@@ -160,14 +196,19 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
 
   // A retry must not leave the previous attempt's chunks behind, or retrieval
   // would return each passage more than once.
-  await prisma.sermonChunk.deleteMany({ where: { sermonId: sermon.id } })
+  await prisma.documentChunk.deleteMany({ where: { documentId: sermon.id } })
 
   for (let i = 0; i < chunks.length; i += 1) {
     assertEmbeddingShape(vectors[i])
-    const created = await prisma.sermonChunk.create({
+    const created = await prisma.documentChunk.create({
       data: {
-        sermonId: sermon.id,
+        documentId: sermon.id,
         churchId: sermon.churchId,
+        // Supplied although the sermon_chunks_owner_derived trigger would set
+        // it anyway. The trigger raises if the two disagree, so passing it
+        // here turns a wrong owner into a loud failure at the write rather
+        // than a value quietly corrected behind the caller's back.
+        ownerId: sermon.ownerId,
         ordinal: chunks[i].ordinal,
         content: chunks[i].content,
       },
@@ -179,7 +220,7 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
     // $1::uuid, not $1: the parameter binds as text and Postgres has no
     // uuid = text operator, so the cast is required rather than cosmetic.
     await prisma.$executeRawUnsafe(
-      `UPDATE sermon_chunks SET embedding = '[${vectors[i].join(',')}]'::vector WHERE id = $1::uuid`,
+      `UPDATE document_chunks SET embedding = '[${vectors[i].join(',')}]'::vector WHERE id = $1::uuid`,
       created.id
     )
   }
@@ -198,13 +239,19 @@ async function runEmbed(job: SermonJob, deps: JobDeps): Promise<void> {
   // READY last. Until this line the sermon is invisible to search, so a
   // partially embedded sermon can never answer a member's question with three
   // chunks of twelve.
-  await prisma.sermon.update({ where: { id: sermon.id }, data: { status: 'READY' } })
-}
+  await prisma.knowledgeDocument.update({ where: { id: sermon.id }, data: { status: 'READY' } })
 
+  return 'done'
+}
 export async function runJob(job: SermonJob, deps: JobDeps): Promise<void> {
   try {
-    if (job.kind === 'TRANSCRIBE') await runTranscribe(job, deps)
-    else await runEmbed(job, deps)
+    if (job.kind === 'TRANSCRIBE') {
+      await runTranscribe(job, deps)
+    } else if ((await runEmbed(job, deps)) === 'deferred') {
+      // Requeued, not finished. Completing it here would mark the job DONE
+      // and the document would never be indexed once its review came through.
+      return
+    }
     await completeJob(job.id)
   } catch (err) {
     await failJob(job, err)

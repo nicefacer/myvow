@@ -52,7 +52,7 @@ export async function POST(
 
   // The sermon must belong to THIS church. Without this check an admin of one
   // church could delete another's sermon by guessing an id.
-  const sermon = await prisma.sermon.findFirst({
+  const sermon = await prisma.knowledgeDocument.findFirst({
     where: { id: sermonId, churchId },
     select: { id: true, status: true },
   })

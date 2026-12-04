@@ -24,7 +24,7 @@
  * The only outside dependencies are the verse corpus (src/lib/scripture),
  * which is authoritative and shared, and Prisma underneath it.
  */
-import { lookupVerses as corpusLookup, DEFAULT_TRANSLATION } from '@/lib/scripture/corpus'
+import { lookupVerses as corpusLookup, PLATFORM_FALLBACK_TRANSLATION } from '@/lib/scripture/corpus'
 import type { Citation } from '@/lib/scripture/citations'
 import { classify, touchesSafetyTopics } from '@/lib/sie/topics'
 import { selectPassages, MODE_LIMITS } from '@/lib/sie/retrieval'
@@ -114,7 +114,7 @@ export async function resolve(
   options: ResolveOptions = {}
 ): Promise<SieResult> {
   const mode = resolveMode(request.mode)
-  const translation = request.translation ?? DEFAULT_TRANSLATION
+  const translation = request.translation ?? PLATFORM_FALLBACK_TRANSLATION
   const lookup = options.lookupVerses ?? corpusLookup
 
   const topics = classify(request.text)
@@ -259,4 +259,4 @@ export function modeOptions(): Array<{
   }))
 }
 
-export { DEFAULT_TRANSLATION } from '@/lib/scripture/corpus'
+export { PLATFORM_FALLBACK_TRANSLATION } from '@/lib/scripture/corpus'

@@ -39,9 +39,15 @@ process.env.DATABASE_URL = testDatabaseUrl()
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { PrismaClient } = require('@prisma/client')
 const search = require('@/lib/knowledge/search')
+const { PLATFORM_SCRIPTURE_CONTEXT } = require('@/lib/scripture/context')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
+
+// The canon and edition these fixtures are seeded in. Named outright rather
+// than defaulted: src/lib/scripture/context.ts forbids the answer path falling
+// back to the platform context silently, so every caller states its own.
+const SCRIPTURE = PLATFORM_SCRIPTURE_CONTEXT
 
 import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
 const DIMENSIONS = EMBEDDING_DIMENSIONS
@@ -206,6 +212,7 @@ describe('tenancy', () => {
     await makeResource(denomB, contribB, `B nearer ${RUN}`, ON_AXIS)
 
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: denomA,
       queryEmbedding: ON_AXIS,
       lookupVerses: noVerses,
@@ -219,6 +226,7 @@ describe('tenancy', () => {
   it('returns nothing for a denomination that has nothing', async () => {
     const empty = await makeDenomination(`Empty ${RUN}`)
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: empty,
       queryEmbedding: ON_AXIS,
       lookupVerses: noVerses,
@@ -271,6 +279,7 @@ describe('tenancy', () => {
 describe('permission gating', () => {
   async function hitTitles(denominationId: string): Promise<string[]> {
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId,
       queryEmbedding: ON_AXIS,
       lookupVerses: noVerses,
@@ -375,6 +384,7 @@ describe('visibility gating', () => {
       status: 'EMBEDDING',
     })
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: denomination,
       queryEmbedding: ON_AXIS,
       lookupVerses: noVerses,
@@ -387,6 +397,7 @@ describe('visibility gating', () => {
     const contributor = await makeContributor(denomination, `Withdrawn archive ${RUN}`)
     await makeResource(denomination, contributor, `Gone ${RUN}`, ON_AXIS, { withdrawn: true })
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: denomination,
       queryEmbedding: ON_AXIS,
       lookupVerses: noVerses,
@@ -402,6 +413,7 @@ describe('what a hit carries', () => {
     await makeResource(denomination, contributor, `Credited ${RUN}`, ON_AXIS)
 
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: denomination,
       queryEmbedding: ON_AXIS,
       lookupVerses: noVerses,
@@ -420,6 +432,7 @@ describe('what a hit carries', () => {
     await makeResource(denomination, contributor, `Tagalog ${RUN}`, NEAR_AXIS, { language: 'tl' })
 
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: denomination,
       queryEmbedding: ON_AXIS,
       language: 'tl',
@@ -433,7 +446,7 @@ describe('what a hit carries', () => {
 describe('input guards', () => {
   it('rejects a wrong-width embedding rather than querying with it', async () => {
     await expect(
-      search.searchKnowledge({ denominationId: denomA, queryEmbedding: [1, 2, 3] })
+      search.searchKnowledge({ scripture: SCRIPTURE, denominationId: denomA, queryEmbedding: [1, 2, 3] })
     ).rejects.toThrow(/dimension/i)
   })
 
@@ -441,12 +454,13 @@ describe('input guards', () => {
     const bad = vectorAt(0)
     bad[1] = Number.NaN
     await expect(
-      search.searchKnowledge({ denominationId: denomA, queryEmbedding: bad })
+      search.searchKnowledge({ scripture: SCRIPTURE, denominationId: denomA, queryEmbedding: bad })
     ).rejects.toThrow(/non-finite/i)
   })
 
   it('caps the limit so one query cannot pull the whole corpus', async () => {
     const hits = await search.searchKnowledge({
+      scripture: SCRIPTURE,
       denominationId: denomA,
       queryEmbedding: ON_AXIS,
       limit: 10_000,

@@ -9,6 +9,9 @@ import {
   Bell,
 } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
+import { buildEvalConsentTerms, evalConsentFor } from '@/lib/knowledge/eval-consent'
+import { hashTerms } from '@/lib/pricing/rosca'
+import { EvalConsentCard } from '@/components/account/EvalConsentCard'
 import { withRls } from '@/lib/rls'
 import { getIdentity } from '@/lib/identity'
 import { listMemberTransactions } from '@/lib/member-transactions'
@@ -111,6 +114,14 @@ export async function AccountSettings({
   ]
 
   const plan = subscription?.tier ?? 'FREE'
+
+  // The exact wording the member will be shown, and its hash, so the control
+  // can send both back and the server can check they match what was displayed.
+  // See grantEvalConsent: otherwise the stored record is whatever the client
+  // chose to send, which is worthless as evidence.
+  const evalTerms = buildEvalConsentTerms()
+  const evalTermsHash = hashTerms(evalTerms)
+  const evalConsent = await evalConsentFor(user.subjectId)
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -264,6 +275,23 @@ export async function AccountSettings({
         a different thing from buying a placement for a listing.
       */}
       <BoostStore />
+
+      {/* Keeping questions to improve answers -------------------------- */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+        <h2 className="font-semibold text-lg text-mv-plum mb-1">
+          Keeping your questions to improve answers
+        </h2>
+        <p className="text-sm text-slate-500 mb-4">
+          Off unless you turn it on. The full wording is below rather than behind a link, because
+          what it asks for is that a leader of your own library may read a question you typed.
+        </p>
+        <EvalConsentCard
+          termsText={evalTerms}
+          termsSha256={evalTermsHash}
+          consented={evalConsent.consented}
+          stale={evalConsent.stale}
+        />
+      </section>
 
       {/* Fellowship libraries ------------------------------------------ */}
       {/*

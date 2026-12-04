@@ -167,6 +167,42 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // guarantee is that a quoted verse matches this corpus exactly, so a
   // per-region copy would be a way for them to diverge.
   ScriptureVerse: 'GLOBAL',
+  // The catalogue of Bible editions, and which may be quoted. GLOBAL for the
+  // same reason ScriptureVerse is, and more strongly: scripture_verses carries
+  // a foreign key to this table, so a per-region copy would let an edition
+  // exist in one region and not another, and the verses keyed to it would
+  // become unreadable the moment a member's data moved.
+  //
+  // It is the one GLOBAL row here that names people -- submittedByUserId and
+  // reviewedByUserId. They are staff acting in an administrative capacity on a
+  // published text, recorded for provenance, and the rule's question is
+  // whether the row is ABOUT an identifiable person: this one is about an
+  // edition of the Bible. Were that ever to change -- a contributor portal
+  // where congregations submit their own texts, say -- the ids belong in a
+  // REGIONAL submission table pointing here, not in this row.
+  ScriptureTranslation: 'GLOBAL',
+
+  // --- Knowledge ownership -----------------------------------------------
+  // An organisation, not a person -- the same reasoning as Church.
+  Institution: 'GLOBAL',
+  // Links a named person to an institution. A roster entry about an
+  // identifiable person, so it moves with them, exactly as ChurchMembership
+  // does.
+  InstitutionMembership: 'REGIONAL',
+  // Who a knowledge library belongs to. Two of the three kinds name an
+  // organisation, but an INDIVIDUAL owner names a person and carries their
+  // name in displayName. The rule when classifying is that an arguable row is
+  // REGIONAL, and here it is not even arguable for a third of the rows, so the
+  // model is REGIONAL: moving a church's owner row that did not need to move
+  // costs nothing, leaving an individual's behind is the failure that matters.
+  KnowledgeOwner: 'REGIONAL',
+  // A library's canon, edition and emphasis. The canon and edition are
+  // configuration, but `guidance` is prose an administrator wrote and
+  // `updatedByUserId` names them, and an INDIVIDUAL owner's profile describes
+  // one person's own library. REGIONAL is the arguable-case answer the rule
+  // asks for, and the cost of moving a church's row that need not move is
+  // nothing.
+  OwnerTraditionProfile: 'REGIONAL',
 
   // --- Church ------------------------------------------------------------
   // An organisation, not a person.
@@ -387,10 +423,27 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   // circumstances -- a pastor illustrating with "a couple in this church came
   // to me last month" is personal data about identifiable people. It moves
   // with the congregation it belongs to.
-  Sermon: 'REGIONAL',
-  SermonChunk: 'REGIONAL',
-  // Names the person who attested and is legal evidence about them.
-  SermonAttestation: 'REGIONAL',
+  // Was Sermon and SermonChunk until the library stopped holding only
+  // sermons; the classification is unchanged, because what the rows describe
+  // is unchanged.
+  KnowledgeDocument: 'REGIONAL',
+  DocumentChunk: 'REGIONAL',
+  // Names the person who granted the rights and is legal evidence about
+  // them. Was SermonAttestation; the classification is unchanged, because
+  // what the row describes is unchanged.
+  DocumentRightsGrant: 'REGIONAL',
+  // A member's own consent, keyed on their subject token: evidence about one
+  // person, which moves with them.
+  EvalConsent: 'REGIONAL',
+  // A member's own words, kept with their consent to evaluate retrieval. Among
+  // the most personal rows in this schema: a question typed to a marriage
+  // counselling assistant. Not arguable.
+  EvalQuestion: 'REGIONAL',
+  // A verdict on whether a passage answers one of those questions. It hangs
+  // off a REGIONAL question, cascades with it, and names the staff member who
+  // judged. Leaving it behind would leave a fragment of a member's
+  // conversation in a region their data had left.
+  EvalJudgement: 'REGIONAL',
   // Points at one church's sermon and nothing else.
   SermonJob: 'REGIONAL',
   // A caller name and a random nonce. Names, describes and belongs to nobody.

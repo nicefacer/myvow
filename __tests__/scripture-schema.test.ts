@@ -54,6 +54,11 @@ function base(over: Record<string, unknown> = {}) {
     handoff: { member_requested: false, kind: null, budget: null, gender_preference: null, emergency: false },
     agreements: [],
     web_sources: [],
+    // Required and nullable in the per-request schema, for the strict-decoding
+    // reason covenant-response-schema.ts gives. The scope sentence is pinned
+    // to null there: the server states what was compared, never the model.
+    source_comparison: null,
+    source_comparison_scope: null,
     ...over,
   }
 }

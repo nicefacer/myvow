@@ -32,7 +32,10 @@ process.env.DATABASE_URL = testDatabaseUrl()
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { prisma } = require('@/lib/prisma')
+const { makeIndexable } = require('./helpers/indexable-document')
+const { ensureWebEdition } = require('./helpers/web-edition')
 const search = require('@/lib/sermons/search')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 const check = require('@/lib/sermons/scripture-check')
 const jobs = require('@/lib/sermons/jobs')
 const { buildSermonGrounding } = require('@/lib/sermons/grounding')
@@ -83,26 +86,37 @@ async function indexedSermon(
   passages: string[],
   opts: { transcript?: string } = {}
 ): Promise<string> {
-  const sermon = await prisma.sermon.create({
+  const sermon = await prisma.knowledgeDocument.create({
     data: {
       churchId,
+      ownerId: await ownerForChurch(churchId),
       title,
-      preacher: 'Pastor Test',
+      author: 'Pastor Test',
       sourceType: 'TEXT',
       status: 'READY',
       ...(opts.transcript
         ? { encryptedTranscript: encryptToBytes(opts.transcript), keyVersion: PHI_KEY_VERSION }
         : {}),
     },
-    select: { id: true },
+    select: { id: true, ownerId: true },
   })
+  await makeIndexable(prisma, sermon.id)
   for (let i = 0; i < passages.length; i++) {
-    const chunk = await prisma.sermonChunk.create({
-      data: { sermonId: sermon.id, churchId, ordinal: i, content: passages[i] },
+    const chunk = await prisma.documentChunk.create({
+      // ownerId would be set by the document_chunks_owner_derived trigger
+      // anyway; Prisma requires it on the create input, and supplying the
+      // sermon's own owner is what the trigger would have derived.
+      data: {
+        documentId: sermon.id,
+        churchId,
+        ownerId: sermon.ownerId,
+        ordinal: i,
+        content: passages[i],
+      },
       select: { id: true },
     })
     await prisma.$executeRawUnsafe(
-      `UPDATE sermon_chunks SET embedding = '[${QUERY.join(',')}]'::vector WHERE id = $1::uuid`,
+      `UPDATE document_chunks SET embedding = '[${QUERY.join(',')}]'::vector WHERE id = $1::uuid`,
       chunk.id
     )
   }
@@ -110,10 +124,32 @@ async function indexedSermon(
 }
 
 async function hitsFor(churchId: string, lookup?: unknown) {
-  return search.searchSermons({ churchId, queryEmbedding: QUERY, limit: 20, lookupVerses: lookup })
+  // Retrieval keys on the library, not the congregation (Phase A Task 4).
+  // These suites load search.ts through require(), so tsc cannot see a stale
+  // churchId here -- it simply returns nothing, which is why this call is
+  // written out rather than left to look obviously right.
+  const ownerId = await ownerForChurch(churchId)
+  // Retrieval is hybrid, so the query text is supplied as well as the
+  // embedding -- and supplied as words that genuinely appear in these
+  // fixtures, so the keyword arm contributes rather than sitting idle. The
+  // screening this suite is about happens once, on the fused set; running it
+  // over passages the keyword arm found is the part that would otherwise go
+  // untested, and a passage retrieved by its exact words is exactly the case
+  // where an unverified quotation would be most convincing.
+  return search.searchSermons({
+    ownerId,
+    queryEmbedding: QUERY,
+    queryText: 'husbands wives love church',
+    limit: 20,
+    lookupVerses: lookup,
+  })
 }
 
 beforeAll(async () => {
+  // See __tests__/helpers/web-edition.ts: another suite truncates every table,
+  // and the verses this suite screens against point at the registry row.
+  await ensureWebEdition(prisma)
+
   const rows = (await prisma.$queryRawUnsafe('SELECT current_database()')) as {
     current_database: string
   }[]
@@ -145,7 +181,7 @@ describe('a passage indexed before the check existed', () => {
   })
 
   it('is unchecked in the database', async () => {
-    const chunk = await prisma.sermonChunk.findFirst({ where: { churchId } })
+    const chunk = await prisma.documentChunk.findFirst({ where: { churchId } })
     expect(chunk.scriptureCheckRevision).toBeNull()
     expect(chunk.content).toContain(MISQUOTE)
   })
@@ -160,7 +196,7 @@ describe('a passage indexed before the check existed', () => {
 
   it('never reaches the model, the allowlist, or the member through an answer', async () => {
     const hits = await hitsFor(churchId)
-    const grounding = buildSermonGrounding(hits) as string
+    const grounding = buildSermonGrounding(hits, 'CHURCH') as string
     expect(grounding).not.toContain('rule your wives')
 
     // The citation lived only in the cut sentence, so it is no longer one the
@@ -189,7 +225,7 @@ describe('a passage indexed before the check existed', () => {
     const swept = await check.checkPendingSermonScripture({ maxSermons: 500 })
     expect(swept.failed).toBe(0)
 
-    const chunk = await prisma.sermonChunk.findFirst({ where: { churchId } })
+    const chunk = await prisma.documentChunk.findFirst({ where: { churchId } })
     expect(chunk.scriptureCheckRevision).toBe(check.SCRIPTURE_CHECK_REVISION)
     expect(chunk.scriptureFindingCount).toBe(1)
     // The stored passage is the church's text and is never edited.
@@ -218,10 +254,20 @@ describe('what survives', () => {
   })
 
   it('reports the sermon clear once checked', async () => {
-    const sermon = await prisma.sermon.findFirst({ where: { churchId } })
+    const sermon = await prisma.knowledgeDocument.findFirst({ where: { churchId } })
     await check.checkSermonScripture(sermon.id)
     const report = await check.sermonScriptureReport(churchId)
     expect(report.get(sermon.id)).toEqual({ status: 'CLEAR', totalFindings: 0, findings: [] })
+  })
+
+  // hitsFor supplies query text so the keyword arm takes part, which is how
+  // this suite covers screening of a passage retrieved by its exact words.
+  // Asserted rather than left to the comment: if the fixtures and that query
+  // text ever drift apart, the keyword arm goes quiet and every screening test
+  // here silently narrows to the vector arm without a single failure.
+  it('REGRESSION: screens passages the keyword arm found, not only the vector arm', async () => {
+    const hits = await hitsFor(churchId)
+    expect(hits.some((h: { foundBy: string[] }) => h.foundBy.includes('keyword'))).toBe(true)
   })
 })
 
@@ -301,7 +347,7 @@ describe('failing closed', () => {
   })
 
   it('treats unreadable stored findings as unverifiable, not clean', async () => {
-    await prisma.sermonChunk.updateMany({
+    await prisma.documentChunk.updateMany({
       where: { churchId },
       data: { scriptureFindings: { not: 'a list' }, scriptureCheckRevision: check.SCRIPTURE_CHECK_REVISION },
     })
@@ -319,7 +365,7 @@ describe('failing closed', () => {
         },
       })
     ).rejects.toThrow('timeout')
-    const chunk = await prisma.sermonChunk.findFirst({ where: { sermonId } })
+    const chunk = await prisma.documentChunk.findFirst({ where: { documentId: sermonId } })
     expect(chunk.scriptureCheckRevision).toBeNull()
     expect([...(await check.sermonScriptureReport(other)).values()][0].status).toBe('PENDING')
   })
@@ -333,7 +379,7 @@ describe('the report', () => {
     const removed = await indexedSermon(mine, 'Removed', [MISQUOTED_PASSAGE])
     const foreign = await indexedSermon(theirs, 'Foreign', [MISQUOTED_PASSAGE])
     for (const id of [kept, removed, foreign]) await check.checkSermonScripture(id)
-    await prisma.sermon.update({ where: { id: removed }, data: { takedownAt: new Date(), status: 'TAKEN_DOWN' } })
+    await prisma.knowledgeDocument.update({ where: { id: removed }, data: { takedownAt: new Date(), status: 'TAKEN_DOWN' } })
 
     const report = await check.sermonScriptureReport(mine)
     expect([...report.keys()]).toEqual([kept])
@@ -345,9 +391,10 @@ describe('the embed job', () => {
   it('checks the whole transcript before the sermon becomes searchable', async () => {
     const churchId = await makeChurch('Job Chapel')
     const transcript = `Grace first. ${MISQUOTED_PASSAGE}`
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId,
+        ownerId: await ownerForChurch(churchId),
         title: 'Job Sermon',
         sourceType: 'TEXT',
         status: 'PENDING',
@@ -373,11 +420,15 @@ describe('the embed job', () => {
       },
       async deleteObject() {},
     }
+    // Approved first: the embed job defers while a document awaits review, so
+    // without this the job requeues and this test would be asserting the
+    // review gate rather than the scripture scan it is about.
+    await makeIndexable(prisma, sermon.id)
     await jobs.runJob(job, { ai, blob })
 
-    const after = await prisma.sermon.findUnique({ where: { id: sermon.id } })
+    const after = await prisma.knowledgeDocument.findUnique({ where: { id: sermon.id } })
     expect(after.status).toBe('READY')
-    const chunks = await prisma.sermonChunk.findMany({ where: { sermonId: sermon.id } })
+    const chunks = await prisma.documentChunk.findMany({ where: { documentId: sermon.id } })
     expect(chunks.every((c: { scriptureCheckRevision: number | null }) => c.scriptureCheckRevision === check.SCRIPTURE_CHECK_REVISION)).toBe(true)
     expect(chunks.reduce((n: number, c: { scriptureFindingCount: number }) => n + c.scriptureFindingCount, 0)).toBe(1)
 

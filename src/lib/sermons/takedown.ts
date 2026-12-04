@@ -17,7 +17,7 @@
  *
  * A published sermon is withdrawn from the comparison corpus here too. That
  * corpus does not hold a copy of the transcript -- a sermon-backed
- * TheologicalSource points at sermon_chunks rather than duplicating them,
+ * TheologicalSource points at document_chunks rather than duplicating them,
  * exactly so there is no second copy for this function to miss -- but the
  * source row itself has to stop being a READY source, or a church's own source
  * list goes on listing a sermon that no longer exists.
@@ -33,7 +33,7 @@ export async function takedownSermon(input: {
   requester: string
   blob: BlobPort
 }): Promise<void> {
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: input.sermonId },
     select: { id: true, churchId: true, storageKey: true, status: true },
   })
@@ -41,7 +41,7 @@ export async function takedownSermon(input: {
 
   // Status first, so the sermon stops being searchable immediately rather than
   // after the purge finishes.
-  await prisma.sermon.update({
+  await prisma.knowledgeDocument.update({
     where: { id: sermon.id },
     data: {
       status: 'TAKEN_DOWN',
@@ -67,9 +67,9 @@ export async function takedownSermon(input: {
     data: { status: 'FAILED', lastError: 'Cancelled: sermon taken down.' },
   })
 
-  await prisma.sermonChunk.deleteMany({ where: { sermonId: sermon.id } })
+  await prisma.documentChunk.deleteMany({ where: { documentId: sermon.id } })
 
-  await prisma.sermon.update({
+  await prisma.knowledgeDocument.update({
     where: { id: sermon.id },
     data: { encryptedTranscript: null, keyVersion: null },
   })

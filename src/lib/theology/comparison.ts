@@ -44,6 +44,7 @@ import {
 import { searchComparableSources, DEFAULT_COMPARISON_LIMIT } from '@/lib/theology/search'
 import { scopeBands, type ComparisonScope } from '@/lib/theology/visibility'
 import type { ComparisonBrief } from '@/lib/theology/types'
+import type { ScriptureContext } from '@/lib/scripture/context'
 
 /** Embeds the query. Injected so the engine is testable without a model. */
 export type QueryEmbedder = (text: string) => Promise<number[]>
@@ -82,6 +83,8 @@ export interface CompareInput {
   passageLimit?: number
   /** Omit to skip retrieval: a brief of curated positions alone is valid. */
   embed?: QueryEmbedder
+  /** Which canon and edition the reader reads, for passage screening. */
+  scripture: ScriptureContext
   /** Seam for tests. */
   resolveVerses?: ReturnType<typeof corpusVerseResolver>
 }
@@ -124,6 +127,7 @@ export async function compare(input: CompareInput): Promise<ComparisonBrief> {
         scope,
         queryEmbedding: embedding,
         limit: input.passageLimit ?? DEFAULT_COMPARISON_LIMIT,
+        scripture: input.scripture,
       })
     } catch (err) {
       // Logged, not surfaced: a reader does not need to know which internal

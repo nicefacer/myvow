@@ -18,6 +18,9 @@ import { authOptions } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
 import { clientIpFrom } from '@/lib/client-headers'
 import { compare } from '@/lib/theology/comparison'
+import { ownerForChurch } from '@/lib/knowledge/owner'
+import { scriptureContextFor } from '@/lib/knowledge/tradition'
+import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context'
 import { MAX_COMPARISON_LIMIT } from '@/lib/theology/search'
 import { anonymousViewer, viewerForEmail } from '@/lib/theology/viewer'
 import { sermonAiAdapter } from '@/lib/sermons/ai'
@@ -87,9 +90,22 @@ export async function POST(req: Request) {
       ? Math.min(requested, MAX_COMPARISON_LIMIT)
       : undefined
 
+  // Which Bible this brief's passages are screened against. The viewer's own
+  // library when they belong to a church; the platform's canon only when there
+  // is genuinely nobody behind the request, which is what anonymousViewer is.
+  // Resolved here rather than defaulted inside the engine, because
+  // src/lib/scripture/context.ts forbids a silent fallback on any path that
+  // reaches a reader. ownerForChurch creates the owner on first use, as the
+  // chat route's own resolution does, so a church that has never uploaded
+  // resolves rather than throwing.
+  const scripture = viewer.churchIds[0]
+    ? await scriptureContextFor(await ownerForChurch(viewer.churchIds[0]))
+    : PLATFORM_SCRIPTURE_CONTEXT
+
   try {
     const brief = await compare({
       scope: viewer.scope,
+      scripture,
       query: query || undefined,
       questionId: questionId || undefined,
       subjectId: viewer.subjectId,

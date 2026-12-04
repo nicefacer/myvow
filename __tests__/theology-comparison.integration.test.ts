@@ -40,9 +40,16 @@ const theologyQuestions = require('@/lib/theology/questions')
 const theologySources = require('@/lib/theology/sources')
 const theologyComparison = require('@/lib/theology/comparison')
 const theologyIndexing = require('@/lib/theology/indexing')
+const { PLATFORM_SCRIPTURE_CONTEXT } = require('@/lib/scripture/context')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
+
+// The canon and edition these fixtures are seeded in. Named outright rather
+// than defaulted: src/lib/scripture/context.ts forbids the answer path falling
+// back to the platform context silently, so every caller states its own.
+const SCRIPTURE = PLATFORM_SCRIPTURE_CONTEXT
 
 import { EMBEDDING_DIMENSIONS } from '@/lib/sermons/embedding-config'
 import { resolveComparisonScope } from '@/lib/theology/visibility'
@@ -245,13 +252,14 @@ describe('the passage trigger', () => {
   })
 
   it('refuses a passage attached to a sermon-backed source', async () => {
-    // A published sermon's text lives in sermon_chunks and nowhere else, so a
+    // A published sermon's text lives in document_chunks and nowhere else, so a
     // second copy cannot be created for a takedown to miss.
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId: churchAId,
+        ownerId: await ownerForChurch(churchAId),
         title: 'A published sermon',
-        preacher: 'A. Preacher',
+        author: 'A. Preacher',
         sourceType: 'TEXT',
         status: 'READY',
       },
@@ -267,7 +275,7 @@ describe('the passage trigger', () => {
       prisma.sourcePassage.create({
         data: { sourceId, visibility: 'TENANT', churchId: churchAId, ordinal: 0, content: 'copy' },
       })
-    ).rejects.toThrow(/sermon_chunks/)
+    ).rejects.toThrow(/document_chunks/)
   })
 })
 
@@ -277,6 +285,7 @@ describe('tenancy', () => {
   // material first and unmistakably.
   it("REGRESSION: never returns another church's tenant-only or private material, even as the nearest match", async () => {
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: B_VECTOR,
       limit: 20,
@@ -288,6 +297,7 @@ describe('tenancy', () => {
 
   it('does return what church B published for research, which is the point of the engine', async () => {
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: B_VECTOR,
       limit: 20,
@@ -306,6 +316,7 @@ describe('tenancy', () => {
 
   it("returns a church's own tenant material to its own members", async () => {
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: A_VECTOR,
       limit: 20,
@@ -317,6 +328,7 @@ describe('tenancy', () => {
 
   it('REGRESSION: returns nothing but public material to a signed-out reader', async () => {
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: resolveComparisonScope({ signedIn: false, churchIds: [] }),
       queryEmbedding: B_VECTOR,
       limit: 20,
@@ -342,6 +354,7 @@ describe('tenancy', () => {
 
   it('REGRESSION: honours a church that asked to stay inside its own material', async () => {
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId], true),
       queryEmbedding: B_VECTOR,
       limit: 20,
@@ -363,6 +376,7 @@ describe('status gating', () => {
     })
     try {
       const hits = await theologySearch.searchComparableSources({
+        scripture: SCRIPTURE,
         scope: scopeFor([churchAId]),
         queryEmbedding: B_VECTOR,
         limit: 20,
@@ -393,6 +407,7 @@ describe('status gating', () => {
     })
 
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: B_VECTOR,
       limit: 20,
@@ -420,6 +435,7 @@ describe('status gating', () => {
     })
     try {
       const hits = await theologySearch.searchComparableSources({
+        scripture: SCRIPTURE,
         scope: scopeFor([churchAId]),
         queryEmbedding: B_VECTOR,
         limit: 20,
@@ -444,11 +460,12 @@ describe('status gating', () => {
 
 describe('publishing a sermon', () => {
   it('refuses to publish outside the tenant without a rights confirmation', async () => {
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId: churchAId,
+        ownerId: await ownerForChurch(churchAId),
         title: 'Unattested sermon',
-        preacher: 'A. Preacher',
+        author: 'A. Preacher',
         sourceType: 'TEXT',
         status: 'READY',
       },
@@ -467,8 +484,14 @@ describe('publishing a sermon', () => {
   it('refuses to publish a sermon with no preacher recorded', async () => {
     // Requirement 4 of a brief rests on an author's name. An unattributable
     // source in a comparison is the thing this feature exists to replace.
-    const sermon = await prisma.sermon.create({
-      data: { churchId: churchAId, title: 'Anonymous sermon', sourceType: 'TEXT', status: 'READY' },
+    const sermon = await prisma.knowledgeDocument.create({
+      data: {
+        churchId: churchAId,
+        ownerId: await ownerForChurch(churchAId),
+        title: 'Anonymous sermon',
+        sourceType: 'TEXT',
+        status: 'READY',
+      },
       select: { id: true },
     })
     await expect(
@@ -481,11 +504,12 @@ describe('publishing a sermon', () => {
   })
 
   it('refuses to publish another church\'s sermon', async () => {
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId: churchBId,
+        ownerId: await ownerForChurch(churchBId),
         title: 'Beta sermon',
-        preacher: 'B. Preacher',
+        author: 'B. Preacher',
         sourceType: 'TEXT',
         status: 'READY',
       },
@@ -501,27 +525,29 @@ describe('publishing a sermon', () => {
   })
 
   it('makes a published sermon retrievable through its chunks, not a copy', async () => {
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId: churchBId,
+        ownerId: await ownerForChurch(churchBId),
         title: 'Beta shared sermon',
-        preacher: 'B. Preacher',
+        author: 'B. Preacher',
         sourceType: 'TEXT',
         status: 'READY',
       },
       select: { id: true },
     })
-    const chunk = await prisma.sermonChunk.create({
+    const chunk = await prisma.documentChunk.create({
       data: {
-        sermonId: sermon.id,
+        documentId: sermon.id,
         churchId: churchBId,
+        ownerId: await ownerForChurch(churchBId),
         ordinal: 0,
         content: 'A passage on divorce, remarriage and the exception clause.',
       },
       select: { id: true },
     })
     await prisma.$executeRawUnsafe(
-      `UPDATE sermon_chunks SET embedding = '${toSqlVector(B_VECTOR)}'::vector WHERE id = '${chunk.id}'`
+      `UPDATE document_chunks SET embedding = '${toSqlVector(B_VECTOR)}'::vector WHERE id = '${chunk.id}'`
     )
 
     const { sourceId } = await theologySources.publishSermon({
@@ -532,6 +558,7 @@ describe('publishing a sermon', () => {
     })
 
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: B_VECTOR,
       limit: 20,
@@ -543,11 +570,12 @@ describe('publishing a sermon', () => {
   })
 
   it('REGRESSION: a sermon takedown withdraws the published source with it', async () => {
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId: churchBId,
+        ownerId: await ownerForChurch(churchBId),
         title: 'Beta sermon to be taken down',
-        preacher: 'B. Preacher',
+        author: 'B. Preacher',
         sourceType: 'TEXT',
         status: 'READY',
       },
@@ -744,6 +772,7 @@ describe('the brief', () => {
 
   it('puts the anchor passage in the brief before anybody\'s reading of it', async () => {
     const brief = await theologyComparison.compare({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       questionId,
       churchId: churchAId,
@@ -756,6 +785,7 @@ describe('the brief', () => {
     // Church B reaches its own tenant holder as well as the shared one, so for
     // B the two positions genuinely meet on Matthew 19:9.
     const brief = await theologyComparison.compare({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchBId]),
       questionId,
       churchId: churchBId,
@@ -772,6 +802,7 @@ describe('the brief', () => {
 
   it('assembles a brief and records a run without the question text', async () => {
     const brief = await theologyComparison.compare({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       questionId,
       query: 'can I remarry after what my husband did',
@@ -907,6 +938,7 @@ describe('indexing an institutional source', () => {
     expect(after?.status).toBe('READY')
 
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: vectorAt(2),
       limit: 20,
@@ -969,6 +1001,7 @@ describe('indexing an institutional source', () => {
     expect(
       ids(
         await theologySearch.searchComparableSources({
+          scripture: SCRIPTURE,
           scope: scopeFor([churchAId]),
           queryEmbedding: vectorAt(2),
           limit: 20,
@@ -978,11 +1011,12 @@ describe('indexing an institutional source', () => {
   })
 
   it('refuses to index a sermon-backed source, by name', async () => {
-    const sermon = await prisma.sermon.create({
+    const sermon = await prisma.knowledgeDocument.create({
       data: {
         churchId: churchBId,
+        ownerId: await ownerForChurch(churchBId),
         title: unique('A sermon source'),
-        preacher: 'B. Preacher',
+        author: 'B. Preacher',
         sourceType: 'TEXT',
         status: 'READY',
       },
@@ -1070,6 +1104,7 @@ describe('input guards', () => {
   it('refuses a query vector of the wrong width', async () => {
     await expect(
       theologySearch.searchComparableSources({
+        scripture: SCRIPTURE,
         scope: scopeFor([churchAId]),
         queryEmbedding: new Array(8).fill(0),
       })
@@ -1081,6 +1116,7 @@ describe('input guards', () => {
     bad[1] = Number.NaN
     await expect(
       theologySearch.searchComparableSources({
+        scripture: SCRIPTURE,
         scope: scopeFor([churchAId]),
         queryEmbedding: bad,
       })
@@ -1091,6 +1127,7 @@ describe('input guards', () => {
     // Collapsing "restrict to nothing" into "no restriction" is how a filter
     // becomes a no-op.
     const hits = await theologySearch.searchComparableSources({
+      scripture: SCRIPTURE,
       scope: scopeFor([churchAId]),
       queryEmbedding: A_VECTOR,
       sourceIds: [],

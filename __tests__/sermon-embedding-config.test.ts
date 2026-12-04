@@ -7,6 +7,12 @@
  * did -- each hardcoded 1536), and a bad EMBEDDING_DIMENSIONS value falls back
  * rather than resolving to NaN, which pgvector would reject opaquely.
  */
+// Makes this file a module. Without a top-level import or export a test file
+// is a script, and its top-level declarations share one global scope with
+// every other script-shaped test file, so two of them declaring the same
+// name is a tsc error in a file neither author touched.
+export {}
+
 function freshConfig(vars: Record<string, string | undefined>) {
   const keys = [
     'EMBEDDING_DIMENSIONS',

@@ -7,6 +7,8 @@
  * defend if a rights holder ever asked who authorised the upload.
  */
 import { prisma } from '@/lib/prisma'
+import { ownerForChurch } from '@/lib/knowledge/owner'
+import { initialReviewStatus } from '@/lib/knowledge/submission-review'
 import type { SermonSourceType } from '@prisma/client'
 import { validateSermonAttestation, SERMON_TERMS_VERSION } from '@/lib/sermons/attestation'
 import { objectKeyFor, type BlobPort } from '@/lib/storage/blob'
@@ -73,15 +75,39 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
 
   // The sermon and its attestation are created together. A sermon that existed
   // without one -- because a second insert failed -- would be undefendable.
+  // The library this sermon joins. Resolved before the transaction so a church
+  // with no owner row fails here, with a message naming the church, rather
+  // than as a foreign-key violation inside it.
+  const ownerId = await ownerForChurch(input.churchId)
+
+  // A church uploading its own preaching is approved on arrival; see
+  // initialReviewStatus for why, and for why that changes nothing about who
+  // carries a copyright claim. This path only ever serves churches, so the
+  // kind is read from the owner rather than assumed: if a non-church library
+  // ever reaches createSermon, it queues rather than slipping through a
+  // constant written here.
+  const ownerKind = (
+    await prisma.knowledgeOwner.findUniqueOrThrow({
+      where: { id: ownerId },
+      select: { kind: true },
+    })
+  ).kind
+  const reviewStatus = initialReviewStatus(ownerKind)
+
   const sermonId = await prisma.$transaction(async (tx) => {
-    const sermon = await tx.sermon.create({
+    const sermon = await tx.knowledgeDocument.create({
       data: {
         id: newId,
         churchId: input.churchId,
+        ownerId,
         title: input.title,
-        preacher: input.preacher ?? null,
-        preachedOn: input.preachedOn ?? null,
+        // The upload form speaks of a preacher and a date preached, which is
+        // what a church is filling in. The columns are author and publishedOn
+        // because the same row holds a book one day.
+        author: input.preacher ?? null,
+        publishedOn: input.preachedOn ?? null,
         sourceType: input.sourceType,
+        reviewStatus,
         mimeType: audio?.contentType ?? null,
         storageKey,
         status: 'PENDING',
@@ -95,15 +121,20 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
       select: { id: true },
     })
 
-    await tx.sermonAttestation.create({
+    await tx.documentRightsGrant.create({
       data: {
-        sermonId: sermon.id,
-        attestedByUserId: input.attestedByUserId,
+        documentId: sermon.id,
+        grantedByUserId: input.attestedByUserId,
         termsText: input.attestation.termsText,
-        termsHash: input.attestation.termsHash,
+        termsSha256: input.attestation.termsHash,
         termsVersion: SERMON_TERMS_VERSION,
-        ipAddress: input.ipAddress,
-        userAgent: input.userAgent,
+        agreedIp: input.ipAddress,
+        agreedUserAgent: input.userAgent,
+        // The sermon upload form's terms describe indexing and quoting, which
+        // is what the church is agreeing to. A grant that did not permit AI
+        // processing would be stored and never indexed; this path has no way
+        // to express that yet, so it says plainly what these terms grant.
+        aiProcessingPermitted: true,
       },
     })
 
@@ -117,7 +148,7 @@ export async function createSermon(input: CreateSermonInput): Promise<{ sermonId
       await input.blob.putObject(storageKey, audio.buffer, audio.contentType)
     } catch (err) {
       // Visibly failed rather than pending forever with no object and no job.
-      await prisma.sermon.update({
+      await prisma.knowledgeDocument.update({
         where: { id: sermonId },
         data: { status: 'FAILED', lastError: 'The audio could not be stored. Upload it again.' },
       })

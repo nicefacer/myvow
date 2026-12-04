@@ -38,14 +38,34 @@ import {
   type SermonFindingKind,
 } from '@/lib/scripture/sermon-scan'
 import { cutSentencesAt } from '@/lib/scripture/verify'
+import { formatCitation } from '@/lib/scripture/citations'
 import { decryptFromBytes } from '@/lib/encryption'
+import { scriptureContextFor } from '@/lib/knowledge/tradition'
+import { type ScriptureContext } from '@/lib/scripture/context'
+import { type CanonId } from '@/lib/scripture/books'
 
 /**
  * Bump whenever sermon-scan.ts or quotes.ts changes what it finds. Every
  * passage checked under an older revision is then re-checked by the sweep,
  * so the church's report never reflects a checker that no longer runs.
+ *
+ * 2 (2026-11-22): the scanner resolves books within a canon now
+ * (Phase B Task 5), so a passage checked under revision 1 was judged against
+ * the 66-book list whatever its library reads. For a Protestant library the
+ * verdicts are identical; for any other, a deuterocanonical citation was
+ * recorded as unresolvable and would stay that way in the stored findings
+ * until the sweep re-judges it.
+ *
+ * 3 (2026-11-23): revision 2 said the above and was not true of this path.
+ * The scanner accepted a canon, but nothing here passed one, so every passage
+ * was still judged against the 66-book list -- which means a Catholic or
+ * Orthodox library's Sirach citation was recorded as unresolvable and then cut
+ * from the passage on its way out of search, while the answering path, which
+ * did have the canon threaded through it, would have accepted the same
+ * citation. The canon is now read from the document's own library. Every
+ * passage checked under 1 or 2 is re-judged by the sweep.
  */
-export const SCRIPTURE_CHECK_REVISION = 1
+export const SCRIPTURE_CHECK_REVISION = 3
 
 /** Sermons re-checked per sweep, so one cron call stays short. */
 export const SWEEP_MAX_SERMONS = 25
@@ -106,16 +126,33 @@ export interface ScreenablePassage {
  * Fails closed at every step: a lookup that throws, a scan that throws, or a
  * stored finding that will not parse each leave the passage with no
  * scripture in it at all. A passage with nothing left is dropped.
+ *
+ * `scripture` is required rather than defaulted to the platform's, and it is
+ * one object rather than two arguments. Both parts of that matter.
+ *
+ * A default is what caused the bug this signature exists to prevent: screening
+ * ran against the 66-book list whatever the library read, so a Catholic
+ * library's faithful Sirach quotation was cut from its own passage, while the
+ * answering path -- which did carry the canon -- would have accepted it.
+ *
+ * And the canon travels WITH the edition because passing one without the other
+ * is worse than passing neither, as this module's own header says: with the
+ * canon alone, Sirach resolves to a book and is then looked up in an edition
+ * that does not contain it, so a faithful quotation is reported as a misquote
+ * of a verse that does not exist. That is exactly how the first attempt at
+ * this fix failed.
  */
 export async function screenSermonPassages<T extends ScreenablePassage>(
   passages: T[],
-  lookup: VerseLookup = corpusLookupVerses
+  opts: { lookup?: VerseLookup; scripture: ScriptureContext }
 ): Promise<Array<Omit<T, 'storedFindings'>>> {
   if (passages.length === 0) return []
+  const { canon, translation } = opts.scripture
+  const lookup = opts.lookup ?? ((citations: Citation[]) => corpusLookupVerses(citations, translation))
 
   let verses: Map<string, string> | null
   try {
-    verses = await lookup(sermonCitations(passages.map((p) => p.content)))
+    verses = await lookup(sermonCitations(passages.map((p) => p.content), canon))
   } catch (err) {
     console.error('[sermons] corpus unavailable; withholding sermon scripture', err)
     verses = null
@@ -124,24 +161,55 @@ export async function screenSermonPassages<T extends ScreenablePassage>(
   const out: Array<Omit<T, 'storedFindings'>> = []
   for (const passage of passages) {
     const { storedFindings, ...rest } = passage
-    const content = screenOne(passage.content, storedFindings, verses)
+    const content = screenOne(passage.content, storedFindings, verses, canon)
     if (content.trim()) out.push({ ...rest, content })
   }
   return out
 }
 
-function screenOne(content: string, stored: unknown, verses: Map<string, string> | null): string {
+function screenOne(
+  content: string,
+  stored: unknown,
+  verses: Map<string, string> | null,
+  canon: CanonId
+): string {
   try {
     const storedAts = (parseStoredFindings(stored) ?? [])
       .map((f) => f.at)
       .filter((at) => at < content.length)
-    if (!verses) return stripCitedSentences(cutSentencesAt(content, storedAts))
-    const live = scanSermonText(content, verses).map((f) => f.start)
+    if (!verses) return stripCitedSentences(cutSentencesAt(content, storedAts), canon)
+    const live = scanSermonText(content, verses, canon).map((f) => f.start)
     return cutSentencesAt(content, [...live, ...storedAts])
   } catch (err) {
     console.error('[sermons] scripture screening failed; withholding passage scripture', err)
-    return stripCitedSentences(content)
+    return stripCitedSentences(content, canon)
   }
+}
+
+/**
+ * The citations a passage will still carry once it has been screened.
+ *
+ * Parsed from the passage with its unverifiable sentences already cut, which
+ * is the whole point: a sermon that misquoted Ephesians 5:25 loses that
+ * sentence on the way to a member, so it must not be findable by that
+ * reference either. Indexing the citations present in the raw content would
+ * make the index disagree with what anyone can actually read.
+ *
+ * Parsed under the library's own canon, so a parish's Sirach citation is
+ * indexed and a Protestant chapel's is not. The same passage uploaded to two
+ * libraries indexes differently, which is what reading a different canon
+ * means.
+ */
+export function visibleCitations(
+  content: string,
+  found: ChunkFinding[],
+  canon: CanonId
+): string[] {
+  const visible = cutSentencesAt(
+    content,
+    found.map((f) => f.at).filter((at) => at < content.length)
+  )
+  return sermonCitations([visible], canon).map(formatCitation)
 }
 
 /**
@@ -155,14 +223,29 @@ export async function checkSermonScripture(
   sermonId: string,
   opts: { lookup?: VerseLookup; transcript?: string | null } = {}
 ): Promise<{ passages: number; findings: number }> {
-  const sermon = await prisma.sermon.findUnique({
+  const sermon = await prisma.knowledgeDocument.findUnique({
     where: { id: sermonId },
-    select: { id: true, takedownAt: true, encryptedTranscript: true },
+    select: { id: true, ownerId: true, takedownAt: true, encryptedTranscript: true },
   })
   if (!sermon || sermon.takedownAt) return { passages: 0, findings: 0 }
 
-  const chunks = await prisma.sermonChunk.findMany({
-    where: { sermonId },
+  // Which canon decides what counts as a book. Resolved from the document's
+  // own library rather than taken as an argument: both callers pass only an
+  // id, and a canon parameter is a thing that can disagree with the document
+  // being checked.
+  //
+  // This was missing, and the revision note above claimed otherwise. The
+  // scanner has taken a canon since Phase B, but nothing on this path passed
+  // one, so every passage was judged against the 66-book list whatever its
+  // library reads -- and a Catholic or Orthodox library's Sirach citation was
+  // recorded as unresolvable and then CUT from the passage on the way out of
+  // search. The answering path had the canon threaded through it (allowlist,
+  // corpus filter, verifier); this path had not, so the two disagreed about
+  // the same citation.
+  const { canon, translation } = await scriptureContextFor(sermon.ownerId)
+
+  const chunks = await prisma.documentChunk.findMany({
+    where: { documentId: sermonId },
     orderBy: { ordinal: 'asc' },
     select: { id: true, ordinal: true, content: true },
   })
@@ -180,8 +263,10 @@ export async function checkSermonScripture(
   }
 
   const texts = [...(transcript ? [transcript] : []), ...chunks.map((c) => c.content)]
-  const verses = await (opts.lookup ?? corpusLookupVerses)(sermonCitations(texts))
-  const plan = planChunkFindings(transcript, chunks, verses)
+  const lookup =
+    opts.lookup ?? ((citations: Citation[]) => corpusLookupVerses(citations, translation))
+  const verses = await lookup(sermonCitations(texts, canon))
+  const plan = planChunkFindings(transcript, chunks, verses, canon)
 
   const now = new Date()
   let findings = 0
@@ -191,11 +276,12 @@ export async function checkSermonScripture(
       findings += found.length
       // updateMany, not update: a re-embed may have replaced these rows
       // since they were read, and a vanished row is not an error here.
-      return prisma.sermonChunk.updateMany({
+      return prisma.documentChunk.updateMany({
         where: { id: c.id },
         data: {
           scriptureFindings: found.map((f) => ({ ...f })),
           scriptureFindingCount: found.length,
+          citations: visibleCitations(c.content, found, canon),
           scriptureCheckRevision: SCRIPTURE_CHECK_REVISION,
           scriptureCheckedAt: now,
         },
@@ -220,16 +306,16 @@ const STALE = {
 export async function checkPendingSermonScripture(
   opts: { maxSermons?: number; lookup?: VerseLookup } = {}
 ): Promise<{ checked: number; failed: number }> {
-  const pending = await prisma.sermonChunk.findMany({
-    where: { ...STALE, sermon: { takedownAt: null } },
-    select: { sermonId: true },
-    distinct: ['sermonId'],
+  const pending = await prisma.documentChunk.findMany({
+    where: { ...STALE, document: { takedownAt: null } },
+    select: { documentId: true },
+    distinct: ['documentId'],
     take: opts.maxSermons ?? SWEEP_MAX_SERMONS,
   })
 
   let checked = 0
   let failed = 0
-  for (const { sermonId } of pending) {
+  for (const { documentId: sermonId } of pending) {
     try {
       await checkSermonScripture(sermonId, { lookup: opts.lookup })
       checked += 1
@@ -267,21 +353,21 @@ export async function sermonScriptureReport(
 ): Promise<Map<string, SermonScriptureReport>> {
   const scope = {
     churchId,
-    sermon: { churchId, takedownAt: null },
+    document: { churchId, takedownAt: null },
     ...(sermonIds ? { sermonId: { in: sermonIds } } : {}),
   }
 
   const [all, stale, flagged] = await Promise.all([
-    prisma.sermonChunk.groupBy({ by: ['sermonId'], where: scope, _count: { _all: true } }),
-    prisma.sermonChunk.groupBy({ by: ['sermonId'], where: { ...scope, ...STALE }, _count: { _all: true } }),
-    prisma.sermonChunk.findMany({
+    prisma.documentChunk.groupBy({ by: ['documentId'], where: scope, _count: { _all: true } }),
+    prisma.documentChunk.groupBy({ by: ['documentId'], where: { ...scope, ...STALE }, _count: { _all: true } }),
+    prisma.documentChunk.findMany({
       where: { ...scope, scriptureFindingCount: { gt: 0 } },
-      orderBy: [{ sermonId: 'asc' }, { ordinal: 'asc' }],
-      select: { sermonId: true, scriptureFindings: true },
+      orderBy: [{ documentId: 'asc' }, { ordinal: 'asc' }],
+      select: { documentId: true, scriptureFindings: true },
     }),
   ])
 
-  const pending = new Set(stale.map((s) => s.sermonId))
+  const pending = new Set(stale.map((s) => s.documentId))
   const found = new Map<string, Map<string, { kind: SermonFindingKind; citation: string; excerpt: string }>>()
   for (const row of flagged) {
     let list: ChunkFinding[]
@@ -292,7 +378,7 @@ export async function sermonScriptureReport(
       // rather than show the sermon as clear.
       list = [{ kind: 'WORDING_MISMATCH', citation: 'unknown', excerpt: 'A passage could not be read back.', at: 0 }]
     }
-    const bySermon = found.get(row.sermonId) ?? new Map()
+    const bySermon = found.get(row.documentId) ?? new Map()
     // Passages overlap, so one misquote is often stored on two of them.
     for (const f of list) {
       bySermon.set(`${f.kind}|${f.citation}|${f.excerpt}`, {
@@ -301,11 +387,11 @@ export async function sermonScriptureReport(
         excerpt: f.excerpt,
       })
     }
-    found.set(row.sermonId, bySermon)
+    found.set(row.documentId, bySermon)
   }
 
   const out = new Map<string, SermonScriptureReport>()
-  for (const { sermonId } of all) {
+  for (const { documentId: sermonId } of all) {
     const list = Array.from(found.get(sermonId)?.values() ?? [])
     out.set(sermonId, {
       status: list.length > 0 ? 'NEEDS_REVIEW' : pending.has(sermonId) ? 'PENDING' : 'CLEAR',

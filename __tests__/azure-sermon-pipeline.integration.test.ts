@@ -10,7 +10,7 @@
  * database: who may report, what a report may change, and that no sermon the
  * Function processed becomes searchable before the scripture scan has run.
  * Passages are written the way the Function writes them -- straight into
- * sermon_chunks.
+ * document_chunks.
  *
  * DATABASE_URL is repointed at myvow_test before any module under test is
  * required, because Prisma's singleton is built at import.
@@ -32,7 +32,9 @@ const fs = require('fs')
 const path = require('path')
 const { randomUUID } = require('crypto')
 const { prisma } = require('@/lib/prisma')
+const { makeIndexable } = require('./helpers/indexable-document')
 const azure = require('@/lib/sermons/azure-pipeline')
+const { ownerForChurch } = require('@/lib/knowledge/owner')
 const signed = require('@/lib/webhooks/signed-request')
 const ingest = require('@/lib/sermons/ingest')
 const jobs = require('@/lib/sermons/jobs')
@@ -80,10 +82,11 @@ async function azureSermon(
   opts: { status?: string; storageChurchId?: string } = {}
 ): Promise<string> {
   const id = randomUUID()
-  await prisma.sermon.create({
+  await prisma.knowledgeDocument.create({
     data: {
       id,
       churchId,
+      ownerId: await ownerForChurch(churchId),
       title: 'Azure sermon',
       sourceType: 'AUDIO',
       mimeType: 'audio/mpeg',
@@ -91,6 +94,10 @@ async function azureSermon(
       status: opts.status ?? 'PENDING',
     },
   })
+  // The Function writes passages for this document, and the indexing trigger
+  // refuses anything unreviewed or ungranted. A real upload gets both; this
+  // fixture stands in for that.
+  await makeIndexable(prisma, id)
   return id
 }
 
@@ -104,12 +111,12 @@ async function writeChunksLikeTheFunction(
     const id = randomUUID()
     if (opts.embed === false) {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO sermon_chunks (id, "sermonId", "churchId", ordinal, content) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5)`,
+        `INSERT INTO document_chunks (id, "documentId", "churchId", ordinal, content) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5)`,
         id, sermonId, churchId, i, PASSAGES[i]
       )
     } else {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO sermon_chunks (id, "sermonId", "churchId", ordinal, content, embedding) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::vector)`,
+        `INSERT INTO document_chunks (id, "documentId", "churchId", ordinal, content, embedding) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::vector)`,
         id, sermonId, churchId, i, PASSAGES[i], VECTOR
       )
     }
@@ -147,7 +154,7 @@ function signedRequest(
 }
 
 async function statusOf(id: string): Promise<string> {
-  const s = await prisma.sermon.findUnique({ where: { id }, select: { status: true } })
+  const s = await prisma.knowledgeDocument.findUnique({ where: { id }, select: { status: true } })
   return s.status
 }
 
@@ -260,7 +267,7 @@ describe('webhook authentication', () => {
     const first = await route.POST(signedRequest(body, { nonce, timestamp }))
     expect(first.status).toBe(200)
     // Put it back, so only the replay check can stop the second one.
-    await prisma.sermon.update({ where: { id }, data: { status: 'FAILED' } })
+    await prisma.knowledgeDocument.update({ where: { id }, data: { status: 'FAILED' } })
     const again = await route.POST(signedRequest(body, { nonce, timestamp }))
     expect(again.status).toBe(409)
     expect(await statusOf(id)).toBe('FAILED')
@@ -355,7 +362,7 @@ describe('church isolation', () => {
     )
     expect(out.http).toBe(409)
     expect(await statusOf(id)).toBe('FAILED')
-    expect(await prisma.sermonChunk.count({ where: { sermonId: id } })).toBe(0)
+    expect(await prisma.documentChunk.count({ where: { documentId: id } })).toBe(0)
   })
 
   it("refuses a sermon whose storage key names another church", async () => {
@@ -367,10 +374,11 @@ describe('church isolation', () => {
 
   it("in-app transcription refuses a key naming another church, and never reads it", async () => {
     const id = randomUUID()
-    await prisma.sermon.create({
+    await prisma.knowledgeDocument.create({
       data: {
         id,
         churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
         title: 'Corrupted key',
         sourceType: 'AUDIO',
         storageKey: `churches/${churchB}/sermons/${id}/other.mp3`,
@@ -402,8 +410,15 @@ describe('church isolation', () => {
   it("takedown never deletes an object that belongs to another church", async () => {
     const id = randomUUID()
     const foreignKey = `churches/${churchB}/sermons/${id}/other.mp3`
-    await prisma.sermon.create({
-      data: { id, churchId: churchA, title: 'Corrupted key', sourceType: 'AUDIO', storageKey: foreignKey },
+    await prisma.knowledgeDocument.create({
+      data: {
+        id,
+        churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
+        title: 'Corrupted key',
+        sourceType: 'AUDIO',
+        storageKey: foreignKey,
+      },
     })
     const deleted: string[] = []
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -447,11 +462,11 @@ describe('the scripture scan gates READY', () => {
     expect(out.body.applied).toBe(false)
     expect(await statusOf(id)).toBe('EMBEDDING')
     // Nothing unchecked is searchable, and the transcript waits encrypted.
-    const row = await prisma.sermon.findUnique({ where: { id } })
+    const row = await prisma.knowledgeDocument.findUnique({ where: { id } })
     expect(row.durationSeconds).toBe(95)
     expect(decryptFromBytes(Buffer.from(row.encryptedTranscript))).toBe(TRANSCRIPT)
     expect(
-      await prisma.sermonChunk.count({ where: { sermonId: id, scriptureCheckRevision: null } })
+      await prisma.documentChunk.count({ where: { documentId: id, scriptureCheckRevision: null } })
     ).toBe(PASSAGES.length)
 
     // Still broken: still not READY.
@@ -461,7 +476,7 @@ describe('the scripture scan gates READY', () => {
     const swept = await azure.finalizePendingAzureSermons({ lookupVerses: workingLookup })
     expect(swept.promoted).toBeGreaterThanOrEqual(1)
     expect(await statusOf(id)).toBe('READY')
-    const chunks = await prisma.sermonChunk.findMany({ where: { sermonId: id } })
+    const chunks = await prisma.documentChunk.findMany({ where: { documentId: id } })
     expect(chunks.every((c: any) => c.scriptureCheckRevision === check.SCRIPTURE_CHECK_REVISION)).toBe(true)
   })
 
@@ -473,8 +488,8 @@ describe('the scripture scan gates READY', () => {
     )
     expect(res.status).toBe(200)
     expect(await statusOf(id)).toBe('READY')
-    const unchecked = await prisma.sermonChunk.count({
-      where: { sermonId: id, scriptureCheckRevision: null },
+    const unchecked = await prisma.documentChunk.count({
+      where: { documentId: id, scriptureCheckRevision: null },
     })
     expect(unchecked).toBe(0)
   })
@@ -518,14 +533,14 @@ describe('stalled Azure sermons', () => {
     const stopped = await azureSermon(churchA, { status: 'CHUNKING' })
     const awaitingScan = await azureSermon(churchA, { status: 'EMBEDDING' })
     await writeChunksLikeTheFunction(awaitingScan, churchA)
-    await prisma.sermon.update({
+    await prisma.knowledgeDocument.update({
       where: { id: awaitingScan },
       data: { encryptedTranscript: Buffer.from('x'), keyVersion: 1 },
     })
     const fresh = await azureSermon(churchA, { status: 'TRANSCRIBING' })
     const old = new Date(Date.now() - azure.AZURE_STALL_AFTER_MS - 60_000)
     await prisma.$executeRawUnsafe(
-      `UPDATE sermons SET "updatedAt" = $1 WHERE id = ANY($2::uuid[])`,
+      `UPDATE knowledge_documents SET "updatedAt" = $1 WHERE id = ANY($2::uuid[])`,
       old,
       [neverStarted, stopped, awaitingScan]
     )
@@ -542,7 +557,7 @@ describe('stalled Azure sermons', () => {
     expect(await statusOf(stopped)).toBe('FAILED')
     expect(await statusOf(awaitingScan)).toBe('EMBEDDING')
     expect(await statusOf(fresh)).toBe('TRANSCRIBING')
-    const row = await prisma.sermon.findUnique({ where: { id: neverStarted } })
+    const row = await prisma.knowledgeDocument.findUnique({ where: { id: neverStarted } })
     expect(row.lastError).toMatch(/Event Grid/)
   })
 
@@ -550,7 +565,7 @@ describe('stalled Azure sermons', () => {
     process.env.SERMON_AUDIO_PIPELINE = 'in-app'
     const id = await azureSermon(churchA, { status: 'PENDING' })
     await prisma.$executeRawUnsafe(
-      `UPDATE sermons SET "updatedAt" = $1 WHERE id = $2::uuid`,
+      `UPDATE knowledge_documents SET "updatedAt" = $1 WHERE id = $2::uuid`,
       new Date(Date.now() - azure.AZURE_STALL_AFTER_MS - 60_000),
       id
     )
@@ -600,10 +615,10 @@ describe('idempotency and ordering', () => {
     expect(await statusOf(id)).toBe('FAILED')
     const restart = await azure.applyAzureSermonUpdate({ churchId: churchA, sermonId: id, status: 'TRANSCRIBING' })
     expect(restart.http).toBe(200)
-    const row = await prisma.sermon.findUnique({ where: { id } })
+    const row = await prisma.knowledgeDocument.findUnique({ where: { id } })
     expect(row.encryptedTranscript).toBeNull()
     expect(row.lastError).toBeNull()
-    expect(await prisma.sermonChunk.count({ where: { sermonId: id } })).toBe(0)
+    expect(await prisma.documentChunk.count({ where: { documentId: id } })).toBe(0)
   })
 
   it('a report for a taken-down sermon removes anything the Function wrote late', async () => {
@@ -615,7 +630,7 @@ describe('idempotency and ordering', () => {
     )
     expect(out.body.applied).toBe(false)
     expect(await statusOf(id)).toBe('TAKEN_DOWN')
-    expect(await prisma.sermonChunk.count({ where: { sermonId: id } })).toBe(0)
+    expect(await prisma.documentChunk.count({ where: { documentId: id } })).toBe(0)
   })
 
   it('refuses a sermon the in-app pipeline already owns', async () => {
@@ -653,7 +668,7 @@ describe('ingestion', () => {
       putObject: async (k: string, body: Buffer, type: string) => {
         // The row already names this key when the upload (and so the
         // Function's trigger) happens.
-        const row = await prisma.sermon.findFirst({ where: { storageKey: k } })
+        const row = await prisma.knowledgeDocument.findFirst({ where: { storageKey: k } })
         expect(row).not.toBeNull()
         stored.set(k, { body, type })
       },
@@ -669,7 +684,7 @@ describe('ingestion', () => {
   })
 
   it('refuses bytes that are not the declared audio, before writing anything', async () => {
-    const before = await prisma.sermon.count()
+    const before = await prisma.knowledgeDocument.count()
     const puts: string[] = []
     const blob = {
       putObject: async (k: string) => {
@@ -689,7 +704,7 @@ describe('ingestion', () => {
       })
     }
     expect(puts).toEqual([])
-    expect(await prisma.sermon.count()).toBe(before)
+    expect(await prisma.knowledgeDocument.count()).toBe(before)
   })
 
   it('marks the sermon FAILED when the upload fails, rather than pending forever', async () => {
@@ -700,9 +715,9 @@ describe('ingestion', () => {
       getObject: async () => Buffer.alloc(0),
       deleteObject: async () => undefined,
     }
-    const before = await prisma.sermon.findMany({ select: { id: true } })
+    const before = await prisma.knowledgeDocument.findMany({ select: { id: true } })
     await expect(ingest.createSermon({ ...upload(), blob })).rejects.toThrow('storage down')
-    const created = await prisma.sermon.findFirst({
+    const created = await prisma.knowledgeDocument.findFirst({
       where: { id: { notIn: before.map((s: { id: string }) => s.id) } },
     })
     expect(created.status).toBe('FAILED')
@@ -719,10 +734,10 @@ describe('ingestion', () => {
 
   it('refuses an unknown pipeline setting before writing anything', async () => {
     process.env.SERMON_AUDIO_PIPELINE = 'both'
-    const before = await prisma.sermon.count()
+    const before = await prisma.knowledgeDocument.count()
     const blob = { putObject: async () => undefined, getObject: async () => Buffer.alloc(0), deleteObject: async () => undefined }
     await expect(ingest.createSermon({ ...upload(), blob })).rejects.toThrow(/SERMON_AUDIO_PIPELINE/)
-    expect(await prisma.sermon.count()).toBe(before)
+    expect(await prisma.knowledgeDocument.count()).toBe(before)
   })
 })
 
@@ -778,34 +793,53 @@ describe('legacy storage keys', () => {
   it('the layout migration rewrites own-church keys and leaves foreign ones alone', async () => {
     const own = randomUUID()
     const foreign = randomUUID()
-    await prisma.sermon.create({
+    await prisma.knowledgeDocument.create({
       data: {
         id: own,
         churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
         title: 'Legacy',
         sourceType: 'AUDIO',
         storageKey: `sermons/${churchA}/${own}/old.mp3`,
       },
     })
-    await prisma.sermon.create({
+    await prisma.knowledgeDocument.create({
       data: {
         id: foreign,
         churchId: churchA,
+        ownerId: await ownerForChurch(churchA),
         title: 'Legacy foreign',
         sourceType: 'AUDIO',
         storageKey: `sermons/${churchB}/${foreign}/old.mp3`,
       },
     })
-    const sql = fs.readFileSync(
-      path.join(process.cwd(), 'prisma', 'migrations', '20260916230100_sermon_storage_key_layout', 'migration.sql'),
-      'utf8'
-    )
+    // The migration file names the table as it was called when it was
+    // written. 20261122140000 renamed sermons to knowledge_documents, so
+    // replaying this statement standalone needs the current name -- the
+    // migration itself is untouched, because a migration describes the
+    // schema at ITS point in history and rewriting one would make the
+    // history a lie.
+    //
+    // What is under test is the key-rewriting logic and its idempotence, not
+    // the table's name, so substituting here keeps the assertion honest.
+    const sql = fs
+      .readFileSync(
+        path.join(
+          process.cwd(),
+          'prisma',
+          'migrations',
+          '20260916230100_sermon_storage_key_layout',
+          'migration.sql'
+        ),
+        'utf8'
+      )
+      .replace(/"sermons"/g, '"knowledge_documents"')
     await prisma.$executeRawUnsafe(sql)
     // Running it twice is harmless.
     await prisma.$executeRawUnsafe(sql)
 
-    const a = await prisma.sermon.findUnique({ where: { id: own } })
-    const b = await prisma.sermon.findUnique({ where: { id: foreign } })
+    const a = await prisma.knowledgeDocument.findUnique({ where: { id: own } })
+    const b = await prisma.knowledgeDocument.findUnique({ where: { id: foreign } })
     expect(a.storageKey).toBe(`churches/${churchA}/sermons/${own}/old.mp3`)
     expect(b.storageKey).toBe(`sermons/${churchB}/${foreign}/old.mp3`)
   })

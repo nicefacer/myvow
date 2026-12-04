@@ -45,6 +45,7 @@ import { findQuestionForQuery } from '@/lib/theology/questions'
 import { scopeForChurchIds } from '@/lib/theology/viewer'
 import type { AllowlistSource } from '@/lib/scripture/allowlist'
 import type { ComparisonBrief } from '@/lib/theology/types'
+import type { ScriptureContext } from '@/lib/scripture/context'
 
 export interface ComparisonChatContext {
   /** The prompt block, already carrying its own instructions. */
@@ -81,6 +82,8 @@ export interface ComparisonChatInput {
   message: string
   /** Pseudonymous subject token, for the audit row. Never a user id. */
   subjectId?: string | null
+  /** Which canon and edition this member reads. Threaded to the screening. */
+  scripture: ScriptureContext
 }
 
 export async function comparisonContextForChat(
@@ -105,6 +108,7 @@ export async function comparisonContextForChat(
     query: message,
     subjectId: input.subjectId ?? null,
     churchId: input.churchIds[0] ?? null,
+    scripture: input.scripture,
     // No embedder: the chat turn already ran its own sermon retrieval for this
     // member's congregation, and a second vector search across the shared
     // corpus would add latency to every turn for material the curated

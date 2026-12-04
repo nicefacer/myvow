@@ -33,7 +33,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import { formatCitation, normaliseCitation } from '@/lib/scripture/citations'
-import { DEFAULT_TRANSLATION } from '@/lib/scripture/corpus'
+import { PLATFORM_FALLBACK_TRANSLATION } from '@/lib/scripture/corpus'
 import {
   resolveComparisonScope,
   sourceIsVisible,
@@ -154,7 +154,7 @@ export async function checkCitations(
   raw: unknown,
   field: string,
   max: number,
-  translation: string = DEFAULT_TRANSLATION
+  translation: string = PLATFORM_FALLBACK_TRANSLATION
 ): Promise<CitationCheck> {
   if (raw === undefined || raw === null) return { verified: [], rejected: [] }
   if (!Array.isArray(raw)) throw new CurationError(`${field} must be a list.`)

@@ -40,9 +40,15 @@ const { searchKnowledge } = require('@/lib/knowledge/search')
 const { usedPassages } = require('@/lib/knowledge/quoted')
 const { buildKnowledgeGrounding } = require('@/lib/knowledge/grounding')
 const { recordAttributions, resourceAttributionSummary } = require('@/lib/knowledge/attribution')
+const { PLATFORM_SCRIPTURE_CONTEXT } = require('@/lib/scripture/context')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
+
+// The canon and edition these fixtures are seeded in. Named outright rather
+// than defaulted: src/lib/scripture/context.ts forbids the answer path falling
+// back to the platform context silently, so every caller states its own.
+const SCRIPTURE = PLATFORM_SCRIPTURE_CONTEXT
 const RUN = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
 const PASSAGE =
@@ -157,6 +163,7 @@ async function retrieve() {
     denominationId,
   ])
   const hits = await searchKnowledge({
+    scripture: SCRIPTURE,
     denominationId: libraries[0].denominationId,
     queryEmbedding: vector(),
     lookupVerses: noVerses,

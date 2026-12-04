@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'fs'
+import { join } from 'path'
 import { ADMIN_PAGES, adminPageByKey, adminPageForPath } from '@/lib/admin-pages/registry'
 
 describe('adminPageForPath', () => {
@@ -38,9 +40,24 @@ describe('ADMIN_PAGES', () => {
   // gate on STAFF_ROLES, so the ADMIN floor on /api/admin would have made
   // every STAFF branch of them unreachable, and the review of a rights grant
   // is staff work by design.
-  it('wires exactly the round-one pages and the knowledge queue, and not payroll', () => {
+  //
+  // knowledge-submissions and knowledge-eval are the two queues this branch
+  // adds, and they are separate pages from knowledge-review rather than
+  // renamings of it: /admin/knowledge-review reads submissions awaiting
+  // indexing, /admin/knowledge reads contributed material, and each has its
+  // own API subtree. The keys differ because the uniqueness test above is
+  // what caught them sharing one.
+  it('wires exactly the round-one pages and the three knowledge queues, and not payroll', () => {
     expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'chatrestore-cases', 'events', 'knowledge-review', 'reports'])
+      .toEqual([
+        'beneficiaries',
+        'chatrestore-cases',
+        'events',
+        'knowledge-eval',
+        'knowledge-review',
+        'knowledge-submissions',
+        'reports',
+      ])
     expect(adminPageByKey('payroll')?.wired).toBe(false)
   })
   // `wired` and `grantEnforced` are different claims and must stay different.
@@ -48,9 +65,22 @@ describe('ADMIN_PAGES', () => {
   // own guard then requires the grant. The case queue is wired and not enforced
   // until the gate flips (Task 13): offering a checkbox for it would write a
   // grant that opens nothing and whose removal closes nothing.
-  it('enforces a grant on exactly the three pages whose guards ask for one', () => {
+  it('enforces a grant on exactly the pages whose guards ask for one', () => {
     expect(ADMIN_PAGES.filter((p) => p.grantEnforced).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'events', 'reports'])
+      .toEqual(['beneficiaries', 'events', 'knowledge-eval', 'knowledge-submissions', 'reports'])
+  })
+  // The list above is a claim about code that lives elsewhere, and a list can
+  // be edited to say anything. This reads the guard off disk instead: a page
+  // marked grantEnforced must have a layout beside it that calls
+  // requireAdminPage with its own key. Setting the flag on a page with no such
+  // guard -- or with another page's key in it, which would hand the holder of
+  // one grant a different page -- fails here rather than in production.
+  it('backs every grantEnforced page with a layout that requires that page', () => {
+    for (const page of ADMIN_PAGES.filter((p) => p.grantEnforced)) {
+      const layout = join(process.cwd(), 'src/app', page.href, 'layout.tsx')
+      expect(existsSync(layout)).toBe(true)
+      expect(readFileSync(layout, 'utf8')).toContain(`requireAdminPage('${page.key}')`)
+    }
   })
   it('wires the case queue for middleware without enforcing a grant on it', () => {
     const queue = adminPageByKey('chatrestore-cases')

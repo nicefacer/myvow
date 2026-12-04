@@ -115,7 +115,7 @@ export interface PublishSermonInput {
  * Makes one of a church's own sermons comparable material.
  *
  * The text is NOT copied. theological_sources.sermonId points at the sermon
- * and retrieval reads sermon_chunks, so the existing takedown path keeps
+ * and retrieval reads document_chunks, so the existing takedown path keeps
  * working untouched and there is no second copy for a takedown to miss.
  *
  * Only a READY sermon may be published: a half-embedded one would be visible
@@ -133,9 +133,14 @@ export async function publishSermon(input: PublishSermonInput): Promise<{ source
     )
   }
 
-  const sermon = await prisma.sermon.findFirst({
-    where: { id: input.sermonId, churchId: input.churchId },
-    select: { id: true, title: true, preacher: true, preachedOn: true, status: true, takedownAt: true },
+  // knowledgeDocument, because the sermons table was renamed: a sermon is a
+  // document whose kind is SERMON. The kind is part of the lookup rather than
+  // a later check, because this table now also holds books and papers, and
+  // publishing one of those down a path that demands a preacher and labels the
+  // result SERMON would attribute a book to somebody who preached nothing.
+  const sermon = await prisma.knowledgeDocument.findFirst({
+    where: { id: input.sermonId, churchId: input.churchId, kind: 'SERMON' },
+    select: { id: true, title: true, author: true, publishedOn: true, status: true, takedownAt: true },
   })
   if (!sermon) throw new SourceRejectedError('That sermon does not belong to this church.', 404)
   if (sermon.takedownAt) {
@@ -150,7 +155,7 @@ export async function publishSermon(input: PublishSermonInput): Promise<{ source
   // Requirement 4 of the brief rests on an author's name. A sermon with no
   // preacher recorded cannot be attributed, and an unattributable source in a
   // comparison is the thing this feature exists to replace.
-  const preacher = sermon.preacher?.trim() ?? ''
+  const preacher = sermon.author?.trim() ?? ''
   if (!preacher) {
     throw new SourceRejectedError(
       'Record who preached this sermon before publishing it: a comparison brief has to be able to say who holds a position.'
@@ -181,7 +186,7 @@ export async function publishSermon(input: PublishSermonInput): Promise<{ source
         title: sermon.title,
         author: preacher,
         authorRole: input.authorRole ?? null,
-        publishedOn: sermon.preachedOn,
+        publishedOn: sermon.publishedOn,
         sourceUrl: input.sourceUrl ?? null,
         licenseNote: input.licenseNote ?? null,
         rightsAttestedByUserId: attestedAt ? input.rightsAttestedByUserId : null,

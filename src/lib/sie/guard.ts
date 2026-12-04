@@ -22,6 +22,7 @@
  * Fails closed throughout. Every uncertain path ends with less scripture
  * reaching the member, never more.
  */
+import type { CanonId } from '@/lib/scripture/books'
 import type { Citation } from '@/lib/scripture/citations'
 import { formatCitation, normaliseCitation } from '@/lib/scripture/citations'
 import { quoteMatchesVerse } from '@/lib/scripture/quotes'
@@ -39,6 +40,14 @@ export interface GuardTurnInput {
   lookupVerses: (citations: Citation[]) => Promise<Map<string, string>>
   /** This turn's retrieved sermon text, for labelling echoed misquotes. */
   sermonText?: string
+  /**
+   * Which canon this member's library reads, passed straight to
+   * verifyAndSanitiseTurn. This wrapper adds nothing to it and must not
+   * swallow it: dropping it here would check a Catholic library's quotations
+   * against the Protestant corpus, and every faithful quotation of a
+   * deuterocanonical verse would be reported as a misquote.
+   */
+  canon?: CanonId
 }
 
 export interface GuardTurnResult extends TurnResult {
@@ -60,6 +69,7 @@ export async function guardTurn(input: GuardTurnInput): Promise<GuardTurnResult>
     allowlist: input.allowlist,
     lookupVerses: input.lookupVerses,
     sermonText: input.sermonText,
+    canon: input.canon,
   })
 
   return {

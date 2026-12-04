@@ -87,6 +87,41 @@ const STAFF_ONLY: readonly AdminPagePortal[] = ['STAFF']
 const BOTH_PORTALS: readonly AdminPagePortal[] = ['STAFF', 'VOLUNTEER']
 
 export const ADMIN_PAGES: readonly AdminPage[] = [
+  {
+    // knowledge-submissions, though the route is /admin/knowledge-review: the
+    // contributed-material queue below already holds the key knowledge-review,
+    // and two pages cannot share one. The key is what a grant is written
+    // against, so the one that was already live keeps its name and this one,
+    // which has never been granted to anybody, takes the new one.
+    key: 'knowledge-submissions',
+    href: '/admin/knowledge-review',
+    label: 'Knowledge: Submission Review',
+    description:
+      'Documents awaiting approval before they can be indexed, with the rights each uploader granted.',
+    icon: 'FileCheck',
+    dataPaths: ['/api/admin/knowledge-review'],
+    portals: STAFF_ONLY,
+    wired: true,
+    // The page calls requireAdminPage and the route calls adminPageActorFrom,
+    // so a grant here is what admits a reviewer and unticking one removes
+    // their access.
+    grantEnforced: true,
+  },
+  {
+    key: 'knowledge-eval',
+    href: '/admin/knowledge-eval',
+    label: 'Knowledge: Answer Quality',
+    description:
+      "Questions members asked this library, with candidate passages to mark as answering or not. What the acceptance bar's recall is measured against.",
+    icon: 'ClipboardCheck',
+    dataPaths: ['/api/admin/knowledge-eval'],
+    portals: STAFF_ONLY,
+    wired: true,
+    // Guarded by the layout beside the page and by adminPageActorFrom in the
+    // route. The grant matters more here than on most pages: the queue shows
+    // the words members typed to a counselling assistant.
+    grantEnforced: true,
+  },
   // Round one: broken for the people they were built for today, so wiring
   // these takes nobody's access away.
   {

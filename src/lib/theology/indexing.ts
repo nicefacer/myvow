@@ -175,7 +175,7 @@ export async function indexSource(
  *
  * The parallel of checkSermonScripture, and deliberately a parallel rather
  * than a shared function: that one reads an encrypted transcript and writes
- * sermon_chunks, and generalising it over two tables would mean a function
+ * document_chunks, and generalising it over two tables would mean a function
  * that takes both a decryptor and a table name. Each is about thirty lines;
  * the shared part -- what counts as a finding -- is already shared, in
  * planChunkFindings.

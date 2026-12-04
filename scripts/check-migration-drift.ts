@@ -32,17 +32,28 @@ const SHADOW_DB = 'myvow_drift_check'
  */
 const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
   {
-    statement: 'DROP INDEX "sermon_chunks_embedding_idx";',
+    statement: 'DROP INDEX "document_chunks_embedding_idx";',
     reason:
       "pgvector's ivfflat index type. Prisma's @@index(type:) accepts only " +
       'Gin, Gist, BTree, Hash, SpGist and Brin, so the index can live in the ' +
       'migration but not in schema.prisma.',
   },
   {
+    statement: 'ALTER TABLE "document_chunks" ALTER COLUMN "contentSearch" DROP DEFAULT;',
+    reason:
+      'A GENERATED ALWAYS ... STORED column. Prisma has no syntax for a ' +
+      'generated column, so it reads the generation expression as a plain ' +
+      'DEFAULT and proposes dropping it. Dropping it would turn the keyword ' +
+      'index into an ordinary column that every writer must remember to fill ' +
+      '-- and the Azure Function, which inserts passages with its own role, ' +
+      'would not fill it, leaving the rows a search is expected to find ' +
+      'silently unsearchable.',
+  },
+  {
     statement: 'DROP INDEX "source_passages_embedding_idx";',
     reason:
       "pgvector's ivfflat index on the comparison corpus, for the same reason " +
-      'as sermon_chunks_embedding_idx above. The two must stay the same ' +
+      'as document_chunks_embedding_idx above. The two must stay the same ' +
       'method, opclass and list count: src/lib/theology/search.ts reads both ' +
       'tables in one UNION, and a difference between them would show up as ' +
       'one half of a comparison ranking worse than the other.',
@@ -51,7 +62,7 @@ const EXPECTED_UNEXPRESSIBLE: { statement: string; reason: string }[] = [
     statement: 'DROP INDEX "resource_chunks_embedding_idx";',
     reason:
       "pgvector's ivfflat index type, on the knowledge corpus. Same reason as " +
-      'sermon_chunks_embedding_idx: Prisma\'s @@index(type:) does not know ' +
+      'document_chunks_embedding_idx: Prisma\'s @@index(type:) does not know ' +
       'ivfflat, so the index can live in the migration but not in ' +
       'schema.prisma.',
   },

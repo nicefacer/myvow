@@ -59,7 +59,7 @@ describe('the fixtures are the corpus text', () => {
   const lines = gunzipSync(readFileSync(GZ)).toString('utf8').split(String.fromCharCode(10))
   const verse = (code: string, ref: string) => {
     const line = lines.find((l) => l.startsWith(`${code} ${ref} `))
-    expect(resolveBook(code)).not.toBeNull()
+    expect(resolveBook(code, 'PROTESTANT')).not.toBeNull()
     return (line as string).slice(code.length + ref.length + 2).trim()
   }
 

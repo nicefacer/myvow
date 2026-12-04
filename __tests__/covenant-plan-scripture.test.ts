@@ -21,7 +21,7 @@ function corpus(): Map<string, string> {
   for (const line of gunzipSync(readFileSync(GZ)).toString('utf8').split(String.fromCharCode(10))) {
     const m = /^([A-Z0-9]{3})\s+(\d+):(\d+)\s+(.+)$/.exec(line.trim())
     if (!m) continue
-    const book = resolveBook(m[1])
+    const book = resolveBook(m[1], 'PROTESTANT')
     if (!book) continue
     map.set(`${book} ${m[2]}:${m[3]}`, m[4].trim())
   }

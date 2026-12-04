@@ -16,7 +16,7 @@ e2e
 perf
 infra
 azure_functions
-rag_backend
+rag_prototype
 .claude
 .kilo
 marketing

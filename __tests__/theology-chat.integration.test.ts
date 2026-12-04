@@ -40,9 +40,15 @@ const { PrismaClient } = require('@prisma/client')
 const theologyChat = require('@/lib/theology/chat')
 const curation = require('@/lib/theology/curation')
 const settings = require('@/lib/theology/settings')
+const { PLATFORM_SCRIPTURE_CONTEXT } = require('@/lib/scripture/context')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()
+
+// The canon and edition these fixtures are seeded in. Named outright rather
+// than defaulted: src/lib/scripture/context.ts forbids the answer path falling
+// back to the platform context silently, so every caller states its own.
+const SCRIPTURE = PLATFORM_SCRIPTURE_CONTEXT
 
 import { buildAllowlist } from '@/lib/scripture/allowlist'
 
@@ -177,6 +183,7 @@ afterAll(async () => {
 describe('when it fires', () => {
   it('returns context for a member of the curating church asking the subject', async () => {
     const context = await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: 'what is the biblical position on divorce and remarriage',
     })
@@ -190,6 +197,7 @@ describe('when it fires', () => {
     // congregation has no scope to read the corpus at.
     expect(
       await theologyChat.comparisonContextForChat({
+        scripture: SCRIPTURE,
         churchIds: [],
         message: 'what is the biblical position on divorce and remarriage',
       })
@@ -199,6 +207,7 @@ describe('when it fires', () => {
   it("REGRESSION: returns nothing for another church, since the question is this church's", async () => {
     expect(
       await theologyChat.comparisonContextForChat({
+        scripture: SCRIPTURE,
         churchIds: [otherChurchId],
         message: 'what is the biblical position on divorce and remarriage',
       })
@@ -210,6 +219,7 @@ describe('when it fires', () => {
     // as it did before rather than being handed a brief about something else.
     expect(
       await theologyChat.comparisonContextForChat({
+        scripture: SCRIPTURE,
         churchIds: [churchId],
         message: 'how do I rebuild trust after a betrayal',
       })
@@ -221,6 +231,7 @@ describe('when it fires', () => {
     // brief: every position in it looks authoritative and none is on point.
     expect(
       await theologyChat.comparisonContextForChat({
+        scripture: SCRIPTURE,
         churchIds: [churchId],
         message: 'marriage',
       })
@@ -229,13 +240,14 @@ describe('when it fires', () => {
 
   it('returns nothing for an empty message', async () => {
     expect(
-      await theologyChat.comparisonContextForChat({ churchIds: [churchId], message: '   ' })
+      await theologyChat.comparisonContextForChat({ scripture: SCRIPTURE, churchIds: [churchId], message: '   ' })
     ).toBeNull()
   })
 
   it('REGRESSION: records no audit row for a turn that drew on nothing', async () => {
     const before = await prisma.comparisonBriefRun.count({ where: { churchId } })
     await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: 'how do I rebuild trust after a betrayal',
     })
@@ -247,6 +259,7 @@ describe('when it fires', () => {
   it('records an audit row, with a hash and never the message, when it does fire', async () => {
     const sensitive = 'can I remarry after what my husband did about divorce and remarriage'
     await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: sensitive,
       subjectId: null,
@@ -269,6 +282,7 @@ describe('when it fires', () => {
       // comes back -- narrowing the scope must not break a church's access to
       // what it curated itself.
       const context = await theologyChat.comparisonContextForChat({
+        scripture: SCRIPTURE,
         churchIds: [churchId],
         message: 'what is the biblical position on divorce and remarriage',
       })
@@ -285,6 +299,7 @@ describe('what the context tells the model', () => {
 
   beforeAll(async () => {
     const context = await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: 'what is the biblical position on divorce and remarriage',
     })
@@ -341,6 +356,7 @@ describe('what the context tells the model', () => {
 describe('the scripture allowlist', () => {
   it('REGRESSION: widens by citation only, never by scanning an argument\'s prose', async () => {
     const context = await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: 'what is the biblical position on divorce and remarriage',
     })
@@ -360,6 +376,7 @@ describe('the scripture allowlist', () => {
 
   it('hands the source prose to the verifier for echo labelling', async () => {
     const context = await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: 'what is the biblical position on divorce and remarriage',
     })
@@ -398,6 +415,7 @@ describe('the chat prompt budget', () => {
       select: { title: true },
     })
     const context = await theologyChat.comparisonContextForChat({
+      scripture: SCRIPTURE,
       churchIds: [churchId],
       message: question!.title,
     })
@@ -435,6 +453,7 @@ describe('the chat prompt budget', () => {
     })
     expect(
       await theologyChat.comparisonContextForChat({
+        scripture: SCRIPTURE,
         churchIds: [churchId],
         message: question!.title,
       })

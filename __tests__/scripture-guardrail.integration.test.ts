@@ -28,6 +28,7 @@ function testDatabaseUrl(): string {
 process.env.DATABASE_URL = testDatabaseUrl()
 
 const { prisma } = require('@/lib/prisma')
+const { ensureWebEdition } = require('./helpers/web-edition')
 const { buildAllowlist } = require('@/lib/scripture/allowlist')
 const { filterToCorpus, lookupVerses } = require('@/lib/scripture/corpus')
 const { verifyAndSanitiseTurn } = require('@/lib/scripture/turn')
@@ -44,6 +45,9 @@ const RETRIEVAL_SOURCES = [
 ]
 
 beforeAll(async () => {
+  // The registry row these verses point at. A suite cannot assume the
+  // migration's row survived whatever ran before it; see the helper.
+  await ensureWebEdition(prisma)
   await prisma.scriptureVerse.deleteMany({ where: { translation: 'WEB' } })
   await prisma.scriptureVerse.createMany({
     data: [
@@ -92,7 +96,39 @@ describe('generation-time constraint', () => {
     // Required-and-nullable under strict decoding, not optional: see
     // covenantResponseSchemaFor.
     extracted_facts: null, upgrade_required: null, recommend_counselors: null,
+    // Required by covenantResponseSchemaFor's strict decoding too, and absent
+    // here until 2026-11-18: the fixture had drifted behind the schema, so
+    // both assertions expecting a VALID object failed while the two expecting
+    // an invalid one passed for the wrong reason. A fixture that is invalid
+    // for a reason the test is not about asserts nothing.
+    handoff: {
+      member_requested: false,
+      kind: null,
+      budget: null,
+      gender_preference: null,
+      emergency: false,
+    },
+    agreements: [],
+    web_sources: [],
+    // Added 2026-11-23, when the fixture drifted behind the schema a second
+    // time in the same way. See the guard below.
+    source_comparison: null,
+    source_comparison_scope: null,
   }
+
+  // The drift above happened twice, and both times it was invisible: the
+  // assertions expecting a VALID object failed, and the ones expecting an
+  // INVALID object kept passing for a reason the test was not about. This
+  // names it instead. Every key the live schema requires must be in the
+  // fixture, so adding a required field to the schema fails here with the
+  // field's name rather than as four confusing assertion failures elsewhere.
+  it('REGRESSION: the fixture carries every key the live schema requires', async () => {
+    const schema = covenantResponseSchemaFor(await retrievedAllowlist())
+    const required = Object.entries(schema.shape)
+      .filter(([, def]) => !(def as { isOptional?: () => boolean }).isOptional?.())
+      .map(([key]) => key)
+    expect(required.filter((key) => !(key in base))).toEqual([])
+  })
 
   it('accepts a retrieved citation', async () => {
     const schema = covenantResponseSchemaFor(await retrievedAllowlist())

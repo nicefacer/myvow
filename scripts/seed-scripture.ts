@@ -9,11 +9,12 @@
  * merging, so a corrected corpus cannot leave stale verses behind for the
  * guardrail to treat as authoritative.
  */
+import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { gunzipSync } from 'zlib'
 import path from 'path'
 import { PrismaClient } from '@prisma/client'
-import { resolveBook } from '../src/lib/scripture/books'
+import { resolveBookCode } from '../src/lib/scripture/books'
 import { normaliseCitation } from '../src/lib/scripture/citations'
 import { curatedCitations } from '../src/lib/sie/records'
 import { recordsMissingFromCorpus } from '../src/lib/sie/validate'
@@ -36,9 +37,13 @@ export interface ParsedVerse {
 export function parseVplLine(line: string): ParsedVerse | null {
   const m = /^([A-Z0-9]{3})\s+(\d+):(\d+)\s+(.+)$/.exec(line.trim())
   if (!m) return null
-  const book = resolveBook(m[1])
-  // Apocryphal codes resolve to null. Skipping them here is how the canon
-  // filter is enforced at seed time as well as in the committed file.
+  // PROTESTANT explicitly: this parser reads web-protestant.txt.gz, whose
+  // 66 books ARE the Protestant canon. Another edition needs its own canon
+  // passed here, and passing the wrong one would seed a book under a canon
+  // that does not receive it.
+  const book = resolveBookCode(m[1], 'PROTESTANT')
+  // A code outside this canon resolves to null. Skipping it here is how the
+  // canon filter is enforced at seed time as well as in the committed file.
   if (!book) return null
   const chapter = Number(m[2])
   const verse = Number(m[3])
@@ -94,6 +99,35 @@ async function main() {
   try {
     const { verses, omitted } = readCorpus()
     console.log(`Parsed ${verses.length} verses (${omitted} textual-critical omissions skipped)`)
+
+    // The edition must be registered, and the file must be the one the
+    // registry recorded. Without this check the provenance is decoration: a
+    // replaced corpus would seed happily under a checksum describing the text
+    // it replaced, and every later claim that this edition was reviewed would
+    // be about a file nobody reviewed.
+    const edition = await prisma.scriptureTranslation.findUnique({
+      where: { code: TRANSLATION },
+      select: { corpusSha256: true, reviewStatus: true, isAvailable: true },
+    })
+    if (!edition) {
+      throw new Error(
+        `No scripture_translations row for ${TRANSLATION}. Register the edition before seeding it.`
+      )
+    }
+    const fileSha = createHash('sha256').update(readFileSync(CORPUS)).digest('hex')
+    if (edition.corpusSha256 && edition.corpusSha256 !== fileSha) {
+      throw new Error(
+        `Corpus file does not match the checksum recorded for ${TRANSLATION}.\n` +
+          `  recorded: ${edition.corpusSha256}\n  file:     ${fileSha}\n` +
+          'Re-register the edition through review rather than seeding an unreviewed text.'
+      )
+    }
+    if (!edition.isAvailable) {
+      console.warn(
+        `Note: ${TRANSLATION} is registered but not available (${edition.reviewStatus}). ` +
+          'Verses will be seeded and remain unquotable until it is approved.'
+      )
+    }
 
     await prisma.scriptureVerse.deleteMany({ where: { translation: TRANSLATION } })
 
