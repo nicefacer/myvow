@@ -1,0 +1,18 @@
+-- MyVow Scripture Intelligence Engine: the three counselling modes.
+--
+-- AiConversation.mode held one of NORMAL, PREPARATION, BOUNDARY or DECISION.
+-- Those named what the member wanted doing in a single turn. The modes that
+-- replace them -- CLINICAL, BIBLICAL, INTEGRATED -- name which body of
+-- knowledge the answer draws on, which is the choice a member can actually
+-- consent to, and the one the Scripture Intelligence Engine keys its
+-- retrieval and prompt assembly off (src/lib/sie/modes.ts).
+--
+-- The column stays a free-text String rather than becoming an enum. A thread
+-- opened last week must keep opening, and resolveMode() maps any value it
+-- does not recognise -- including all four legacy ones -- to INTEGRATED. An
+-- enum here would turn every one of those rows into a read error instead.
+--
+-- Existing rows are deliberately NOT rewritten. The stored value is a record
+-- of what the member chose at the time, and resolveMode already reads it
+-- correctly; rewriting history to tidy a default would lose that for no gain.
+ALTER TABLE "ai_conversations" ALTER COLUMN "mode" SET DEFAULT 'INTEGRATED';

@@ -18,10 +18,13 @@
  * Vault anyway).
  *
  * Rules enforced here, whatever the caller does:
- *   - Only keys of the church-scoped sermon layout are accepted, with UUID
- *     church and sermon ids, so no key can name another church's prefix by
- *     traversal or by a crafted id. The layout written before the move to
- *     Azure resolves to the current one.
+ *   - Only keys of the two layouts below are accepted -- the church-scoped
+ *     sermon layout and the denomination-scoped knowledge layout -- with UUID
+ *     ids throughout, so no key can name another tenant's prefix by traversal
+ *     or by a crafted id. The layout written before the move to Azure resolves
+ *     to the current one. A key in neither layout is never sent to storage.
+ *   - What may be uploaded is decided per layout (allowedContentTypesFor), so
+ *     widening one namespace cannot widen the other.
  *   - Uploads are size- and type-limited, served as attachments, and can never
  *     overwrite an existing object.
  *   - The container is checked to be private before it is used; a container
@@ -58,6 +61,22 @@ const FILENAME = '[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}'
 const CANONICAL_KEY = new RegExp(`^churches/(${UUID})/sermons/(${UUID})/(${FILENAME})$`)
 /** The Contabo-era layout. Still resolvable; see canonicalSermonKey. */
 const LEGACY_KEY = new RegExp(`^sermons/(${UUID})/(${UUID})/(${FILENAME})$`)
+/**
+ * The knowledge-corpus layout, a second namespace in the same container.
+ *
+ * `denominations/{denominationId}/contributors/{contributorId}/resources/{resourceId}/{file}`
+ *
+ * A separate prefix rather than a wider sermon key, because the two corpora
+ * have opposite promises attached to them (a church's sermons are private to
+ * that church; a contributed resource was given to a denomination-wide
+ * library), and a storage lifecycle rule, role assignment or Event Grid filter
+ * has to be able to name one without naming the other. Three ids rather than
+ * two so the prefix answers "whose material is this" at every level: a
+ * denomination's objects, one contributor's objects inside it, one resource's.
+ */
+const KNOWLEDGE_KEY = new RegExp(
+  `^denominations/(${UUID})/contributors/(${UUID})/resources/(${UUID})/(${FILENAME})$`
+)
 
 export const MAX_FILENAME_CHARS = 200
 
@@ -166,13 +185,136 @@ export function keyBelongsTo(key: string, owner: { churchId: string; sermonId: s
 }
 
 // ---------------------------------------------------------------------------
+// Knowledge corpus keys
+// ---------------------------------------------------------------------------
+
+export interface KnowledgeKeyParts {
+  denominationId: string
+  contributorId: string
+  resourceId: string
+  filename: string
+}
+
+/**
+ * Where a contributed resource's file lives.
+ *
+ * The three ids must be UUIDs because they are path segments: an id of "../x"
+ * would otherwise move the object under another denomination. The filename
+ * comes from an upload form and is reduced to a safe basename by the same
+ * function the sermon keys use.
+ */
+export function objectKeyForResource(input: {
+  denominationId: string
+  contributorId: string
+  resourceId: string
+  filename: string
+}): string {
+  const denominationId = input.denominationId.toLowerCase()
+  const contributorId = input.contributorId.toLowerCase()
+  const resourceId = input.resourceId.toLowerCase()
+  if (
+    !UUID_RE.test(denominationId) ||
+    !UUID_RE.test(contributorId) ||
+    !UUID_RE.test(resourceId)
+  ) {
+    throw new Error('Denomination, contributor and resource ids must be UUIDs.')
+  }
+  const key =
+    `denominations/${denominationId}/contributors/${contributorId}` +
+    `/resources/${resourceId}/${safeFilename(input.filename)}`
+  // Belt and braces, as with objectKeyFor: whatever this builds must pass the
+  // same check every storage call applies.
+  if (!KNOWLEDGE_KEY.test(key)) throw new Error('Refusing to build an invalid object key.')
+  return key
+}
+
+/** Splits a stored key, or returns null if it is not a knowledge key. */
+export function parseKnowledgeKey(key: string): KnowledgeKeyParts | null {
+  const m = KNOWLEDGE_KEY.exec(key)
+  if (!m || m[4].includes('..')) return null
+  return { denominationId: m[1], contributorId: m[2], resourceId: m[3], filename: m[4] }
+}
+
+/**
+ * True when a stored key belongs to this contributor's resource.
+ *
+ * The same reasoning as keyBelongsTo: one credential can reach every object in
+ * the container, so isolation is this check. A key whose denomination or
+ * contributor does not match the row that names it must never be read or
+ * deleted on that row's behalf, because a corrupted or tampered key is exactly
+ * how one tenant's material would be served as another's.
+ */
+export function knowledgeKeyBelongsTo(
+  key: string,
+  owner: { denominationId: string; contributorId: string; resourceId: string }
+): boolean {
+  const parts = parseKnowledgeKey(key)
+  return Boolean(
+    parts &&
+      parts.denominationId === owner.denominationId.toLowerCase() &&
+      parts.contributorId === owner.contributorId.toLowerCase() &&
+      parts.resourceId === owner.resourceId.toLowerCase()
+  )
+}
+
+/**
+ * The canonical key for anything this store will touch, from either namespace.
+ *
+ * Every storage call goes through this rather than through one namespace's
+ * parser, so an unparseable key is still never sent to storage -- the property
+ * canonicalSermonKey was written to hold, now holding for two shapes instead
+ * of one. A key in neither namespace throws, which is what makes a third
+ * namespace a deliberate edit here rather than something that starts working
+ * by itself.
+ */
+export function canonicalStoredKey(key: string): string {
+  if (parseKnowledgeKey(key)) return key
+  return canonicalSermonKey(key)
+}
+
+/**
+ * The content types allowed for a contributed resource.
+ *
+ * Audio, because a congregation's archive is mostly recordings, plus plain
+ * text and Markdown, which the intake can read without a parser. PDF and DOCX
+ * are deliberately absent: accepting them means shipping a document parser,
+ * which is a dependency decision and not a storage one. See
+ * docs/knowledge-acquisition.md.
+ */
+export const KNOWLEDGE_CONTENT_TYPES: ReadonlySet<string> = new Set([
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/wav',
+  'audio/webm',
+  'audio/ogg',
+  'text/plain',
+  'text/markdown',
+])
+
+/**
+ * The content types allowed for one key, by the namespace it is in.
+ *
+ * Kept as a function of the key rather than a union of both sets, so that
+ * widening what a contributor may upload can never widen what may be stored
+ * under a church's sermon prefix.
+ */
+export function allowedContentTypesFor(key: string): ReadonlySet<string> {
+  return parseKnowledgeKey(key) ? KNOWLEDGE_CONTENT_TYPES : ALLOWED_CONTENT_TYPES
+}
+
+// ---------------------------------------------------------------------------
 // Upload limits
 // ---------------------------------------------------------------------------
 
 /** Whisper's ceiling, and so the largest object the pipeline can use. */
 export const MAX_BLOB_BYTES = 25 * 1024 * 1024
 
-/** The only content types this store accepts. All audio; see sermons route. */
+/**
+ * The content types a SERMON object may have. All audio; see the sermons route.
+ *
+ * The knowledge corpus has its own set (KNOWLEDGE_CONTENT_TYPES); use
+ * allowedContentTypesFor(key) rather than either set directly.
+ */
 export const ALLOWED_CONTENT_TYPES: ReadonlySet<string> = new Set([
   'audio/mpeg',
   'audio/mp4',
@@ -402,14 +544,14 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
 
   return {
     async putObject(key, body, contentType) {
-      const canonical = canonicalSermonKey(key)
+      const canonical = canonicalStoredKey(key)
       if (!Buffer.isBuffer(body) || body.byteLength === 0) {
         throw new BlobStorageError('upload', undefined, 'EmptyBody')
       }
       if (body.byteLength > MAX_BLOB_BYTES) {
         throw new BlobStorageError('upload', undefined, 'TooLarge')
       }
-      if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
+      if (!allowedContentTypesFor(canonical).has(contentType)) {
         throw new BlobStorageError('upload', undefined, 'ContentTypeNotAllowed')
       }
       const container = await privateContainer()
@@ -421,8 +563,8 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
             // so a mislabelled object can never execute as a page.
             blobContentDisposition: 'attachment',
           },
-          // Never overwrite. Each key carries a fresh sermon id, so an
-          // existing object means something is wrong, not a retry.
+          // Never overwrite. Each key carries a fresh sermon or resource id,
+          // so an existing object means something is wrong, not a retry.
           conditions: { ifNoneMatch: '*' },
           // One request: 25 MB is well under the single-shot limit, and a
           // single Put Blob is what the conditional applies to atomically.
@@ -434,7 +576,7 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
     },
 
     async getObject(key) {
-      const canonical = canonicalSermonKey(key)
+      const canonical = canonicalStoredKey(key)
       const container = await privateContainer()
       try {
         const res = await container.getBlobClient(canonical).download(0)
@@ -474,7 +616,7 @@ export function createBlobStore(config: BlobConfig, opts: BlobStoreOptions = {})
     },
 
     async deleteObject(key) {
-      const canonical = canonicalSermonKey(key)
+      const canonical = canonicalStoredKey(key)
       const container = await privateContainer()
       try {
         // Snapshots go too: a takedown that left a snapshot behind would not

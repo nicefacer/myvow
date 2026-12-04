@@ -18,10 +18,23 @@ import { captureEvalQuestion } from '@/lib/knowledge/eval-consent';
 import { scriptureContextFor, traditionGuidanceFor } from '@/lib/knowledge/tradition';
 import { PLATFORM_SCRIPTURE_CONTEXT } from '@/lib/scripture/context';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
+import { comparisonContextForChat } from '@/lib/theology/chat';
+import { reachFor } from '@/lib/knowledge/reach';
+import { searchKnowledge, type KnowledgeHit } from '@/lib/knowledge/search';
+import { buildKnowledgeGrounding, MAX_GROUNDED_PASSAGES } from '@/lib/knowledge/grounding';
+import { usedPassages } from '@/lib/knowledge/quoted';
+import { recordAttributions } from '@/lib/knowledge/attribution';
+import { doctrinalContextFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
-import { verifyAndSanitiseTurn } from '@/lib/scripture/turn';
+import {
+  resolve as resolveScripture,
+  buildPromptSection,
+  guardTurn,
+  resolveMode,
+  modeInstruction as sieModeInstruction,
+} from '@/lib/sie';
 import { covenantResponseSchema, covenantResponseSchemaFor } from '@/lib/covenant-response-schema';
 import { recordFirewallEvent } from '@/lib/firewall-events';
 import {
@@ -398,11 +411,34 @@ export async function POST(req: Request) {
     // agree about which Bible this turn is being checked against. Defaults to
     // the platform's canon for a member who belongs to no library.
     let scripture = PLATFORM_SCRIPTURE_CONTEXT;
+    let comparisonGrounding: string | null = null;
+    // The member's church tradition, when they have one. Reaches SIE as
+    // additive context on a contested passage and nothing more.
+    let churchTradition: string | null = null;
+    // Passages from the contributed libraries this member has in reach. Held
+    // for after the verifier: an attribution is recorded only for a passage
+    // the FINAL, gated answer actually used.
+    let knowledgeHits: KnowledgeHit[] = [];
+    let knowledgeGrounding: string | null = null;
     try {
       if (sessionUser?.subjectId) {
-        const churchIds = await activeChurchIdsForSubject(sessionUser.subjectId);
-        if (churchIds.length > 0) {
-          const [queryEmbedding] = await sermonAiAdapter.embed([messageContent]);
+        const [churchIds, libraries] = await Promise.all([
+          activeChurchIdsForSubject(sessionUser.subjectId),
+          // Which contributed libraries this member chose, defaulting to their
+          // congregation's fellowship (src/lib/knowledge/reach.ts). Usually
+          // none or one; a member who belongs to no church can still have one.
+          reachFor(sessionUser.subjectId),
+        ]);
+
+        // Embedded once and shared. Both corpora use the same model and width
+        // (EMBEDDING_DIMENSIONS), so a second encode would cost a round trip
+        // to say the same thing.
+        const needsEmbedding = churchIds.length > 0 || libraries.length > 0;
+        const queryEmbedding = needsEmbedding
+          ? (await sermonAiAdapter.embed([messageContent]))[0]
+          : null;
+
+        if (churchIds.length > 0 && queryEmbedding) {
           // Hits arrive screened: any sentence carrying scripture the corpus
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
@@ -454,11 +490,96 @@ export async function POST(req: Request) {
           // it is fenced (doctrinalGuidanceBlock names its own subordination),
           // and it adds NO scripture to the allowlist, so it can shape tone but
           // can never make a verse citable that the corpus does not vouch for.
-          // Read from the library's own tradition profile. The fence, the
-          // bound and the marker-stripping are carried over unchanged from
-          // the church version: widening who may write an emphasis does not
-          // widen what an emphasis can do.
+          const doctrinal = await doctrinalContextFor(churchIds[0]);
+          // Only the tradition LABEL is taken from the church profile, which is
+          // the one place it is recorded: ownerTraditionProfile feeds the guidance
+          // block and surfaces no label of its own. SIE reads this below, so
+          // dropping it would quietly narrow the engine to tradition-neutral
+          // passages for every member of a church.
+          churchTradition = doctrinal.tradition;
+          // The guidance text, though, is read from the library's own tradition
+          // profile rather than the congregation's. The fence, the bound and the
+          // marker-stripping are carried over unchanged from the church version:
+          // widening who may write an emphasis does not widen what an emphasis
+          // can do.
           doctrinalGuidance = await traditionGuidanceFor(ownerId);
+
+          // Step 3c: the Theological Source Comparison Engine, as a SOURCE.
+          //
+          // Fires only when a curated question matches what was asked, so the
+          // corpus decides rather than a classifier. When it does, the brief
+          // carries the positions, the named people who hold them and what
+          // each argues from -- and the block instructs the model to answer
+          // about that subject from the brief rather than from its own
+          // recollection. A model's memory of "the positions on divorce and
+          // remarriage" is unsourced and unfalsifiable; a brief names somebody
+          // the reader can go and read.
+          //
+          // Church members only, at their own churches' scope, so a
+          // congregation set to OWN_ONLY sees only its own material here too.
+          //
+          // Inside the same try as the sermon grounding, and for the same
+          // reason: this is an enhancement. A member must still get an answer
+          // if the corpus is empty or the lookup fails.
+          const comparison = await comparisonContextForChat({
+            churchIds,
+            message: messageContent,
+            subjectId: sessionUser.subjectId,
+            // The member's own canon and edition, resolved above. The comparison
+            // corpus is shared, but the reader is not: their library decides
+            // which Bible its passages are screened against.
+            scripture,
+          });
+          if (comparison) {
+            comparisonGrounding = comparison.grounding;
+            // Citations only. The brief's verse text comes from the corpus, so
+            // allowing those references is safe; the arguments about them are
+            // somebody's reasoning and must not widen what may be cited.
+            allowlistSources.push(...comparison.allowlistSources);
+            // Appended, not replaced: the verifier labels a mis-worded
+            // quotation as echoing a source it was actually shown, and this
+            // turn was shown both the sermon passages and the brief.
+            sermonTextForTurn = [sermonTextForTurn, comparison.sourceText]
+              .filter(Boolean)
+              .join('\n');
+          }
+        }
+
+        if (libraries.length > 0 && queryEmbedding) {
+          // One search per library, then merged by similarity. Each search
+          // carries its own denominationId, so one library's passages can
+          // never be returned for another -- the tenancy boundary is inside
+          // searchKnowledge and is not re-implemented here.
+          const perLibrary = await Promise.all(
+            libraries.map((library) =>
+              searchKnowledge({
+                denominationId: library.denominationId,
+                queryEmbedding,
+                scripture,
+                limit: MAX_GROUNDED_PASSAGES,
+              })
+            )
+          );
+          knowledgeHits = perLibrary
+            .flat()
+            .sort((a, b) => b.similarity - a.similarity)
+            .slice(0, MAX_GROUNDED_PASSAGES);
+
+          knowledgeGrounding = buildKnowledgeGrounding(knowledgeHits, {
+            // Named only when one library is in reach. With two, naming either
+            // would misdescribe half the passages.
+            libraryName:
+              libraries.length === 1
+                ? (libraries[0].shortName ?? libraries[0].name)
+                : undefined,
+          });
+
+          // Same treatment as a sermon passage: what the model was shown is
+          // what the verifier may allow, and what it labels echoes against.
+          for (const hit of knowledgeHits) allowlistSources.push({ body: hit.content });
+          sermonTextForTurn = [sermonTextForTurn, ...knowledgeHits.map((h) => h.content)]
+            .filter(Boolean)
+            .join('\n');
         }
       }
     } catch (err) {
@@ -490,14 +611,40 @@ approved blocks.
       }
     }
 
-    let modeInstruction = "";
-    if (mode === "PREPARATION") {
-      modeInstruction = "YOU ARE IN CONVERSATION PREPARATION MODE. Focus exclusively on preparing the user for an upcoming difficult conversation. Give them exact scripts, tone advice, and grounding techniques.";
-    } else if (mode === "BOUNDARY") {
-      modeInstruction = "YOU ARE IN BOUNDARY GUIDANCE MODE. Focus exclusively on helping the user establish, communicate, and enforce a healthy biblical boundary. Tell them exactly what to do if the boundary is violated.";
-    } else if (mode === "DECISION") {
-      modeInstruction = "YOU ARE IN DECISION-SUPPORT MODE. The user is facing a major decision. Outline the biblical framework for this decision, list the practical pros and cons, and guide them to seek wise counsel.";
+    // Step 3c: the Scripture Intelligence Engine.
+    //
+    // SIE classifies the member's situation, selects passages it holds
+    // reviewed knowledge for, attaches their context, counselling
+    // application and contraindications, flags contested interpretations,
+    // and returns the citations this turn may use. It knows nothing about
+    // which model is about to run: swapping the model changes the call
+    // below and nothing inside the engine.
+    //
+    // Wrapped, because the member must still get an answer if the engine or
+    // the corpus is unavailable -- and a failure yields NO citable
+    // scripture rather than unchecked scripture, which is the direction a
+    // guardrail must fail in.
+    const counsellingMode = resolveMode(mode);
+    let sie: Awaited<ReturnType<typeof resolveScripture>> | null = null;
+    try {
+      sie = await resolveScripture({
+        text: guard.text,
+        mode: counsellingMode,
+        tradition: churchTradition,
+      });
+    } catch (err) {
+      console.error('[chat] scripture intelligence engine unavailable', err);
     }
+
+    // The mode instruction and the engine's approved-scripture block, in
+    // that order. buildPromptSection keeps the safety floor attached to the
+    // mode so the two cannot be separated by a later edit here.
+    const modeInstruction = sie
+      ? buildPromptSection(sie, counsellingMode)
+      : // The engine failed. The mode instruction is pure and still
+        // applies, so the member keeps the right posture and the safety
+        // floor; they simply get no citable scripture this turn.
+        sieModeInstruction(counsellingMode);
 
     // The member's own weekly check-in scores (journal), scores only -- the
     // private note never reaches the model. Personal-support exchanges only.
@@ -507,10 +654,17 @@ approved blocks.
     // Checked against the corpus before it can constrain anything: a typo in a
     // curated source must never become a verse the model may cite. Fails
     // closed -- if the corpus cannot be read, nothing is citable.
-    const scriptureAllowlist = await filterToCorpus(
+    //
+    // SIE's own citations are already corpus-verified: the engine drops any
+    // passage whose verse text it could not read, so a citation reaching
+    // here has a row behind it. They are unioned in rather than re-checked.
+    const curatedAllowlist = await filterToCorpus(
       buildAllowlist(allowlistSources, scripture.canon),
       scripture.translation
     );
+    const scriptureAllowlist = Array.from(
+      new Set([...curatedAllowlist, ...(sie?.allowlist ?? [])])
+    ).sort();
 
     // Two independent lookups, run together so neither adds its latency to
     // the other. Both fail to an empty block, never to a failed turn.
@@ -546,6 +700,10 @@ approved blocks.
 ${modeInstruction}
 
 ${sermonGrounding ?? ''}
+
+${knowledgeGrounding ?? ''}
+
+${comparisonGrounding ?? ''}
 
 ${doctrinalGuidance}
 
@@ -744,7 +902,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       comparisonScopeStatement
     );
 
-    const outcome = await verifyAndSanitiseTurn({
+    const outcome = await guardTurn({
       object: merged,
       allowlist: scriptureAllowlist,
       // Bound to this library's edition. Passing the bare function would check
@@ -822,6 +980,35 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
     }
 
     await persistAssistantTurn(object);
+
+    // Attribution, recorded from the FINAL answer and not from what was
+    // retrieved.
+    //
+    // Deliberately after the scripture gate. If the verifier cut the sentence
+    // that quoted a contributor, the contributor was not credited in front of
+    // anyone, and recording that they were would make their own attribution
+    // report disagree with what the member actually read.
+    //
+    // usedPassages under-counts rather than over-counts (see quoted.ts), and
+    // the whole persisted object is searched rather than one field, so a
+    // quotation is found wherever in the turn it landed. Best effort: a
+    // missing row is a gap in a report, a thrown error here would be a member
+    // not answered.
+    if (knowledgeHits.length > 0) {
+      const used = usedPassages(JSON.stringify(object), knowledgeHits);
+      if (used.length > 0) {
+        recordAttributions(
+          used.map((hit) => ({
+            resourceId: hit.resourceId,
+            chunkId: hit.chunkId,
+            denominationId: hit.denominationId,
+            contributorId: hit.contributorId,
+            surface: 'AI_ANSWER' as const,
+            attributedAs: hit.attributedAs,
+          }))
+        ).catch((err) => console.error('[chat] attribution not recorded', err));
+      }
+    }
 
     // Counted only now that the turn is confirmed both non-exempt by the
     // cheap pre-check AND not an emergency the full pipeline discovered on

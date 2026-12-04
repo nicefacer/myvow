@@ -13,7 +13,7 @@
  * obtained, and a queue that implied otherwise would be a false assurance
  * dressed as diligence.
  */
-import { pendingReviewQueue } from '@/lib/knowledge/review'
+import { pendingReviewQueue } from '@/lib/knowledge/submission-review'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { KnowledgeReviewDecision } from '@/components/admin/KnowledgeReviewDecision'
 

@@ -21,6 +21,45 @@ import { useModalA11y } from '@/hooks/use-modal-a11y'
  */
 const MAX_MESSAGE_LENGTH = 1000
 
+type CounsellingMode = 'CLINICAL' | 'BIBLICAL' | 'INTEGRATED'
+
+/**
+ * Member-facing labels for the three modes.
+ *
+ * Duplicated from src/lib/sie/modes.ts rather than imported, because that
+ * module carries the prompt instructions and the safety floor, and none of
+ * that belongs in a client bundle. A test asserts the two lists agree, so
+ * the duplication cannot drift silently.
+ */
+const MODE_OPTIONS: ReadonlyArray<{
+  id: CounsellingMode
+  label: string
+  tagline: string
+  description: string
+}> = [
+  {
+    id: 'INTEGRATED',
+    label: 'Integrated counselling',
+    tagline: 'Combined',
+    description:
+      'Evidence-based psychological methods alongside relevant biblical principles, without forcing theological interpretations onto clinical problems.',
+  },
+  {
+    id: 'CLINICAL',
+    label: 'Clinical counselling',
+    tagline: 'Evidence-based',
+    description:
+      'Psychological assessment, therapeutic interventions, emotional regulation and relationship research.',
+  },
+  {
+    id: 'BIBLICAL',
+    label: 'Biblical counselling',
+    tagline: 'Scripture-grounded',
+    description:
+      'Biblical principles, scriptural encouragement, theological interpretation and pastoral guidance.',
+  },
+]
+
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
@@ -63,7 +102,19 @@ export function ChatInterface({
   // been asked -- the worst thing to be wrong about on this particular button.
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [reviewSending, setReviewSending] = useState(false)
-  const [mode, setMode] = useState<'NORMAL' | 'PREPARATION' | 'BOUNDARY' | 'DECISION'>('NORMAL')
+  // The three counselling postures the Scripture Intelligence Engine
+  // defines (src/lib/sie/modes.ts). Integrated is the default: it is the
+  // posture for someone who wants faith-integrated counselling, which is
+  // what nearly everyone arriving here is asking for.
+  //
+  // These replaced NORMAL / PREPARATION / BOUNDARY / DECISION. Those named
+  // what the member wanted doing in one turn; these name which body of
+  // knowledge the answer draws on, which is the thing a member can
+  // meaningfully consent to. Preparing for a hard conversation, holding a
+  // boundary and working through a decision are now needs the assistant
+  // reads from the conversation in every mode, rather than a dropdown the
+  // member has to find first.
+  const [mode, setMode] = useState<CounsellingMode>('INTEGRATED')
   const [isListening, setIsListening] = useState(false)
   // Set when a response trips the safety lock; cleared only by the user's
   // explicit acknowledgement, never by typing.
@@ -231,15 +282,18 @@ export function ChatInterface({
             <div className="text-sm text-slate-500">24/7 Biblical Guidance</div>
           </div>
           <div className="flex items-center gap-2">
-            <select aria-label="Conversation mode" 
-              value={mode} 
-              onChange={(e) => setMode(e.target.value as any)}
+            <select
+              aria-label="Counselling mode"
+              aria-describedby="counselling-mode-description"
+              value={mode}
+              onChange={(e) => setMode(e.target.value as CounsellingMode)}
               className="text-sm border-slate-200 rounded-md bg-slate-50 text-slate-700 py-1.5 px-3"
             >
-              <option value="NORMAL">Normal Mode</option>
-              <option value="PREPARATION">Conversation Prep</option>
-              <option value="BOUNDARY">Boundary Guidance</option>
-              <option value="DECISION">Decision Support</option>
+              {MODE_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label} ({option.tagline})
+                </option>
+              ))}
             </select>
             <Button 
               variant="outline" 
@@ -250,6 +304,16 @@ export function ChatInterface({
               {reviewRequested ? 'Help Requested' : 'Request A Human Help Now'}
             </Button>
           </div>
+        </div>
+
+        {/* What the chosen mode actually does, in the member's own terms.
+            A mode that changes how their situation is answered should not be
+            a word in a dropdown they have to guess at. */}
+        <div
+          id="counselling-mode-description"
+          className="bg-white px-4 pb-3 -mt-1 text-xs text-slate-500 border-b border-slate-200"
+        >
+          {MODE_OPTIONS.find((option) => option.id === mode)?.description}
         </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-6">

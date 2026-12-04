@@ -117,7 +117,7 @@ beforeAll(async () => {
   plainStaff = await createUser('plain', 'STAFF')
   await setGrantedPages({
     userId: grantedStaff.id,
-    pageKeys: ['knowledge-review'],
+    pageKeys: ['knowledge-submissions'],
     actorId: admin.id,
   })
 })

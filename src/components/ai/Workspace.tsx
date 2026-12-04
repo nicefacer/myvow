@@ -139,11 +139,25 @@ interface ChatMessage {
   structured?: StructuredResponse | null
 }
 
+/**
+ * The three counselling modes the Scripture Intelligence Engine defines
+ * (src/lib/sie/modes.ts).
+ *
+ * Labels are duplicated here rather than imported, because that module
+ * carries the prompt instructions and the safety floor and none of it
+ * belongs in a client bundle. A test asserts this list agrees with the
+ * engine's, so the duplication cannot drift silently.
+ *
+ * Replaced NORMAL / PREPARATION / BOUNDARY / DECISION. Preparing for a
+ * conversation, setting a boundary and weighing a decision are now needs the
+ * assistant reads from the conversation in every mode, rather than postures
+ * the member has to select first -- see the starters below, which still name
+ * all three in the member's own words.
+ */
 const MODES = [
-  { id: 'NORMAL', label: 'Standard guidance' },
-  { id: 'PREPARATION', label: 'Preparing for a conversation' },
-  { id: 'BOUNDARY', label: 'Setting a boundary' },
-  { id: 'DECISION', label: 'Weighing a decision' },
+  { id: 'INTEGRATED', label: 'Integrated counselling' },
+  { id: 'CLINICAL', label: 'Clinical counselling' },
+  { id: 'BIBLICAL', label: 'Biblical counselling' },
 ] as const
 
 const STARTERS = [
@@ -195,7 +209,7 @@ export function Workspace({
   const [model, setModel] = useState(modelOptions('')[0].model)
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [mode, setMode] = useState<string>('NORMAL')
+  const [mode, setMode] = useState<string>('INTEGRATED')
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // The safety lock. On this surface the app IS the chat, so locking the
   // conversation locks everything the user can reach.
@@ -250,7 +264,15 @@ export function Workspace({
       }
       if (!res.ok || !data) throw new Error('load failed')
       setModel(data.conversation.model)
-      setMode(data.conversation.mode)
+      // A thread opened before the three counselling modes existed holds
+      // NORMAL, PREPARATION, BOUNDARY or DECISION. The server reads those
+      // correctly (resolveMode maps them to INTEGRATED); the selector has no
+      // option for them and would render blank, so normalise for display.
+      setMode(
+        MODES.some((option) => option.id === data.conversation.mode)
+          ? data.conversation.mode
+          : 'INTEGRATED'
+      )
       setMessages(
         (data.conversation.messages ?? []).map((m: ChatMessage & { structured?: unknown }) => ({
           id: m.id,

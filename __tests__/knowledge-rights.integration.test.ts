@@ -41,7 +41,7 @@ process.env.DATABASE_URL = testDatabaseUrl()
 const { PrismaClient } = require('@prisma/client')
 const owner = require('@/lib/knowledge/owner')
 const rights = require('@/lib/knowledge/rights')
-const review = require('@/lib/knowledge/review')
+const review = require('@/lib/knowledge/submission-review')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const prisma = new PrismaClient()

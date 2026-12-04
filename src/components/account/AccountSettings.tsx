@@ -22,6 +22,7 @@ import { DeleteAccountCard } from '@/components/account/DeleteAccountCard'
 import { ContactAddressForm } from '@/components/account/ContactAddressForm'
 import { NotificationPreferences } from '@/components/notifications/NotificationPreferences'
 import { BoostStore } from '@/components/account/BoostStore'
+import { CorpusChoices } from '@/components/knowledge/CorpusChoices'
 
 /**
  * Shared account settings body used by every role dashboard, so profile,
@@ -291,6 +292,21 @@ export async function AccountSettings({
           stale={evalConsent.stale}
         />
       </section>
+
+      {/* Fellowship libraries ------------------------------------------ */}
+      {/*
+        Which contributed libraries this member's companion may draw on. Here
+        rather than in a role dashboard for the same reason BoostStore is:
+        this component is shared by the client, staff, ambassador and coach
+        dashboards, so one mount reaches all four.
+
+        Not gated on role or on church membership. It reads
+        /api/knowledge/my-corpus, which resolves the caller's own subject and
+        returns only their own configuration, and it renders nothing at all
+        when no library exists yet -- so a deployment with no denomination
+        seeded shows no section rather than an empty one.
+      */}
+      <CorpusChoices />
 
       {/* Notifications ------------------------------------------------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">

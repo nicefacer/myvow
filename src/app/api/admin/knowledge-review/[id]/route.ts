@@ -13,12 +13,12 @@ import {
   recordReviewDecision,
   ReviewDecisionError,
   type ReviewDecision,
-} from '@/lib/knowledge/review'
+} from '@/lib/knowledge/submission-review'
 
 const DECISIONS: ReviewDecision[] = ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED']
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const actorId = await adminPageActorFrom(await getServerSession(authOptions), 'knowledge-review')
+  const actorId = await adminPageActorFrom(await getServerSession(authOptions), 'knowledge-submissions')
   if (!actorId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await context.params

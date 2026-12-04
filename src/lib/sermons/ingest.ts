@@ -8,7 +8,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import { ownerForChurch } from '@/lib/knowledge/owner'
-import { initialReviewStatus } from '@/lib/knowledge/review'
+import { initialReviewStatus } from '@/lib/knowledge/submission-review'
 import type { SermonSourceType } from '@prisma/client'
 import { validateSermonAttestation, SERMON_TERMS_VERSION } from '@/lib/sermons/attestation'
 import { objectKeyFor, type BlobPort } from '@/lib/storage/blob'

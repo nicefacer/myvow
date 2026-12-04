@@ -12,6 +12,6 @@ import { requireAdminPage } from '@/lib/admin-pages/access'
  * route added later is guarded without anyone remembering to guard it.
  */
 export default async function KnowledgeReviewLayout({ children }: { children: ReactNode }) {
-  await requireAdminPage('knowledge-review')
+  await requireAdminPage('knowledge-submissions')
   return <>{children}</>
 }

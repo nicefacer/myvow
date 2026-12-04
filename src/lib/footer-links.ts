@@ -71,6 +71,7 @@ export const FOOTER_LINKS: Readonly<
     { href: coachSiteUrl(), label: 'Find Marriage Coach' },
   ],
   resources: [
+    { href: '/help', label: 'Help Center' },
     { href: '/shop', label: 'Shop' },
     // The assistant lives on its own subdomain, so this is absolute rather
     // than a relative path -- the same shape as the coach link above.

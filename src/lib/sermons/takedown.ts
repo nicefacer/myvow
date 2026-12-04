@@ -14,9 +14,17 @@
  * Deliberately tolerant of a missing blob object. An object already gone --
  * deleted by hand, or a takedown retried after a partial failure -- must not
  * block the rest of the purge.
+ *
+ * A published sermon is withdrawn from the comparison corpus here too. That
+ * corpus does not hold a copy of the transcript -- a sermon-backed
+ * TheologicalSource points at document_chunks rather than duplicating them,
+ * exactly so there is no second copy for this function to miss -- but the
+ * source row itself has to stop being a READY source, or a church's own source
+ * list goes on listing a sermon that no longer exists.
  */
 import { prisma } from '@/lib/prisma'
 import { keyBelongsTo, type BlobPort } from '@/lib/storage/blob'
+import { withdrawSourcesForSermon } from '@/lib/theology/sources'
 
 
 export async function takedownSermon(input: {
@@ -41,6 +49,16 @@ export async function takedownSermon(input: {
       takedownReason: input.reason.slice(0, 500),
       takedownRequester: input.requester.slice(0, 200),
     },
+  })
+
+  // Withdrawn from the comparison corpus at the same moment, for the same
+  // reason the status change comes first: a taken-down sermon must stop being
+  // reachable before the purge rather than after it. Retrieval already refuses
+  // a sermon that is not READY, so this closes the source list rather than a
+  // leak -- but a source list that lies is how the next leak gets written.
+  await withdrawSourcesForSermon({
+    sermonId: sermon.id,
+    reason: `Underlying sermon taken down: ${input.reason}`.slice(0, 500),
   })
 
   // Outstanding work is pointless now and would recreate what is being removed.

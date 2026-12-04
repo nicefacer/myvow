@@ -35,7 +35,19 @@ describe('ADMIN_PAGES', () => {
   // so a grant would hand the holder the team's salaries; the staff sidebar's
   // "My Payroll" was a different page from this one. Adding it back is for
   // whoever builds the version scoped to the signed-in person.
-  it('wires exactly the round-one pages and the review queue, and not payroll', () => {
+  // knowledge-review joined the wired list when the knowledge acquisition
+  // network shipped, for the reason chatrestore-cases is on it: its handlers
+  // gate on STAFF_ROLES, so the ADMIN floor on /api/admin would have made
+  // every STAFF branch of them unreachable, and the review of a rights grant
+  // is staff work by design.
+  //
+  // knowledge-submissions and knowledge-eval are the two queues this branch
+  // adds, and they are separate pages from knowledge-review rather than
+  // renamings of it: /admin/knowledge-review reads submissions awaiting
+  // indexing, /admin/knowledge reads contributed material, and each has its
+  // own API subtree. The keys differ because the uniqueness test above is
+  // what caught them sharing one.
+  it('wires exactly the round-one pages and the three knowledge queues, and not payroll', () => {
     expect(ADMIN_PAGES.filter((p) => p.wired).map((p) => p.key).sort())
       .toEqual([
         'beneficiaries',
@@ -43,6 +55,7 @@ describe('ADMIN_PAGES', () => {
         'events',
         'knowledge-eval',
         'knowledge-review',
+        'knowledge-submissions',
         'reports',
       ])
     expect(adminPageByKey('payroll')?.wired).toBe(false)
@@ -54,7 +67,7 @@ describe('ADMIN_PAGES', () => {
   // grant that opens nothing and whose removal closes nothing.
   it('enforces a grant on exactly the pages whose guards ask for one', () => {
     expect(ADMIN_PAGES.filter((p) => p.grantEnforced).map((p) => p.key).sort())
-      .toEqual(['beneficiaries', 'events', 'knowledge-eval', 'knowledge-review', 'reports'])
+      .toEqual(['beneficiaries', 'events', 'knowledge-eval', 'knowledge-submissions', 'reports'])
   })
   // The list above is a claim about code that lives elsewhere, and a list can
   // be edited to say anything. This reads the guard off disk instead: a page

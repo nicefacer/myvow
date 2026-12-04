@@ -1,214 +1,280 @@
 /**
- * Withdrawing a grant, sweeping expired ones, and working the review queue.
+ * The human stage this pipeline has and the sermon pipeline does not.
  *
- * The three operations that make the two indexing gates mean something. A
- * grant that expires while its passages stay searchable is the failure this
- * file exists to prevent: the gate would be enforced for new passages and
- * quietly ignored for every one already written.
+ * Material arriving from outside the platform is read by a person before a
+ * line of it is processed. Three reasons, in order of how much they cost if
+ * skipped:
  *
- * Purging goes through takedownSermon rather than deleting rows here. That
- * path already removes the passages, the embeddings, the extracted text and
- * the stored file, and keeps the tombstone -- which sermon, whose library,
- * when, why, who asked. Reimplementing it would be a second answer to "what
- * does removal mean", and the two would drift.
+ *   1. Rights. A grant is a claim, and the commonest failure in an archive is
+ *      an honest one: a congregation that believes it holds a visiting
+ *      preacher's sermon because it owns the tape. Reading the grant beside
+ *      the material is the only way to catch it, and after indexing is too
+ *      late.
+ *   2. Attribution. "Identify the author" means a person, not a field with
+ *      text in it. "Brother Smith" is not an identification, and a corpus
+ *      that quotes it as one is making a claim about somebody it cannot name.
+ *   3. Cost. Transcription is paid for per recording. Reviewing first means
+ *      nothing unusable is ever transcribed.
+ *
+ * Accepting a resource is therefore the act that spends money and makes
+ * material citable, and it is a decision a named staff member takes. What they
+ * write is shown to the contributor verbatim.
  *
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { prisma } from '@/lib/prisma'
-import { takedownSermon } from '@/lib/sermons/takedown'
-import { type BlobPort } from '@/lib/storage/blob'
+import type { ResourceStatus } from '@prisma/client'
+import { advanceResource } from '@/lib/knowledge/timeline'
+import { firstStageFor } from '@/lib/knowledge/resource-status'
 
-export type ReviewDecision = 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED'
-
-/**
- * Whether a new upload waits for a reviewer, decided by who is uploading.
- *
- * CHURCH uploads are approved on arrival. A congregation uploading its own
- * preaching is the one path where the uploader IS the rights holder of the
- * material: it is their pulpit, their preacher, and under the per-library
- * boundary it never leaves the congregation that heard it preached. Queueing
- * it would put a MyVow administrator between a church and its own sermons
- * every week, which is a real cost paid for a risk that is largely absent --
- * and it was the behaviour churches already had.
- *
- * INSTITUTION and INDIVIDUAL uploads wait. These are the paths where the
- * copyright assertion is least verifiable: a seminary uploading a faculty
- * lecture may hold the rights, and a person uploading a book they bought does
- * not, and nothing in the upload distinguishes them. Open question 1 in
- * docs/superpowers/plans/2026-11-14-multi-tradition-knowledge-platform.md is
- * about exactly this, and review is the part of the answer that does not need
- * counsel first.
- *
- * What review does NOT do, in either case, is move responsibility. The terms
- * say so in those words, and auto-approving a church changes nothing about
- * who carries a copyright claim: the uploader does.
- */
-export function initialReviewStatus(
-  ownerKind: 'CHURCH' | 'INSTITUTION' | 'INDIVIDUAL'
-): 'APPROVED' | 'PENDING_REVIEW' {
-  return ownerKind === 'CHURCH' ? 'APPROVED' : 'PENDING_REVIEW'
+export interface SubmitResult {
+  ok: boolean
+  reason?: 'NOT_YOURS' | 'WRONG_STATUS' | 'NOT_VERIFIED' | 'NO_GRANT' | 'NO_AUTHOR'
 }
 
 /**
- * Withdraws a grant and removes everything derived from the document.
+ * The contributor submits a draft for review.
  *
- * The grant row SURVIVES, deliberately, as the sermon attestation survives a
- * takedown: it is the evidence of who authorised what, which is exactly what
- * is needed after a removal rather than before it.
+ * Re-checks the two preconditions createResource enforced, because a draft can
+ * be edited after it is created and the checks must hold at the moment it
+ * enters the queue rather than at the moment it was first written.
  */
-export async function withdrawRightsGrant(input: {
-  documentId: string
-  reason: string
-  requester: string
-  blob: BlobPort
-}): Promise<void> {
-  const grant = await prisma.documentRightsGrant.findUnique({
-    where: { documentId: input.documentId },
-    select: { id: true, withdrawnAt: true },
-  })
-  if (!grant) throw new Error('That document has no rights grant to withdraw.')
-
-  if (!grant.withdrawnAt) {
-    await prisma.documentRightsGrant.update({
-      where: { id: grant.id },
-      data: { withdrawnAt: new Date(), withdrawnReason: input.reason.slice(0, 500) },
-    })
-  }
-
-  // Marked first, so nothing can be indexed between the two steps, then
-  // purged. Running on an already-withdrawn grant is deliberate: it is how a
-  // purge that failed halfway is finished.
-  await takedownSermon({
-    sermonId: input.documentId,
-    reason: input.reason,
-    requester: input.requester,
-    blob: input.blob,
-  })
-}
-
-/**
- * Purges documents whose grant has expired or been withdrawn but which still
- * hold passages.
- *
- * Run from the cron beside the other sweeps. Expiry is a date passing, not an
- * event anybody fires, so without this a grant would lapse and its passages
- * would stay searchable until somebody noticed.
- */
-export async function sweepLapsedGrants(input: {
-  blob: BlobPort
-  max?: number
-}): Promise<{ purged: number; failed: number }> {
-  const lapsed = await prisma.documentRightsGrant.findMany({
-    where: {
-      OR: [{ withdrawnAt: { not: null } }, { expiresAt: { lte: new Date() } }],
-      // Only documents that still have something to remove. A document purged
-      // on a previous sweep is left alone rather than taken down twice.
-      document: { status: { not: 'TAKEN_DOWN' } },
+export async function submitForReview(input: {
+  resourceId: string
+  contributorId: string
+  userId: string
+}): Promise<SubmitResult> {
+  const resource = await prisma.knowledgeResource.findFirst({
+    where: { id: input.resourceId, contributorId: input.contributorId },
+    select: {
+      id: true,
+      status: true,
+      contributor: { select: { status: true } },
+      grants: { where: { supersededAt: null }, select: { id: true } },
+      authorships: { select: { id: true } },
     },
-    select: { documentId: true, withdrawnAt: true, expiresAt: true },
-    take: input.max ?? 50,
   })
-
-  let purged = 0
-  let failed = 0
-  for (const grant of lapsed) {
-    try {
-      await withdrawRightsGrant({
-        documentId: grant.documentId,
-        reason: grant.withdrawnAt ? 'Rights grant withdrawn.' : 'Rights grant expired.',
-        requester: 'system:rights-sweep',
-        blob: input.blob,
-      })
-      purged += 1
-    } catch (err) {
-      // Logged by failure shape only: a rights error must not put a document
-      // title or an uploader into the logs.
-      console.error('[rights] sweep could not purge a document', err instanceof Error ? err.name : typeof err)
-      failed += 1
-    }
+  if (!resource) return { ok: false, reason: 'NOT_YOURS' }
+  if (resource.contributor.status !== 'VERIFIED') return { ok: false, reason: 'NOT_VERIFIED' }
+  if (resource.status !== 'DRAFT' && resource.status !== 'NEEDS_CHANGES') {
+    return { ok: false, reason: 'WRONG_STATUS' }
   }
-  return { purged, failed }
+  if (resource.grants.length === 0) return { ok: false, reason: 'NO_GRANT' }
+  if (resource.authorships.length === 0) return { ok: false, reason: 'NO_AUTHOR' }
+
+  const moved = await advanceResource({
+    resourceId: resource.id,
+    to: 'SUBMITTED',
+    actor: 'CONTRIBUTOR',
+    actorUserId: input.userId,
+    expect: resource.status,
+  })
+  return moved.ok ? { ok: true } : { ok: false, reason: 'WRONG_STATUS' }
 }
 
-/**
- * Records a reviewer's decision.
- *
- * A rejection must carry a reason. The database enforces it too, but the
- * message here is the one a reviewer reads, and "reason required" is more
- * useful than a constraint violation.
- */
-/**
- * Raised when the reviewer's own input is wrong, as against the operation
- * failing.
- *
- * A distinct type rather than a plain Error so a caller can tell the two apart
- * without reading the message. Matching on text looked equivalent and was not:
- * Prisma puts a listing of the surrounding source into its own error messages,
- * so the excerpt of this very check -- "needs a reason" and all -- appeared
- * inside the message for an unrelated database failure, and a route keyed on
- * those words reported a server fault as the reviewer's mistake.
- */
-export class ReviewDecisionError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'ReviewDecisionError'
-  }
+/** Staff claim a submission. Visible to the contributor as "under review". */
+export async function claimForReview(input: {
+  resourceId: string
+  staffUserId: string
+}): Promise<boolean> {
+  const moved = await advanceResource({
+    resourceId: input.resourceId,
+    to: 'UNDER_REVIEW',
+    actor: 'STAFF',
+    actorUserId: input.staffUserId,
+    expect: 'SUBMITTED',
+    data: { reviewedByUserId: input.staffUserId },
+  })
+  return moved.ok
 }
 
-export async function recordReviewDecision(input: {
-  documentId: string
+export type ReviewDecision = 'ACCEPT' | 'NEEDS_CHANGES' | 'REJECT'
+
+export type DecideResult =
+  | { ok: true; status: ResourceStatus; queuedJob: 'TRANSCRIBE' | 'EMBED' | null }
+  | { ok: false; reason: 'UNKNOWN' | 'WRONG_STATUS' | 'NEEDS_NOTE' }
+
+/**
+ * Records the reviewer's decision and, on acceptance, queues the work.
+ *
+ * NEEDS_CHANGES and REJECT both require a note. A refusal with no reason is
+ * the worst outcome available here: the contributor has handed over something
+ * they value, and "no" with no explanation reads as a judgement on the
+ * material and sometimes on them. ACCEPT does not require one, because the
+ * acceptance itself is the message.
+ *
+ * On acceptance the resource moves to its first machine stage and a job is
+ * queued for it: audio transcribes, text goes straight to embedding. Queued
+ * after the status move rather than before, so a job never exists for a
+ * resource that did not move.
+ */
+export async function decideReview(input: {
+  resourceId: string
+  staffUserId: string
   decision: ReviewDecision
-  reviewerUserId: string
   note?: string | null
-}): Promise<void> {
+}): Promise<DecideResult> {
   const note = input.note?.trim() || null
-  if (input.decision !== 'APPROVED' && !note) {
-    throw new ReviewDecisionError(
-      'Rejecting or returning a document needs a reason the uploader can act on.'
-    )
+  if ((input.decision === 'NEEDS_CHANGES' || input.decision === 'REJECT') && !note) {
+    return { ok: false, reason: 'NEEDS_NOTE' }
   }
 
-  await prisma.knowledgeDocument.update({
-    where: { id: input.documentId },
-    data: {
-      reviewStatus: input.decision,
-      reviewedByUserId: input.reviewerUserId,
-      reviewedAt: new Date(),
-      reviewNote: note?.slice(0, 500) ?? null,
-    },
+  const resource = await prisma.knowledgeResource.findUnique({
+    where: { id: input.resourceId },
+    select: { id: true, status: true, sourceType: true },
   })
+  if (!resource) return { ok: false, reason: 'UNKNOWN' }
+  if (resource.status !== 'SUBMITTED' && resource.status !== 'UNDER_REVIEW') {
+    return { ok: false, reason: 'WRONG_STATUS' }
+  }
+
+  if (input.decision !== 'ACCEPT') {
+    const to: ResourceStatus = input.decision === 'REJECT' ? 'REJECTED' : 'NEEDS_CHANGES'
+    const moved = await advanceResource({
+      resourceId: resource.id,
+      to,
+      actor: 'STAFF',
+      actorUserId: input.staffUserId,
+      note,
+      expect: resource.status,
+      data: { reviewedByUserId: input.staffUserId, reviewedAt: new Date(), reviewNote: note },
+    })
+    return moved.ok ? { ok: true, status: to, queuedJob: null } : { ok: false, reason: 'WRONG_STATUS' }
+  }
+
+  const accepted = await advanceResource({
+    resourceId: resource.id,
+    to: 'ACCEPTED',
+    actor: 'STAFF',
+    actorUserId: input.staffUserId,
+    note,
+    expect: resource.status,
+    data: { reviewedByUserId: input.staffUserId, reviewedAt: new Date(), reviewNote: note },
+  })
+  if (!accepted.ok) return { ok: false, reason: 'WRONG_STATUS' }
+
+  const stage = firstStageFor(resource.sourceType)
+  // DOCUMENT resources cannot be accepted today: the intake refuses them, so
+  // EXTRACTING is unreachable here. Left in the mapping rather than special
+  // cased, so that implementing extraction is one job kind and not a rewrite.
+  const kind = stage === 'TRANSCRIBING' ? 'TRANSCRIBE' : stage === 'CHUNKING' ? 'EMBED' : null
+
+  const moved = await advanceResource({
+    resourceId: resource.id,
+    to: stage,
+    actor: 'SYSTEM',
+    expect: 'ACCEPTED',
+  })
+  if (!moved.ok) return { ok: true, status: 'ACCEPTED', queuedJob: null }
+
+  if (kind) await prisma.resourceJob.create({ data: { resourceId: resource.id, kind } })
+  return { ok: true, status: stage, queuedJob: kind }
 }
 
-/** What a reviewer needs to see, for one owner's queue. */
-export async function pendingReviewQueue(input: { ownerId?: string; max?: number }) {
-  return prisma.knowledgeDocument.findMany({
-    where: {
-      reviewStatus: 'PENDING_REVIEW',
-      ...(input.ownerId ? { ownerId: input.ownerId } : {}),
-    },
-    orderBy: { createdAt: 'asc' },
-    take: input.max ?? 50,
+export interface ReviewQueueRow {
+  resourceId: string
+  title: string
+  contributorName: string
+  contributorKind: string
+  contributorStatus: string
+  denominationName: string
+  resourceType: string
+  sourceType: string
+  status: ResourceStatus
+  authorNames: string[]
+  submittedAt: Date | null
+  grant: {
+    licenseKind: string
+    rightsBasis: string
+    grantedByName: string
+    grantedByTitle: string | null
+    allowModelTraining: boolean
+    allowCommercialUse: boolean
+    attributionText: string
+  } | null
+}
+
+/**
+ * The review queue, oldest submission first.
+ *
+ * The grant is included in the list rather than behind a click, because the
+ * grant is what the reviewer is reviewing. A queue that showed titles and
+ * contributors would invite a decision made on the title.
+ */
+export async function reviewQueue(opts: { limit?: number } = {}): Promise<ReviewQueueRow[]> {
+  const rows = await prisma.knowledgeResource.findMany({
+    where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
+    orderBy: { updatedAt: 'asc' },
+    take: Math.min(opts.limit ?? 50, 200),
     select: {
       id: true,
       title: true,
-      author: true,
-      kind: true,
+      resourceType: true,
       sourceType: true,
-      createdAt: true,
-      owner: { select: { id: true, kind: true, displayName: true } },
-      // The reviewer sees exactly what the uploader accepted, and when. That
-      // is the evidence the decision is being made against.
-      rightsGrant: {
+      status: true,
+      updatedAt: true,
+      contributor: { select: { displayName: true, kind: true, status: true } },
+      denomination: { select: { name: true } },
+      authorships: {
+        orderBy: { ordinal: 'asc' },
+        select: { author: { select: { displayName: true } } },
+      },
+      grants: {
+        where: { supersededAt: null },
         select: {
-          rightsHolder: true,
-          permittedUses: true,
-          aiProcessingPermitted: true,
-          expiresAt: true,
-          termsVersion: true,
-          agreedAt: true,
-          grantedByUserId: true,
+          licenseKind: true,
+          rightsBasis: true,
+          grantedByName: true,
+          grantedByTitle: true,
+          allowModelTraining: true,
+          allowCommercialUse: true,
+          attributionText: true,
         },
       },
     },
   })
+
+  return rows.map((row) => ({
+    resourceId: row.id,
+    title: row.title,
+    contributorName: row.contributor.displayName,
+    contributorKind: row.contributor.kind,
+    contributorStatus: row.contributor.status,
+    denominationName: row.denomination.name,
+    resourceType: row.resourceType,
+    sourceType: row.sourceType,
+    status: row.status,
+    authorNames: row.authorships.map((a) => a.author.displayName),
+    submittedAt: row.updatedAt,
+    grant: row.grants[0] ?? null,
+  }))
+}
+
+/**
+ * Verifies, suspends or refuses a contributor.
+ *
+ * Verification is what unlocks submission, so it is a deliberate act with a
+ * note attached. Suspension keeps everything the contributor has -- their
+ * material stops being served because searchKnowledge requires a VERIFIED
+ * contributor, and starts again if the suspension is lifted -- which is what a
+ * rights dispute actually needs: stop serving without destroying.
+ */
+export async function setContributorStatus(input: {
+  contributorId: string
+  status: 'VERIFIED' | 'SUSPENDED' | 'PENDING' | 'WITHDRAWN'
+  staffUserId: string
+  note?: string | null
+}): Promise<boolean> {
+  const note = input.note?.trim() || null
+  if (input.status !== 'VERIFIED' && !note) return false
+  const updated = await prisma.knowledgeContributor.updateMany({
+    where: { id: input.contributorId },
+    data: {
+      status: input.status,
+      statusNote: note,
+      verifiedAt: input.status === 'VERIFIED' ? new Date() : null,
+      verifiedByUserId: input.staffUserId,
+    },
+  })
+  return updated.count > 0
 }
