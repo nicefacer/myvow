@@ -308,3 +308,98 @@ describe('being in the sermon shields nothing', () => {
     expect(result.violations[0].echoesSermon).toBeUndefined()
   })
 })
+
+/**
+ * A sermon source gets the scripture treatment.
+ *
+ * The schema enum stops a fabricated sermon being generated; this is the
+ * second line, for the same reason the corpus check sits behind the citation
+ * enum. "Never attribute teachings to preachers who never made them" was a
+ * prompt instruction only, and a prompt instruction is not a guarantee.
+ */
+describe('sermon sources', () => {
+  const RETRIEVED = ['Covenant Love by Pastor Ade', 'Hope in Romans 8:28 by Pastor Ade']
+
+  const judgeSermons = (response: Record<string, unknown>, sermonSources = RETRIEVED) =>
+    verifyResponse({ response, allowlist: ALLOW, verses, sermonSources })
+
+  it('passes a sermon this turn actually retrieved', () => {
+    expect(judgeSermons({ sermon_sources: ['Covenant Love by Pastor Ade'] }).ok).toBe(true)
+  })
+
+  it('flags a sermon this turn did not retrieve', () => {
+    const result = judgeSermons({ sermon_sources: ['A Sermon Nobody Preached by Pastor Ade'] })
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].kind).toBe('unlisted_sermon_source')
+    expect(result.violations[0].field).toBe('sermon_sources.0')
+  })
+
+  // A real preacher's name attached to a sermon they never gave is the exact
+  // misattribution the requirement names, and it is the likeliest shape of it.
+  it('flags a real preacher cited for a sermon that was not retrieved', () => {
+    expect(judgeSermons({ sermon_sources: ['Covenant Love by Pastor Someone Else'] }).ok).toBe(false)
+  })
+
+  // Fails closed, like the citation allowlist: no retrieval means nothing
+  // citable, not everything citable.
+  it('flags every source when no sermon was retrieved', () => {
+    const result = verifyResponse({
+      response: { sermon_sources: ['Covenant Love by Pastor Ade'] },
+      allowlist: ALLOW,
+      verses,
+    })
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].kind).toBe('unlisted_sermon_source')
+  })
+
+  it('passes an empty list', () => {
+    expect(judgeSermons({ sermon_sources: [] }).ok).toBe(true)
+  })
+
+  // A sermon title is not a claim about what a verse says. It came from the
+  // church's own corpus, already screened, and the exact match against
+  // retrieval vouches for it far more strongly than a citation scan could --
+  // which would otherwise drop a legitimately titled sermon.
+  it('does not judge a retrieved sermon title as a citation', () => {
+    expect(judgeSermons({ sermon_sources: ['Hope in Romans 8:28 by Pastor Ade'] }).ok).toBe(true)
+  })
+
+  it('keeps the sound source and drops only the invented one', () => {
+    const response = {
+      sermon_sources: ['Covenant Love by Pastor Ade', 'Invented Sermon by Pastor Ade'],
+      next_steps: ['Pray together tonight.'],
+    }
+    const result = judgeSermons(response)
+    const clean = sanitiseResponse(response, result.violations, ALLOW) as typeof response
+    expect(clean.sermon_sources).toEqual(['Covenant Love by Pastor Ade'])
+    expect(clean.next_steps).toEqual(['Pray together tonight.'])
+  })
+
+  // The guidance is what the member came for; an invented source is not a
+  // reason to throw the answer away.
+  it('leaves the rest of the turn standing', () => {
+    const response = {
+      sermon_sources: ['Invented Sermon by Pastor Ade'],
+      biblical_principle: 'Love is patient.',
+      scripture_references: ['Ephesians 5:25'],
+    }
+    const result = judgeSermons(response)
+    const clean = sanitiseResponse(response, result.violations, ALLOW) as typeof response
+    expect(clean.sermon_sources).toEqual([])
+    expect(clean.biblical_principle).toBe('Love is patient.')
+    expect(clean.scripture_references).toEqual(['Ephesians 5:25'])
+  })
+})
+
+// The two new prose sections are rendered to the member, so they are scanned
+// like every other rendered field.
+describe('the new guidance sections are scanned', () => {
+  it.each([
+    ['pastoral_considerations', { pastoral_considerations: ['Weigh what Genesis 3:16 implies here.'] }],
+    ['further_study', { further_study: ['Sit with Malachi 2:16 this week.'] }],
+  ])('catches an unlisted citation in %s', (_label, response) => {
+    const result = judge(response as Record<string, unknown>)
+    expect(result.ok).toBe(false)
+    expect(result.violations[0].kind).toBe('unlisted_citation')
+  })
+})

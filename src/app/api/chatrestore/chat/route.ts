@@ -12,7 +12,7 @@ import { lockConversationForSafety } from '@/lib/panic';
 import { buildBiblicalContextBlock } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
-import { buildSermonGrounding } from '@/lib/sermons/grounding';
+import { buildSermonGrounding, sermonSourceLabels } from '@/lib/sermons/grounding';
 import { comparisonContextForChat } from '@/lib/theology/chat';
 import { reachFor } from '@/lib/knowledge/reach';
 import { searchKnowledge, type KnowledgeHit } from '@/lib/knowledge/search';
@@ -53,7 +53,11 @@ import { prismaElevated } from '@/lib/db-elevated';
 // in a follow-up.
 import type { AiContextClass } from '@prisma/client';
 import { NextResponse } from 'next/server';
-import { SYSTEM_PROMPT_CONFIG, wrapScriptureContext } from '@/lib/ai-prompt-config';
+import {
+  SYSTEM_PROMPT_CONFIG,
+  audienceInstructionFor,
+  wrapScriptureContext,
+} from '@/lib/ai-prompt-config';
 import { applyEscalationCategory } from '@/lib/crisis-lock';
 import { recordModelDetectedCrisis } from '@/lib/safety';
 import { checkInPromptContext } from '@/lib/weekly-check-in';
@@ -396,6 +400,10 @@ export async function POST(req: Request) {
     // corpus is empty, or they belong to no church.
     let sermonGrounding: string | null = null;
     let sermonTextForTurn = '';
+    // The sermons this turn may name. Narrows the schema's sermon_sources enum
+    // and is checked again by the verifier, so a sermon nobody preached cannot
+    // be generated and cannot survive if it is.
+    let sermonLabels: string[] = [];
     let doctrinalGuidance = '';
     let comparisonGrounding: string | null = null;
     // The member's church tradition, when they have one. Reaches SIE as
@@ -431,6 +439,7 @@ export async function POST(req: Request) {
           // only what a member may be shown.
           const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
+          sermonLabels = sermonSourceLabels(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
 
@@ -625,7 +634,12 @@ approved blocks.
     // Predictive Escalation Engine: sentence velocity, sentiment decay, and punctuation distress
     const predictiveEscalation = analyzePredictiveEscalation(messages);
 
+    // Immediately after the base prompt and before everything else: it says who
+    // the answer is for, and a coach reading a prayer for their own marriage was
+    // the cost of leaving it out. Empty for a member's own thread.
     const systemPrompt = `${SYSTEM_PROMPT_CONFIG.system_instruction}
+
+${audienceInstructionFor(contextClass)}
 
 ${modeInstruction}
 
@@ -794,7 +808,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       // Qwen3.6-35B-A3B on Together AI: the full-guidance SKU. This is the reply
       // a woman in crisis reads, so it is the larger model, not the triage one.
       model: restoreModel(RESTORE_70B),
-      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls),
+      schema: covenantResponseSchemaFor(scriptureAllowlist, web.urls, sermonLabels),
       // Pinned, not left to the provider default. Without strict decoding the
       // allowlist enum stops constraining generation at all. The Together
       // provider keeps the 'openai' provider id (see src/lib/ai/together.ts),
@@ -834,6 +848,7 @@ ${predictiveEscalation.flagged ? PREDICTIVE_ESCALATION_INSTRUCTION : ''}`;
       allowlist: scriptureAllowlist,
       lookupVerses,
       sermonText: sermonTextForTurn,
+      sermonSources: sermonLabels,
     });
 
     for (const event of outcome.events) {

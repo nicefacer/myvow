@@ -104,6 +104,7 @@ export default async function MyVowAISessionPage() {
       conversationId={resumed.id ?? undefined}
       initialMessages={resumed.messages}
       locked={resumed.closed}
+      contextClass={defaultContextClassFor(user.role)}
     />
   )
 }

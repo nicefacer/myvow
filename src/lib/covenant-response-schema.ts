@@ -89,6 +89,37 @@ export const webSourceSchema = z.object({
   url: z.string(),
 })
 
+/**
+ * Optional here, like web_sources and for the same reason: scripted crisis,
+ * firewall and upgrade turns are authored by us, carry none of this, and are
+ * built with Pick<CovenantResponse, ...>. covenantResponseSchemaFor makes all
+ * three required for a generated turn.
+ */
+const generatedOnlySections = {
+  /**
+   * What whoever reads this should weigh before acting -- the tension in the
+   * situation, what is at stake, what makes it delicate. Advice without this
+   * reads as a verdict; a counselling answer is meant to help someone think,
+   * not hand them a conclusion.
+   */
+  pastoral_considerations: z.array(z.string()).optional(),
+  /**
+   * Where to go deeper: a passage supplied this turn, or a sermon named in
+   * sermon_sources. Never a book, author or teaching nobody supplied -- an
+   * invented reading list is the same fabrication as an invented verse.
+   */
+  further_study: z.array(z.string()).optional(),
+  /**
+   * The sermons from the member's own church that this answer drew on.
+   *
+   * Attribution used to live only in prose, on the model's good behaviour:
+   * grounding.ts asked for it, and nothing checked it. A sermon cited here is
+   * checked twice -- narrowed to this turn's retrieval by the enum in
+   * covenantResponseSchemaFor, then matched against it again by the verifier.
+   */
+  sermon_sources: z.array(z.string()).optional(),
+}
+
 export const covenantResponseSchema = z.object({
   acknowledgement: z.string(),
   situation_summary: z.string(),
@@ -127,6 +158,7 @@ export const covenantResponseSchema = z.object({
   handoff: handoffSchema.optional(),
   agreements: z.array(agreementSchema).optional(),
   web_sources: z.array(webSourceSchema).optional(),
+  ...generatedOnlySections,
 })
 
 export type CovenantResponse = z.infer<typeof covenantResponseSchema>
@@ -145,7 +177,11 @@ export type CovenantResponse = z.infer<typeof covenantResponseSchema>
  * crisis and firewall turns are authored by us, not generated, and are not
  * subject to this check.
  */
-export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[] = []) {
+export function covenantResponseSchemaFor(
+  allowlist: string[],
+  webUrls: string[] = [],
+  sermonLabels: string[] = []
+) {
   // The web sources get the scripture treatment: the only URLs that can be
   // generated are the ones this turn's search actually fetched.
   const sources =
@@ -167,6 +203,16 @@ export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[]
     allowlist.length === 0
       ? z.array(z.string()).max(0)
       : z.array(z.enum(allowlist as [string, ...string[]]))
+
+  // Sermons get the same treatment as scripture and web pages, for the same
+  // reason: a sermon name the model composed rather than copied is a teaching
+  // attributed to a preacher who never gave it. An empty retrieval is the
+  // normal case -- most members belong to no church with a sermon corpus -- and
+  // the right shape for it is a field that can only ever be the empty array.
+  const sermons =
+    sermonLabels.length === 0
+      ? z.array(z.string()).max(0)
+      : z.array(z.enum(sermonLabels as [string, ...string[]]))
 
   return covenantResponseSchema.extend({
     scripture_references: references.describe(
@@ -200,6 +246,24 @@ export function covenantResponseSchemaFor(allowlist: string[], webUrls: string[]
       .describe('What the member clearly agreed to in their latest message. Usually empty.'),
     web_sources: sources.describe(
       'The pages from the web_context block that you relied on. Empty when there is no block or you used none.'
+    ),
+    // Required, not optional: a section the model may silently omit is a
+    // section that stops being written the moment the answer gets long.
+    pastoral_considerations: z
+      .array(z.string())
+      .describe(
+        'What this person should weigh before acting -- the tension in the situation, what is at stake, what makes it delicate. Never a verdict on what they should decide.'
+      ),
+    further_study: z
+      .array(z.string())
+      .describe(
+        'Where to go deeper: a passage supplied this turn, or a sermon you listed in sermon_sources. Never a book, author, or teaching that was not supplied to you.'
+      ),
+    sermon_sources: sermons.describe(
+      'The sermons from the member\'s own church that this answer drew on, copied exactly: ' +
+        (sermonLabels.length === 0
+          ? '(none retrieved this turn)'
+          : sermonLabels.join('; '))
     ),
   })
 }

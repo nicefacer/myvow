@@ -44,6 +44,7 @@ export default async function DashboardMyVowAIPage() {
         conversationId={resumed.id ?? undefined}
         initialMessages={resumed.messages}
         locked={resumed.closed}
+        contextClass={defaultContextClassFor(user.role)}
       />
     </div>
   )

@@ -37,6 +37,11 @@ export interface TurnInput {
   allowlist: string[]
   lookupVerses: (citations: Citation[]) => Promise<Map<string, string>>
   sermonText?: string
+  /**
+   * The sermon labels this turn retrieved. Omitted means none, and so nothing
+   * citable -- a turn that retrieved no sermon must not be able to name one.
+   */
+  sermonSources?: string[]
   /** Seam for testing the verifier-throws path. Defaults to the real verifier. */
   verifyImpl?: (input: VerifyInput) => VerifyResult
 }
@@ -69,6 +74,7 @@ export async function verifyAndSanitiseTurn(input: TurnInput): Promise<TurnResul
       allowlist: input.allowlist,
       verses,
       sermonText: input.sermonText,
+      sermonSources: input.sermonSources,
     })
 
     if (verdict.ok) {

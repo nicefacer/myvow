@@ -22,14 +22,49 @@
  */
 import type { SermonHit } from '@/lib/sermons/search'
 
+/**
+ * How one sermon is named wherever it is cited.
+ *
+ * This string is a citation handle, not a display nicety, and it has to be
+ * identical in three places: the enum the model's `sermon_sources` field is
+ * narrowed to, the attribution printed in the block below, and the set the
+ * verifier checks a cited source against. Built here so those three cannot
+ * drift -- a label the model is told to copy but the verifier does not
+ * recognise would silently drop every source a turn cited.
+ *
+ * No quotation marks around the title: the label has to survive being
+ * embedded in a JSON Schema enum and compared byte for byte, and a title in
+ * quotes inside a quoted string is one escaping bug away from never matching.
+ */
+function sermonLabel(hit: SermonHit): string {
+  return hit.preacher ? `${hit.sermonTitle} by ${hit.preacher}` : hit.sermonTitle
+}
+
+/**
+ * The sermons this turn may cite, one entry each.
+ *
+ * Retrieval returns chunks, so a single sermon commonly arrives several times;
+ * offering the model the same label twice invites it to cite it twice. Keyed
+ * on sermonId rather than the label, so two sermons that happen to share a
+ * title and preacher still collapse to the one citable name a reader could
+ * act on.
+ */
+export function sermonSourceLabels(hits: SermonHit[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const hit of hits) {
+    if (seen.has(hit.sermonId)) continue
+    seen.add(hit.sermonId)
+    out.push(sermonLabel(hit))
+  }
+  return out
+}
+
 export function buildSermonGrounding(hits: SermonHit[]): string | null {
   if (hits.length === 0) return null
 
   const passages = hits
-    .map((h, i) => {
-      const attribution = h.preacher ? `"${h.sermonTitle}" by ${h.preacher}` : `"${h.sermonTitle}"`
-      return `[${i + 1}] From ${attribution}:\n"${h.content}"`
-    })
+    .map((h, i) => `[${i + 1}] From ${sermonLabel(h)}:\n"${h.content}"`)
     .join('\n\n')
 
   return [
@@ -43,6 +78,9 @@ export function buildSermonGrounding(hits: SermonHit[]): string | null {
     '  force a citation to seem responsive.',
     '- Always attribute what you take, by sermon title and preacher. Never',
     '  present this teaching as your own words or as an unattributed claim.',
+    '- List every sermon you drew on in sermon_sources, copying the name after',
+    '  "From" above exactly as it is written. Never list one you did not use,',
+    '  and never write a sermon name that does not appear above.',
     "- Put the sermon title and any of the preacher's words you quote in a",
     '  sentence of their own, with no Bible reference in it. A quotation that',
     '  shares a sentence with a Bible reference is checked as that verse and',

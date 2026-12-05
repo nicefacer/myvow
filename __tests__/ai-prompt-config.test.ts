@@ -239,3 +239,25 @@ describe('wrapWebContext', () => {
     expect(wrapped.match(/<\s*\/?\s*web_context\s*>/gi)).toHaveLength(2)
   })
 })
+
+/**
+ * The counselling answer is meant to help someone think, not hand them a
+ * verdict with verses attached. These three fields are what that difference
+ * looks like in the response, so the prompt has to ask for them.
+ */
+describe('system_instruction asks for the sections the schema requires', () => {
+  it('asks for what the reader should weigh, not just what to do', () => {
+    expect(prompt).toMatch(/pastoral_considerations/)
+  })
+
+  it('asks where to go deeper, bounded to what was supplied', () => {
+    expect(prompt).toMatch(/further_study/)
+  })
+
+  // The counterpart to the scripture rule. Attributing a teaching to a
+  // preacher who never gave it is the same wrong as inventing a verse.
+  it('forbids naming a sermon that was not supplied', () => {
+    expect(prompt).toMatch(/sermon_sources/)
+    expect(prompt).toMatch(/never.{0,80}(sermon|preacher)/i)
+  })
+})

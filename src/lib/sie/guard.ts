@@ -39,6 +39,16 @@ export interface GuardTurnInput {
   lookupVerses: (citations: Citation[]) => Promise<Map<string, string>>
   /** This turn's retrieved sermon text, for labelling echoed misquotes. */
   sermonText?: string
+  /**
+   * The sermon labels this turn retrieved, forwarded to the verifier.
+   *
+   * Threaded rather than dropped: verifyResponse reads it as the set of
+   * sermons this turn may name, and an omitted value is the fail-closed
+   * reading -- nothing retrieved, so nothing citable. A wrapper that quietly
+   * left it out would therefore make every legitimate sermon citation a
+   * violation, which looks like the guardrail working and is not.
+   */
+  sermonSources?: string[]
 }
 
 export interface GuardTurnResult extends TurnResult {
@@ -60,6 +70,7 @@ export async function guardTurn(input: GuardTurnInput): Promise<GuardTurnResult>
     allowlist: input.allowlist,
     lookupVerses: input.lookupVerses,
     sermonText: input.sermonText,
+    sermonSources: input.sermonSources,
   })
 
   return {

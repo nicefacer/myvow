@@ -12,6 +12,9 @@ import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 import { CounselorOffer } from '@/components/chatrestore/CounselorOffer'
 import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
 import { WebSources } from '@/components/chatrestore/WebSources'
+import { SermonSources } from '@/components/chatrestore/SermonSources'
+import { practitionerLabels } from '@/lib/chatrestore/section-labels'
+import type { AiContextClass } from '@prisma/client'
 import { useModalA11y } from '@/hooks/use-modal-a11y'
 
 /**
@@ -76,9 +79,17 @@ export function ChatInterface({
   conversationId,
   initialMessages = [],
   locked = false,
+  contextClass = 'PERSONAL_SUPPORT',
 }: {
   conversationId?: string
   initialMessages?: ChatMessage[]
+  /**
+   * The capacity this thread is held in, which decides who the answer is
+   * addressed to. Defaults to personal support: this surface is a member's own
+   * conversation unless the page says otherwise, and that default is also the
+   * safe one -- it is the only class the headings below were written for.
+   */
+  contextClass?: AiContextClass
   /**
    * The member's counseling is closed (a panic or a safety lock). The server
    * sent no id and no history; this opens on the crisis screen, and a code
@@ -86,6 +97,8 @@ export function ChatInterface({
    */
   locked?: boolean
 } = {}) {
+  // Null on a member's own thread, where the headings already address them.
+  const practitioner = practitionerLabels(contextClass)
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -349,7 +362,8 @@ export function ChatInterface({
                   
                   {msg.structured?.immediate_grounding_action && (
                     <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-slate-700">
-                      <strong>Take a deep breath:</strong> {msg.structured.immediate_grounding_action}
+                      <strong>{practitioner?.groundingAction ?? 'Take a deep breath'}:</strong>{' '}
+                      {msg.structured.immediate_grounding_action}
                     </div>
                   )}
 
@@ -364,6 +378,18 @@ export function ChatInterface({
                           {msg.structured.scripture_references.join(', ')} - {msg.structured.scripture_explanation}
                         </p>
                       )}
+                    </div>
+                  )}
+
+                  {/* Before the steps: these are what to weigh, not what to do. */}
+                  {msg.structured?.pastoral_considerations?.length > 0 && (
+                    <div className="space-y-2">
+                      <strong className="text-slate-800">Worth weighing</strong>
+                      <ul className="list-disc pl-6 text-slate-700 space-y-1">
+                        {msg.structured.pastoral_considerations.map((item: string, j: number) => (
+                          <li key={j}>{item}</li>
+                        ))}
+                      </ul>
                     </div>
                   )}
 
@@ -393,9 +419,21 @@ export function ChatInterface({
                     </div>
                   )}
 
+                  {msg.structured?.further_study?.length > 0 && (
+                    <div className="space-y-2">
+                      <strong className="text-slate-800">To study further</strong>
+                      <ul className="list-disc pl-6 text-slate-700 space-y-1">
+                        {msg.structured.further_study.map((item: string, j: number) => (
+                          <li key={j}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   {msg.structured?.practical_assignment && (
                     <div className="bg-rose-50 p-3 rounded border border-rose-100 text-plum-950">
-                      <strong>Your assignment:</strong> {msg.structured.practical_assignment}
+                      <strong>{practitioner?.assignment ?? 'Your assignment'}:</strong>{' '}
+                      {msg.structured.practical_assignment}
                     </div>
                   )}
 
@@ -404,6 +442,8 @@ export function ChatInterface({
                       &ldquo; {msg.structured.personalised_prayer} &rdquo;
                     </div>
                   )}
+
+                  <SermonSources sources={msg.structured?.sermon_sources} />
 
                   <WebSources sources={msg.structured?.web_sources} />
                 </div>

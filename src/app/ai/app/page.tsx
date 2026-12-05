@@ -40,7 +40,18 @@ export default async function AiWorkspacePage() {
             where: { userId: user.id, status: { notIn: CLOSED_STATUSES } },
             orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
             take: 100,
-            select: { id: true, title: true, model: true, mode: true, pinned: true, updatedAt: true },
+            // contextClass because the sidebar's active thread decides who the
+            // answers on screen are addressed to -- a coach's thread is not
+            // about their own marriage. See practitionerLabels.
+            select: {
+              id: true,
+              title: true,
+              model: true,
+              mode: true,
+              pinned: true,
+              contextClass: true,
+              updatedAt: true,
+            },
           })
         ),
     // The RESOLVED plan, not the raw subscription tier: resolvePlan takes the

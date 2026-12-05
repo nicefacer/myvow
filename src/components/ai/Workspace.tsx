@@ -37,6 +37,10 @@ import { ChatGateError, gateRedirect } from '@/lib/chat-gate-client'
 import { CrisisLock } from '@/components/chatrestore/CrisisLock'
 import { AiDisclosureNote } from '@/components/chatrestore/AiDisclosureNote'
 import { WebSources, type WebSource } from '@/components/chatrestore/WebSources'
+import { SermonSources } from '@/components/chatrestore/SermonSources'
+import { practitionerLabels } from '@/lib/chatrestore/section-labels'
+import { defaultContextClassFor } from '@/lib/ai-chat-crypto'
+import type { AiContextClass, Role } from '@prisma/client'
 
 /**
  * The six sidebar surfaces, now real.
@@ -108,6 +112,12 @@ interface ConversationSummary {
   model: string
   mode: string
   pinned: boolean
+  /**
+   * The capacity this thread is held in. Decides who the answer is addressed
+   * to -- see audienceInstructionFor for the prompt half, practitionerLabels
+   * for the headings. Returned by both conversation routes already.
+   */
+  contextClass: AiContextClass
   updatedAt: string
 }
 
@@ -130,6 +140,9 @@ interface StructuredResponse {
   human_escalation?: { required?: boolean; category?: string | null; reason?: string | null }
   upgrade_required?: boolean
   web_sources?: WebSource[]
+  pastoral_considerations?: string[]
+  further_study?: string[]
+  sermon_sources?: string[]
 }
 
 interface ChatMessage {
@@ -200,6 +213,15 @@ export function Workspace({
   const router = useRouter()
   const [conversations, setConversations] = useState(initialConversations)
   const [activeId, setActiveId] = useState<string | null>(null)
+  // Who the answers on screen are addressed to. A thread that exists carries
+  // its own class; one the member has not sent a first message on yet does not
+  // exist server-side, so fall back to what the POST route will assign it --
+  // otherwise a coach's first turn renders under a member's headings.
+  const audienceClass: AiContextClass =
+    conversations.find((c) => c.id === activeId)?.contextClass ??
+    // role is typed as string here (see WorkspaceUser); the switch inside has
+    // a default branch, so an unrecognised value is personal support.
+    defaultContextClassFor(user.role as Role)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
@@ -696,7 +718,11 @@ export function Workspace({
                       </div>
                     </div>
                   ) : (
-                    <AssistantTurn key={message.id} message={message} />
+                    <AssistantTurn
+                      key={message.id}
+                      message={message}
+                      contextClass={audienceClass}
+                    />
                   )
                 )}
 
@@ -808,8 +834,17 @@ function EmptyState({
 }
 
 /** An assistant turn: the acknowledgement, then the structured guidance. */
-function AssistantTurn({ message }: { message: ChatMessage }) {
+function AssistantTurn({
+  message,
+  contextClass,
+}: {
+  message: ChatMessage
+  contextClass: AiContextClass
+}) {
   const s = message.structured
+  // Null on a member's own thread, where each heading below is already written
+  // for them.
+  const practitioner = practitionerLabels(contextClass)
 
   if (!s) {
     return <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{message.content}</p>
@@ -849,8 +884,26 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
       {s.situation_summary && <p className="text-[#b4b4b4]">{s.situation_summary}</p>}
 
       {s.immediate_grounding_action && (
-        <Block title="Right now">
+        <Block title={practitioner?.groundingAction ?? 'Right now'}>
           <p>{s.immediate_grounding_action}</p>
+        </Block>
+      )}
+
+      {/*
+        Before the steps, deliberately. These are the things to weigh, and a
+        reader who has already been handed a numbered list has stopped
+        weighing anything.
+      */}
+      {!!s.pastoral_considerations?.length && (
+        <Block title="Worth weighing">
+          <ul className="space-y-2">
+            {s.pastoral_considerations.map((item, i) => (
+              <li key={i} className="flex gap-2.5 text-[#b4b4b4]">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-white/30" />
+                {item}
+              </li>
+            ))}
+          </ul>
         </Block>
       )}
 
@@ -903,17 +956,31 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
         </Block>
       )}
 
+      {!!s.further_study?.length && (
+        <Block title="To study further">
+          <ul className="space-y-1.5">
+            {s.further_study.map((item, i) => (
+              <li key={i} className="text-[#b4b4b4]">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+
       {s.practical_assignment && (
-        <Block title="This week">
+        <Block title={practitioner?.assignment ?? 'This week'}>
           <p>{s.practical_assignment}</p>
         </Block>
       )}
 
       {s.personalised_prayer && (
-        <Block title="A prayer for you">
+        <Block title={practitioner?.prayer ?? 'A prayer for you'}>
           <p className="italic text-[#b4b4b4]">{s.personalised_prayer}</p>
         </Block>
       )}
+
+      <SermonSources sources={s.sermon_sources} tone="dark" />
 
       <WebSources sources={s.web_sources} tone="dark" />
 
@@ -944,7 +1011,9 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
 
       {!!s.follow_up_questions?.length && (
         <div className="border-t border-white/10 pt-4">
-          <p className="text-xs font-medium text-[#8f8f8f]">You could tell me</p>
+          <p className="text-xs font-medium text-[#8f8f8f]">
+            {practitioner?.followUps ?? 'You could tell me'}
+          </p>
           <ul className="mt-2 space-y-1.5">
             {s.follow_up_questions.map((question, i) => (
               <li key={i} className="text-sm text-[#b4b4b4]">

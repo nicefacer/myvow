@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback } from 'react'
 import { ChatInterface } from '@/components/chatrestore/ChatInterface'
+import type { AiContextClass } from '@prisma/client'
 import { PanicAnchor } from '@/components/chatrestore/PanicAnchor'
 import { DecoyReadings } from '@/components/chatrestore/DecoyReadings'
 
@@ -16,6 +17,12 @@ interface ChatSessionContainerProps {
   initialMessages?: ChatMessage[]
   /** The member's counseling is closed: open on the crisis screen. */
   locked?: boolean
+  /**
+   * Passed straight through to ChatInterface, which uses it to decide who the
+   * answers are addressed to. This page is reachable by a coach or staff
+   * member as well, and their threads are not about their own marriage.
+   */
+  contextClass?: AiContextClass
 }
 
 /**
@@ -30,6 +37,7 @@ export function ChatSessionContainer({
   conversationId,
   initialMessages = [],
   locked = false,
+  contextClass,
 }: ChatSessionContainerProps) {
   const [panicked, setPanicked] = useState(false)
 
@@ -49,6 +57,7 @@ export function ChatSessionContainer({
             conversationId={conversationId}
             initialMessages={initialMessages}
             locked={locked}
+            contextClass={contextClass}
           />
         </div>
       </div>

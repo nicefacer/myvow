@@ -38,6 +38,7 @@ export default async function StaffMyVowAIPage() {
         conversationId={resumed.id ?? undefined}
         initialMessages={resumed.messages}
         locked={resumed.closed}
+        contextClass={defaultContextClassFor(user.role)}
       />
     </div>
   )

@@ -20,11 +20,18 @@ import {
   normaliseApostrophes,
 } from '@/lib/scripture/quotes'
 
-export type ViolationKind = 'unlisted_citation' | 'wording_mismatch' | 'unresolved_citation'
+export type ViolationKind =
+  | 'unlisted_citation'
+  | 'wording_mismatch'
+  | 'unresolved_citation'
+  | 'unlisted_sermon_source'
 
 export interface Violation {
   kind: ViolationKind
-  /** Canonical citation, or the raw text for an unresolved one. */
+  /**
+   * Canonical citation, the raw text for an unresolved one, or the cited
+   * sermon label for an unlisted sermon source.
+   */
   citation: string
   /** Dotted path to the string it was found in, e.g. "next_steps.1". */
   field: string
@@ -58,6 +65,18 @@ export interface VerifyInput {
    * Violation.echoesSermon).
    */
   sermonText?: string
+  /**
+   * The sermon labels this turn's retrieval actually returned
+   * (sermonSourceLabels in src/lib/sermons/grounding.ts).
+   *
+   * Anything cited in `sermon_sources` and not in here is a sermon nobody
+   * preached, or a real preacher's name on a sermon they never gave. The
+   * schema enum already makes that unrepresentable at generation time; this is
+   * the second line, exactly as the corpus wording check sits behind the
+   * citation enum. Omitted means nothing was retrieved, and so nothing is
+   * citable -- the same fail-closed reading as an empty allowlist.
+   */
+  sermonSources?: string[]
 }
 
 export interface VerifyResult {
@@ -66,10 +85,19 @@ export interface VerifyResult {
 }
 
 /**
- * The one field never scanned: it is a verbatim quote of the user. Scanning it
- * would flag a woman for the verse her husband quoted at her.
+ * The paths the citation scan never reads.
+ *
+ * `extracted_facts.*.sourceMessage` is a verbatim quote of the user. Scanning
+ * it would flag a woman for the verse her husband quoted at her.
+ *
+ * A `sermon_sources` entry is a sermon's own name, not a claim about what a
+ * verse says, and it is checked far more strictly elsewhere: byte-for-byte
+ * against what retrieval returned. Scanning it as well would drop a
+ * legitimately titled sermon -- "Hope in Romans 8:28" cites nothing, but
+ * reads to the scanner exactly like a citation of a verse that may not be on
+ * this turn's allowlist.
  */
-const SKIP_PATH = /^extracted_facts\.[^.]+\.sourceMessage$/
+const SKIP_PATH = /^(?:extracted_facts\.[^.]+\.sourceMessage|sermon_sources\.\d+)$/
 
 function* walkStrings(node: unknown, path: string[] = []): Generator<{ path: string; value: string }> {
   if (typeof node === 'string') {
@@ -93,10 +121,44 @@ function citationsInRange(hits: ScanHit[], start: number, end: number): ScanHit[
   return hits.filter((h) => h.resolved && h.start >= start && h.start < end)
 }
 
+/**
+ * Sermons cited that this turn's retrieval did not return.
+ *
+ * Exact match, deliberately: a near miss is how a misattribution looks. The
+ * label is built in one place for both sides of this comparison
+ * (sermonSourceLabels), so an entry differing by a character is a sermon name
+ * the model wrote rather than copied.
+ *
+ * The violation is addressed to the array index, which is all
+ * sanitiseResponse needs to drop that one entry and keep the rest.
+ */
+function sermonSourceViolations(response: unknown, permitted: Set<string>): Violation[] {
+  if (!response || typeof response !== 'object') return []
+  const cited = (response as Record<string, unknown>).sermon_sources
+  if (!Array.isArray(cited)) return []
+
+  const out: Violation[] = []
+  cited.forEach((entry, i) => {
+    if (typeof entry !== 'string') return
+    if (permitted.has(entry)) return
+    out.push({
+      kind: 'unlisted_sermon_source',
+      citation: entry,
+      field: `sermon_sources.${i}`,
+      start: 0,
+      end: entry.length,
+    })
+  })
+  return out
+}
+
 export function verifyResponse(input: VerifyInput): VerifyResult {
   const permitted = new Set(input.allowlist)
   const sermon = normaliseApostrophes(input.sermonText ?? '').toLowerCase()
-  const violations: Violation[] = []
+  const violations: Violation[] = sermonSourceViolations(
+    input.response,
+    new Set(input.sermonSources ?? [])
+  )
 
   for (const { path, value } of walkStrings(input.response)) {
     const hits = scanCitations(value)

@@ -54,6 +54,9 @@ function base(over: Record<string, unknown> = {}) {
     handoff: { member_requested: false, kind: null, budget: null, gender_preference: null, emergency: false },
     agreements: [],
     web_sources: [],
+    pastoral_considerations: [],
+    further_study: [],
+    sermon_sources: [],
     ...over,
   }
 }
@@ -187,5 +190,94 @@ describe('covenantResponseSchemaFor web sources', () => {
   it('requires the handoff object on a generated turn', () => {
     const schema = covenantResponseSchemaFor([])
     expect(schema.safeParse(base({ handoff: undefined })).success).toBe(false)
+  })
+})
+
+/**
+ * A cited sermon gets the scripture treatment: only a sermon this turn's
+ * retrieval actually returned can be named. "Never attribute teachings to
+ * preachers who never made them" is the requirement, and an enum is the only
+ * form of it the model cannot talk its way past.
+ */
+describe('covenantResponseSchemaFor sermon sources', () => {
+  const LABELS = ['Covenant Love by Pastor Ade']
+
+  it('accepts a sermon retrieval returned', () => {
+    const schema = covenantResponseSchemaFor([], [], LABELS)
+    expect(schema.safeParse(base({ sermon_sources: LABELS })).success).toBe(true)
+  })
+
+  it('rejects a sermon retrieval did not return', () => {
+    const schema = covenantResponseSchemaFor([], [], LABELS)
+    expect(
+      schema.safeParse(base({ sermon_sources: ['Invented Sermon by Pastor Ade'] })).success
+    ).toBe(false)
+  })
+
+  // A real preacher's name on a sermon they never gave is the misattribution
+  // the requirement actually names.
+  it('rejects a real preacher cited for a sermon that was not retrieved', () => {
+    const schema = covenantResponseSchemaFor([], [], LABELS)
+    expect(
+      schema.safeParse(base({ sermon_sources: ['Covenant Love by Pastor Someone Else'] })).success
+    ).toBe(false)
+  })
+
+  it('permits only an empty list when no sermon was retrieved', () => {
+    const schema = covenantResponseSchemaFor([])
+    expect(schema.safeParse(base({ sermon_sources: [] })).success).toBe(true)
+    expect(schema.safeParse(base({ sermon_sources: LABELS })).success).toBe(false)
+  })
+
+  // The enum only binds the model if it survives conversion to JSON Schema.
+  it('serialises the retrieved sermons into the JSON Schema the model receives', () => {
+    const populated = zodSchema(covenantResponseSchemaFor([], [], LABELS)).jsonSchema.properties
+      .sermon_sources
+    expect(populated).toMatchObject({
+      type: 'array',
+      items: { type: 'string', enum: LABELS },
+    })
+
+    const empty = zodSchema(covenantResponseSchemaFor([])).jsonSchema.properties.sermon_sources
+    expect(empty).toMatchObject({ type: 'array', items: { type: 'string' }, maxItems: 0 })
+  })
+
+  it('leaves the scripted-reply schema unconstrained', () => {
+    expect(
+      covenantResponseSchema.safeParse(base({ sermon_sources: ['Anything At All'] })).success
+    ).toBe(true)
+  })
+})
+
+/**
+ * The two sections the response had no field for. Both are generated prose, so
+ * the verifier scans them for citations like every other rendered string.
+ */
+describe('covenantResponseSchemaFor new guidance sections', () => {
+  it('requires both on a generated turn, so the model cannot omit them', () => {
+    const schema = covenantResponseSchemaFor([])
+    expect(schema.safeParse(base({ pastoral_considerations: undefined })).success).toBe(false)
+    expect(schema.safeParse(base({ further_study: undefined })).success).toBe(false)
+  })
+
+  it('accepts them filled', () => {
+    const schema = covenantResponseSchemaFor([])
+    expect(
+      schema.safeParse(
+        base({
+          pastoral_considerations: ['Her safety comes before any reconciliation step.'],
+          further_study: ['Sit with what you read this week before deciding anything.'],
+        })
+      ).success
+    ).toBe(true)
+  })
+
+  // Crisis and firewall replies are authored by us and carry neither.
+  it('leaves them optional for scripted turns', () => {
+    expect(
+      covenantResponseSchema.safeParse(
+        base({ pastoral_considerations: undefined, further_study: undefined })
+      ).success
+    ).toBe(true)
   })
 })

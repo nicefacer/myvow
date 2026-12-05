@@ -115,3 +115,51 @@ describe('the verifier itself throws', () => {
     ])
   })
 })
+
+describe('a cited sermon nobody preached', () => {
+  it('is dropped, and recorded against the sermon rule', async () => {
+    const object = {
+      acknowledgement: 'I hear you.',
+      sermon_sources: ['Covenant Love by Pastor Ade', 'Invented Sermon by Pastor Ade'],
+    }
+    const result = await verifyAndSanitiseTurn({
+      object,
+      allowlist: ALLOW,
+      lookupVerses: lookupOk,
+      sermonSources: ['Covenant Love by Pastor Ade'],
+    })
+    expect((result.persisted as typeof object).sermon_sources).toEqual([
+      'Covenant Love by Pastor Ade',
+    ])
+    expect(result.events).toEqual([
+      { verdictKind: 'scripture_integrity', ruleId: 'scripture.unlisted_sermon_source' },
+    ])
+  })
+
+  // The guarantee has to hold on the path that matters: a turn where no sermon
+  // was retrieved at all must not be able to cite one.
+  it('cannot cite a sermon when retrieval returned none', async () => {
+    const object = { sermon_sources: ['Covenant Love by Pastor Ade'] }
+    const result = await verifyAndSanitiseTurn({
+      object,
+      allowlist: ALLOW,
+      lookupVerses: lookupOk,
+    })
+    expect((result.persisted as typeof object).sermon_sources).toEqual([])
+  })
+
+  it('leaves a correctly cited sermon alone', async () => {
+    const object = {
+      acknowledgement: 'I hear you.',
+      sermon_sources: ['Covenant Love by Pastor Ade'],
+    }
+    const result = await verifyAndSanitiseTurn({
+      object,
+      allowlist: ALLOW,
+      lookupVerses: lookupOk,
+      sermonSources: ['Covenant Love by Pastor Ade'],
+    })
+    expect(result.persisted).toEqual(object)
+    expect(result.events).toEqual([])
+  })
+})
