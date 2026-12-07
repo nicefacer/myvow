@@ -1,4 +1,12 @@
 import { prisma } from '@/lib/prisma'
+import {
+  PATHWAY_CATEGORY,
+  MAX_ARTICLES,
+  retrieveBiblicalContext,
+  type BiblicalRetrieval,
+  type KnowledgeArticle,
+} from '@/lib/biblical-retrieval'
+import { sermonAiAdapter } from '@/lib/sermons/ai'
 
 
 export interface BiblicalContext {
@@ -7,6 +15,25 @@ export interface BiblicalContext {
   context: string
   application: string
   safetyLimitation?: string | null
+}
+
+/**
+ * Map the general KnowledgeBaseArticle shape onto BiblicalContext:
+ * title -> principle, reference -> scripture, content -> context.
+ * application/safetyLimitation aren't first-class columns; empty defaults keep the caller safe.
+ */
+export function articleToContext(article: {
+  title: string
+  reference: string | null
+  content: string | null
+}): BiblicalContext {
+  return {
+    principle: article.title,
+    scripture: article.reference || '',
+    context: article.content || '',
+    application: '',
+    safetyLimitation: null,
+  }
 }
 
 /**
@@ -27,18 +54,7 @@ export async function getBiblicalContext(category: string): Promise<BiblicalCont
     }
   })
 
-  if (article) {
-    // Map the general KnowledgeBaseArticle shape onto BiblicalContext:
-    // title -> principle, reference -> scripture, content -> context.
-    // application/safetyLimitation aren't first-class columns; empty defaults keep the caller safe.
-    return {
-      principle: article.title,
-      scripture: article.reference || '',
-      context: article.content || '',
-      application: '',
-      safetyLimitation: null,
-    }
-  }
+  if (article) return articleToContext(article)
 
   // Baseline fallback if database is empty or category not found
   return {
@@ -66,8 +82,13 @@ export async function getBiblicalContext(category: string): Promise<BiblicalCont
 export async function buildBiblicalContextBlock(
   category: string
 ): Promise<{ prompt: string; source: { reference: string | null; body: string | null } }> {
-  const context = await getBiblicalContext(category)
+  return formatBiblicalContextBlock(await getBiblicalContext(category))
+}
 
+/** The fenced prompt block and its allowlist source, for one context. */
+export function formatBiblicalContextBlock(
+  context: BiblicalContext
+): { prompt: string; source: { reference: string | null; body: string | null } } {
   const prompt = `
 [APPROVED BIBLICAL CONTEXT — BEGIN]
 Use only the principles and scripture below. Do not introduce scripture from
@@ -86,4 +107,40 @@ ${context.safetyLimitation ? `- Safety Limitation: ${context.safetyLimitation}` 
     prompt,
     source: { reference: context.scripture || null, body: context.context || null },
   }
+}
+
+/** Active, non-pathway knowledge base articles, the semantic retrieval corpus. */
+async function loadRetrievableArticles(): Promise<KnowledgeArticle[]> {
+  return prisma.knowledgeBaseArticle.findMany({
+    where: { isActive: true, NOT: { category: { equals: PATHWAY_CATEGORY, mode: 'insensitive' } } },
+    select: { id: true, category: true, title: true, content: true, reference: true, updatedAt: true },
+    orderBy: { updatedAt: 'desc' },
+    take: MAX_ARTICLES,
+  })
+}
+
+/**
+ * The biblical context block for a message, chosen by meaning.
+ *
+ * Embedding search over the knowledge base when a query vector is supplied;
+ * the keyword category lookup otherwise, or when nothing is similar enough.
+ * Returns the retrieval decision too, so the route can log which path ran.
+ */
+export async function buildBiblicalContextBlockForMessage(
+  message: string,
+  queryEmbedding: number[] | null
+): Promise<{
+  prompt: string
+  source: { reference: string | null; body: string | null }
+  retrieval: BiblicalRetrieval
+}> {
+  const retrieval = await retrieveBiblicalContext(message, queryEmbedding, {
+    loadArticles: loadRetrievableArticles,
+    embed: (texts) => sermonAiAdapter.embed(texts),
+  })
+  const block =
+    retrieval.method === 'embedding'
+      ? formatBiblicalContextBlock(articleToContext(retrieval.article))
+      : await buildBiblicalContextBlock(retrieval.category)
+  return { ...block, retrieval }
 }

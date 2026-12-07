@@ -9,7 +9,7 @@ import {
   withPredictiveEscalation,
 } from '@/lib/safety/predictive-escalation';
 import { lockConversationForSafety } from '@/lib/panic';
-import { buildBiblicalContextBlock } from '@/lib/biblical';
+import { buildBiblicalContextBlockForMessage } from '@/lib/biblical';
 import { activeChurchIdsForSubject } from '@/lib/church/membership';
 import { searchSermons } from '@/lib/sermons/search';
 import { buildSermonGrounding } from '@/lib/sermons/grounding';
@@ -21,6 +21,7 @@ import { usedPassages } from '@/lib/knowledge/quoted';
 import { recordAttributions } from '@/lib/knowledge/attribution';
 import { doctrinalContextFor } from '@/lib/church/doctrinal-profile';
 import { sermonAiAdapter } from '@/lib/sermons/ai';
+import { EMBEDDINGS_BASE_URL } from '@/lib/sermons/embedding-config';
 import { buildAllowlist } from '@/lib/scripture/allowlist';
 import { filterToCorpus, lookupVerses } from '@/lib/scripture/corpus';
 import {
@@ -366,24 +367,40 @@ export async function POST(req: Request) {
       return guard.response;
     }
 
-    // Step 2: Determine Category
-    let category = "General Crisis";
-    const lowerMessage = messageContent.toLowerCase();
-    if (lowerMessage.includes('cheat') || lowerMessage.includes('affair') || lowerMessage.includes('another woman')) {
-      category = "Betrayal";
-    } else if (lowerMessage.includes('divorce') || lowerMessage.includes('separat')) {
-      category = "Separation";
-    } else if (lowerMessage.includes('withdraw') || lowerMessage.includes('ignore')) {
-      category = "Withdrawal";
+    // Step 2: Embed the member's message once, for biblical retrieval and
+    // sermon search alike. After the guard, so a crisis message is never
+    // embedded or retrieved against.
+    //
+    // Only on the self-hosted embeddings server. Without EMBEDDINGS_BASE_URL
+    // the adapter falls back to OpenAI, and sending every member's message
+    // there is a data flow nobody chose; the keyword fallback decides instead.
+    // Church members keep the sermon path's previous behaviour (embedded
+    // below if this did not run).
+    let queryEmbedding: number[] | null = null;
+    if (EMBEDDINGS_BASE_URL) {
+      try {
+        [queryEmbedding] = await sermonAiAdapter.embed([messageContent]);
+      } catch (err) {
+        console.error('[chat] query embedding unavailable', err);
+      }
     }
 
-    // Step 3: Biblical Context. Sources are collected as they are injected, so
-    // the allowlist can only ever contain what the model was actually shown.
+    // Step 3: Biblical Context, chosen by embedding search over the knowledge
+    // base (src/lib/biblical-retrieval.ts), with the keyword categoriser as the
+    // fallback. Sources are collected as they are injected, so the allowlist
+    // can only ever contain what the model was actually shown.
     const allowlistSources: Array<{ reference?: string | null; body?: string | null }> = [];
 
-    const biblical = await buildBiblicalContextBlock(category);
+    const biblical = await buildBiblicalContextBlockForMessage(messageContent, queryEmbedding);
     const biblicalContext = biblical.prompt;
     allowlistSources.push(biblical.source);
+    console.log(
+      '[chat] biblical retrieval',
+      biblical.retrieval.method,
+      biblical.retrieval.method === 'embedding'
+        ? biblical.retrieval.similarity.toFixed(3)
+        : `${biblical.retrieval.reason} ${biblical.retrieval.bestSimilarity?.toFixed(3) ?? '-'}`
+    );
 
     // Step 3b: Sermon grounding, from this member's OWN church only.
     //
@@ -418,18 +435,19 @@ export async function POST(req: Request) {
 
         // Embedded once and shared. Both corpora use the same model and width
         // (EMBEDDING_DIMENSIONS), so a second encode would cost a round trip
-        // to say the same thing.
+        // to say the same thing. Reuses the vector Step 2 already computed for
+        // biblical retrieval when there is one.
         const needsEmbedding = churchIds.length > 0 || libraries.length > 0;
-        const queryEmbedding = needsEmbedding
-          ? (await sermonAiAdapter.embed([messageContent]))[0]
+        const corpusEmbedding = needsEmbedding
+          ? queryEmbedding ?? (await sermonAiAdapter.embed([messageContent]))[0]
           : null;
 
-        if (churchIds.length > 0 && queryEmbedding) {
+        if (churchIds.length > 0 && corpusEmbedding) {
           // Hits arrive screened: any sentence carrying scripture the corpus
           // cannot vouch for is already cut, so the grounding, the allowlist
           // and the sermon text the verifier labels echoes against all see
           // only what a member may be shown.
-          const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding });
+          const hits = await searchSermons({ churchId: churchIds[0], queryEmbedding: corpusEmbedding });
           sermonGrounding = buildSermonGrounding(hits);
           for (const hit of hits) allowlistSources.push({ body: hit.content });
           sermonTextForTurn = hits.map((h) => h.content).join('\n');
@@ -479,7 +497,7 @@ export async function POST(req: Request) {
           }
         }
 
-        if (libraries.length > 0 && queryEmbedding) {
+        if (libraries.length > 0 && corpusEmbedding) {
           // One search per library, then merged by similarity. Each search
           // carries its own denominationId, so one library's passages can
           // never be returned for another -- the tenancy boundary is inside
@@ -488,7 +506,7 @@ export async function POST(req: Request) {
             libraries.map((library) =>
               searchKnowledge({
                 denominationId: library.denominationId,
-                queryEmbedding,
+                queryEmbedding: corpusEmbedding,
                 limit: MAX_GROUNDED_PASSAGES,
               })
             )
