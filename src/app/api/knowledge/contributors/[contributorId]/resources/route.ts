@@ -8,6 +8,8 @@ import { contributorAttributionTotals } from '@/lib/knowledge/attribution'
 import { STATUS_LABELS } from '@/lib/knowledge/resource-status'
 import {
   MAX_AUDIO_UPLOAD_BYTES,
+  MAX_DOCUMENT_BYTES,
+  isDeclaredDocumentType,
   MAX_TEXT_CHARS,
   isDeclaredTextType,
   refusalNameFor,
@@ -18,7 +20,8 @@ import { requireActor, serverError } from '@/lib/knowledge/http'
 import type { AuthorRole, LicenseKind, ResourceType, RightsBasis } from '@prisma/client'
 
 /** The largest multipart body worth reading: the file plus the form fields. */
-const MAX_BODY_BYTES = MAX_AUDIO_UPLOAD_BYTES + 1024 * 1024 + MAX_TEXT_CHARS * 4
+const MAX_BODY_BYTES =
+  Math.max(MAX_AUDIO_UPLOAD_BYTES, MAX_DOCUMENT_BYTES) + 1024 * 1024 + MAX_TEXT_CHARS * 4
 
 const RESOURCE_TYPES: readonly ResourceType[] = [
   'SERMON',
@@ -243,7 +246,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ contrib
     )
   }
 
-  let sourceType: 'AUDIO' | 'TEXT' = pasted ? 'TEXT' : 'AUDIO'
+  let sourceType: 'AUDIO' | 'TEXT' | 'DOCUMENT' = pasted ? 'TEXT' : 'AUDIO'
   let text: string | null = pasted || null
   let upload: { buffer: Buffer; filename: string; mimeType: string } | null = null
 
@@ -295,9 +298,36 @@ export async function POST(req: Request, { params }: { params: Promise<{ contrib
       sourceType = 'TEXT'
       text = verdict.text
       upload = null
+    } else if (isDeclaredDocumentType(f.type)) {
+      if (f.size > MAX_DOCUMENT_BYTES) {
+        return NextResponse.json(
+          { error: `A document must be ${MAX_DOCUMENT_BYTES} bytes or smaller.` },
+          { status: 413 }
+        )
+      }
+      if (!blobConfigured()) {
+        return NextResponse.json(
+          { error: 'Documents cannot be accepted right now: storage is not configured.' },
+          { status: 503 }
+        )
+      }
+      // Stored, not read. Whether the text can be got out of it is decided by
+      // the EXTRACT job: parsing a 400-page scan inside this request would
+      // time out the contributor's browser, and a scan has to be refused with
+      // an explanation rather than a timeout.
+      sourceType = 'DOCUMENT'
+      text = null
+      upload = {
+        buffer: Buffer.from(await f.arrayBuffer()),
+        filename: f.name,
+        mimeType: f.type,
+      }
     } else {
       return NextResponse.json(
-        { error: 'Upload audio or a plain text file, or paste the text.' },
+        {
+          error:
+            'Upload audio, a PDF, a Word (.docx) file or plain text, or paste the text.',
+        },
         { status: 415 }
       )
     }

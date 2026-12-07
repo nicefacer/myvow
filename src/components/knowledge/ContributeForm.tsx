@@ -431,14 +431,17 @@ export function ContributeForm({
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold text-slate-900">The material</legend>
         <p className="text-sm text-slate-600">
-          Upload a recording or a plain text file, or paste the text. PDF and Word files cannot be
-          read yet.
+          Upload a recording, a PDF, a Word (.docx) file or plain text, or paste the text.
         </p>
         <Input
           type="file"
-          accept="audio/*,.txt,.md,text/plain,text/markdown"
+          accept="audio/*,.txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
+        <p className="text-xs text-slate-600">
+          A scan or a photograph of a page has no text in it for us to read. If that is what you
+          have, we will tell you and ask for the text instead -- we cannot read images yet.
+        </p>
         <Label htmlFor="text" className="mt-3 block">
           Or paste the text
         </Label>

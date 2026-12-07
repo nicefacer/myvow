@@ -119,6 +119,25 @@ OCR is the obvious follow-on and is deliberately **not** in scope: it is a
 second dependency, a per-page cost, and an accuracy question that bears
 directly on whether a quoted passage is really what a preacher said.
 
+## One trap, recorded so nobody loses an hour to it twice
+
+A hand-built PDF that puts a whole paragraph in a single `Tj` operator is
+**silently truncated** by pdfjs -- in testing, 318 characters came back as 99,
+with no warning and no error. Real PDF writers emit one `Tj` per line, and a
+fixture built that way extracts completely (80 alphanumerics versus 260 for the
+same text).
+
+It is a fixture-construction trap rather than a product bug: no document a
+contributor sends will have a 300-character `Tj`. But it looks exactly like the
+scan case from the outside -- "parsed fine, no usable text" -- so it is worth
+knowing before concluding the extractor is broken.
+
+Separately, the `standardFontDataUrl` warning really is harmless to the text,
+as stated above: supplying it changed nothing about what was extracted. It is
+set anyway, so the job's logs stay readable, and next.config.js traces the
+`standard_fonts` directory into the standalone output because nothing imports
+it statically.
+
 ## What the slice then needs
 
 1. `pdfjs-dist@4.10.38` and `mammoth@1.13.0` as production dependencies, and

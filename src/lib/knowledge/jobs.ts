@@ -26,6 +26,7 @@ import { knowledgeKeyBelongsTo, type BlobPort } from '@/lib/storage/blob'
 import { decryptFromBytes, encryptToBytes, PHI_KEY_VERSION } from '@/lib/encryption'
 import { advanceResource } from '@/lib/knowledge/timeline'
 import { checkResourceScripture } from '@/lib/knowledge/scripture'
+import { extractDocument } from '@/lib/knowledge/extract'
 import type { VerseLookup } from '@/lib/sermons/scripture-check'
 
 export const MAX_ATTEMPTS = 3
@@ -117,6 +118,97 @@ async function failJob(job: ResourceJob, error: unknown): Promise<void> {
       data: { lastError: truncated },
     })
   }
+}
+
+/**
+ * Reads the text out of an uploaded document.
+ *
+ * The shape of runTranscribe, with one difference that is the whole point of
+ * the slice: a document we could open but found no text in does NOT fail the
+ * resource. It is sent back to the contributor as NEEDS_CHANGES with a note
+ * about scans.
+ *
+ * Why that distinction is worth the extra branch. FAILED tells a contributor
+ * "something went wrong on our side; we can retry it; you do not need to
+ * upload it again". For a photographed bulletin every clause of that is
+ * false: nothing went wrong, a retry will find no text either, and uploading
+ * something readable is exactly what they need to do. Telling them otherwise
+ * would leave them waiting on us for a retry that cannot help.
+ */
+async function runExtract(job: ResourceJob, deps: KnowledgeJobDeps): Promise<void> {
+  const resource = await prisma.knowledgeResource.findUnique({
+    where: { id: job.resourceId },
+    select: {
+      id: true,
+      denominationId: true,
+      contributorId: true,
+      storageKey: true,
+      mimeType: true,
+      status: true,
+    },
+  })
+  if (!resource) throw new Error(`Unknown resource ${job.resourceId}`)
+  // A withdrawal that landed mid-job. Nothing is wrong, and text written now
+  // would land on a tombstone.
+  if (resource.status === 'WITHDRAWN' || resource.status === 'REJECTED') return
+  if (!resource.storageKey) throw new Error('Document resource has no storage key.')
+  // One credential reads every tenant's objects; this check is what keeps a
+  // corrupted key from reading another contributor's file into this row.
+  if (
+    !knowledgeKeyBelongsTo(resource.storageKey, {
+      denominationId: resource.denominationId,
+      contributorId: resource.contributorId,
+      resourceId: resource.id,
+    })
+  ) {
+    throw new Error('Storage key does not belong to this resource.')
+  }
+
+  const moved = await advanceResource({
+    resourceId: resource.id,
+    to: 'EXTRACTING',
+    actor: 'SYSTEM',
+  })
+  if (!moved.ok) return
+
+  const file = await deps.blob.getObject(resource.storageKey)
+  // The stored content type, not the filename: it was decided from the bytes
+  // at upload (validateDocumentUpload) and the filename is cosmetic.
+  const kind = resource.mimeType === 'application/pdf' ? 'PDF' : 'DOCX'
+  const result = await extractDocument({ buffer: file, kind })
+
+  if (!result.ok) {
+    if (result.reason === 'NO_TEXT' || result.reason === 'UNREADABLE') {
+      // Theirs to fix, with the reason in words. Not a thrown error: the job
+      // did its work and came back with an answer, so retrying it three times
+      // would only read the same scan three times.
+      await advanceResource({
+        resourceId: resource.id,
+        to: 'NEEDS_CHANGES',
+        actor: 'SYSTEM',
+        note: result.message,
+        data: { reviewNote: result.message },
+      })
+      return
+    }
+    // A timeout or an unexpected parser failure IS ours, and is worth a retry.
+    throw new Error(`Extraction failed: ${result.reason}`)
+  }
+
+  await advanceResource({
+    resourceId: resource.id,
+    to: 'CHUNKING',
+    actor: 'SYSTEM',
+    data: {
+      encryptedBody: encryptToBytes(result.text),
+      keyVersion: PHI_KEY_VERSION,
+    },
+  })
+
+  // Chained rather than done inline, like transcription: embedding is
+  // separately retryable, and a document that read correctly should never be
+  // read again because embedding failed.
+  await prisma.resourceJob.create({ data: { resourceId: resource.id, kind: 'EMBED' } })
 }
 
 async function runTranscribe(job: ResourceJob, deps: KnowledgeJobDeps): Promise<void> {
@@ -258,11 +350,7 @@ export async function runKnowledgeJob(job: ResourceJob, deps: KnowledgeJobDeps):
   try {
     if (job.kind === 'TRANSCRIBE') await runTranscribe(job, deps)
     else if (job.kind === 'EMBED') await runEmbed(job, deps)
-    else {
-      // EXTRACT exists in the enum so the catalogue can describe documents.
-      // Nothing queues one today; see docs/knowledge-acquisition.md.
-      throw new Error('Document extraction is not implemented.')
-    }
+    else await runExtract(job, deps)
     await completeJob(job.id)
   } catch (err) {
     await failJob(job, err)

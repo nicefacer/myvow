@@ -23,7 +23,7 @@
  * Plain ASCII only: non-ASCII characters are transliterated in this repository.
  */
 import { prisma } from '@/lib/prisma'
-import type { ResourceStatus } from '@prisma/client'
+import type { ResourceJobKind, ResourceStatus } from '@prisma/client'
 import { advanceResource } from '@/lib/knowledge/timeline'
 import { firstStageFor } from '@/lib/knowledge/resource-status'
 
@@ -91,7 +91,7 @@ export async function claimForReview(input: {
 export type ReviewDecision = 'ACCEPT' | 'NEEDS_CHANGES' | 'REJECT'
 
 export type DecideResult =
-  | { ok: true; status: ResourceStatus; queuedJob: 'TRANSCRIBE' | 'EMBED' | null }
+  | { ok: true; status: ResourceStatus; queuedJob: ResourceJobKind | null }
   | { ok: false; reason: 'UNKNOWN' | 'WRONG_STATUS' | 'NEEDS_NOTE' }
 
 /**
@@ -154,10 +154,13 @@ export async function decideReview(input: {
   if (!accepted.ok) return { ok: false, reason: 'WRONG_STATUS' }
 
   const stage = firstStageFor(resource.sourceType)
-  // DOCUMENT resources cannot be accepted today: the intake refuses them, so
-  // EXTRACTING is unreachable here. Left in the mapping rather than special
-  // cased, so that implementing extraction is one job kind and not a rewrite.
-  const kind = stage === 'TRANSCRIBING' ? 'TRANSCRIBE' : stage === 'CHUNKING' ? 'EMBED' : null
+  // Every stage now has a job behind it: audio transcribes, a document is
+  // read, pasted text goes straight to embedding. This mapping was written
+  // with EXTRACTING deliberately returning null while documents were refused;
+  // it is a total mapping now, and the exhaustive switch is what will fail
+  // loudly if a fourth source type ever arrives without one.
+  const kind: ResourceJobKind =
+    stage === 'TRANSCRIBING' ? 'TRANSCRIBE' : stage === 'EXTRACTING' ? 'EXTRACT' : 'EMBED'
 
   const moved = await advanceResource({
     resourceId: resource.id,
@@ -167,7 +170,7 @@ export async function decideReview(input: {
   })
   if (!moved.ok) return { ok: true, status: 'ACCEPTED', queuedJob: null }
 
-  if (kind) await prisma.resourceJob.create({ data: { resourceId: resource.id, kind } })
+  await prisma.resourceJob.create({ data: { resourceId: resource.id, kind } })
   return { ok: true, status: stage, queuedJob: kind }
 }
 
