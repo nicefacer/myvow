@@ -12,7 +12,21 @@ import { CLOSED_STATUSES, refuseIfCounselingClosed } from '@/lib/closed-conversa
 const createSchema = z.object({
   title: z.string().trim().max(160).optional(),
   model: z.string().trim().max(64).optional(),
-  mode: z.enum(['NORMAL', 'PREPARATION', 'BOUNDARY', 'DECISION']).optional(),
+  // Accepts the three Scripture Intelligence Engine modes and the four
+  // legacy values a cached client bundle may still send. Legacy values are
+  // never emitted by this app and resolveMode() maps them to INTEGRATED;
+  // they are accepted here so an open tab cannot start failing on deploy.
+  mode: z
+    .enum([
+      'CLINICAL',
+      'BIBLICAL',
+      'INTEGRATED',
+      'NORMAL',
+      'PREPARATION',
+      'BOUNDARY',
+      'DECISION',
+    ])
+    .optional(),
   // Everyone shares one assistant, so a thread has to say what it is. Omitted
   // means "whatever my role implies"; a coach or staff member can ask for
   // PERSONAL_SUPPORT when the conversation really is about their own marriage.

@@ -28,10 +28,18 @@ jest.mock('@/lib/ai/together', () => ({
 jest.mock('@/lib/ai-gate', () => ({ chatGateStatus: jest.fn(async () => ({ ok: true })) }))
 jest.mock('@/lib/chat-guard', () => ({ guardChatRequest: jest.fn() }))
 jest.mock('@/lib/biblical', () => ({
-  buildBiblicalContextBlock: jest.fn(async () => ({ prompt: '', source: { body: 'BIBLICAL-SOURCE' } })),
+  buildBiblicalContextBlockForMessage: jest.fn(async () => ({
+    prompt: '',
+    source: { body: 'BIBLICAL-SOURCE' },
+    retrieval: { method: 'keyword', reason: 'test' },
+  })),
 }))
 jest.mock('@/lib/church/membership', () => ({ activeChurchIdsForSubject: jest.fn() }))
-jest.mock('@/lib/church/doctrinal-profile', () => ({ doctrinalGuidanceFor: jest.fn(async () => '') }))
+jest.mock('@/lib/knowledge/reach', () => ({ reachFor: jest.fn(async () => []) }))
+jest.mock('@/lib/church/doctrinal-profile', () => ({
+  doctrinalContextFor: jest.fn(async () => ({ guidance: '', tradition: null })),
+}))
+jest.mock('@/lib/theology/chat', () => ({ comparisonContextForChat: jest.fn(async () => '') }))
 jest.mock('@/lib/retrieval/pipeline', () => ({ retrieve: jest.fn() }))
 // The old path. Mocked so "never called" is an assertion on a spy.
 jest.mock('@/lib/sermons/search', () => ({ searchSermons: jest.fn(async () => []) }))

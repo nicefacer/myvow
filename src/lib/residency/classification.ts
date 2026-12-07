@@ -442,6 +442,90 @@ export const MODEL_CLASSIFICATION: Readonly<Record<string, DataClass>> = {
   SupportMessage: 'REGIONAL',
   // A member's personal testimony, plus their chosen byline.
   Testimonial: 'REGIONAL',
+
+  // --- Theological Source Comparison Engine --------------------------------
+  // A tradition is a label: "Churches of Christ", "Reformed Baptist". Reference
+  // data, identical in every deployment, naming and describing nobody.
+  TheologicalTradition: 'GLOBAL',
+  // An institution rather than a person -- but the row records which named
+  // staff member added it, which is one person's activity. REGIONAL on the
+  // rule this file states: where the answer is arguable, REGIONAL is the safe
+  // side.
+  SourceOrganisation: 'REGIONAL',
+  // Names an author and carries who attested the rights, and in the
+  // sermon-backed case belongs to one congregation. Same reasoning as Sermon.
+  TheologicalSource: 'REGIONAL',
+  // An author's own words, chunked. Moves with the author's work.
+  SourcePassage: 'REGIONAL',
+  // A research subject plus the curator who wrote it. The subject itself names
+  // nobody; the curator does.
+  TheologicalQuestion: 'REGIONAL',
+  // The position names no person -- its holders are separate rows -- but it is
+  // curated content hanging off a question that moves, and splitting a question
+  // from its positions across regions would leave a brief with no views in it.
+  TheologicalPosition: 'REGIONAL',
+  // Exists precisely to name a preacher or author and say what they hold.
+  PositionHolder: 'REGIONAL',
+  // A named person's argument, attributed to them.
+  PositionEvidence: 'REGIONAL',
+  // Carries a subjectId: which person researched which subject, and under
+  // whose tenancy. The query itself is only ever stored as a hash, but the
+  // subject token still makes the row about somebody.
+  ComparisonBriefRun: 'REGIONAL',
+
+  // --- Knowledge acquisition network ---------------------------------------
+  // The tenant itself: a fellowship's name, slug and summary. Describes a
+  // tradition, not a person.
+  Denomination: 'GLOBAL',
+  // An institution or an individual. PREACHER and PERSONAL_ARCHIVE
+  // contributors are plainly people, the row carries a contact email address
+  // and the name of whoever registered, and a congregation's archive is run by
+  // identifiable people in a particular country. REGIONAL, and the arguable
+  // cases go the safe way.
+  KnowledgeContributor: 'REGIONAL',
+  // A named person's role on an archive's roster.
+  ContributorMembership: 'REGIONAL',
+  // A person whose work is in the corpus, often with their dates. Many are
+  // dead and some have been for a century, which does not make the row less
+  // about an identifiable person.
+  KnowledgeAuthor: 'REGIONAL',
+  // Which named person preached which item. A claim about a person's work.
+  ResourceAuthorship: 'REGIONAL',
+  // Subject headings for one fellowship's library. Describes subjects.
+  KnowledgeCategory: 'GLOBAL',
+  // Which heading is on which item. Carries the user id of whoever filed it,
+  // so it describes a staff member's or a contributor's act.
+  ResourceCategoryLink: 'REGIONAL',
+  // Contributed material. The same reasoning as Sermon: a sermon transcript
+  // names congregants and describes their circumstances, and a personal
+  // archive's material does so more often, not less.
+  KnowledgeResource: 'REGIONAL',
+  ResourceChunk: 'REGIONAL',
+  // Names the person who granted permission, by name and office, with their
+  // IP address and user agent. It is legal evidence about an identifiable
+  // person, exactly as SermonAttestation is.
+  ResourcePermissionGrant: 'REGIONAL',
+  // Points at one contributor's resource and nothing else.
+  ResourceJob: 'REGIONAL',
+  // Who moved an item and what they wrote to the contributor about it.
+  ResourceProcessingEvent: 'REGIONAL',
+  // Deliberately holds NO identity of a reader -- that is the whole design --
+  // but it does carry a credit line that normally names the author, and it is
+  // a record of one contributor's material being used. It moves with the
+  // contributor it belongs to.
+  ResourceAttributionEvent: 'REGIONAL',
+  // A named person asking for their material to be corrected or withdrawn,
+  // in their own words.
+  ResourceRequest: 'REGIONAL',
+  // An institution on an outreach list, with a contact person's name, role and
+  // work email address once staff add one, and free-text notes written about
+  // them. Personal data about identifiable people, whatever the row's subject
+  // is called.
+  AcquisitionProspect: 'REGIONAL',
+  // One member's own configuration of which libraries their assistant may
+  // draw on. Keyed on their pseudonymous subject token, and it belongs to
+  // them, so it moves with them exactly as their conversations do.
+  MemberCorpusPreference: 'REGIONAL',
 }
 
 export function classifyModel(model: string): DataClass {

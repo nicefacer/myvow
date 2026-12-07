@@ -5,6 +5,7 @@ import { sampleEventsByDate } from '@/lib/events-directory'
 import { listPublicCourses } from '@/lib/course-builder/learning'
 import { LIVE_EVENT_STATUSES } from '@/lib/events/public-event'
 import { INDEXABLE_PRODUCT_STATUSES } from '@/lib/shop/public-product'
+import { HELP_CATEGORIES } from '@/lib/help'
 
 /**
  * /sitemap.xml -- the public marketing, programme and legal pages.
@@ -64,6 +65,8 @@ const STATIC_PAGES: { path: string; priority: number; changeFrequency: Entry['ch
     { path: '/groups/directory', priority: 0.7, changeFrequency: 'weekly' },
     { path: '/ambassador', priority: 0.7, changeFrequency: 'monthly' },
     { path: '/contact', priority: 0.7, changeFrequency: 'yearly' },
+    { path: '/help', priority: 0.7, changeFrequency: 'weekly' },
+    { path: '/help/contact', priority: 0.6, changeFrequency: 'monthly' },
     { path: '/register', priority: 0.7, changeFrequency: 'yearly' },
     { path: '/statement-of-faith', priority: 0.6, changeFrequency: 'yearly' },
 
@@ -191,5 +194,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     courseEntries(now),
   ])
 
-  return [...statics, blogIndex, ...events, ...products, ...courses]
+  // The Myvow Help Center: every topic and article. Authored in the
+  // repository (src/lib/help), so the list needs no database.
+  const help: Entry[] = HELP_CATEGORIES.flatMap((category) => [
+    { url: companyUrl(`/help/${category.slug}`), lastModified: now, changeFrequency: 'monthly' as const, priority: 0.5 },
+    ...category.articles.map((article) => ({
+      url: companyUrl(`/help/${category.slug}/${article.slug}`),
+      lastModified: now,
+      changeFrequency: 'monthly' as const,
+      priority: 0.5,
+    })),
+  ])
+
+  return [...statics, blogIndex, ...help, ...events, ...products, ...courses]
 }
