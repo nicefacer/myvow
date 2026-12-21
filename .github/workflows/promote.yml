@@ -54,7 +54,7 @@ jobs:
           echo "::error::Type PRODUCTION in the confirm box to release."
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
 
       - name: Pick the release
@@ -100,7 +100,7 @@ jobs:
     env:
       INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: '${{ needs.approve.outputs.sha }}' }
 
       - uses: ./.github/actions/ssh-deploy
@@ -120,7 +120,7 @@ jobs:
           tag="release-$(date -u +%Y%m%d-%H%M)-$(git rev-parse --short HEAD)"
           git tag "$tag" && git push origin "$tag"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: env.INDEXNOW_KEY != ''
         with: { node-version: 20, cache: npm }
       - name: Tell search engines (IndexNow)
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Ten minutes of deep health checks every 20 seconds. Three failures, or
       # the wrong release answering, rolls production back and turns the run red.
       - name: Watch production
@@ -174,7 +174,7 @@ jobs:
     if: ${{ inputs.rollback }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/ssh-deploy
         with:
           environment: production
