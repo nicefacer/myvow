@@ -96,7 +96,7 @@
     "react-markdown": "^10.1.0",
     "recharts": "^2.0.0",
     "sanitize-html": "^2.18.1",
-    "stripe": "^14.25.0",
+    "stripe": "^23.4.0",
     "tailwind-merge": "^2.6.1",
     "tailwindcss-animate": "^1.0.0",
     "uuid": "^11.1.1",
